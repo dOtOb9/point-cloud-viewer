@@ -179,7 +179,7 @@ block 視点で手動上限固定、`q=0` かつ `l=0` になるまで待った�
 
 ### スクリーンショットで見た違い
 
-保存先: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\93cb5495-a7f7-4a52-9ec5-f6c2668b9eeb\scratchpad\hq0\`
+保存先: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\93cb5495-a7f7-4a52-9ec5-f6c2668b9eeb\scratchpad\hq0\`
 （`long-1gib-overview.png`・`long-8gib-overview.png`・`long-8gib-26843545-block.png`・`long-8gib-60000000-block.png`・`long-1gib-street.png`・`long-8gib-street.png`）
 
 - **全体（真上）**: 26.8M（収束）と、8 GiB で読み込み途中の 86M を並べた。ほとんど同じ見た目だった。
@@ -309,7 +309,7 @@ autzen（`autzen-classified.copc.laz`、10,653,336 点）。表は 描いた点�
 - autzen の見下ろし: 0（10.65M）・0.5（1.5M）・1.0（0.58M）を並べた。木の形・道路・建物は同じに見える。1.0 は一部の細部（白い構造物のまわり）が少しぼやける
 - 寄った視点（autzen の地面近く、渋谷の通り）は、点数の差が小さく、見た目の差は目視ではほぼ無かった。通りは閾値 1.0 で点が 26.8M→17.7M に減っているので、**細部の差は拡大して比べていない** **[未確認]**
 
-スクリーンショット（コミットしていない）: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\lod\` の `r3-shibuya-t{0,0.5,1,2}-{overview,block,street}.png`、`r3-autzen-t{0,0.5,1,2}-{overview,mid,close}.png`。
+スクリーンショット（コミットしていない）: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\lod\` の `r3-shibuya-t{0,0.5,1,2}-{overview,block,street}.png`、`r3-autzen-t{0,0.5,1,2}-{overview,mid,close}.png`。
 
 ### 触ったファイル
 
@@ -373,7 +373,7 @@ autzen（`autzen-classified.copc.laz`、10,653,336 点）。表は 描いた点�
 - HQ-2 あり（merge 終了直後の 1 回目）: ドラッグ中に点予算が 26.8M から約 9〜11M まで下がり、止めて 8 秒後には毎回 26,843,545 に戻った（3 回とも）。動き出しの点予算は 11.0M→8.8M→9.7M→10.6M と揺れ、一方向には動かなかった。最初の 10 フレームは 17.0〜18.1ms
 - HQ-2 なし（その直後の 1 回）: 点予算が 17.2M→5.6M→200,000（下限）に落ち、8 秒止めても 0.29M→0.52M までしか戻らなかった。ただしこの回はブラウザ内の時計が一度飛ぶ（`performance.now` が数千秒進む）異常があり、マシンの一時的な停止が原因の可能性がある **[原因は未確認]**。HQ-2 の効果の証拠としては弱い（1 回だけ、再現していない）
 
-スクリーンショット（コミットしていない）: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\hq2\` の `hq2-{before,after}-{overview,block,street}-{idle,end}.png`（`idle` = 止めて 45 秒後、`end` = 繰り返しの後）。目視での比較はしていない **[未確認]**。
+スクリーンショット（コミットしていない）: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\hq2\` の `hq2-{before,after}-{overview,block,street}-{idle,end}.png`（`idle` = 止めて 45 秒後、`end` = 繰り返しの後）。目視での比較はしていない **[未確認]**。
 
 ### 触ったファイル
 

@@ -131,7 +131,7 @@ ROR を始めて 5 秒後に「キャンセル」→ 「フィルタ（…）を
 
 ### スクリーンショット（自分で開いて見た。黒・空ではない）
 
-`C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\a0939245-9319-4ed2-bf2a-f43a24adb383\scratchpad\` の下:
+`C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\a0939245-9319-4ed2-bf2a-f43a24adb383\scratchpad\` の下:
 `shots\grid1ft-result.png`・`shots\ror-result.png`・`shots\sor-result.png`・`shots\grid1ft-dialog.png`（autzen）、
 `shots-shibuya\voxel05m-result.png`・`ror05m-result.png`・`sordefault-result.png`・`sordefault-dialog.png`（渋谷の切り出し）、`shots-fail\zero-result.png`。
 どれも、元のレイヤーのチェックが外れて（非表示）、新しいレイヤーが点を表示していること、レイヤー情報の点数が上の表と同じであることを見た。

@@ -326,7 +326,7 @@ pwsh scripts/download-tokyo-23ku-tiles.ps1 `
 街区（`tokyo-23ku-1b-block-idle.png`）は建物の面が埋まり、黒い隙間は建物の陰の部分だけに見えた。
 
 スクリーンショットの置き場（リポジトリ外・点群の画像なのでコミットしない）:
-`C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\bench1b\` の `out\`（Web 全6視点 ×（idle・drag））、`out2\`〜`out4\`（再測定）、`outd\`（デスクトップ）。
+`C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\bench1b\` の `out\`（Web 全6視点 ×（idle・drag））、`out2\`〜`out4\`（再測定）、`outd\`（デスクトップ）。
 
 ### 確かめていないこと
 
@@ -365,7 +365,7 @@ pwsh scripts/download-tokyo-23ku-tiles.ps1 `
 - 街区は変更前も 60 fps で、差が出ていない（点予算が上限のまま。ノードが全体視点より少ない）。
 - 全体視点の1回目の組（変更前・変更後）は、カメラが動いた・描画が1秒間隔に落ちるなど、他のプロセスの干渉と思われる外れ値になったので使っていない（カメラ位置が違う、フレーム間隔が 1016 ms、など。原因は未調査）。上の表は取り直した2回ずつ。
 - 描いた点数は変更前後で同じ。スクリーンショットも目で見て同じ（全体・止まっているとき）。
-  `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\bench1b\perf\before\` と `...\perf\after\`（`tokyo-23ku-1b-overview-idle.png` など）。
+  `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\bench1b\perf\before\` と `...\perf\after\`（`tokyo-23ku-1b-overview-idle.png` など）。
 
 ### 確かめていないこと
 

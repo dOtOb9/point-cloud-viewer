@@ -64,7 +64,7 @@ TypeScript: `src/datasource/{raster,tools,tauri,web,web-protocol,copc.worker}.ts
 
 ### デスクトップ（リリースビルドの example。他の cargo が動いていない時）
 
-コマンド: `cargo build -p pcv-convert --release --example rasterize_copc`、`rasterize_copc preview <渋谷> 0.5 [cap]`。出力の全文: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\preview_shibuya.log`。cap = 300 万のとき:
+コマンド: `cargo build -p pcv-convert --release --example rasterize_copc`、`rasterize_copc preview <渋谷> 0.5 [cap]`。出力の全文: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\preview_shibuya.log`。cap = 300 万のとき:
 
 ```
 read upper levels: 1.46s
@@ -106,7 +106,7 @@ PC の何が違うか（電源の設定・温度・ディスク・ウイルス�
 - RGB → 標高 平均に切り替えて凡例が出るまで: 165 ms、141 ms
 - 書き出し（色付き、RGB、1 m = 1,045 x 1,420 セル）: 9.7 秒、7.1 秒。標高の色付き、値のままの標高も成功。`viewer-error` なし、`pageerror` なし
 
-スクリーンショットとファイル（すべて `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\r3\`）:
+スクリーンショットとファイル（すべて `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\r3\`）:
 
 - `1-rgb.png`（RGB のプレビュー）、`2-elevation.png`（標高。凡例 123.79 m〜180.47 m）、`3-count.png`、`4-count-ground.png`、`5-exported.png`（書き出し後のダウンロードのリンク）
 - 書き出した TIFF: `autzen-rgb-colored.tif`、`autzen-zmean-colored.tif`、`autzen-zmean-values.tif`。Windows の WIC（フォトと同じデコーダー。`tiff2png.ps1`）で読むと、色付きは `1045 x 1420, Bgra32`、値のままは `Gray32Float`。変換した `autzen-rgb-colored.png`・`autzen-zmean-colored.png` は見たとおりの絵（空のセルは PNG では黒に見えるが、アルファは 0）
@@ -165,7 +165,7 @@ RGB はチャンネルごとの平均（四捨五入）。1 回だけ、**元の
 ### Web（実ブラウザ・実 GPU）
 
 ヘッドあり Chromium、`adapter.info` = `{"vendor":"nvidia","architecture":"lovelace"}`（SwiftShader ではない）。`npm run build` のあと `vite preview --port 4631`（自分で立て、終わりに自分のプロセスだけ止めた）。スクリプトは `scratchpad\r4\check.mjs`。
-ディレクトリ: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\r4\`
+ディレクトリ: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\r4\`
 
 - 縦長（autzen、1400 x 900）: `autzen-rgb.png`・`autzen-elevation.png`。キャンバス 362 x 492 px、列 364 px、凡例 364 px（画像と同じ幅）。以前の `r3\2-elevation.png` にあった白・灰色の点々が、ほぼ無くなっている（目で見た比較）。
 - 横長（合成 LAS 1000 m x 200 m、`wide.las`。点はまばらな乱数）: `wide-rgb.png`・`wide-elevation.png`。キャンバス 684 x 137 px、列 686 px。領域の幅いっぱいで、凡例・注記も同じ幅。

@@ -200,7 +200,7 @@ rows: ["autzen-classified.copc.laz", "地表 - autzen-classified.copc.laz"]
 info: DTM のセル: 1 m（1,045 列 × 1,420 行）/ 地表の点: 7,111,819 / 三角形の網: 頂点 1,190,722 / 三角形 2,381,400 / GeoTIFF（autzen-classified-dtm.tif）ダウンロード
 ```
 
-置き場所（このセッションの作業用フォルダ。コミットしていない）: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\a0939245-9319-4ed2-bf2a-f43a24adb383\scratchpad\dtm-shots\`
+置き場所（このセッションの作業用フォルダ。コミットしていない）: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\a0939245-9319-4ed2-bf2a-f43a24adb383\scratchpad\dtm-shots\`
 `dtm-before.png`（開いた直後）、`dtm-dialog.png`（DTM のダイアログ）、`dtm-result.png`（結果）、`dtm.tif`（ダウンロードした GeoTIFF）、`dtm-tif.png`（`dtm.tif` を自分で PNG にして見たもの）。
 
 **自分で開いて見た**: `dtm-result.png` は、元のレイヤーのチェックが外れ、「地表 - autzen-classified.copc.laz」が選ばれ、分類で着色された点群（茶＝地表、緑＝植生、赤＝建物など）が出ていて、左のレイヤー情報に DTM の節とダウンロードボタンがある（真っ黒・空ではない）。

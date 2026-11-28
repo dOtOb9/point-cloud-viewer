@@ -389,7 +389,7 @@ hierarchy ノード: 6475
 ### フレーム確認（受け入れ条件3）
 
 `docs/video/tools/lib/extract-frames.mjs`で全14シーンの中央時刻のフレームを
-`C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\93cb5495-a7f7-4a52-9ec5-f6c2668b9eeb\scratchpad\video-frames\`
+`C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\93cb5495-a7f7-4a52-9ec5-f6c2668b9eeb\scratchpad\video-frames\`
 へ書き出し、Readツールで1枚ずつ目視した。
 
 | シーン | 所見 |

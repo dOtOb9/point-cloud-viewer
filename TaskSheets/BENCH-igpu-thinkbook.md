@@ -14,8 +14,8 @@ LOD 改善 B（内蔵 GPU 向けの設定）と HQ-2（止まったら最大ま�
 
 | 項目 | 値 |
 |---|---|
-| 名前 / ユーザー | `TAKO` / `tako\masa1`（管理者グループ） |
-| IP アドレス | `192.168.10.104`（家の LAN。開発機は `192.168.10.103`） |
+| 名前 / ユーザー | `TAKO` / `tako\<利用者名>`（管理者グループ） |
+| IP アドレス | `<ThinkBook の IP>`（家の LAN。開発機は `<開発機の IP>`） |
 | GPU | Intel(R) Iris(R) Xe Graphics |
 | 入っているもの | OpenSSH サーバー（Windows 標準、OpenSSH_for_Windows_9.5）、Node.js v24.20.0、Git 2.55.0 |
 
@@ -28,7 +28,7 @@ LOD 改善 B（内蔵 GPU 向けの設定）と HQ-2（止まったら最大ま�
    `~\.ssh\authorized_keys` に置いた
 4. Node.js と Git を winget で入れた
 
-秘密鍵は開発機の `C:\Users\Masa1\.ssh\thinkbook_ed25519` にある（リポジトリには入れない）。
+秘密鍵は開発機の `C:\Users\<利用者名>\.ssh\thinkbook_ed25519` にある（リポジトリには入れない）。
 
 ### つまずいたこと
 
@@ -40,7 +40,7 @@ LOD 改善 B（内蔵 GPU 向けの設定）と HQ-2（止まったら最大ま�
 ## 接続の仕方（開発機の bash から）
 
 ```bash
-ssh -i ~/.ssh/thinkbook_ed25519 -o BatchMode=yes masa1@192.168.10.104 "whoami"
+ssh -i ~/.ssh/thinkbook_ed25519 -o BatchMode=yes <利用者名>@<ThinkBook の IP> "whoami"
 ```
 
 `C:\pcv-bench\` に Playwright（npm）と Chromium を入れてある。
@@ -64,7 +64,7 @@ Claude Code の自動の許可判定に「リモートに持続する仕組み�
 
 ## 所有者の確認手順
 
-- 開発機の bash で上の「接続の仕方」のコマンドを実行し、`tako\masa1` と出ること
+- 開発機の bash で上の「接続の仕方」のコマンドを実行し、`tako\<利用者名>` と出ること
 - 使わないときに SSH を止めるには、ThinkBook の管理者 PowerShell で `Stop-Service sshd; Set-Service sshd -StartupType Disabled`
 
 ## 計測一式（`scripts/igpu-bench/`）
@@ -118,7 +118,7 @@ device-profile の値（モバイル扱いか、点予算の上限、解像度�
 
 1. ThinkBook のデスクトップで PowerShell を開き、`cd C:\pcv-bench; node bench.mjs`（約 1.5〜2 分）
 2. Chromium のウィンドウが出て、点群が表示されること。終わるとコンソールに結果の場所が出る
-3. 結果の回収は開発機で `sh scripts/igpu-bench/collect.sh <保存先>`
+3. 結果の回収は開発機で `PCV_BENCH_SSH_TARGET=<利用者名>@<ThinkBook の IP> sh scripts/igpu-bench/collect.sh <保存先>`
 
 ### 完全版の構成（`bench.mjs` 引数なし。約 10〜11 分の見込み）
 
@@ -154,4 +154,4 @@ device-profile の値（モバイル扱いか、点予算の上限、解像度�
 
 1. ThinkBook のデスクトップで PowerShell を開き、`cd C:\pcv-bench; node bench.mjs`（約 10〜11 分。途中でウィンドウに触らない・スリープさせない）
 2. セッションごとに Chromium が開いて閉じる。終わるとコンソールに結果の場所が出る
-3. 開発機で `sh scripts/igpu-bench/collect.sh <保存先>`
+3. 開発機で `PCV_BENCH_SSH_TARGET=<利用者名>@<ThinkBook の IP> sh scripts/igpu-bench/collect.sh <保存先>`

@@ -73,7 +73,7 @@ Web（実ブラウザ、下の画面確認の実行）: autzen-classified.copc.l
 `npm run build`、`npx vite preview --port 4417 --strictPort`、画面つき Chromium（フラグ: `--enable-unsafe-webgpu --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`）。
 `adapter.info` は `{"vendor":"nvidia","architecture":"lovelace"}`（SwiftShader ではない）。終わったあと自分が起動した preview だけを止めた。
 autzen で建物と木を横切る断面（厚み 8 m または 1 m、標準）を作った。スクリーンショット（リポジトリの外、セッションの scratchpad）:
-`C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\shots\`
+`C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\shots\`
 - `a-03-dialog.png`: ダイアログのプリセット選択（標準が既定）
 - `b-04-panel.png`: 全体。オレンジの線が地面に沿い、屋根・木の下を通る
 - `c-05-zoomed.png`: 建物を拡大。屋根の下に地面の点が無く、線が滑らかにつなぐ

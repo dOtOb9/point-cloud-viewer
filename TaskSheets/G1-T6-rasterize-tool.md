@@ -65,7 +65,7 @@ EPSG が無いとき: GeoTIFF は座標系なしで書き、結果の `warnings`
 | 0.5 m・RGB 平均 | 6400×4800（30.7M） | 26,277,170 | 185 秒 | 1,285 MiB |
 
 どちらも `max buffered points` は 100,000（1ノード分）で、点数に比例しない。GeoTIFF は 1 m で 30.7 MB。出力（1 m の結果）:
-`C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\rt\shibuya-1m.tif`（と `.copc.laz`）。
+`C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\rt\shibuya-1m.tif`（と `.copc.laz`）。
 
 ## テスト
 
@@ -75,7 +75,7 @@ EPSG が無いとき: GeoTIFF は座標系なしで書き、結果の `warnings`
 ## 画面での確認（Web ビルド、実 GPU）
 
 `adapter.info` = `{"vendor":"nvidia","architecture":"lovelace"}`（SwiftShader ではない）。ヘッドあり Chromium、`data\autzen-classified.copc.laz`、表示単位 ft。
-結果のスクリーンショットと GeoTIFF（QGIS で開く用）は `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\g1t6\screens\`:
+結果のスクリーンショットと GeoTIFF（QGIS で開く用）は `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\94185ff5-fa53-4b91-8c39-9a0ed557db69\scratchpad\g1t6\screens\`:
 
 - `zmean-3ft-1-dialog.png`（ダイアログ）、`zmean-3ft-3-result.png`（元を外した結果。標高で着色）、`autzen-zmean-3ft.tif`
 - `rgb-3ft-3-result.png`（色の平均）、`autzen-rgb-3ft.tif`

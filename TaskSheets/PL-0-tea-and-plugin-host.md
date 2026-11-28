@@ -113,7 +113,7 @@
 
 - テスト: `npx vitest run src/app/tea.test.ts src/core src/ui/plugins src/layer-rules.test.ts`（`C:\` の大文字から）
 - 画面（AC-6）: `npx vite --port 5341 --strictPort` を起動し、`node scripts/ui-shots.mjs --url http://localhost:5341/ --file C:/rust/point-cloud-viewer/data/autzen-classified.copc.laz --out <dir> --steps view-button` を作業の前（346288c）と後で撮った。
-  前: `C:\Users\Masa1\AppData\Local\Temp\claude\65042131baae434c\6c14b4a0-33c2-46f8-a5cf-457a25321be0\scratchpad\shots-before\`、後: `C:\Users\Masa1\AppData\Local\Temp\claude\65042131baae434c\6c14b4a0-33c2-46f8-a5cf-457a25321be0\scratchpad\shots-after\`（作業役の一時フォルダ。再起動などで消えることがある。375・1280 の `0-loaded`・`1-view-button`、各 2 枚）。どちらも console errors 0。
+  前: `C:\Users\<利用者名>\AppData\Local\Temp\claude\65042131baae434c\6c14b4a0-33c2-46f8-a5cf-457a25321be0\scratchpad\shots-before\`、後: `C:\Users\<利用者名>\AppData\Local\Temp\claude\65042131baae434c\6c14b4a0-33c2-46f8-a5cf-457a25321be0\scratchpad\shots-after\`（作業役の一時フォルダ。再起動などで消えることがある。375・1280 の `0-loaded`・`1-view-button`、各 2 枚）。どちらも console errors 0。
   見比べた所見: リボンのボタンの並び・区切り・ステータスバーの項目・視点のダイアログの位置と中身は同じ。違いは fps の数字だけ。このブラウザでは WebGPU の点群も描かれた
 - 所有者の確認手順: `npm run dev` で開き、リボン・ステータスバー・ダイアログが前と同じに見えることを見る（組み込みが空なので、新しい物は何も出ない）
 

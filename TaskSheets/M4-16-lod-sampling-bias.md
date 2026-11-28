@@ -155,9 +155,9 @@ L3 4859546→4856694、L4 17186151→17182031。
 
 同じ視点(`?pcvDebug`で`pitch=1.45`、他は既定)で、URLから開いて約40秒待って撮影:
 
-- 旧: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\m416-old.png`
+- 旧: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\m416-old.png`
   (縦の抜けの列が見える)
-- 新: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\m416-new.png`
+- 新: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\8c5ee30a-58ff-453d-9b09-f09dc1157d52\scratchpad\m416-new.png`
   (全面が一様。黒い穴が1つあるが、撮影時に「読込中 10」で、読み込み途中のノードと見られる。未確認)
 
 新は表示点数・予算が少ない(新 約1,606万 / 旧 約2,143万。点予算の自動調整の結果)。

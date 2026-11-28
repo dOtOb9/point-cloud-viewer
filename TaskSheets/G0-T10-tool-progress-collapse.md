@@ -36,7 +36,7 @@
 - Web 版（`GITHUB_PAGES_BUILD=true` でビルドして `vite preview`、ヘッドレス Chromium）で `autzen-classified.copc.laz`（10,653,336 点）を開き、
   ラスタ化を実行した。進捗のウィンドウの外をクリックするとウィンドウが消え、ステータスバーに「ツール実行中 2%」が出た。
   それを押すとウィンドウが開き直り、Esc でまたたたんだ。最後まで走り、「ラスタ - autzen-classified.copc.laz」（1,359,442 点）のレイヤーができた
-- スクリーンショット（作業用の場所。コミットしていない）: `C:\Users\Masa1\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\` の
+- スクリーンショット（作業用の場所。コミットしていない）: `C:\Users\<利用者名>\AppData\Local\Temp\claude\c--rust-point-cloud-viewer\9abf0cdc-f427-4eff-bf22-b8839bdd7c27\scratchpad\` の
   `2-progress-dialog.png`・`3-collapsed.png`・`4-reopened.png`・`5-finished.png`
 
 ## 確かめていないこと

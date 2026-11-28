@@ -132,7 +132,7 @@
 
 - 撮り方: base は `git worktree add --detach C:\tmp\pcv-PL-1-base ea66232`（`node_modules` はこの worktree へのジャンクション）で `npx vite --port 5391 --strictPort`、後はこの worktree で `npx vite --port 5392 --strictPort`。
   `node scripts/ui-shots.mjs --url <url> --file C:\rust\point-cloud-viewer\data\autzen-classified.copc.laz --out <dir> --steps view-button`。点群が無いときの絵は `ui-shots.mjs` が撮らないので、scratchpad の `shots-tools/disabled-shot.mjs`（開く前に撮り、`view-button` の `disabled`・`title` と `view-status` の数を出し、5 を押してダイアログが出ないことを見る）で撮った。終わった後、自分が立てた vite だけ（コマンドラインを確かめてから）止め、一時の worktree を消した
-- 画像（作業役の scratchpad。消えうる）: base は `C:\Users\Masa1\AppData\Local\Temp\claude\65042131baae434c\5e501d87-7692-452d-a138-ba92ad3bc8f2\scratchpad\shots-base\`、後は同じ場所の `shots-after\`。それぞれ `375-0-loaded.png`・`375-1-view-button.png`・`375-no-pointcloud.png`・`1280-0-loaded.png`・`1280-1-view-button.png`・`1280-no-pointcloud.png`
+- 画像（作業役の scratchpad。消えうる）: base は `C:\Users\<利用者名>\AppData\Local\Temp\claude\65042131baae434c\5e501d87-7692-452d-a138-ba92ad3bc8f2\scratchpad\shots-base\`、後は同じ場所の `shots-after\`。それぞれ `375-0-loaded.png`・`375-1-view-button.png`・`375-no-pointcloud.png`・`1280-0-loaded.png`・`1280-1-view-button.png`・`1280-no-pointcloud.png`
 - 所見: 1280px・375px とも、押した後（ダイアログ）の絵は base と同じに見えた（右の side パネル、幅、全体・6視点・キーの表示、投影のラジオと説明、フッターの「閉じる」、ステータスバーの「視点: 自由（透視投影）」が fps の後）。違いは fps の数（60 と 57）だけ。
   375px は下の side パネルが画面の下半分の点群に重なる（base と同じ。この作業で変えていない）。点群が無いときは両方とも「視点」がグレーアウトし、`title` は「点群を開くと、視点を変えられる」、`view-status` は 0 個、5 を押してもダイアログは出なかった（両方で同じ出力）。WebGPU の描画は出た（点群が見えた）
 - 実際のブラウザでの動き: scratchpad の `shots-tools/probe.mjs`（1280px、autzen を開いて 1 → 5 → F → 2 のキー、ダイアログの aria-pressed とラジオ、透視のラジオ、ラジオにフォーカスがある状態で 4、上のボタン、Esc、開き直し、「閉じる」）を base と後の両方で流し、出力が全部同じだった
@@ -187,4 +187,4 @@ PR の本文に当たる内容（PL-2 までの例外なので PR は作らな�
 - 実装の記録 R1 の「消したテストの行き先」の表の名前のずれ:
   - "TP-1 F-10: without a point-cloud layer (only measurement layers left) every view command does nothing" の実際の名前は "…(only measurements left)…"（`src/plugins/view/model.test.ts`）
   - "syncViewEnabled puts the answer into the context" は "syncViewWithLayers puts the answer into the context" に名前を変えた（表の「同じ名前」はこの1件には当たらない）
-- 実装の記録 R1 に書いた画像のフォルダ（`shots-base\`・`shots-after\`）は、PR 監査の時点で空だった。代わりに PR 監査の監査役が作業後の画面を撮り直した: `C:\Users\Masa1\AppData\Local\Temp\claude\65042131baae434c\5e501d87-7692-452d-a138-ba92ad3bc8f2\scratchpad\pr-audit-shots\`（これも消えうる）
+- 実装の記録 R1 に書いた画像のフォルダ（`shots-base\`・`shots-after\`）は、PR 監査の時点で空だった。代わりに PR 監査の監査役が作業後の画面を撮り直した: `C:\Users\<利用者名>\AppData\Local\Temp\claude\65042131baae434c\5e501d87-7692-452d-a138-ba92ad3bc8f2\scratchpad\pr-audit-shots\`（これも消えうる）
