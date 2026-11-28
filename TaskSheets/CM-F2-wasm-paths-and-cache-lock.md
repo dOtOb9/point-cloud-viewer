@@ -6,7 +6,7 @@
 
 ## いまの形（メインが読んで確かめたこと、2026-11-21 の `23c51a7`）
 
-- **F2**: コミットしてある `src/wasm/pcv-wasm/pcv_wasm_bg.wasm` に、`grep -aoE "[A-Za-z]:[\\/][A-Za-z0-9_./\\-]{3,60}"` で `C:\Users\Masa1\.cargo\registry\src\index.crates.io-…`（40 か所）・`C:\Users\Masa1\.rustup\toolchains\stable-x86_64-pc-windows-msvc`（28 か所）・`C:\workspace\pcv-wt-CM-4\vendor\laz\src\…`（3 か所）が出る。
+- **F2**: コミットしてある `src/wasm/pcv-wasm/pcv_wasm_bg.wasm` に、`grep -aoE "[A-Za-z]:[\\/][A-Za-z0-9_./\\-]{3,60}"` で `C:\Users\<利用者名>\.cargo\registry\src\index.crates.io-…`（40 か所）・`C:\Users\<利用者名>\.rustup\toolchains\stable-x86_64-pc-windows-msvc`（28 か所）・`C:\workspace\pcv-wt-CM-4\vendor\laz\src\…`（3 か所）が出る。
   ビルドした PC・場所ごとに中身が変わり、ユーザー名が公開のリポジトリと Pages に出る。`npm run build:wasm`（`package.json` 16 行）は `cargo build … --release` と `wasm-bindgen` だけで、パスを付け替える指定が無い。
   CI の `pages.yml` は wasm を作り直して `npm run check:wasm-glue`（JS と型だけを `git diff`。`.wasm` 本体は比べない）で古さを見る
 - **F9**: 設定の「保存領域」の変換済みキャッシュの「消す」「すべて消す」（`src/state/useOpfsStorage.ts` の `removeOpfsCachedConversion`・`clearOpfsCachedConversions`、`useCallback` の手順）は、変換のロック（`withConversionLock`）を取らずに消す。一時ファイルの削除は CM-F1 で `src/app/scratch-cleanup.ts` の `removeScratchDirsUnlessConverting` に移してロックの中にした
@@ -19,7 +19,7 @@
 
 ## 受け入れ基準
 
-- **AC-1（F2）** `npm run build:wasm` で作った `pcv_wasm_bg.wasm` に、ビルドした PC の絶対パス（ユーザー名・`.cargo`・`.rustup`・作業フォルダ）が入らない。`Masa1`・`.rustup`・`.cargo`・`/Users/`・`/home/` が 0 件で、ドライブ名で始まるパス（前の文字が英字でない `X:\` か `X:/`。`http://` の末尾は数えない）も 0 件であることを、作り直してコミットした wasm で示す。
+- **AC-1（F2）** `npm run build:wasm` で作った `pcv_wasm_bg.wasm` に、ビルドした PC の絶対パス（ユーザー名・`.cargo`・`.rustup`・作業フォルダ）が入らない。`<利用者名>`・`.rustup`・`.cargo`・`/Users/`・`/home/` が 0 件で、ドライブ名で始まるパス（前の文字が英字でない `X:\` か `X:/`。`http://` の末尾は数えない）も 0 件であることを、作り直してコミットした wasm で示す。
   Pages に出す wasm（`pages.yml` が作る物）も同じ作り方にする。作業フォルダが違っても同じ wasm になること（再現できるビルド）は求めない（下の「メインの決定」）。wasm が動くこと（`npx vitest run` の wasm を使うテスト、E2E の `web-conversion.spec.ts` を手元で）も確かめる
 - **AC-2（F2 の再発防止の芽）** コミットした wasm に絶対パスが入っていたら落ちる検査を、手元（`npm run check:all` に入るもの）か CI に置く
 - **AC-3（F9）** 変換済みキャッシュの「消す」「すべて消す」も、変換と同じロック（`withConversionLock`）を取れたときだけ消し、取れなかったら何も消さず、押した場所の近くに一時ファイルと同じ「実行中なので消せません」の文を出す。
@@ -59,7 +59,7 @@
 
 | 見たもの | 件数 | コマンド |
 |---|---|---|
-| `Masa1`・`.rustup`・`.cargo`・`/Users/`・`/home/` | 各 0 | `grep -aoF "<語>" src/wasm/pcv-wasm/pcv_wasm_bg.wasm \| wc -l` |
+| `<利用者名>`・`.rustup`・`.cargo`・`/Users/`・`/home/` | 各 0 | `grep -aoF "<語>" src/wasm/pcv-wasm/pcv_wasm_bg.wasm \| wc -l` |
 | 前の文字が英字でないドライブ名のパス | 0 | `LC_ALL=C.UTF-8 grep -aoP "(?<![A-Za-z])[A-Za-z]:[\\\\/][A-Za-z0-9_./\\\\-]{3,60}" … \| wc -l` |
 | （参考）元のシートの grep の形 | 4 | 4 件とも `http://` の末尾（`p://laszip.orgCOPC`・`p://www.landxml.org/…`・`p://www.w3.org/…` 2 件） |
 | `npm run check:wasm-paths` | OK | 終了コード 0 |
@@ -118,10 +118,40 @@
 - F-2（should）: 直した（a1be9e3）。`--help` から「and is the same from any folder」を消した
 - N-1（nit）: 直した（0d01b6a）。`encodedRustflagsWith` が既にある `CARGO_ENCODED_RUSTFLAGS`（無ければ `RUSTFLAGS`）の後ろに付け替えの指定を足す。テスト 3 件。何も設定していないときのフラグは前と同じで、`npm run build:wasm` は再ビルドせず（`Finished … in 0.08s`）、wasm の sha256 は `b570a9d4…c441` のまま
 - N-2（nit）: 直さない。消すのに失敗したとき一覧を読み直さないのは CM-F1 からある形で、利用者は「更新」で読み直せる。失敗の後に読み直すかは CM-F1 の形と合わせて決めることで、このタスクの AC の外のため
-- 前の wasm（`e0ff21b`）に新しい検査をかけると 75 件で落ちる。利用者名を渡さないと 57 件で、残りの 18 件は `Masa1` のフォルダ名の当たり（同じパスを、利用者名の前後の文字の範囲が違う文字列として別に数える。`findBuildMachinePaths(前の wasm, "")` と `(前の wasm, "Masa1")` で確かめた）
+- 前の wasm（`e0ff21b`）に新しい検査をかけると 75 件で落ちる。利用者名を渡さないと 57 件で、残りの 18 件は `<利用者名>` のフォルダ名の当たり（同じパスを、利用者名の前後の文字の範囲が違う文字列として別に数える。`findBuildMachinePaths(前の wasm, "")` と `(前の wasm, "<利用者名>")` で確かめた）
 
 ### 実装の記録 R3（2026-11-21、作業役。監査 R2 の指摘への対応）
 
 - F-3（should）: 直した（b84d8d7）。利用者名のフォルダを見ないのは、当たったパスの先頭が付け替えた根（`/pcv/`・`/cargo/`・`/rustc-sysroot/`・`/rustc/`・`/rust/deps/`）のときだけにした（`startsWithRemappedRoot`）。根の名前が途中のフォルダにあるだけのパス（`/mnt/pcv/someone/…`）は捕まえる。
   監査役の赤のテスト（`audit CM-F2 R2 red` の 4 件）を弱めずに入れた。直す前のコードでは 4 件落ち、直した後は `scripts/check-wasm-paths.test.mjs` の 46 件が全部通る（よくある利用者名 24 個でコミットした wasm に当たらないテストも含む）。`npm run check:wasm-paths` は OK
 - N-3（nit）: 8d067b3 のコミットメッセージの本文の「付け替えた根より後ろにある利用者名のフォルダは引き続き捕まえる」は、コードと逆だった。正しくは、8d067b3 は根より後ろの利用者名のフォルダを見ないようにした（実装の記録 R2 のとおり）。その後 b84d8d7 で、見ないのはパスの先頭が根のときだけにした。履歴は書き換えない（メインの決定）
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 の途中 | — | — | 作業役が止まった。「作業フォルダが違っても同じ wasm」は成り立たなかった（Cargo がクレートの識別の値を絶対パスから作る）。メインが AC から外した（ADR-0012 を覆さない側。上の「メインの決定」） |
+| R1 | ループ | APPROVE | F-1 [should] 利用者名を語の中のどこでも探すので、root・node などで誤って落ちる（赤のテスト）。F-2 [should] `--help` に外した性質が残った。N-1・N-2 [nit] |
+| R2・RP R1 | ループ | APPROVE | F-1・F-2・N-1 は直った。新しい F-3 [should]: 付け替えた根の名前がパスの途中にあるだけで例外になり、本物のパスを見逃す（赤のテスト）。メインの判断でマージ前に直させた。N-3 [nit] `8d067b3` のメッセージの本文がコードと逆（記録で訂正し、履歴は書き換えない） |
+| R3・RP R2 | ループ | APPROVE | F-3 は直った。パスの先頭が根のときだけ例外にした |
+| PR R1 | PR・CI | APPROVE | CI run 44856624147・44856680796 と Pages の build 44856680795 は緑。Linux では `build-wasm.mjs` が `/home/runner/work/…` から作り直し、検査は「no absolute path of the build machine」。F-1 [should] この差分が文書に所有者の利用者名を書き足していた → メインが `<利用者名>` に置き換えた（`8d067b3` のコミットメッセージには残る）。N-1〜N-3 [nit] 下の残件 |
+
+PR の本文に当たる内容（PL-2 までの例外なので main に直接マージした。Draft PR #1 は Pages の build を走らせるためだけに開き、閉じた）:
+
+- 受け入れ条件: AC-1〜AC-5 ✓（根拠は実装の記録 R1〜R3。`npm run check:all` は全部 OK、1368 tests。e2e 6 passed）
+- 実装:
+  - `scripts/build-wasm.mjs`: 作業フォルダ・`CARGO_HOME`・sysroot を `--remap-path-prefix` で `/pcv`・`/cargo`・`/rustc-sysroot` に付け替える
+  - `scripts/check-wasm-paths.mjs`: check:all・ci.yml・pages.yml で走る
+  - `src/app/storage-cleanup.ts` の `removeStorageUnlessConverting`: 一時ファイルと変換済みキャッシュを、変換のロックの中でだけ消す
+  - エラーの見出し「保存領域のエラー」（`GpuErrorSource` の `"storage"`）
+- 再発防止:
+  - よくある利用者名 24 個のテスト、見逃す側の赤のテスト
+  - AGENTS.md の決まり2つ（環境から読む値は別の値でもテストし、例外を足したら見逃す側のテストも置く。AC が途中で直ったら、外した性質の語で差分を grep する）
+- 残件:
+  - 所有者の確認: 上の「確かめ方」の手順（実際の変換中の「すべて消す」）。「保存領域のエラー」の見出しは画面では未確認（テストだけ）
+  - N-2（ループ）: 消すのに失敗したとき、一覧を読み直さない（CM-F1 からある形）
+  - PR 監査の N-1: 文字列が区切りなしに隣り合うと、利用者名の例外の判定が逆になりうる（今の wasm では起きない。主な網は `/home/`・ドライブ名の検査）
+  - PR 監査の N-2: `CARGO_ENCODED_RUSTFLAGS` を必ず設定するので、将来 `.cargo/config.toml` に wasm の rustflags を足しても効かない
+  - PR 監査の N-3: `CARGO_HOME` が空の文字列のときは既定に落ちない
+  - 再現できるビルドは、要るようになったら ADR-0012 の改訂として所有者に上げる
+  - 公開のリポジトリの既存の文書（main の 12 ファイル）にも所有者の利用者名がある。扱いは所有者の判断を待つ
