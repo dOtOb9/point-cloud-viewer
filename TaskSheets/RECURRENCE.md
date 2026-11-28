@@ -237,7 +237,7 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 - RP-F3（nit）: ADR-0022 の突き合わせを両方向にした。`interface Failures` の中身の行が、ADR とコードで同じ（数も中身も）であることを確かめる（"interface Failures has the same members in the ADR and in src/app/tea.ts, both ways"）
 - 根本原因（RP-F1）: Windows のこの PC で、ファイルを文字列で読むテストの改行の形を考えなかった。作業ツリーの ADR が LF だったので手元では通った。仕組み: 決まりには足さず、ファイルを読むテストは読んだ直後に改行をそろえる形を `adr-shape.test.ts` に置いた（今ある、Markdown を読む新しいテストはこれだけ）
 
-## PL-1（2026-11-21、監査: R2 で APPROVE）
+## PL-1（2026-11-21、監査: R2 で APPROVE、再発防止: RP R1 で APPROVE）
 
 | 指摘 | 重さ | 根本原因 | 防ぐ仕組み（種類: テスト / lint / CI / スクリプト / 決まり / 注意） | 置いた場所・コミット |
 |---|---|---|---|---|

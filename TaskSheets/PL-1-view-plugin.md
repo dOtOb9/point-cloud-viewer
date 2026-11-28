@@ -155,3 +155,36 @@
 | F-4 [nit] `useCopcViewer.ts` に `useEffect(() => syncViewWithStats(…))` が増えた | 直さない（コーディネーターの指示。PL-3 以降で片付ける） | ― |
 
 - メインの決定: `src/renderer/view-presets.ts` の `VIEW_PRESET_LABELS` は残す（視点の名前の二重持ちは、メインが PLAN の後のタスクに起こす）
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | CHANGES_REQUESTED | F-1 [must] `layers`・`view` の購読が、activate の失敗・deactivate のときに残る（監査役の赤のテスト2件）。F-2 [should] 投影をストアに残した判断が ADR-0023 にだけあり、ADR-0022 の「移行」と食い違う。F-3・F-4 [nit] |
+| R2 | ループ | APPROVE | ホストが id ごとに購読を外す（2度呼んでも安全、止まったプラグインは購読できない、ほかのプラグインの購読は残る）。ADR を直した。F-4 はメインの判断で PL-3 以降へ |
+| RP R1 | ループ | APPROVE | `src/core/plugin-host-lifecycle.test.ts`（R1 のホストに戻すと6件落ち、口を足すと網羅のテストが落ちることを監査役が再現した）。AGENTS.md に2行 |
+| PR R1 | PR・CI | APPROVE | CI run 44856486520 は緑（invariants・rust・frontend・e2e・build）。警告は main と同じ。監査役が 375px・1280px を撮り直した。F-1 [should] 下の「後のタスク」へ。F-2・F-3 [nit] 下の「訂正」 |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件: AC-1〜AC-10 ✓（根拠は「実装の記録 R1・R2」。`npm run check:all` は全部 OK、112 files・1370 tests）
+- 実装: 視点を組み込みプラグイン `pcv.view`（`src/plugins/view/`）に移した。
+  - 投影の正本はビューアごとのホストの文脈（`ViewContext.state`）で、Model はその写し
+  - ホストに足したもの: `layers`・`view` の口、リボンとショートカットの `enabled`（`setEnabled`）、ダイアログの幅・フッター・`onClose`、プラグインごとの購読の片付け
+  - TEA の update が投げたら、その Msg を捨てて報告し、残りの処理を続ける
+- 残件:
+  - 実機（GPU・Tauri・Android）は未確認（上の「所有者の確認手順」）
+  - 後のタスク（PLAN の F13・F14）:
+    - `useCopcViewer.ts` の `syncViewWithLayers`・`syncViewWithStats` の useEffect（ループの F-4）
+    - 「レイヤーの一覧 → 文脈 → ボタン」の継ぎ目を見る自動テストが無い（PR 監査の F-1。e2e の開くテストに「`view-button` が押せるようになり、押すとダイアログが出る」を足す）
+    - 視点の名前と型の二重持ち（`src/renderer/view-presets.ts` の `VIEW_PRESET_LABELS` はテストだけが使う。`ProjectionMode`・`ViewPresetId`・`ViewState` が plugin-api とレンダラ・`src/app/view.ts` にある）
+  - 既知の nit:
+    - StrictMode で activate し直した後、古い PluginHost からも subscribe できる（次の deactivate で外れる）
+    - 375px のステータスバーの右端の文が切れかけている（base と同じ）
+
+訂正（PR 監査の F-2・F-3、メインが記す）:
+
+- 実装の記録 R1 の「消したテストの行き先」の表の名前のずれ:
+  - "TP-1 F-10: without a point-cloud layer (only measurement layers left) every view command does nothing" の実際の名前は "…(only measurements left)…"（`src/plugins/view/model.test.ts`）
+  - "syncViewEnabled puts the answer into the context" は "syncViewWithLayers puts the answer into the context" に名前を変えた（表の「同じ名前」はこの1件には当たらない）
+- 実装の記録 R1 に書いた画像のフォルダ（`shots-base\`・`shots-after\`）は、PR 監査の時点で空だった。代わりに PR 監査の監査役が作業後の画面を撮り直した: `C:\Users\Masa1\AppData\Local\Temp\claude\65042131baae434c\5e501d87-7692-452d-a138-ba92ad3bc8f2\scratchpad\pr-audit-shots\`（これも消えうる）
