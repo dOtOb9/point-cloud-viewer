@@ -44,7 +44,7 @@
 
 ### 実装の記録 R1（2026-11-21、作業役）
 
-コミット: `e4819e2`（F2）、`f28726d`（F10）、`710f528`（F9）。
+コミット: `2ced692`（F2）、`70e68fe`（F10）、`1c4bef2`（F9）。
 
 #### F2（AC-1・AC-2）
 
@@ -55,7 +55,7 @@
   `check:all`・`ci.yml` の frontend（コミットした wasm）・`pages.yml`（作った wasm）で走る
 - 再現できるビルドは求めない（上の「メインの決定」）。同じフォルダ・同じ共有の target で作り直すと同じ sha256 だった（`b570a9d42de071031d7311a580f0cb9968aac8b31dc7b7a0a2ebb8e02327c441`、2 回）
 
-確かめたこと（コミットした wasm、`e4819e2`）:
+確かめたこと（コミットした wasm、`2ced692`）:
 
 | 見たもの | 件数 | コマンド |
 |---|---|---|
@@ -63,7 +63,7 @@
 | 前の文字が英字でないドライブ名のパス | 0 | `LC_ALL=C.UTF-8 grep -aoP "(?<![A-Za-z])[A-Za-z]:[\\\\/][A-Za-z0-9_./\\\\-]{3,60}" … \| wc -l` |
 | （参考）元のシートの grep の形 | 4 | 4 件とも `http://` の末尾（`p://laszip.orgCOPC`・`p://www.landxml.org/…`・`p://www.w3.org/…` 2 件） |
 | `npm run check:wasm-paths` | OK | 終了コード 0 |
-| 前の wasm（`git show e0ff21b:src/wasm/pcv-wasm/pcv_wasm_bg.wasm`）に同じ検査 | 59 件で落ちる | `node scripts/check-wasm-paths.mjs <前の wasm>` が終了コード 1 |
+| 前の wasm（`git show cfcae6a:src/wasm/pcv-wasm/pcv_wasm_bg.wasm`）に同じ検査 | 59 件で落ちる | `node scripts/check-wasm-paths.mjs <前の wasm>` が終了コード 1 |
 
 - 付け替えた後の wasm に残る形: `/cargo\registry\src\…` 40、`/rustc-sysroot\lib/rustlib\…` 28、`/pcv\vendor\laz\…` 20、`/pcv\crates\pcv-core\…` 11、`/pcv\vendor\copc-writer\…` 6（パニックの場所の文字列）
 - CI の Linux で作る wasm: 付け替えは `CARGO_HOME`・sysroot・作業フォルダを実行時に読むので、`/home/runner/.cargo`・`/home/runner/.rustup/toolchains/…`・`/home/runner/work/…` も付け替わる見込み（推定、CI では未実行）。
@@ -113,18 +113,18 @@
 
 ### 実装の記録 R2（2026-11-21、作業役。監査 R1 の指摘への対応）
 
-- F-1（should）: 直した（f37bacf）。利用者名は `[\/]名前[\/]`（パスのフォルダ名）としてだけ探す。監査役の赤のテスト（`audit CM-F2 R1 red` の 2 件）を弱めずに入れた。
-  再発防止のテスト（8d067b3、よくある利用者名 24 個でコミットした wasm に当たらない）で、付け替えた根の中のフォルダ名（`/pcv\vendor\laz\src\…` の `src` など）と、Rust の配布物が付け替えた `/rustc/<hash>/library/std/…`・`/rust/deps/…` の中にも当たることが分かった。そのため、付け替えた根（`REMAPPED_ROOTS` と `/rustc/`・`/rust/deps/`）より後ろにある利用者名のフォルダは見ないようにした。付け替えた根と同じ名前の利用者（`pcv`・`cargo`・`rustc-sysroot`）は探さない（その場合も `/home/…`・ドライブ名の検査は効く）
-- F-2（should）: 直した（a1be9e3）。`--help` から「and is the same from any folder」を消した
-- N-1（nit）: 直した（0d01b6a）。`encodedRustflagsWith` が既にある `CARGO_ENCODED_RUSTFLAGS`（無ければ `RUSTFLAGS`）の後ろに付け替えの指定を足す。テスト 3 件。何も設定していないときのフラグは前と同じで、`npm run build:wasm` は再ビルドせず（`Finished … in 0.08s`）、wasm の sha256 は `b570a9d4…c441` のまま
+- F-1（should）: 直した（7eaeb61）。利用者名は `[\/]名前[\/]`（パスのフォルダ名）としてだけ探す。監査役の赤のテスト（`audit CM-F2 R1 red` の 2 件）を弱めずに入れた。
+  再発防止のテスト（4e83c3f、よくある利用者名 24 個でコミットした wasm に当たらない）で、付け替えた根の中のフォルダ名（`/pcv\vendor\laz\src\…` の `src` など）と、Rust の配布物が付け替えた `/rustc/<hash>/library/std/…`・`/rust/deps/…` の中にも当たることが分かった。そのため、付け替えた根（`REMAPPED_ROOTS` と `/rustc/`・`/rust/deps/`）より後ろにある利用者名のフォルダは見ないようにした。付け替えた根と同じ名前の利用者（`pcv`・`cargo`・`rustc-sysroot`）は探さない（その場合も `/home/…`・ドライブ名の検査は効く）
+- F-2（should）: 直した（d58a693）。`--help` から「and is the same from any folder」を消した
+- N-1（nit）: 直した（fb5aada）。`encodedRustflagsWith` が既にある `CARGO_ENCODED_RUSTFLAGS`（無ければ `RUSTFLAGS`）の後ろに付け替えの指定を足す。テスト 3 件。何も設定していないときのフラグは前と同じで、`npm run build:wasm` は再ビルドせず（`Finished … in 0.08s`）、wasm の sha256 は `b570a9d4…c441` のまま
 - N-2（nit）: 直さない。消すのに失敗したとき一覧を読み直さないのは CM-F1 からある形で、利用者は「更新」で読み直せる。失敗の後に読み直すかは CM-F1 の形と合わせて決めることで、このタスクの AC の外のため
-- 前の wasm（`e0ff21b`）に新しい検査をかけると 75 件で落ちる。利用者名を渡さないと 57 件で、残りの 18 件は `<利用者名>` のフォルダ名の当たり（同じパスを、利用者名の前後の文字の範囲が違う文字列として別に数える。`findBuildMachinePaths(前の wasm, "")` と `(前の wasm, "<利用者名>")` で確かめた）
+- 前の wasm（`cfcae6a`）に新しい検査をかけると 75 件で落ちる。利用者名を渡さないと 57 件で、残りの 18 件は `<利用者名>` のフォルダ名の当たり（同じパスを、利用者名の前後の文字の範囲が違う文字列として別に数える。`findBuildMachinePaths(前の wasm, "")` と `(前の wasm, "<利用者名>")` で確かめた）
 
 ### 実装の記録 R3（2026-11-21、作業役。監査 R2 の指摘への対応）
 
-- F-3（should）: 直した（b84d8d7）。利用者名のフォルダを見ないのは、当たったパスの先頭が付け替えた根（`/pcv/`・`/cargo/`・`/rustc-sysroot/`・`/rustc/`・`/rust/deps/`）のときだけにした（`startsWithRemappedRoot`）。根の名前が途中のフォルダにあるだけのパス（`/mnt/pcv/someone/…`）は捕まえる。
+- F-3（should）: 直した（631f4d3）。利用者名のフォルダを見ないのは、当たったパスの先頭が付け替えた根（`/pcv/`・`/cargo/`・`/rustc-sysroot/`・`/rustc/`・`/rust/deps/`）のときだけにした（`startsWithRemappedRoot`）。根の名前が途中のフォルダにあるだけのパス（`/mnt/pcv/someone/…`）は捕まえる。
   監査役の赤のテスト（`audit CM-F2 R2 red` の 4 件）を弱めずに入れた。直す前のコードでは 4 件落ち、直した後は `scripts/check-wasm-paths.test.mjs` の 46 件が全部通る（よくある利用者名 24 個でコミットした wasm に当たらないテストも含む）。`npm run check:wasm-paths` は OK
-- N-3（nit）: 8d067b3 のコミットメッセージの本文の「付け替えた根より後ろにある利用者名のフォルダは引き続き捕まえる」は、コードと逆だった。正しくは、8d067b3 は根より後ろの利用者名のフォルダを見ないようにした（実装の記録 R2 のとおり）。その後 b84d8d7 で、見ないのはパスの先頭が根のときだけにした。履歴は書き換えない（メインの決定）
+- N-3（nit）: 4e83c3f のコミットメッセージの本文の「付け替えた根より後ろにある利用者名のフォルダは引き続き捕まえる」は、コードと逆だった。正しくは、4e83c3f は根より後ろの利用者名のフォルダを見ないようにした（実装の記録 R2 のとおり）。その後 631f4d3 で、見ないのはパスの先頭が根のときだけにした。履歴は書き換えない（メインの決定）
 
 ### 監査の記録
 
@@ -132,9 +132,9 @@
 |---|---|---|---|
 | R1 の途中 | — | — | 作業役が止まった。「作業フォルダが違っても同じ wasm」は成り立たなかった（Cargo がクレートの識別の値を絶対パスから作る）。メインが AC から外した（ADR-0012 を覆さない側。上の「メインの決定」） |
 | R1 | ループ | APPROVE | F-1 [should] 利用者名を語の中のどこでも探すので、root・node などで誤って落ちる（赤のテスト）。F-2 [should] `--help` に外した性質が残った。N-1・N-2 [nit] |
-| R2・RP R1 | ループ | APPROVE | F-1・F-2・N-1 は直った。新しい F-3 [should]: 付け替えた根の名前がパスの途中にあるだけで例外になり、本物のパスを見逃す（赤のテスト）。メインの判断でマージ前に直させた。N-3 [nit] `8d067b3` のメッセージの本文がコードと逆（記録で訂正し、履歴は書き換えない） |
+| R2・RP R1 | ループ | APPROVE | F-1・F-2・N-1 は直った。新しい F-3 [should]: 付け替えた根の名前がパスの途中にあるだけで例外になり、本物のパスを見逃す（赤のテスト）。メインの判断でマージ前に直させた。N-3 [nit] `4e83c3f` のメッセージの本文がコードと逆（記録で訂正し、履歴は書き換えない） |
 | R3・RP R2 | ループ | APPROVE | F-3 は直った。パスの先頭が根のときだけ例外にした |
-| PR R1 | PR・CI | APPROVE | CI run 44856624147・44856680796 と Pages の build 44856680795 は緑。Linux では `build-wasm.mjs` が `/home/runner/work/…` から作り直し、検査は「no absolute path of the build machine」。F-1 [should] この差分が文書に所有者の利用者名を書き足していた → メインが `<利用者名>` に置き換えた（`8d067b3` のコミットメッセージには残る）。N-1〜N-3 [nit] 下の残件 |
+| PR R1 | PR・CI | APPROVE | CI run 44856624147・44856680796 と Pages の build 44856680795 は緑。Linux では `build-wasm.mjs` が `/home/runner/work/…` から作り直し、検査は「no absolute path of the build machine」。F-1 [should] この差分が文書に所有者の利用者名を書き足していた → メインが `<利用者名>` に置き換えた（`4e83c3f` のコミットメッセージには残る）。N-1〜N-3 [nit] 下の残件 |
 
 PR の本文に当たる内容（PL-2 までの例外なので main に直接マージした。Draft PR #1 は Pages の build を走らせるためだけに開き、閉じた）:
 
