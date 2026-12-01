@@ -3,9 +3,13 @@ import { WebSource, type WorkerLike } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 import type { SectionLineRequest } from "./section-line";
 import type { SectionLineInput } from "./section-profile";
+import type { RasterExportRequest, RasterExportResult } from "./raster";
 
 const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
 vi.mock("./download", () => download);
+
+const dialog = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -29,6 +33,7 @@ function makeSource(): { source: WebSource; worker: FakeWorker } {
 
 const LINE: SectionLineInput = { a: [0, 0, 0], b: [10, 0, 0], up: [0, 0, 1] };
 const SECTION_REQUEST = {} as SectionLineRequest;
+const REQUEST = { cellSize: 1, value: "zMean", groundOnly: false, tiff: "colored", range: null } as unknown as RasterExportRequest;
 
 describe("WebSource.tools.cancel", () => {
   it("sends the Worker's cancel for the running tool", () => {
@@ -51,5 +56,28 @@ describe("WebSource.tools.saveDtmFile", () => {
     const { source } = makeSource();
     await source.tools.saveDtmFile({ fileName: "地形-dtm.tif", path: null, downloadUrl: "blob:dtm" }, "geotiff");
     expect(download.startDownload).toHaveBeenCalledWith("blob:dtm", "地形-dtm.tif");
+  });
+});
+
+describe("WebSource GeoTIFF export", () => {
+  it("chooses the download without asking", async () => {
+    const { source } = makeSource();
+    expect(await source.tools.chooseGeoTiffDestination("地形-raster.tif")).toEqual({ kind: "download" });
+    expect(dialog.save).not.toHaveBeenCalled();
+  });
+
+  it("starts the download only after the export has finished", async () => {
+    const { source } = makeSource();
+    let finish: (result: RasterExportResult) => void = () => {};
+    const exported = vi.spyOn(source, "exportRasterGeoTiff").mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const options = { onProgress: () => {} };
+    const running = source.tools.exportRasterGeoTiff("pcv-file:0", REQUEST, { kind: "download" }, options);
+    await Promise.resolve();
+    expect(exported).toHaveBeenCalledWith("pcv-file:0", REQUEST, options);
+    expect(download.startDownload).not.toHaveBeenCalled();
+    finish({ width: 1, height: 1, warnings: [], path: null, download: { url: "blob:r", fileName: "a-raster.tif" } });
+    await running;
+    expect(download.startDownload).toHaveBeenCalledWith("blob:r", "a-raster.tif");
+    expect(dialog.save).not.toHaveBeenCalled();
   });
 });

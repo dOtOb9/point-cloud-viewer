@@ -16,17 +16,12 @@ import {
   type RasterContext,
 } from "./raster-window";
 
-const tauri = vi.hoisted(() => ({
-  exportRasterGeoTiff: vi.fn(),
-  chooseGeoTiffDestination: vi.fn(),
-  saveToolFile: vi.fn(async () => {}),
-}));
-vi.mock("../datasource/tauri", () => tauri);
-
 const backend = {
   openRasterPreview: vi.fn(),
   renderRasterPreview: vi.fn(),
   closeRasterPreview: vi.fn(async () => {}),
+  chooseGeoTiffDestination: vi.fn(),
+  exportRasterGeoTiff: vi.fn(),
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -218,7 +213,7 @@ describe("changeRasterSettings", () => {
   });
 });
 
-describe("exportRaster (desktop)", () => {
+describe("exportRaster", () => {
   async function opened(): Promise<Harness> {
     backend.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
     backend.renderRasterPreview.mockResolvedValueOnce(image(3, 8));
@@ -227,18 +222,21 @@ describe("exportRaster (desktop)", () => {
     return h;
   }
 
-  it("asks where to save, exports with the preview's range, and copies the file there", async () => {
+  const TO_FILE = { kind: "file", path: "C:/out/x.tif" } as const;
+
+  it("asks for the destination first, then exports with the preview's range to that destination", async () => {
     const h = await opened();
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce("C:/out/x.tif");
-    tauri.exportRasterGeoTiff.mockResolvedValueOnce({ width: 5, height: 4, warnings: ["座標系がありません"], path: "tmp.tif", download: null });
+    backend.chooseGeoTiffDestination.mockResolvedValueOnce(TO_FILE);
+    backend.exportRasterGeoTiff.mockResolvedValueOnce({ width: 5, height: 4, warnings: ["座標系がありません"], path: "tmp.tif", download: null });
     await exportRaster(h.ctx);
-    expect(tauri.chooseGeoTiffDestination).toHaveBeenCalledWith("地形-raster.tif");
-    expect(tauri.exportRasterGeoTiff).toHaveBeenCalledWith(
+    expect(backend.chooseGeoTiffDestination).toHaveBeenCalledWith("地形-raster.tif");
+    expect(backend.exportRasterGeoTiff).toHaveBeenCalledWith(
       "a.copc.laz",
       { cellSize: 1, value: "rgbMean", groundOnly: false, tiff: "colored", range: [3, 8] },
+      TO_FILE,
       expect.anything(),
     );
-    expect(tauri.saveToolFile).toHaveBeenCalledWith("tmp.tif", "C:/out/x.tif");
+    expect(backend.chooseGeoTiffDestination.mock.invocationCallOrder[0]).toBeLessThan(backend.exportRasterGeoTiff.mock.invocationCallOrder[0]);
     expect(h.errors).toEqual([["座標系がありません", "tool"]]);
     expect(h.ctx.getState().exported?.width).toBe(5);
     expect(h.progresses[0]).toEqual({ title: "ラスタ化の書き出し（地形.copc.laz）", pointsRead: 0, totalPoints: 0 });
@@ -246,35 +244,51 @@ describe("exportRaster (desktop)", () => {
     expect(h.ctx.tools.toolLock.running).toBe(false);
   });
 
-  it("does nothing when the save dialog is closed", async () => {
+  it("shows the export's progress as it comes", async () => {
     const h = await opened();
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce(null);
+    backend.chooseGeoTiffDestination.mockResolvedValueOnce({ kind: "download" });
+    backend.exportRasterGeoTiff.mockImplementationOnce(async (_path, _request, _destination, options) => {
+      options.onProgress({ pointsRead: 5, totalPoints: 20 });
+      return { width: 1, height: 1, warnings: [], path: null, download: { url: "blob:r", fileName: "地形-raster.tif" } };
+    });
     await exportRaster(h.ctx);
-    expect(tauri.exportRasterGeoTiff).not.toHaveBeenCalled();
+    expect(h.progresses).toEqual([
+      { title: "ラスタ化の書き出し（地形.copc.laz）", pointsRead: 0, totalPoints: 0 },
+      { title: "ラスタ化の書き出し（地形.copc.laz）", pointsRead: 5, totalPoints: 20 },
+      null,
+    ]);
+  });
+
+  it("runs nothing and shows no progress when the destination is not chosen", async () => {
+    const h = await opened();
+    backend.chooseGeoTiffDestination.mockResolvedValueOnce(null);
+    await exportRaster(h.ctx);
+    expect(backend.exportRasterGeoTiff).not.toHaveBeenCalled();
     expect(h.progresses).toEqual([]);
+    expect(h.ctx.tools.toolLock.running).toBe(false);
+    expect(h.errors).toEqual([]);
   });
 
   it("sends the raw-value kind and no range-dependence to Rust", async () => {
     const h = await opened();
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, tiff: "values" });
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce("C:/out/x.tif");
-    tauri.exportRasterGeoTiff.mockResolvedValueOnce({ width: 1, height: 1, warnings: [], path: "t.tif", download: null });
+    backend.chooseGeoTiffDestination.mockResolvedValueOnce(TO_FILE);
+    backend.exportRasterGeoTiff.mockResolvedValueOnce({ width: 1, height: 1, warnings: [], path: "t.tif", download: null });
     await exportRaster(h.ctx);
-    expect(tauri.exportRasterGeoTiff.mock.calls[0][1]).toMatchObject({ tiff: "values" });
+    expect(backend.exportRasterGeoTiff.mock.calls[0][1]).toMatchObject({ tiff: "values" });
   });
 
   it("reports a failure and a cancel, and frees the tool lock", async () => {
     const h = await opened();
-    tauri.chooseGeoTiffDestination.mockResolvedValue("C:/out/x.tif");
-    tauri.exportRasterGeoTiff.mockRejectedValueOnce(new Error("ラスタが大きすぎます"));
+    backend.chooseGeoTiffDestination.mockResolvedValue(TO_FILE);
+    backend.exportRasterGeoTiff.mockRejectedValueOnce(new Error("ラスタが大きすぎます"));
     await exportRaster(h.ctx);
-    tauri.exportRasterGeoTiff.mockRejectedValueOnce(new Error("キャンセルされた"));
+    backend.exportRasterGeoTiff.mockRejectedValueOnce(new Error("キャンセルされた"));
     await exportRaster(h.ctx);
     expect(h.errors).toEqual([
       ["ラスタが大きすぎます", "tool"],
       ["ラスタ化の書き出し（地形.copc.laz）をキャンセルしました", "tool"],
     ]);
-    expect(tauri.saveToolFile).not.toHaveBeenCalled();
     expect(h.ctx.tools.toolLock.running).toBe(false);
     expect(h.ctx.getState().exported).toBeNull();
   });
@@ -283,7 +297,7 @@ describe("exportRaster (desktop)", () => {
     const h = await opened();
     h.ctx.tools.toolLock.running = true;
     await exportRaster(h.ctx);
-    expect(tauri.chooseGeoTiffDestination).not.toHaveBeenCalled();
+    expect(backend.chooseGeoTiffDestination).not.toHaveBeenCalled();
     expect(h.errors).toHaveLength(1);
   });
 });

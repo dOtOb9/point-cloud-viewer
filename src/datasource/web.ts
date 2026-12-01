@@ -724,6 +724,12 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
     openRasterPreview: (path) => source.openRasterPreview(path),
     renderRasterPreview: (sessionId, request) => source.renderRasterPreview(sessionId, request),
     closeRasterPreview: (sessionId) => source.closeRasterPreview(sessionId),
+    chooseGeoTiffDestination: async () => ({ kind: "download" }),
+    exportRasterGeoTiff: async (path, request, _destination, options) => {
+      const result = await source.exportRasterGeoTiff(path, request, options);
+      if (result.download) startDownload(result.download.url, result.download.fileName);
+      return result;
+    },
     cancel: () => source.cancelConversion(),
   };
 }

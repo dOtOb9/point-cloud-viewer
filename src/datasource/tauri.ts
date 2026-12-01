@@ -4,7 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome, SaveDestination } from "./DataSource";
 import { basenameOfPath } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import {
@@ -388,7 +388,7 @@ interface RasterExportDto {
   warnings: string[];
 }
 
-export async function exportRasterGeoTiff(
+async function exportRasterGeoTiff(
   path: string,
   request: RasterExportRequest,
   options?: ToolOptions,
@@ -403,14 +403,14 @@ export async function exportRasterGeoTiff(
   });
 }
 
-export async function chooseGeoTiffDestination(suggestedName: string): Promise<string | null> {
+async function chooseGeoTiffDestination(suggestedName: string): Promise<string | null> {
   return await saveFileDialog({
     defaultPath: suggestedName,
     filters: [{ name: "GeoTIFF", extensions: ["tif", "tiff"] }],
   });
 }
 
-export async function saveToolFile(sourcePath: string, destination: string): Promise<void> {
+async function saveToolFile(sourcePath: string, destination: string): Promise<void> {
   await invoke("save_tool_file", { source: sourcePath, destination });
 }
 
@@ -489,6 +489,22 @@ async function saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void> {
   await saveToolFile(file.path, destination);
 }
 
+async function chooseGeoTiffFileDestination(suggestedName: string): Promise<SaveDestination | null> {
+  const path = await chooseGeoTiffDestination(suggestedName);
+  return path === null ? null : { kind: "file", path };
+}
+
+async function exportRasterGeoTiffTo(
+  path: string,
+  request: RasterExportRequest,
+  destination: SaveDestination,
+  options: ToolOptions,
+): Promise<RasterExportResult> {
+  const result = await exportRasterGeoTiff(path, request, options);
+  if (result.path && destination.kind === "file") await saveToolFile(result.path, destination.path);
+  return result;
+}
+
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
@@ -501,5 +517,7 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   openRasterPreview,
   renderRasterPreview,
   closeRasterPreview,
+  chooseGeoTiffDestination: chooseGeoTiffFileDestination,
+  exportRasterGeoTiff: exportRasterGeoTiffTo,
   cancel: cancelLasConversionAndLogFailure,
 };

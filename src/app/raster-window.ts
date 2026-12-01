@@ -1,18 +1,10 @@
-import { chooseGeoTiffDestination, exportRasterGeoTiff as tauriExportRasterGeoTiff, saveToolFile } from "../datasource/tauri";
-import { WebSource } from "../datasource/web";
 import type { DataSource } from "../datasource/DataSource";
-import {
-  exportRangeOf,
-  type RasterExportResult,
-  type RasterPreviewSession,
-  type RasterRequest,
-} from "../datasource/raster";
+import { exportRangeOf, type RasterPreviewSession, type RasterRequest } from "../datasource/raster";
 import { findLayer, isMeasureLayer, type ViewerLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";
 import { lengthUnitsFor, type DisplayUnit } from "../state/units";
 import { CLOSED_RASTER_WINDOW, DEFAULT_RASTER_SETTINGS, type RasterSettings, type RasterWindowState } from "../state/raster-window";
-import { cancelTool, type PointCloudToolsContext } from "./point-cloud-tools";
-import { startDownload } from "../datasource/download";
+import { cancelTool, toolOptionsFor, type PointCloudToolsContext } from "./point-cloud-tools";
 
 export { cancelTool };
 
@@ -129,29 +121,15 @@ export async function exportRaster(ctx: RasterContext): Promise<void> {
   const exportRequest = { ...request, tiff: state.settings.tiff, range: exportRangeOf(state.image) };
   const baseName = layer.name.replace(/(\.copc)?\.laz$/i, "");
 
-  let destination: string | null = null;
-  if (!(source instanceof WebSource)) {
-    destination = await chooseGeoTiffDestination(`${baseName}-raster.tif`);
-    if (destination === null) return;
-  }
+  const destination = await source.tools.chooseGeoTiffDestination(`${baseName}-raster.tif`);
+  if (destination === null) return;
 
   const title = `ラスタ化の書き出し（${layer.name}）`;
   tools.toolLock.running = true;
   tools.setToolProgress({ title, pointsRead: 0, totalPoints: 0 });
   try {
-    const options = {
-      tempDir: tools.tempDir,
-      onProgress: (p: { pointsRead: number; totalPoints: number }) =>
-        tools.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints }),
-    };
-    let result: RasterExportResult;
-    if (source instanceof WebSource) {
-      result = await source.exportRasterGeoTiff(layer.sourcePath, exportRequest, options);
-      if (result.download) startDownload(result.download.url, result.download.fileName);
-    } else {
-      result = await tauriExportRasterGeoTiff(layer.sourcePath, exportRequest, options);
-      if (result.path && destination) await saveToolFile(result.path, destination);
-    }
+    const options = toolOptionsFor(tools, (p) => tools.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints }));
+    const result = await source.tools.exportRasterGeoTiff(layer.sourcePath, exportRequest, destination, options);
     for (const warning of result.warnings) tools.reportError(warning, "tool");
     const now = ctx.getState();
     if (now.exported?.download) URL.revokeObjectURL(now.exported.download.url);

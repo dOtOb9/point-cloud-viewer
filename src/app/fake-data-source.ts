@@ -20,6 +20,8 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
       openRasterPreview: notExpected("tools.openRasterPreview"),
       renderRasterPreview: notExpected("tools.renderRasterPreview"),
       closeRasterPreview: notExpected("tools.closeRasterPreview"),
+      chooseGeoTiffDestination: notExpected("tools.chooseGeoTiffDestination"),
+      exportRasterGeoTiff: notExpected("tools.exportRasterGeoTiff"),
       cancel: notExpected("tools.cancel"),
       ...tools,
     },

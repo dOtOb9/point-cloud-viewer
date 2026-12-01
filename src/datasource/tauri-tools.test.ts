@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TauriSource } from "./tauri";
+import type { RasterExportRequest } from "./raster";
 
 const core = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: unknown) => Promise<unknown>>(async () => undefined),
@@ -13,7 +14,10 @@ const dialog = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  core.invoke.mockImplementation(async () => undefined);
+});
 
 function invokedCommands(): string[] {
   return core.invoke.mock.calls.map((call) => call[0]);
@@ -64,5 +68,44 @@ describe("TauriSource.tools.saveDtmFile", () => {
     await new TauriSource().tools.saveDtmFile({ fileName: "a.tif", path: null, downloadUrl: "blob:x" }, "geotiff");
     expect(dialog.save).not.toHaveBeenCalled();
     expect(core.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("TauriSource GeoTIFF export", () => {
+  const REQUEST = { cellSize: 1, value: "zMean", groundOnly: false, tiff: "colored", range: null } as unknown as RasterExportRequest;
+
+  function rasterizeAnswers(): void {
+    core.invoke.mockImplementation(async (command) =>
+      command === "rasterize_copc" ? { geotiff_path: "C:/tmp/pcv-tools/r.tif", width: 5, height: 4, warnings: [] } : undefined,
+    );
+  }
+
+  it("asks where to save with the save dialog", async () => {
+    dialog.save.mockResolvedValueOnce("D:/out/r.tif");
+    expect(await new TauriSource().tools.chooseGeoTiffDestination("地形-raster.tif")).toEqual({ kind: "file", path: "D:/out/r.tif" });
+    expect(dialog.save.mock.calls[0][0]).toMatchObject({ defaultPath: "地形-raster.tif" });
+    expect(core.invoke).not.toHaveBeenCalled();
+  });
+
+  it("gives no destination when the dialog is closed", async () => {
+    dialog.save.mockResolvedValueOnce(null);
+    expect(await new TauriSource().tools.chooseGeoTiffDestination("地形-raster.tif")).toBeNull();
+  });
+
+  it("writes the GeoTIFF first, then copies it to the chosen file", async () => {
+    rasterizeAnswers();
+    const result = await new TauriSource().tools.exportRasterGeoTiff("a.copc.laz", REQUEST, { kind: "file", path: "D:/out/r.tif" }, { tempDir: "D:/scratch" });
+    expect(invokedCommands()).toEqual(["rasterize_copc", "save_tool_file"]);
+    expect(core.invoke.mock.calls[0][1]).toEqual({ path: "a.copc.laz", options: REQUEST, tempDir: "D:/scratch" });
+    expect(core.invoke.mock.calls[1][1]).toEqual({ source: "C:/tmp/pcv-tools/r.tif", destination: "D:/out/r.tif" });
+    expect(result).toEqual({ width: 5, height: 4, warnings: [], path: "C:/tmp/pcv-tools/r.tif", download: null });
+  });
+
+  it("copies nothing when writing fails", async () => {
+    core.invoke.mockRejectedValueOnce(new Error("ラスタが大きすぎます"));
+    await expect(
+      new TauriSource().tools.exportRasterGeoTiff("a.copc.laz", REQUEST, { kind: "file", path: "D:/out/r.tif" }, {}),
+    ).rejects.toThrow("ラスタが大きすぎます");
+    expect(invokedCommands()).toEqual(["rasterize_copc"]);
   });
 });

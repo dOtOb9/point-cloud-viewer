@@ -4,7 +4,7 @@ import type { SectionGroundLine, SectionLineRequest } from "./section-line";
 import type { SectionLineInput, SectionPoints } from "./section-profile";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
-import type { RasterPreviewImage, RasterPreviewSession, RasterRequest } from "./raster";
+import type { RasterExportRequest, RasterExportResult, RasterPreviewImage, RasterPreviewSession, RasterRequest } from "./raster";
 
 export interface CrsInfo {
   epsg?: number;
@@ -63,6 +63,8 @@ export type PrepareOutcome =
   | { kind: "failed"; summary: string; details: string }
   | { kind: "cancelled" };
 
+export type SaveDestination = { kind: "download" } | { kind: "file"; path: string };
+
 export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
   computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
@@ -75,6 +77,8 @@ export interface PointCloudToolBackend {
   openRasterPreview(path: string): Promise<RasterPreviewSession>;
   renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage>;
   closeRasterPreview(sessionId: number): Promise<void>;
+  chooseGeoTiffDestination(suggestedName: string): Promise<SaveDestination | null>;
+  exportRasterGeoTiff(path: string, request: RasterExportRequest, destination: SaveDestination, options: ToolOptions): Promise<RasterExportResult>;
   cancel(): void;
 }
 
