@@ -241,7 +241,7 @@ impl<R: Read + Seek + Send> CopcFile<R> {
     }
 }
 
-const LAS_FORMATS_WITH_RGB: [u8; 2] = [7, 8];
+const COPC_FORMATS_WITH_RGB: [u8; 2] = [7, 8];
 
 fn build_cloud_info<R>(reader: &CopcReader<R>, crs: CrsInfo) -> CloudInfo
 where
@@ -259,7 +259,7 @@ where
             header.z_scale_factor,
         ],
         offset: [header.x_offset, header.y_offset, header.z_offset],
-        has_color: LAS_FORMATS_WITH_RGB.contains(&point_format_id),
+        has_color: COPC_FORMATS_WITH_RGB.contains(&point_format_id),
         crs,
     }
 }
