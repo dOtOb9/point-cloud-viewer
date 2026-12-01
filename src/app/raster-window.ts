@@ -1,17 +1,9 @@
-import {
-  chooseGeoTiffDestination,
-  closeRasterPreview as tauriCloseRasterPreview,
-  exportRasterGeoTiff as tauriExportRasterGeoTiff,
-  openRasterPreview as tauriOpenRasterPreview,
-  renderRasterPreview as tauriRenderRasterPreview,
-  saveToolFile,
-} from "../datasource/tauri";
+import { chooseGeoTiffDestination, exportRasterGeoTiff as tauriExportRasterGeoTiff, saveToolFile } from "../datasource/tauri";
 import { WebSource } from "../datasource/web";
 import type { DataSource } from "../datasource/DataSource";
 import {
   exportRangeOf,
   type RasterExportResult,
-  type RasterPreviewImage,
   type RasterPreviewSession,
   type RasterRequest,
 } from "../datasource/raster";
@@ -54,17 +46,9 @@ function pointCloudLayer(ctx: RasterContext, layerId: string | null): ViewerLaye
   return layer && !isMeasureLayer(layer) && layer.sourcePath !== undefined ? layer : null;
 }
 
-function openPreview(source: DataSource, path: string): Promise<RasterPreviewSession> {
-  return source instanceof WebSource ? source.openRasterPreview(path) : tauriOpenRasterPreview(path);
-}
-
-function renderPreview(source: DataSource, sessionId: number, request: RasterRequest): Promise<RasterPreviewImage> {
-  return source instanceof WebSource ? source.renderRasterPreview(sessionId, request) : tauriRenderRasterPreview(sessionId, request);
-}
-
 function closePreview(source: DataSource | null, sessionId: number): Promise<void> {
   if (source === null) return Promise.resolve();
-  return source instanceof WebSource ? source.closeRasterPreview(sessionId) : tauriCloseRasterPreview(sessionId);
+  return source.tools.closeRasterPreview(sessionId);
 }
 
 export async function openRasterWindow(ctx: RasterContext, layerId: string): Promise<void> {
@@ -78,7 +62,7 @@ export async function openRasterWindow(ctx: RasterContext, layerId: string): Pro
   ctx.setState({ ...CLOSED_RASTER_WINDOW, open: true, layerId, settings, busy: "opening" });
   let session: RasterPreviewSession;
   try {
-    session = await openPreview(source, layer.sourcePath);
+    session = await source.tools.openRasterPreview(layer.sourcePath);
   } catch (e) {
     ctx.tools.reportError(message(e), "tool");
     ctx.setState({ ...ctx.getState(), busy: null, error: message(e) });
@@ -102,7 +86,7 @@ async function redrawRasterPreview(ctx: RasterContext): Promise<void> {
   if (request === null) return;
   ctx.setState({ ...started, busy: "rendering", error: null });
   try {
-    const image = await renderPreview(source, started.session.id, request);
+    const image = await source.tools.renderRasterPreview(started.session.id, request);
     const now = ctx.getState();
     if (!now.open || now.settings !== started.settings) return;
     ctx.setState({ ...now, image, busy: null, error: null });

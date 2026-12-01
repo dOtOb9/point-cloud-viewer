@@ -4,6 +4,7 @@ import type { SectionGroundLine, SectionLineRequest } from "./section-line";
 import type { SectionLineInput, SectionPoints } from "./section-profile";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
+import type { RasterPreviewImage, RasterPreviewSession, RasterRequest } from "./raster";
 
 export interface CrsInfo {
   epsg?: number;
@@ -71,6 +72,9 @@ export interface PointCloudToolBackend {
   dtmCopc(path: string, request: DtmRequest, options: ToolOptions): Promise<DtmResult>;
   saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void>;
   readSectionProfile(cloudId: number, line: SectionLineInput, cap: number): Promise<SectionPoints>;
+  openRasterPreview(path: string): Promise<RasterPreviewSession>;
+  renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage>;
+  closeRasterPreview(sessionId: number): Promise<void>;
   cancel(): void;
 }
 

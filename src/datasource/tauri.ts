@@ -363,17 +363,17 @@ interface RasterPreviewOpenDto extends RasterPreviewInfo {
   id: number;
 }
 
-export async function openRasterPreview(path: string): Promise<RasterPreviewSession> {
+async function openRasterPreview(path: string): Promise<RasterPreviewSession> {
   const dto = await invoke<RasterPreviewOpenDto>("raster_preview_open", { path });
   return { id: dto.id, info: { heldPoints: dto.heldPoints, depth: dto.depth, truncated: dto.truncated } };
 }
 
-export async function renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage> {
+async function renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage> {
   const buffer = await invoke<ArrayBuffer>("raster_preview_render", { id: sessionId, options: request });
   return decodePreviewImage(buffer);
 }
 
-export async function closeRasterPreview(sessionId: number): Promise<void> {
+async function closeRasterPreview(sessionId: number): Promise<void> {
   try {
     await invoke("raster_preview_close", { id: sessionId });
   } catch (e) {
@@ -498,5 +498,8 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   dtmCopc,
   saveDtmFile,
   readSectionProfile,
+  openRasterPreview,
+  renderRasterPreview,
+  closeRasterPreview,
   cancel: cancelLasConversionAndLogFailure,
 };

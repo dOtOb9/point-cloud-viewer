@@ -721,6 +721,9 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
       if (file.downloadUrl !== null) startDownload(file.downloadUrl, file.fileName);
     },
     readSectionProfile: (cloudId, line, cap) => source.readSectionProfile(cloudId, line, cap),
+    openRasterPreview: (path) => source.openRasterPreview(path),
+    renderRasterPreview: (sessionId, request) => source.renderRasterPreview(sessionId, request),
+    closeRasterPreview: (sessionId) => source.closeRasterPreview(sessionId),
     cancel: () => source.cancelConversion(),
   };
 }

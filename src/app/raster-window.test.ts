@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DataSource } from "../datasource/DataSource";
 import type { RasterPreviewImage } from "../datasource/raster";
 import type { ViewerLayer } from "../state/layers";
 import { CLOSED_RASTER_WINDOW, type RasterWindowState } from "../state/raster-window";
 import type { DisplayUnit } from "../state/units";
 import type { ToolProgressState } from "./point-cloud-tools";
 import type { PointCloudToolsContext } from "./point-cloud-tools";
+import { fakeDataSource } from "./fake-data-source";
 import {
   changeRasterSettings,
   closeRasterWindow,
@@ -17,18 +17,17 @@ import {
 } from "./raster-window";
 
 const tauri = vi.hoisted(() => ({
-  openRasterPreview: vi.fn(),
-  renderRasterPreview: vi.fn(),
-  closeRasterPreview: vi.fn(async () => {}),
   exportRasterGeoTiff: vi.fn(),
   chooseGeoTiffDestination: vi.fn(),
   saveToolFile: vi.fn(async () => {}),
-  extractToCopc: vi.fn(),
-  mergeCopcs: vi.fn(),
-  computeSectionLine: vi.fn(),
-  cancelLasConversion: vi.fn(async () => {}),
 }));
 vi.mock("../datasource/tauri", () => tauri);
+
+const backend = {
+  openRasterPreview: vi.fn(),
+  renderRasterPreview: vi.fn(),
+  closeRasterPreview: vi.fn(async () => {}),
+};
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -68,7 +67,7 @@ function makeHarness(layer: ViewerLayer, display: DisplayUnit = "meter"): Harnes
   const states: RasterWindowState[] = [];
   let state = CLOSED_RASTER_WINDOW;
   const tools: PointCloudToolsContext = {
-    getSource: () => ({}) as DataSource,
+    getSource: () => fakeDataSource(backend),
     getLayersState: () => ({ layers: [layer], selectedLayerId: layer.id }),
     getViewUp: () => [0, 0, 1],
     extraSelectedIds: [],
@@ -116,12 +115,12 @@ describe("cell size", () => {
 
 describe("openRasterWindow", () => {
   it("reads the thinned points once, draws the first picture, and starts with RGB for a coloured layer", async () => {
-    tauri.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image());
+    backend.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
+    backend.renderRasterPreview.mockResolvedValueOnce(image());
     const h = makeHarness(layerOf(true));
     await openRasterWindow(h.ctx, "a");
-    expect(tauri.openRasterPreview).toHaveBeenCalledWith("a.copc.laz");
-    expect(tauri.renderRasterPreview).toHaveBeenCalledWith(7, { cellSize: 1, value: "rgbMean", groundOnly: false });
+    expect(backend.openRasterPreview).toHaveBeenCalledWith("a.copc.laz");
+    expect(backend.renderRasterPreview).toHaveBeenCalledWith(7, { cellSize: 1, value: "rgbMean", groundOnly: false });
     const state = h.ctx.getState();
     expect(state.open).toBe(true);
     expect(state.session?.id).toBe(7);
@@ -131,79 +130,79 @@ describe("openRasterWindow", () => {
   });
 
   it("starts with the height mean for a layer without colour", async () => {
-    tauri.openRasterPreview.mockResolvedValueOnce({ id: 1, info: { heldPoints: 1, depth: 0, truncated: false } });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image());
+    backend.openRasterPreview.mockResolvedValueOnce({ id: 1, info: { heldPoints: 1, depth: 0, truncated: false } });
+    backend.renderRasterPreview.mockResolvedValueOnce(image());
     const h = makeHarness(layerOf(false));
     await openRasterWindow(h.ctx, "a");
     expect(h.ctx.getState().settings.value).toBe("zMean");
   });
 
   it("shows the failure in the window and in the error log", async () => {
-    tauri.openRasterPreview.mockRejectedValueOnce(new Error("点群(COPC)として開けませんでした"));
+    backend.openRasterPreview.mockRejectedValueOnce(new Error("点群(COPC)として開けませんでした"));
     const h = makeHarness(layerOf(true));
     await openRasterWindow(h.ctx, "a");
     expect(h.errors).toEqual([["点群(COPC)として開けませんでした", "tool"]]);
     const state = h.ctx.getState();
     expect(state.error).toBe("点群(COPC)として開けませんでした");
     expect(state.busy).toBeNull();
-    expect(tauri.renderRasterPreview).not.toHaveBeenCalled();
+    expect(backend.renderRasterPreview).not.toHaveBeenCalled();
   });
 
   it("frees the points when the window was closed while they were being read", async () => {
     let finish: (v: unknown) => void = () => {};
-    tauri.openRasterPreview.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    backend.openRasterPreview.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     const h = makeHarness(layerOf(true));
     const opening = openRasterWindow(h.ctx, "a");
     h.ctx.setState(CLOSED_RASTER_WINDOW);
     finish({ id: 3, info: { heldPoints: 1, depth: 0, truncated: false } });
     await opening;
-    expect(tauri.closeRasterPreview).toHaveBeenCalledWith(3);
-    expect(tauri.renderRasterPreview).not.toHaveBeenCalled();
+    expect(backend.closeRasterPreview).toHaveBeenCalledWith(3);
+    expect(backend.renderRasterPreview).not.toHaveBeenCalled();
   });
 });
 
 describe("changeRasterSettings", () => {
   async function opened(): Promise<Harness> {
-    tauri.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image());
+    backend.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
+    backend.renderRasterPreview.mockResolvedValueOnce(image());
     const h = makeHarness(layerOf(true));
     await openRasterWindow(h.ctx, "a");
-    tauri.renderRasterPreview.mockClear();
+    backend.renderRasterPreview.mockClear();
     return h;
   }
 
   it("draws again from the kept points when value, class or cell size changes", async () => {
     const h = await opened();
-    tauri.renderRasterPreview.mockResolvedValueOnce(image(5, 50));
+    backend.renderRasterPreview.mockResolvedValueOnce(image(5, 50));
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, value: "count" });
-    expect(tauri.renderRasterPreview).toHaveBeenLastCalledWith(7, { cellSize: 1, value: "count", groundOnly: false });
+    expect(backend.renderRasterPreview).toHaveBeenLastCalledWith(7, { cellSize: 1, value: "count", groundOnly: false });
     expect(h.ctx.getState().image?.range).toEqual({ min: 5, max: 50 });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image());
+    backend.renderRasterPreview.mockResolvedValueOnce(image());
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, groundOnly: true, cellSizeText: "2" });
-    expect(tauri.renderRasterPreview).toHaveBeenLastCalledWith(7, { cellSize: 2, value: "count", groundOnly: true });
-    expect(tauri.openRasterPreview).toHaveBeenCalledTimes(1);
+    expect(backend.renderRasterPreview).toHaveBeenLastCalledWith(7, { cellSize: 2, value: "count", groundOnly: true });
+    expect(backend.openRasterPreview).toHaveBeenCalledTimes(1);
   });
 
   it("does not draw again when only the TIFF kind changes", async () => {
     const h = await opened();
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, tiff: "values" });
-    expect(tauri.renderRasterPreview).not.toHaveBeenCalled();
+    expect(backend.renderRasterPreview).not.toHaveBeenCalled();
     expect(h.ctx.getState().settings.tiff).toBe("values");
   });
 
   it("keeps the last picture while the cell size text is not a number", async () => {
     const h = await opened();
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, cellSizeText: "" });
-    expect(tauri.renderRasterPreview).not.toHaveBeenCalled();
+    expect(backend.renderRasterPreview).not.toHaveBeenCalled();
     expect(h.ctx.getState().image).not.toBeNull();
   });
 
   it("drops the answer for older settings", async () => {
     const h = await opened();
     let answerFirst: (v: RasterPreviewImage) => void = () => {};
-    tauri.renderRasterPreview.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    backend.renderRasterPreview.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
     const first = changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, value: "count" });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image(100, 200));
+    backend.renderRasterPreview.mockResolvedValueOnce(image(100, 200));
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, value: "zMax" });
     answerFirst(image(1, 2));
     await first;
@@ -212,7 +211,7 @@ describe("changeRasterSettings", () => {
 
   it("shows a failed picture as an error without a picture", async () => {
     const h = await opened();
-    tauri.renderRasterPreview.mockRejectedValueOnce(new Error("ラスタにできる点がありません"));
+    backend.renderRasterPreview.mockRejectedValueOnce(new Error("ラスタにできる点がありません"));
     await changeRasterSettings(h.ctx, { ...h.ctx.getState().settings, groundOnly: true });
     expect(h.ctx.getState().error).toBe("ラスタにできる点がありません");
     expect(h.ctx.getState().image).toBeNull();
@@ -221,8 +220,8 @@ describe("changeRasterSettings", () => {
 
 describe("exportRaster (desktop)", () => {
   async function opened(): Promise<Harness> {
-    tauri.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image(3, 8));
+    backend.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
+    backend.renderRasterPreview.mockResolvedValueOnce(image(3, 8));
     const h = makeHarness(layerOf(true));
     await openRasterWindow(h.ctx, "a");
     return h;
@@ -291,12 +290,12 @@ describe("exportRaster (desktop)", () => {
 
 describe("closeRasterWindow", () => {
   it("frees the kept points and resets the state", async () => {
-    tauri.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
-    tauri.renderRasterPreview.mockResolvedValueOnce(image());
+    backend.openRasterPreview.mockResolvedValueOnce({ id: 7, info: { heldPoints: 10, depth: 1, truncated: false } });
+    backend.renderRasterPreview.mockResolvedValueOnce(image());
     const h = makeHarness(layerOf(true));
     await openRasterWindow(h.ctx, "a");
     await closeRasterWindow(h.ctx);
-    expect(tauri.closeRasterPreview).toHaveBeenCalledWith(7);
+    expect(backend.closeRasterPreview).toHaveBeenCalledWith(7);
     expect(h.ctx.getState()).toEqual(CLOSED_RASTER_WINDOW);
   });
 });
