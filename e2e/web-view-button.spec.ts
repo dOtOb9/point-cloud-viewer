@@ -32,6 +32,8 @@ test("視点のボタンは点群を開くまで押せず、開いた後に押�
     const viewStatus = page.getByTestId("view-status");
     await expect(viewStatus).toBeVisible({ timeout: 15_000 });
     const statusBefore = await viewStatus.innerText();
+    await expect(viewStatus).toHaveText(statusBefore, { useInnerText: true });
+    await expect(viewStatus).not.toContainText("上");
 
     await viewButton.click();
     await expect(page.getByTestId("view-presets")).toBeVisible();
@@ -39,7 +41,7 @@ test("視点のボタンは点群を開くまで押せず、開いた後に押�
     const topPreset = page.getByTestId("view-preset-top");
     await topPreset.click();
     await expect(topPreset).toHaveAttribute("aria-pressed", "true");
-    await expect(viewStatus).not.toHaveText(statusBefore);
+    await expect(viewStatus).not.toHaveText(statusBefore, { useInnerText: true });
     await expect(viewStatus).toContainText("上");
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
