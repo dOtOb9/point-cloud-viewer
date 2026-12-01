@@ -2,6 +2,7 @@ import type { ConversionProgress, ConversionStageBreakdown } from "./conversion-
 import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { SectionGroundLine, SectionLineRequest } from "./section-line";
 import type { SectionLineInput } from "./section-profile";
+import type { ThinRequest } from "./thin-filter";
 
 export interface CrsInfo {
   epsg?: number;
@@ -64,6 +65,7 @@ export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
   computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
   mergeCopcs(paths: string[], options: ToolOptions): Promise<ToolResult>;
+  thinCopc(path: string, request: ThinRequest, options: ToolOptions): Promise<ToolResult>;
   cancel(): void;
 }
 

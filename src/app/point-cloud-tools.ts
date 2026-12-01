@@ -1,5 +1,4 @@
 import {
-  thinCopc as tauriThinCopc,
   filterCopc as tauriFilterCopc,
   dtmCopc as tauriDtmCopc,
   chooseGeoTiffDestination,
@@ -199,8 +198,7 @@ export async function thinLayer(ctx: PointCloudToolsContext, layerId: string, re
     `間引き（${layer.name}）`,
     `間引き - ${layer.name}`,
     [layer.id],
-    (source, options) =>
-      source instanceof WebSource ? source.thinCopc(path, request, options) : tauriThinCopc(path, request, options),
+    (source, options) => source.tools.thinCopc(path, request, options),
   );
 }
 

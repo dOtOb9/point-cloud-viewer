@@ -326,7 +326,7 @@ async function extractToCopc(
   });
 }
 
-export async function thinCopc(path: string, request: ThinRequest, options?: ToolOptions): Promise<ToolResult> {
+async function thinCopc(path: string, request: ThinRequest, options?: ToolOptions): Promise<ToolResult> {
   return await withToolProgress(options, async () => {
     const dto = await invoke<ToolResultDto>("thin_copc", { path, request, tempDir: options?.tempDir ?? null });
     return toToolResult(dto);
@@ -486,5 +486,6 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
   mergeCopcs,
+  thinCopc,
   cancel: cancelLasConversionAndLogFailure,
 };

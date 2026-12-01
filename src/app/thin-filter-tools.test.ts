@@ -1,19 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DataSource } from "../datasource/DataSource";
 import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
 import type { ToolResult } from "../datasource/tools";
 import type { ViewerLayer } from "../state/layers";
+import { fakeDataSource } from "./fake-data-source";
 import { filterLayer, thinLayer, type PointCloudToolsContext } from "./point-cloud-tools";
 
 const tauri = vi.hoisted(() => ({
-  extractToCopc: vi.fn(),
-  mergeCopcs: vi.fn(),
-  cancelLasConversion: vi.fn(async () => {}),
-  computeSectionLine: vi.fn(),
-  thinCopc: vi.fn(),
   filterCopc: vi.fn(),
 }));
 vi.mock("../datasource/tauri", () => tauri);
+
+const tools = {
+  thinCopc: vi.fn(),
+};
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -35,7 +34,7 @@ function makeHarness(layers: ViewerLayer[]) {
   const hidden: string[] = [];
   const progresses: unknown[] = [];
   const ctx: PointCloudToolsContext = {
-    getSource: () => ({}) as DataSource,
+    getSource: () => fakeDataSource(tools),
     getLayersState: () => ({ layers, selectedLayerId: layers[0]?.id ?? null }),
     getViewUp: () => [0, 0, 1],
     extraSelectedIds: [],
@@ -64,10 +63,10 @@ const OK = { outputPath: "out.copc.laz", pointCount: 5, warnings: [] } as ToolRe
 
 describe("thinLayer", () => {
   it("opens a new layer called 間引き - name and hides the source", async () => {
-    tauri.thinCopc.mockResolvedValueOnce(OK);
+    tools.thinCopc.mockResolvedValueOnce(OK);
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await thinLayer(h.ctx, "a", THIN);
-    expect(tauri.thinCopc).toHaveBeenCalledWith("a.copc.laz", THIN, expect.anything());
+    expect(tools.thinCopc).toHaveBeenCalledWith("a.copc.laz", THIN, expect.anything());
     expect(h.opened).toEqual([["out.copc.laz", "間引き - 地形"]]);
     expect(h.hidden).toEqual(["a"]);
     expect(h.errors).toEqual([]);
@@ -76,7 +75,7 @@ describe("thinLayer", () => {
   });
 
   it("zero points: the message goes to the error log, no layer, the source stays visible", async () => {
-    tauri.thinCopc.mockRejectedValueOnce(new Error("残る点がありません"));
+    tools.thinCopc.mockRejectedValueOnce(new Error("残る点がありません"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await thinLayer(h.ctx, "a", THIN);
     expect(h.errors).toEqual([["残る点がありません", "tool"]]);
@@ -86,7 +85,7 @@ describe("thinLayer", () => {
   });
 
   it("a failure keeps the source visible", async () => {
-    tauri.thinCopc.mockRejectedValueOnce(new Error("点を読めませんでした: x"));
+    tools.thinCopc.mockRejectedValueOnce(new Error("点を読めませんでした: x"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await thinLayer(h.ctx, "a", THIN);
     expect(h.errors).toEqual([["点を読めませんでした: x", "tool"]]);
@@ -94,7 +93,7 @@ describe("thinLayer", () => {
   });
 
   it("a cancel is reported with the tool title and keeps the source visible", async () => {
-    tauri.thinCopc.mockRejectedValueOnce(new Error("キャンセルされた"));
+    tools.thinCopc.mockRejectedValueOnce(new Error("キャンセルされた"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await thinLayer(h.ctx, "a", THIN);
     expect(h.errors).toEqual([["間引き（地形）をキャンセルしました", "tool"]]);
@@ -110,7 +109,7 @@ describe("thinLayer", () => {
       ["点群のレイヤーを選んでください", "tool"],
       ["点群のレイヤーを選んでください", "tool"],
     ]);
-    expect(tauri.thinCopc).not.toHaveBeenCalled();
+    expect(tools.thinCopc).not.toHaveBeenCalled();
   });
 });
 
