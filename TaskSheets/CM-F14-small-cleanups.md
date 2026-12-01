@@ -183,3 +183,18 @@ RF-2 のファイルには触っていない（`src/state/useCopcViewer.ts` は 
 - `CLAUDE.md` の「E2E テストが使う ID は残すこと」: 表の上の説明に `e2e/web-view-button.spec.ts` を足し、表に `view-button`・`view-presets`・`view-preset-top`・`view-status` の4行を足した。
   場所は開いて確かめた: `view-button` は `src/plugins/view/index.ts` 26 行の `testId: "view-button"`（`src/plugin-api/index.ts` 19 行の `RibbonItem.testId`）で、`src/ui/plugins/PluginRibbonItems.tsx` 21 行が描くボタンに渡す。
   `view-presets`・`view-preset-${id}` は `src/plugins/view/view/ViewDialogBody.tsx` 17・35 行、`view-status` は `src/plugins/view/view/ViewStatus.tsx`
+
+### 実装の記録 R2（監査 R1 の should 2つと nit、2026-12-01）
+
+| 指摘 | 対応 | コミット |
+|---|---|---|
+| F-1 [should] `not.toHaveText(statusBefore)` が `innerText` と `textContent` の取り違えでいつも通る | 直した。押した後の比べ方を `not.toHaveText(statusBefore, { useInnerText: true })` にし、押す前に対照として `toHaveText(statusBefore, { useInnerText: true })` と `not.toContainText("上")` を置いた。確かめ: 直した否定の assertion を押す前（`viewButton.click()` の前）に一時的に置くと `Error: expect(locator).not.toHaveText(expected) failed`（38 行）で `1 failed`。前の形（オプション無し）を同じ所に置くと `1 passed`（監査役の実測と同じ、いつも通る）。戻して `PCV_E2E_PORT=4471 npx playwright test e2e/web-view-button.spec.ts` → `1 passed (9.0s)` | c166d96 |
+| F-2 [should] `docs/book/src/distribution.md` 14〜16 行の「`invariants`（規約1・2）」「4ジョブ」が古い | 直した。`ci.yml` のジョブ（`frontend`・`invariants`・`rust`・`e2e`・`build`、`build` だけが `needs: [frontend]`）と各ジョブの中身に合わせ、「5ジョブ」「`invariants` は規約1、lint が規約2・3・5」にした | 6c79c26 |
+| N-1 [nit] ダイアログの文言に頼る | CLAUDE.md の E2E の節に一言足した | 848a2b4 |
+| N-2・N-3 [nit] | 直していない（理由は `TaskSheets/RECURRENCE.md` の CM-F14 の節） | — |
+
+F-2 で使った grep と結果: `grep -rnE "invariants|4ジョブ|４ジョブ|文字列検索|規約1・2|grep -rl" docs/ TaskSheets/ARCHITECTURE.md --include=*.md` → 7 件（`docs/book/book/` の生成物を除く）。
+`conventions.md` の 10・22・59・110 行（CM-F14 で直した後の今の事実）、`distribution.md` の 15・17 行（直した）、`ARCHITECTURE.md:89`（今の事実と合う）。
+加えて `grep -rn "ジョブ" docs/book/src TaskSheets/ARCHITECTURE.md`（conventions.md を除く）→ 5 件。`distribution.md:17`（直した）、`distribution.md:76・82`（`pages.yml` の build・deploy ジョブで、`pages.yml` の話なので合う）、`ARCHITECTURE.md:89`（合う）、`ARCHITECTURE.md:137`（「規約1/規約2 をCIで機械的に強制している」。M0-4 の完了の行で当時の記録。RF-2 のファイルなので直していない）、`ARCHITECTURE.md:153`（`e2e` ジョブの説明で合う）。`docs/video` には当たらない
+
+再発防止（CM-F14-RP R1）は `TaskSheets/RECURRENCE.md` の「## CM-F14」に書いた。足した仕組み: `scripts/e2e-text-assertions.test.mjs`（8f5ed9a）、`scripts/book-ci-facts.test.mjs`（6917a02）、AGENTS.md の作業役の決まり1行（c181f27）
