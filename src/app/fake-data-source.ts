@@ -14,6 +14,8 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
       mergeCopcs: notExpected("tools.mergeCopcs"),
       thinCopc: notExpected("tools.thinCopc"),
       filterCopc: notExpected("tools.filterCopc"),
+      dtmCopc: notExpected("tools.dtmCopc"),
+      saveDtmFile: notExpected("tools.saveDtmFile"),
       cancel: notExpected("tools.cancel"),
       ...tools,
     },

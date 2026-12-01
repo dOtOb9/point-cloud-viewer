@@ -23,6 +23,8 @@ export interface DtmDisplayUnit {
   fileUnitsPerDisplayUnit: number | null;
 }
 
+export type DtmFileKind = "geotiff" | "landxml";
+
 export interface DtmFile {
   fileName: string;
   path: string | null;

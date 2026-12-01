@@ -1,22 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DataSource } from "../datasource/DataSource";
 import type { DtmInfo, DtmRequest, DtmResult } from "../datasource/dtm";
 import type { ColorMode } from "../renderer/colormap";
 import type { ViewerLayer } from "../state/layers";
+import { fakeDataSource } from "./fake-data-source";
 import { makeDtm, saveDtmFile, type PointCloudToolsContext } from "./point-cloud-tools";
 import { CSF_PRESETS_METRES } from "./csf-params";
 
-const tauri = vi.hoisted(() => ({
-  extractToCopc: vi.fn(),
-  mergeCopcs: vi.fn(),
-  cancelLasConversion: vi.fn(async () => {}),
-  computeSectionLine: vi.fn(),
+const tools = {
   dtmCopc: vi.fn(),
-  chooseGeoTiffDestination: vi.fn(),
-  chooseLandXmlDestination: vi.fn(),
-  saveToolFile: vi.fn(async () => {}),
-}));
-vi.mock("../datasource/tauri", () => tauri);
+  saveDtmFile: vi.fn(async () => {}),
+};
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -56,7 +49,7 @@ function makeHarness(layers: ViewerLayer[]) {
   const dtmSet: Array<[string, DtmInfo]> = [];
   const colorModes: Array<[string, ColorMode]> = [];
   const ctx: PointCloudToolsContext = {
-    getSource: () => ({}) as DataSource,
+    getSource: () => fakeDataSource(tools),
     getLayersState: () => ({ layers, selectedLayerId: layers[0]?.id ?? null }),
     getViewUp: () => [0, 0, 1],
     extraSelectedIds: [],
@@ -83,10 +76,10 @@ function makeHarness(layers: ViewerLayer[]) {
 
 describe("makeDtm", () => {
   it("opens 地表 - name, hides the source, keeps the DTM on the new layer and colours it by class", async () => {
-    tauri.dtmCopc.mockResolvedValueOnce(OK);
+    tools.dtmCopc.mockResolvedValueOnce(OK);
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await makeDtm(h.ctx, "a", REQUEST);
-    expect(tauri.dtmCopc).toHaveBeenCalledWith("a.copc.laz", REQUEST, expect.anything());
+    expect(tools.dtmCopc).toHaveBeenCalledWith("a.copc.laz", REQUEST, expect.anything());
     expect(h.opened).toEqual([["out.copc.laz", "地表 - 地形"]]);
     expect(h.hidden).toEqual(["a"]);
     expect(h.dtmSet).toEqual([["new-layer", INFO]]);
@@ -96,8 +89,22 @@ describe("makeDtm", () => {
     expect(h.ctx.toolLock.running).toBe(false);
   });
 
+  it("shows the progress as a percentage", async () => {
+    tools.dtmCopc.mockImplementationOnce(async (_path, _request, options) => {
+      options.onProgress({ pointsRead: 400, totalPoints: 1000 });
+      return OK;
+    });
+    const h = makeHarness([pointCloudLayer("a", "地形")]);
+    await makeDtm(h.ctx, "a", REQUEST);
+    expect(h.progresses).toEqual([
+      { title: "DTM（地形）", pointsRead: 0, totalPoints: 0, showAsPercent: true },
+      { title: "DTM（地形）", pointsRead: 400, totalPoints: 1000, showAsPercent: true },
+      null,
+    ]);
+  });
+
   it("a failure goes to the error log and the source stays visible", async () => {
-    tauri.dtmCopc.mockRejectedValueOnce(new Error("布の粒子が 50.0 百万個必要で、上限を超えます"));
+    tools.dtmCopc.mockRejectedValueOnce(new Error("布の粒子が 50.0 百万個必要で、上限を超えます"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await makeDtm(h.ctx, "a", REQUEST);
     expect(h.errors).toEqual([["布の粒子が 50.0 百万個必要で、上限を超えます", "tool"]]);
@@ -109,7 +116,7 @@ describe("makeDtm", () => {
   });
 
   it("a cancel is reported with the tool title and the source stays visible", async () => {
-    tauri.dtmCopc.mockRejectedValueOnce(new Error("キャンセルされた"));
+    tools.dtmCopc.mockRejectedValueOnce(new Error("キャンセルされた"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await makeDtm(h.ctx, "a", REQUEST);
     expect(h.errors).toEqual([["DTM（地形）をキャンセルしました", "tool"]]);
@@ -126,41 +133,26 @@ describe("makeDtm", () => {
       ["点群のレイヤーを選んでください", "tool"],
       ["点群のレイヤーを選んでください", "tool"],
     ]);
-    expect(tauri.dtmCopc).not.toHaveBeenCalled();
+    expect(tools.dtmCopc).not.toHaveBeenCalled();
   });
 });
 
 describe("saveDtmFile", () => {
   const file = INFO.geotiff as NonNullable<DtmInfo["geotiff"]>;
 
-  it("copies the file where the user chose", async () => {
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce("D:/out/dtm.tif");
+  it("hands the file and its kind to the data source", async () => {
     const h = makeHarness([]);
     await saveDtmFile(h.ctx, file, "geotiff");
-    expect(tauri.chooseGeoTiffDestination).toHaveBeenCalledWith("地形-dtm.tif");
-    expect(tauri.saveToolFile).toHaveBeenCalledWith("C:/tmp/pcv-tools/x.tif", "D:/out/dtm.tif");
-    expect(h.errors).toEqual([]);
-  });
-
-  it("uses the LandXML dialog for LandXML", async () => {
-    tauri.chooseLandXmlDestination.mockResolvedValueOnce("D:/out/dtm.xml");
-    const h = makeHarness([]);
     await saveDtmFile(h.ctx, { fileName: "a-dtm.xml", path: "C:/tmp/pcv-tools/y.xml", downloadUrl: null }, "landxml");
-    expect(tauri.chooseLandXmlDestination).toHaveBeenCalledWith("a-dtm.xml");
-    expect(tauri.saveToolFile).toHaveBeenCalledWith("C:/tmp/pcv-tools/y.xml", "D:/out/dtm.xml");
-  });
-
-  it("does nothing when the dialog is closed", async () => {
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce(null);
-    const h = makeHarness([]);
-    await saveDtmFile(h.ctx, file, "geotiff");
-    expect(tauri.saveToolFile).not.toHaveBeenCalled();
+    expect(tools.saveDtmFile.mock.calls).toEqual([
+      [file, "geotiff"],
+      [{ fileName: "a-dtm.xml", path: "C:/tmp/pcv-tools/y.xml", downloadUrl: null }, "landxml"],
+    ]);
     expect(h.errors).toEqual([]);
   });
 
   it("a failed copy goes to the error log", async () => {
-    tauri.chooseGeoTiffDestination.mockResolvedValueOnce("D:/out/dtm.tif");
-    tauri.saveToolFile.mockRejectedValueOnce(new Error("ファイルを保存できませんでした"));
+    tools.saveDtmFile.mockRejectedValueOnce(new Error("ファイルを保存できませんでした"));
     const h = makeHarness([]);
     await saveDtmFile(h.ctx, file, "geotiff");
     expect(h.errors).toEqual([["ファイルを保存できませんでした", "tool"]]);

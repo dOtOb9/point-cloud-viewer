@@ -27,7 +27,7 @@ import {
 import { isTauriEnvironment } from "./environment";
 import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
-import type { DtmFile, DtmRequest, DtmResult } from "./dtm";
+import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
 import {
   decodePreviewImage,
   type RasterExportRequest,
@@ -451,7 +451,7 @@ interface DtmDto {
   ground_points: number;
 }
 
-export async function dtmCopc(path: string, request: DtmRequest, options?: ToolOptions): Promise<DtmResult> {
+async function dtmCopc(path: string, request: DtmRequest, options?: ToolOptions): Promise<DtmResult> {
   return await withToolProgress(options, async () => {
     const dto = await invoke<DtmDto>("dtm_copc", { path, request, tempDir: options?.tempDir ?? null });
     const stem = basenameOfPath(path).replace(/(\.copc)?\.laz$/i, "");
@@ -475,11 +475,18 @@ export async function dtmCopc(path: string, request: DtmRequest, options?: ToolO
   });
 }
 
-export async function chooseLandXmlDestination(suggestedName: string): Promise<string | null> {
+async function chooseLandXmlDestination(suggestedName: string): Promise<string | null> {
   return await saveFileDialog({
     defaultPath: suggestedName,
     filters: [{ name: "LandXML", extensions: ["xml"] }],
   });
+}
+
+async function saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void> {
+  if (file.path === null) return;
+  const destination = kind === "geotiff" ? await chooseGeoTiffDestination(file.fileName) : await chooseLandXmlDestination(file.fileName);
+  if (destination === null) return;
+  await saveToolFile(file.path, destination);
 }
 
 const TAURI_TOOLS: PointCloudToolBackend = {
@@ -488,5 +495,7 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   mergeCopcs,
   thinCopc,
   filterCopc,
+  dtmCopc,
+  saveDtmFile,
   cancel: cancelLasConversionAndLogFailure,
 };

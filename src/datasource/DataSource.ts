@@ -3,6 +3,7 @@ import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { SectionGroundLine, SectionLineRequest } from "./section-line";
 import type { SectionLineInput } from "./section-profile";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
+import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
 
 export interface CrsInfo {
   epsg?: number;
@@ -67,6 +68,8 @@ export interface PointCloudToolBackend {
   mergeCopcs(paths: string[], options: ToolOptions): Promise<ToolResult>;
   thinCopc(path: string, request: ThinRequest, options: ToolOptions): Promise<ToolResult>;
   filterCopc(path: string, request: FilterRequest, options: ToolOptions): Promise<ToolResult>;
+  dtmCopc(path: string, request: DtmRequest, options: ToolOptions): Promise<DtmResult>;
+  saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void>;
   cancel(): void;
 }
 

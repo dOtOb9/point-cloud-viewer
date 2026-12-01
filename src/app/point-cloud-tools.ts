@@ -1,14 +1,7 @@
-import {
-  dtmCopc as tauriDtmCopc,
-  chooseGeoTiffDestination,
-  chooseLandXmlDestination,
-  saveToolFile,
-} from "../datasource/tauri";
-import { WebSource } from "../datasource/web";
 import type { DataSource } from "../datasource/DataSource";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "../datasource/tools";
 import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
-import type { DtmFile, DtmInfo, DtmRequest } from "../datasource/dtm";
+import type { DtmFile, DtmFileKind, DtmInfo, DtmRequest } from "../datasource/dtm";
 import type { ColorMode } from "../renderer/colormap";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { horizontalBasis } from "../renderer/up-axis";
@@ -231,7 +224,7 @@ export async function makeDtm(ctx: PointCloudToolsContext, layerId: string, requ
     `地表 - ${layer.name}`,
     [layer.id],
     async (source, options) => {
-      const result = source instanceof WebSource ? await source.dtmCopc(path, request, options) : await tauriDtmCopc(path, request, options);
+      const result = await source.tools.dtmCopc(path, request, options);
       made.dtm = result.dtm;
       return result;
     },
@@ -244,12 +237,11 @@ export async function makeDtm(ctx: PointCloudToolsContext, layerId: string, requ
   ctx.setLayerColorMode(newLayerId, "classification");
 }
 
-export async function saveDtmFile(ctx: PointCloudToolsContext, file: DtmFile, kind: "geotiff" | "landxml"): Promise<void> {
-  if (file.path === null) return;
+export async function saveDtmFile(ctx: PointCloudToolsContext, file: DtmFile, kind: DtmFileKind): Promise<void> {
+  const source = ctx.getSource();
+  if (!source) return;
   try {
-    const destination = kind === "geotiff" ? await chooseGeoTiffDestination(file.fileName) : await chooseLandXmlDestination(file.fileName);
-    if (destination === null) return;
-    await saveToolFile(file.path, destination);
+    await source.tools.saveDtmFile(file, kind);
   } catch (e) {
     reportToolMessage(ctx, e instanceof Error ? e.message : String(e));
   }

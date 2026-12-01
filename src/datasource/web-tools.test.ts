@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSource, type WorkerLike } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 import type { SectionLineRequest } from "./section-line";
 import type { SectionLineInput } from "./section-profile";
+
+const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
+vi.mock("./download", () => download);
+
+beforeEach(() => vi.clearAllMocks());
 
 class FakeWorker implements WorkerLike {
   readonly sent: WorkerRequest[] = [];
@@ -38,5 +43,13 @@ describe("WebSource.tools.cancel", () => {
     const { source, worker } = makeSource();
     source.tools.cancel();
     expect(worker.sent).toEqual([]);
+  });
+});
+
+describe("WebSource.tools.saveDtmFile", () => {
+  it("starts the download of the file made in the browser", async () => {
+    const { source } = makeSource();
+    await source.tools.saveDtmFile({ fileName: "地形-dtm.tif", path: null, downloadUrl: "blob:dtm" }, "geotiff");
+    expect(download.startDownload).toHaveBeenCalledWith("blob:dtm", "地形-dtm.tif");
   });
 });

@@ -47,6 +47,7 @@ import {
   type WorkerResponse,
 } from "./web-protocol";
 import { StaleNodeRequestError } from "./stale-node-error";
+import { startDownload } from "./download";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmRequest, DtmResult } from "./dtm";
@@ -715,6 +716,10 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
     mergeCopcs: (paths, options) => source.mergeCopcs(paths, options),
     thinCopc: (path, request, options) => source.thinCopc(path, request, options),
     filterCopc: (path, request, options) => source.filterCopc(path, request, options),
+    dtmCopc: (path, request, options) => source.dtmCopc(path, request, options),
+    saveDtmFile: async (file) => {
+      if (file.downloadUrl !== null) startDownload(file.downloadUrl, file.fileName);
+    },
     cancel: () => source.cancelConversion(),
   };
 }
