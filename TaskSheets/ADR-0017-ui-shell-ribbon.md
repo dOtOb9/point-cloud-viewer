@@ -617,3 +617,11 @@ Text, radios, checkbox and buttons are readable in both themes. In light theme t
 **Not checked:** the error dialog (no error was produced), bright point clouds behind the dialog, the mobile opaque fallback on a real device, backdrop-filter cost with two stacked blurs (backdrop + panel; not measured).
 
 **Owner check:** open Settings, a settings page, Coloring and Section in light and dark themes; confirm the panel is see-through like the ribbon and still readable; on a phone confirm the panels are opaque.
+
+## 改訂（CM-F14、2026-12-01）: 設定画面のコメントの文は古い
+
+上の「追記(2026-10-14): 「表示」グループをボタンだけにし、操作をダイアログへ移す」の「決めたこと」の、「設定画面にはコメントが残るだけ。コメントの参照先だけ`ViewDialogs.tsx`に直した」は、今のコードに合わない。本文は書き換えない。
+
+- コードのコメントは CM で消した（所有者の決定 2026-11-17、`TaskSheets/CM-0-no-comments.md`）。`src/ui/settings/SettingsModal.tsx` のコメントは CM-3（`5853bb9`）で消え、今は1つも無い（`grep -c "//\|/\*" src/ui/settings/SettingsModal.tsx` が 0）
+- `ViewDialogs.tsx` は R2 で `src/ui/dialogs/` へ移り（`b67ca77`）、着色と見た目の2つのダイアログ（`src/ui/dialogs/ColorModeDialog.tsx`・`AppearanceDialog.tsx`）に分かれた（`dff54e3`）。`ViewDialogs.tsx` というファイルはもう無い
+- 「設定画面と項目が重ならない」ことは、コメントでなくこの ADR の文として残る

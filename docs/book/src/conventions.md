@@ -6,7 +6,8 @@
 > この4つが崩れると Web 版が出せなくなるか、実装が追えなくなる。
 
 2026-10-18 に5つ目（React は表示だけ）が加わりました。5つとも「崩れても普通のビルドは通ってしまう」種類の約束です。
-だからこそ明文化され、うち4つ（1・2・3・5）は CI の `invariants` ジョブ（[`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml)）で機械的に検査されています。
+だからこそ明文化され、うち4つ（1・2・3・5）は CI（[`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml)）で機械的に検査されています。
+規約1は `invariants` ジョブが、規約2・3・5は `frontend` ジョブの `npm run lint`（ESLint、[`eslint.config.js`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/eslint.config.js)。RF-1 から）が見ます。
 
 ## 規約1: `pcv-core` は Tauri を知らない
 
@@ -37,22 +38,10 @@ Pages へ配信するため、規約1が壊れていれば Pages のデプロイ
 書き直す必要が生まれます。1ファイルに閉じ込めておけば、`WebSource` を差し替えるだけで
 Web 版が成立します（[ADR-0001](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0001-architecture.md)）。
 
-**CI での検査**: `invariants` ジョブの「規約2」ステップ。
-
-```yaml
-- name: "規約2: Tauri API の import が datasource に閉じている"
-  run: |
-    allowed="src/datasource/tauri.ts"
-    found=$(grep -rl "@tauri-apps/api" src/ || true)
-    if [ "$found" != "$allowed" ]; then
-      exit 1
-    fi
-```
-
-`@tauri-apps/plugin-dialog`（ファイル選択）・`@tauri-apps/plugin-opener`（更新通知で
-リリースページを開く）も同様に `src/datasource/tauri.ts` と
-`src/datasource/update-check.ts` に閉じていますが、この自動検査の対象は
-`@tauri-apps/api` だけです（他プラグインへの違反は人のレビューに委ねられています）。
+**CI での検査**: `frontend` ジョブの `npm run lint`。`eslint.config.js` の `no-restricted-imports`・`no-restricted-syntax` が、
+`src/datasource/tauri.ts` 以外のファイルで `@tauri-apps/` で始まるパッケージ（`@tauri-apps/api` も、`@tauri-apps/plugin-dialog`・`@tauri-apps/plugin-opener` などのプラグインも）を
+import すると落とします。見るのは import 文・動的 `import()`・型の `import()`・`require()` だけなので、コメントや文字列にパッケージ名を書いても落ちません。
+このルールが捕まえる形は `src/layer-rules.test.ts` がテストしています。
 
 ## 規約3: `src/renderer/` は React を知らない
 
@@ -67,9 +56,9 @@ Web 版が成立します（[ADR-0001](https://github.com/dOtOb9/point-cloud-vie
 - `gpu-resources.ts` — WebGPU の API を直接叩くのはここだけ
 - `point-cloud-renderer.ts` — フレームループ・カメラ・統計のオーケストレーション
 
-**CI での検査**: `invariants` ジョブの「規約3・5」ステップ（2026-10-18 から）。`src/renderer/` に
-`react` の import や `.tsx` ファイルがあると落ちます。規約2と同じ文字列検索なので、コメントに
-`from "react"` と書いただけでも落ちます。
+**CI での検査**: `frontend` ジョブの `npm run lint`（ESLint。RF-1 で、それまでの `invariants` ジョブの文字列検索から置き換えました）。
+`src/renderer/` で `react`・`react-dom` を import するか、JSX を書くと落ちます。`src/ui/` が `PointCloudRenderer` クラス（`point-cloud-renderer.ts`）を import しても落ちます。
+規約2と同じく import と構文だけを見るので、コメントに `from "react"` と書いても落ちません。
 
 ## 規約4: 大きいデータは `pcv://` カスタムプロトコルで運ぶ
 
@@ -111,11 +100,12 @@ React の部品（`src/ui/`）は、状態を表示し、操作されたら `src
 
 **移し方**: 1つの関心ごとずつ移します。最初はファイルを開く処理です（R13、`src/app/open-files.ts`）。
 
-**CI での検査**: `invariants` ジョブの「規約3・5」ステップ。`src/app/` に `react` の import、`.tsx` ファイル、
-`src/state/use*` の import があると落ちます。決定の記録は
+**CI での検査**: `frontend` ジョブの `npm run lint`（ESLint）。`src/app/` で `react` の import、JSX、
+`src/state/use*` の import（`import type` も）があると落ちます。決定の記録は
 [ADR-0021](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0021-thin-react.md) です。
 
 ## まず読むファイル
 
 - [`TaskSheets/ARCHITECTURE.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ARCHITECTURE.md) の「守る規約」節
-- [`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml) の `invariants` ジョブ
+- [`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml) の `invariants` ジョブ（規約1）と `frontend` ジョブ（規約2・3・5 の `npm run lint`）
+- [`eslint.config.js`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/eslint.config.js) と、そのテストの `src/layer-rules.test.ts`
