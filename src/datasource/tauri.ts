@@ -421,7 +421,7 @@ export async function saveTextFile(destination: string, text: string): Promise<v
   await invoke("save_text_file", { destination, text });
 }
 
-export async function computeSectionLine(
+async function computeSectionLine(
   cloudId: number,
   line: SectionLineInput,
   request: SectionLineRequest,
@@ -480,4 +480,5 @@ export async function chooseLandXmlDestination(suggestedName: string): Promise<s
 
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
+  computeSectionLine,
 };

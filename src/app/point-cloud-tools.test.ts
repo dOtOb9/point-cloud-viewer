@@ -11,12 +11,12 @@ import { cancelTool, extractFromLayer, hideSourceLayers, mergeSelectedLayers, ty
 const tauri = vi.hoisted(() => ({
   mergeCopcs: vi.fn(),
   cancelLasConversion: vi.fn(async () => {}),
-  computeSectionLine: vi.fn(),
 }));
 vi.mock("../datasource/tauri", () => tauri);
 
 const tools = {
   extractToCopc: vi.fn(),
+  computeSectionLine: vi.fn(),
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -165,7 +165,7 @@ describe("extractFromLayer", () => {
     tools.extractToCopc.mockRejectedValueOnce(new Error("失敗"));
     const h = makeHarness([pointCloudLayer("a", "地形")], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], section);
-    expect(tauri.computeSectionLine).not.toHaveBeenCalled();
+    expect(tools.computeSectionLine).not.toHaveBeenCalled();
   });
 });
 
@@ -174,10 +174,10 @@ describe("the section line after a cross section", () => {
 
   it("computes the line from the source layer and stores it on the new layer", async () => {
     tools.extractToCopc.mockResolvedValue(result());
-    tauri.computeSectionLine.mockResolvedValueOnce(LINE);
+    tools.computeSectionLine.mockResolvedValueOnce(LINE);
     const h = makeHarness([pointCloudLayer("a", "地形", 7)], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
-    expect(tauri.computeSectionLine).toHaveBeenCalledWith(
+    expect(tools.computeSectionLine).toHaveBeenCalledWith(
       7,
       { a: [0, 0, 0], b: [10, 0, 0], up: [0, 0, 1] },
       sectionLineRequestFor("standard", { horizontalToMeter: 1, verticalToMeter: 1 }).request,
@@ -191,28 +191,28 @@ describe("the section line after a cross section", () => {
 
   it("sends the owner's metre values converted to the source layer's unit, and warns for an unknown unit", async () => {
     tools.extractToCopc.mockResolvedValue(result());
-    tauri.computeSectionLine.mockResolvedValue(LINE);
+    tools.computeSectionLine.mockResolvedValue(LINE);
     const feet = pointCloudLayer("a", "地形", 7);
     (feet as unknown as { info: unknown }).info = { crs: { horizontalUnitToMeter: 0.3048, verticalUnitToMeter: 0.3048 } };
     const h = makeHarness([feet], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
-    const sent = tauri.computeSectionLine.mock.calls[0][2];
+    const sent = tools.computeSectionLine.mock.calls[0][2];
     expect(sent.csf.clothResolution).toBeCloseTo(0.5 / 0.3048, 9);
     expect(sent.csf.classThresholdLower).toBeCloseTo(1 / 0.3048, 9);
     expect(h.errors).toEqual([]);
 
-    tauri.computeSectionLine.mockClear();
+    tools.computeSectionLine.mockClear();
     const unknown = pointCloudLayer("a", "地形", 7);
     (unknown as unknown as { info: unknown }).info = { crs: { horizontalUnitToMeter: null, verticalUnitToMeter: null } };
     const h2 = makeHarness([unknown], "a");
     await extractFromLayer(h2.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
-    expect(tauri.computeSectionLine.mock.calls[0][2].csf.clothResolution).toBe(0.5);
+    expect(tools.computeSectionLine.mock.calls[0][2].csf.clothResolution).toBe(0.5);
     expect(h2.errors).toEqual([[UNKNOWN_UNIT_CSF_WARNING, "tool"]]);
   });
 
   it("shows the progress as a percentage in the tool progress state", async () => {
     tools.extractToCopc.mockResolvedValue(result());
-    tauri.computeSectionLine.mockImplementationOnce(async (_id, _line, _request, options) => {
+    tools.computeSectionLine.mockImplementationOnce(async (_id, _line, _request, options) => {
       options.onProgress({ pointsRead: 250, totalPoints: 1000 });
       return LINE;
     });
@@ -228,7 +228,7 @@ describe("the section line after a cross section", () => {
 
   it("reports a failure to the error log and keeps the panel without a line", async () => {
     tools.extractToCopc.mockResolvedValue(result());
-    tauri.computeSectionLine.mockRejectedValueOnce(new Error("断面線の範囲に点がありません"));
+    tools.computeSectionLine.mockRejectedValueOnce(new Error("断面線の範囲に点がありません"));
     const h = makeHarness([pointCloudLayer("a", "地形", 7)], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
     expect(h.errors).toEqual([["断面線の範囲に点がありません", "tool"]]);
@@ -238,7 +238,7 @@ describe("the section line after a cross section", () => {
 
   it("reports a cancel with the tool title", async () => {
     tools.extractToCopc.mockResolvedValue(result());
-    tauri.computeSectionLine.mockRejectedValueOnce(new Error("キャンセルされた"));
+    tools.computeSectionLine.mockRejectedValueOnce(new Error("キャンセルされた"));
     const h = makeHarness([pointCloudLayer("a", "地形", 7)], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
     expect(h.errors).toEqual([["断面線の計算（地形）をキャンセルしました", "tool"]]);
@@ -249,7 +249,7 @@ describe("the section line after a cross section", () => {
     tools.extractToCopc.mockResolvedValue(result());
     const h = makeHarness([pointCloudLayer("a", "地形")], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "カット");
-    expect(tauri.computeSectionLine).not.toHaveBeenCalled();
+    expect(tools.computeSectionLine).not.toHaveBeenCalled();
   });
 });
 

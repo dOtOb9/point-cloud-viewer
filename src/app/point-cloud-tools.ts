@@ -1,6 +1,5 @@
 import {
   mergeCopcs as tauriMergeCopcs,
-  computeSectionLine as tauriComputeSectionLine,
   cancelLasConversion,
   thinCopc as tauriThinCopc,
   filterCopc as tauriFilterCopc,
@@ -151,10 +150,7 @@ export async function computeSectionLine(ctx: PointCloudToolsContext, sectionLay
       tempDir: ctx.tempDir,
       onProgress: (p) => ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, showAsPercent: true }),
     };
-    const result =
-      source instanceof WebSource
-        ? await source.computeSectionLine(sourceLayer.cloudId, line, request, options)
-        : await tauriComputeSectionLine(sourceLayer.cloudId, line, request, options);
+    const result = await source.tools.computeSectionLine(sourceLayer.cloudId, line, request, options);
     ctx.setSectionLine(sectionLayerId, result);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

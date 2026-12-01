@@ -1,5 +1,7 @@
 import type { ConversionProgress, ConversionStageBreakdown } from "./conversion-dto";
 import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
+import type { SectionGroundLine, SectionLineRequest } from "./section-line";
+import type { SectionLineInput } from "./section-profile";
 
 export interface CrsInfo {
   epsg?: number;
@@ -60,6 +62,7 @@ export type PrepareOutcome =
 
 export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
+  computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
 }
 
 export interface DataSource {
