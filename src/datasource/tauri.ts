@@ -336,7 +336,7 @@ export async function filterCopc(path: string, request: FilterRequest, options?:
   });
 }
 
-export async function mergeCopcs(paths: string[], options?: ToolOptions): Promise<ToolResult> {
+async function mergeCopcs(paths: string[], options?: ToolOptions): Promise<ToolResult> {
   return await withToolProgress(options, async () => {
     const dto = await invoke<ToolResultDto>("merge_copcs", {
       paths,
@@ -481,4 +481,5 @@ export async function chooseLandXmlDestination(suggestedName: string): Promise<s
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
+  mergeCopcs,
 };

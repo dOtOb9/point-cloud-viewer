@@ -9,7 +9,6 @@ import { fakeDataSource } from "./fake-data-source";
 import { cancelTool, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
 
 const tauri = vi.hoisted(() => ({
-  mergeCopcs: vi.fn(),
   cancelLasConversion: vi.fn(async () => {}),
 }));
 vi.mock("../datasource/tauri", () => tauri);
@@ -17,6 +16,7 @@ vi.mock("../datasource/tauri", () => tauri);
 const tools = {
   extractToCopc: vi.fn(),
   computeSectionLine: vi.fn(),
+  mergeCopcs: vi.fn(),
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -255,13 +255,25 @@ describe("the section line after a cross section", () => {
 
 describe("mergeSelectedLayers", () => {
   it("merges two selected layers into one new layer", async () => {
-    tauri.mergeCopcs.mockResolvedValueOnce(result());
+    tools.mergeCopcs.mockResolvedValueOnce(result());
     const h = makeHarness([pointCloudLayer("a", "A"), pointCloudLayer("b", "B")], "b", ["a", "b"]);
     await mergeSelectedLayers(h.ctx);
-    expect(tauri.mergeCopcs).toHaveBeenLastCalledWith(["a.copc.laz", "b.copc.laz"], expect.anything());
+    expect(tools.mergeCopcs).toHaveBeenLastCalledWith(["a.copc.laz", "b.copc.laz"], expect.anything());
     expect(h.opened).toEqual([["out.copc.laz", "合成 (2)"]]);
     expect(h.hidden).toEqual(["a", "b"]);
     expect(h.statuses).toEqual([{ kind: "ready" }]);
+  });
+
+  it("hands both platform-only values to the data source, which reads only its own", async () => {
+    tools.mergeCopcs.mockResolvedValueOnce(result());
+    const h = makeHarness([pointCloudLayer("a", "A"), pointCloudLayer("b", "B")], "b", ["a", "b"]);
+    h.ctx.isMobile = true;
+    h.ctx.tempDir = "D:/scratch";
+    await mergeSelectedLayers(h.ctx);
+    expect(tools.mergeCopcs).toHaveBeenLastCalledWith(
+      ["a.copc.laz", "b.copc.laz"],
+      expect.objectContaining({ isMobile: true, tempDir: "D:/scratch" }),
+    );
   });
 
   it("asks for two or more layers", async () => {

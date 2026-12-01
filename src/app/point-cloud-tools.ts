@@ -1,5 +1,4 @@
 import {
-  mergeCopcs as tauriMergeCopcs,
   cancelLasConversion,
   thinCopc as tauriThinCopc,
   filterCopc as tauriFilterCopc,
@@ -10,7 +9,7 @@ import {
 } from "../datasource/tauri";
 import { WebSource } from "../datasource/web";
 import type { DataSource } from "../datasource/DataSource";
-import type { ExtractFilter, ToolOptions, ToolResult } from "../datasource/tools";
+import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "../datasource/tools";
 import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
 import type { DtmFile, DtmInfo, DtmRequest } from "../datasource/dtm";
 import type { ColorMode } from "../renderer/colormap";
@@ -54,6 +53,10 @@ function reportToolMessage(ctx: PointCloudToolsContext, message: string): void {
   ctx.reportError(message, "tool");
 }
 
+export function toolOptionsFor(ctx: PointCloudToolsContext, onProgress: (progress: ToolProgress) => void): ToolOptions {
+  return { tempDir: ctx.tempDir, isMobile: ctx.isMobile, onProgress };
+}
+
 export function hideSourceLayers(ctx: PointCloudToolsContext, sourceLayerIds: readonly string[]): void {
   for (const id of sourceLayerIds) ctx.setLayerVisible(id, false);
 }
@@ -77,11 +80,12 @@ async function runTool(
   ctx.toolLock.running = true;
   ctx.setToolProgress({ title, pointsRead: 0, totalPoints: 0, ...(showAsPercent ? { showAsPercent } : {}) });
   try {
-    const result = await run(source, {
-      tempDir: ctx.tempDir,
-      onProgress: (p) =>
+    const result = await run(
+      source,
+      toolOptionsFor(ctx, (p) =>
         ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, ...(showAsPercent ? { showAsPercent } : {}) }),
-    });
+      ),
+    );
     for (const warning of result.warnings) reportToolMessage(ctx, warning);
     const { layerId } = await ctx.addOpenedLayer(result.outputPath, resultName, section);
     ctx.setStatus({ kind: "ready" });
@@ -146,10 +150,9 @@ export async function computeSectionLine(ctx: PointCloudToolsContext, sectionLay
     const line = { a: section.a, b: section.b, up: section.up };
     const { request, warning } = sectionLineRequestFor(section.linePreset, lengthUnitsFor(sourceLayer.info.crs, "meter"));
     if (warning) reportToolMessage(ctx, warning);
-    const options: ToolOptions = {
-      tempDir: ctx.tempDir,
-      onProgress: (p) => ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, showAsPercent: true }),
-    };
+    const options = toolOptionsFor(ctx, (p) =>
+      ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, showAsPercent: true }),
+    );
     const result = await source.tools.computeSectionLine(sourceLayer.cloudId, line, request, options);
     ctx.setSectionLine(sectionLayerId, result);
   } catch (e) {
@@ -177,8 +180,7 @@ export async function mergeSelectedLayers(ctx: PointCloudToolsContext): Promise<
     `合成（${sources.length}レイヤー）`,
     `合成 (${sources.length})`,
     sources.map((l) => l.id),
-    (source, options) =>
-      source instanceof WebSource ? source.mergeCopcs(paths, { ...options, isMobile: ctx.isMobile }) : tauriMergeCopcs(paths, options),
+    (source, options) => source.tools.mergeCopcs(paths, options),
   );
 }
 

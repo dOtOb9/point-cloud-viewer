@@ -588,7 +588,7 @@ export class WebSource implements DataSource {
     }
   }
 
-  async mergeCopcs(paths: string[], options?: ToolOptions & { isMobile?: boolean }): Promise<ToolResult> {
+  async mergeCopcs(paths: string[], options?: ToolOptions): Promise<ToolResult> {
     if (paths.length < 2) throw new Error("合成するレイヤーが2つ未満です");
     const files = paths.map((p) => this.fileForToolInput(p));
     if (!(await opfs.isOpfsAvailable())) {
@@ -712,5 +712,6 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
   return {
     extractToCopc: (path, filter, options) => source.extractToCopc(path, filter, options),
     computeSectionLine: (cloudId, line, request, options) => source.computeSectionLine(cloudId, line, request, options),
+    mergeCopcs: (paths, options) => source.mergeCopcs(paths, options),
   };
 }

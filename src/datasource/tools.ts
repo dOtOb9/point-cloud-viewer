@@ -27,5 +27,6 @@ export interface ToolProgress {
 export interface ToolOptions {
   onProgress?: (progress: ToolProgress) => void;
   tempDir?: string | null;
+  isMobile?: boolean;
 }
 
