@@ -350,7 +350,7 @@ async function mergeCopcs(paths: string[], options?: ToolOptions): Promise<ToolR
   });
 }
 
-export async function readSectionProfile(
+async function readSectionProfile(
   cloudId: number,
   line: SectionLineInput,
   cap: number,
@@ -497,5 +497,6 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   filterCopc,
   dtmCopc,
   saveDtmFile,
+  readSectionProfile,
   cancel: cancelLasConversionAndLogFailure,
 };

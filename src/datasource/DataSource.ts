@@ -1,7 +1,7 @@
 import type { ConversionProgress, ConversionStageBreakdown } from "./conversion-dto";
 import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { SectionGroundLine, SectionLineRequest } from "./section-line";
-import type { SectionLineInput } from "./section-profile";
+import type { SectionLineInput, SectionPoints } from "./section-profile";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
 
@@ -70,6 +70,7 @@ export interface PointCloudToolBackend {
   filterCopc(path: string, request: FilterRequest, options: ToolOptions): Promise<ToolResult>;
   dtmCopc(path: string, request: DtmRequest, options: ToolOptions): Promise<DtmResult>;
   saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void>;
+  readSectionProfile(cloudId: number, line: SectionLineInput, cap: number): Promise<SectionPoints>;
   cancel(): void;
 }
 

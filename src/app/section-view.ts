@@ -1,5 +1,3 @@
-import { readSectionProfile as tauriReadSectionProfile } from "../datasource/tauri";
-import { WebSource } from "../datasource/web";
 import type { DataSource } from "../datasource/DataSource";
 import {
   DEFAULT_SECTION_POINT_CAP,
@@ -110,10 +108,7 @@ export async function openSectionPanel(ctx: SectionViewContext, layerId: string)
   ctx.setLoading(true);
   try {
     const line: SectionLineInput = { a: layer.section.a, b: layer.section.b, up: layer.section.up };
-    const points =
-      source instanceof WebSource
-        ? await source.readSectionProfile(layer.cloudId, line, DEFAULT_SECTION_POINT_CAP)
-        : await tauriReadSectionProfile(layer.cloudId, line, DEFAULT_SECTION_POINT_CAP);
+    const points = await source.tools.readSectionProfile(layer.cloudId, line, DEFAULT_SECTION_POINT_CAP);
     if (ctx.token.generation !== generation) return;
     ctx.setPoints(points);
     ctx.setLoading(false);

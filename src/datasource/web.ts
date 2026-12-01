@@ -720,6 +720,7 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
     saveDtmFile: async (file) => {
       if (file.downloadUrl !== null) startDownload(file.downloadUrl, file.fileName);
     },
+    readSectionProfile: (cloudId, line, cap) => source.readSectionProfile(cloudId, line, cap),
     cancel: () => source.cancelConversion(),
   };
 }

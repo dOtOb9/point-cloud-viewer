@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataSource } from "../datasource/DataSource";
 import { NO_SECTION_POINTS, type SectionPoints } from "../datasource/section-profile";
 import { setLayerSectionLineHistoryInList, type ViewerLayer } from "../state/layers";
+import { fakeDataSource } from "./fake-data-source";
 import { canRedo, canUndo, fitView, newHistory, type SectionView } from "./section-math";
 import {
   closeSectionPanel,
@@ -27,8 +28,7 @@ import {
   type SectionViewContext,
 } from "./section-view";
 
-const tauri = vi.hoisted(() => ({ readSectionProfile: vi.fn() }));
-vi.mock("../datasource/tauri", () => tauri);
+const tools = { readSectionProfile: vi.fn() };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -57,7 +57,7 @@ interface Harness {
   errors: Array<[string, string | undefined]>;
 }
 
-function makeHarness(initialLayers: ViewerLayer[] = [sectionLayer()], source: DataSource | null = {} as DataSource): Harness {
+function makeHarness(initialLayers: ViewerLayer[] = [sectionLayer()], source: DataSource | null = fakeDataSource(tools)): Harness {
   let layers = initialLayers;
   const errors: Array<[string, string | undefined]> = [];
   const ctx: SectionViewContext = {
@@ -91,13 +91,13 @@ function makeHarness(initialLayers: ViewerLayer[] = [sectionLayer()], source: Da
 
 describe("openSectionPanel", () => {
   it("reads the points of the section layer and shows them", async () => {
-    tauri.readSectionProfile.mockResolvedValueOnce(POINTS);
+    tools.readSectionProfile.mockResolvedValueOnce(POINTS);
     const { ctx, errors } = makeHarness();
     const done = openSectionPanel(ctx, "sec");
     expect(ctx.openLayerId).toBe("sec");
     expect(ctx.loading).toBe(true);
     await done;
-    expect(tauri.readSectionProfile).toHaveBeenCalledWith(7, { a: [0, 0, 0], b: [100, 0, 0], up: [0, 0, 1] }, 2_000_000);
+    expect(tools.readSectionProfile).toHaveBeenCalledWith(7, { a: [0, 0, 0], b: [100, 0, 0], up: [0, 0, 1] }, 2_000_000);
     expect(ctx.points).toBe(POINTS);
     expect(ctx.loading).toBe(false);
     expect(ctx.view).toBeNull();
@@ -105,7 +105,7 @@ describe("openSectionPanel", () => {
   });
 
   it("sends a failure to the error log as it is and closes the panel", async () => {
-    tauri.readSectionProfile.mockRejectedValueOnce(new Error("読めない"));
+    tools.readSectionProfile.mockRejectedValueOnce(new Error("読めない"));
     const { ctx, errors } = makeHarness();
     await openSectionPanel(ctx, "sec");
     expect(errors).toEqual([["断面図の点を読めませんでした: 読めない", "tool"]]);
@@ -119,12 +119,12 @@ describe("openSectionPanel", () => {
     await openSectionPanel(ctx, "p");
     expect(errors).toHaveLength(1);
     expect(ctx.openLayerId).toBeNull();
-    expect(tauri.readSectionProfile).not.toHaveBeenCalled();
+    expect(tools.readSectionProfile).not.toHaveBeenCalled();
   });
 
   it("drops a read that finishes after the panel was closed", async () => {
     let finish: (p: SectionPoints) => void = () => {};
-    tauri.readSectionProfile.mockReturnValueOnce(new Promise<SectionPoints>((resolve) => (finish = resolve)));
+    tools.readSectionProfile.mockReturnValueOnce(new Promise<SectionPoints>((resolve) => (finish = resolve)));
     const { ctx } = makeHarness();
     const done = openSectionPanel(ctx, "sec");
     closeSectionPanel(ctx);
@@ -136,8 +136,8 @@ describe("openSectionPanel", () => {
 
   it("drops an older read when a newer one was started", async () => {
     let finishOld: (p: SectionPoints) => void = () => {};
-    tauri.readSectionProfile.mockReturnValueOnce(new Promise<SectionPoints>((resolve) => (finishOld = resolve)));
-    tauri.readSectionProfile.mockResolvedValueOnce({ ...POINTS, count: 99 });
+    tools.readSectionProfile.mockReturnValueOnce(new Promise<SectionPoints>((resolve) => (finishOld = resolve)));
+    tools.readSectionProfile.mockResolvedValueOnce({ ...POINTS, count: 99 });
     const { ctx } = makeHarness();
     const older = openSectionPanel(ctx, "sec");
     await openSectionPanel(ctx, "sec");
@@ -492,16 +492,16 @@ describe("the panel follows the selected layer (G2-T14)", () => {
   const layers = () => [plain, sectionLayer(), second];
 
   it("(a) selecting a cross-section layer opens its panel", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     expect(ctx.openLayerId).toBe("sec");
     await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
-    expect(tauri.readSectionProfile).toHaveBeenCalledTimes(1);
+    expect(tools.readSectionProfile).toHaveBeenCalledTimes(1);
   });
 
   it("(b) a layer that is not a cross section, no selection, or an unknown id closes it (and shrinks it)", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     for (const next of ["p", null, "gone"]) {
       const { ctx } = makeHarness(layers());
       followSelectedLayer(ctx, "sec");
@@ -523,28 +523,28 @@ describe("the panel follows the selected layer (G2-T14)", () => {
   });
 
   it("(c) moving from one section layer to another opens the other", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
     followSelectedLayer(ctx, "sec2");
     expect(ctx.openLayerId).toBe("sec2");
-    await vi.waitFor(() => expect(tauri.readSectionProfile).toHaveBeenCalledTimes(2));
-    expect(tauri.readSectionProfile.mock.calls[1][0]).toBe(8);
+    await vi.waitFor(() => expect(tools.readSectionProfile).toHaveBeenCalledTimes(2));
+    expect(tools.readSectionProfile.mock.calls[1][0]).toBe(8);
   });
 
   it("(d) the same layer again does not read its points again", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     followSelectedLayer(ctx, "sec");
     await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
     followSelectedLayer(ctx, "sec");
-    expect(tauri.readSectionProfile).toHaveBeenCalledTimes(1);
+    expect(tools.readSectionProfile).toHaveBeenCalledTimes(1);
   });
 
   it("(e) enlarge toggles, and closing the panel shrinks it", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
@@ -559,7 +559,7 @@ describe("the panel follows the selected layer (G2-T14)", () => {
   });
 
   it("(e) a section layer opened again after a close starts shrunk", async () => {
-    tauri.readSectionProfile.mockResolvedValue(POINTS);
+    tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     toggleSectionEnlarged(ctx);

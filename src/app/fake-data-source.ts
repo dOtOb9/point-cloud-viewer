@@ -16,6 +16,7 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
       filterCopc: notExpected("tools.filterCopc"),
       dtmCopc: notExpected("tools.dtmCopc"),
       saveDtmFile: notExpected("tools.saveDtmFile"),
+      readSectionProfile: notExpected("tools.readSectionProfile"),
       cancel: notExpected("tools.cancel"),
       ...tools,
     },
