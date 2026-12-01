@@ -5,13 +5,9 @@ import type { ViewerLayer } from "../state/layers";
 import { fakeDataSource } from "./fake-data-source";
 import { filterLayer, thinLayer, type PointCloudToolsContext } from "./point-cloud-tools";
 
-const tauri = vi.hoisted(() => ({
-  filterCopc: vi.fn(),
-}));
-vi.mock("../datasource/tauri", () => tauri);
-
 const tools = {
   thinCopc: vi.fn(),
+  filterCopc: vi.fn(),
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -115,11 +111,11 @@ describe("thinLayer", () => {
 
 describe("filterLayer", () => {
   it("opens a new layer called フィルタ - name for ROR and for SOR", async () => {
-    tauri.filterCopc.mockResolvedValue(OK);
+    tools.filterCopc.mockResolvedValue(OK);
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await filterLayer(h.ctx, "a", ROR);
     await filterLayer(h.ctx, "a", SOR);
-    expect(tauri.filterCopc.mock.calls.map((c) => c[1])).toEqual([ROR, SOR]);
+    expect(tools.filterCopc.mock.calls.map((c) => c[1])).toEqual([ROR, SOR]);
     expect(h.opened).toEqual([
       ["out.copc.laz", "フィルタ - 地形"],
       ["out.copc.laz", "フィルタ - 地形"],
@@ -128,7 +124,7 @@ describe("filterLayer", () => {
   });
 
   it("zero points leaves the source visible", async () => {
-    tauri.filterCopc.mockRejectedValueOnce(new Error("残る点がありません"));
+    tools.filterCopc.mockRejectedValueOnce(new Error("残る点がありません"));
     const h = makeHarness([pointCloudLayer("a", "地形")]);
     await filterLayer(h.ctx, "a", ROR);
     expect(h.errors).toEqual([["残る点がありません", "tool"]]);
@@ -140,7 +136,7 @@ describe("filterLayer", () => {
     h.ctx.toolLock.running = true;
     await filterLayer(h.ctx, "a", SOR);
     expect(h.errors).toEqual([["別の点群ツールを実行中です。終わってからやり直してください", "tool"]]);
-    expect(tauri.filterCopc).not.toHaveBeenCalled();
+    expect(tools.filterCopc).not.toHaveBeenCalled();
     expect(h.ctx.toolLock.running).toBe(true);
   });
 });

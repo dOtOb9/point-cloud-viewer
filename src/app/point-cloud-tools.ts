@@ -1,5 +1,4 @@
 import {
-  filterCopc as tauriFilterCopc,
   dtmCopc as tauriDtmCopc,
   chooseGeoTiffDestination,
   chooseLandXmlDestination,
@@ -214,8 +213,7 @@ export async function filterLayer(ctx: PointCloudToolsContext, layerId: string, 
     `フィルタ（${layer.name}）`,
     `フィルタ - ${layer.name}`,
     [layer.id],
-    (source, options) =>
-      source instanceof WebSource ? source.filterCopc(path, request, options) : tauriFilterCopc(path, request, options),
+    (source, options) => source.tools.filterCopc(path, request, options),
   );
 }
 
