@@ -1,5 +1,4 @@
 import {
-  extractToCopc as tauriExtractToCopc,
   mergeCopcs as tauriMergeCopcs,
   computeSectionLine as tauriComputeSectionLine,
   cancelLasConversion,
@@ -122,8 +121,7 @@ export async function extractFromLayer(
     `${label}（${layer.name}）`,
     `${label} - ${layer.name}`,
     [layer.id],
-    (source, options) =>
-      source instanceof WebSource ? source.extractToCopc(path, filter, options) : tauriExtractToCopc(path, filter, options),
+    (source, options) => source.tools.extractToCopc(path, filter, options),
     viewNormal,
     section,
   );

@@ -1,0 +1,21 @@
+import type { DataSource, PointCloudToolBackend } from "../datasource/DataSource";
+
+function notExpected(name: string): () => never {
+  return () => {
+    throw new Error(`fake DataSource: ${name} was not expected in this test`);
+  };
+}
+
+export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): DataSource {
+  return {
+    tools: {
+      extractToCopc: notExpected("tools.extractToCopc"),
+      ...tools,
+    },
+    open: notExpected("open"),
+    prepareToOpen: notExpected("prepareToOpen"),
+    cancelConversion: notExpected("cancelConversion"),
+    readNode: notExpected("readNode"),
+    close: notExpected("close"),
+  };
+}

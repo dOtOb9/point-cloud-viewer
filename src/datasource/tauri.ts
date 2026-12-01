@@ -4,7 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { DataSource, OpenedCloud, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
 import { basenameOfPath } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import {
@@ -208,6 +208,8 @@ async function watchConversionEnd(
 }
 
 export class TauriSource implements DataSource {
+  readonly tools: PointCloudToolBackend = TAURI_TOOLS;
+
   async prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
     const paths: string[] = [];
     for (const item of items) {
@@ -305,7 +307,7 @@ async function withToolProgress<T>(
   }
 }
 
-export async function extractToCopc(
+async function extractToCopc(
   path: string,
   filter: ExtractFilter,
   options?: ToolOptions,
@@ -475,3 +477,7 @@ export async function chooseLandXmlDestination(suggestedName: string): Promise<s
     filters: [{ name: "LandXML", extensions: ["xml"] }],
   });
 }
+
+const TAURI_TOOLS: PointCloudToolBackend = {
+  extractToCopc,
+};

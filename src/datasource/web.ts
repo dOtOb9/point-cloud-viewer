@@ -1,4 +1,4 @@
-import type { DataSource, OpenedCloud, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
 import { isCopcFile } from "./copc-header";
 import { extensionOfFileName } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
@@ -161,6 +161,7 @@ interface PendingRequest {
 }
 
 export class WebSource implements DataSource {
+  readonly tools: PointCloudToolBackend = webToolsOf(this);
   private readonly worker: WorkerLike;
   private readonly pending = new Map<number, PendingRequest>();
   private readonly localFiles = new Map<string, File>();
@@ -705,4 +706,10 @@ export class WebSource implements DataSource {
     }
     pending.resolve(response);
   }
+}
+
+function webToolsOf(source: WebSource): PointCloudToolBackend {
+  return {
+    extractToCopc: (path, filter, options) => source.extractToCopc(path, filter, options),
+  };
 }

@@ -1,4 +1,5 @@
 import type { ConversionProgress, ConversionStageBreakdown } from "./conversion-dto";
+import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 
 export interface CrsInfo {
   epsg?: number;
@@ -57,7 +58,13 @@ export type PrepareOutcome =
   | { kind: "failed"; summary: string; details: string }
   | { kind: "cancelled" };
 
+export interface PointCloudToolBackend {
+  extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
+}
+
 export interface DataSource {
+  readonly tools: PointCloudToolBackend;
+
   open(path: string): Promise<OpenedCloud>;
 
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome>;
