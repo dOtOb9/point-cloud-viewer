@@ -6,7 +6,6 @@ import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
 import { addOpenedLayer, cancelConversion, openFiles, type OpenFilesContext } from "./open-files";
 
-vi.mock("../datasource/tauri", () => ({ reportToBackendConsole: vi.fn(async () => {}) }));
 vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
 
 const INFO: CloudInfo = {
@@ -41,6 +40,7 @@ interface Harness {
   open: ReturnType<typeof vi.fn>;
   addLayer: ReturnType<typeof vi.fn>;
   cancel: ReturnType<typeof vi.fn>;
+  reportToBackendConsole: ReturnType<typeof vi.fn>;
   state: { toolRunning: boolean };
 }
 
@@ -59,7 +59,8 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
   }));
   const addLayer = vi.fn();
   const cancel = vi.fn();
-  const source = { prepareToOpen, open, readNode: vi.fn(), cancelConversion: cancel } as unknown as DataSource;
+  const reportToBackendConsole = vi.fn(async () => {});
+  const source = { prepareToOpen, open, readNode: vi.fn(), cancelConversion: cancel, reportToBackendConsole } as unknown as DataSource;
   const renderer = { addLayer } as unknown as PointCloudRenderer;
   let nextId = 1;
   const ctx: OpenFilesContext = {
@@ -78,7 +79,7 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
     refreshOpfsStorageInfo: async () => {},
     openLock: { busy: false },
   };
-  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, state };
+  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, reportToBackendConsole, state };
 }
 
 function fakeFile(name: string): File {
@@ -103,6 +104,12 @@ describe("openFiles", () => {
     });
     expect(h.addLayer).toHaveBeenCalledTimes(1);
     expect(h.errors).toEqual([]);
+  });
+
+  it("tells the data source's backend console what was opened", async () => {
+    const h = makeHarness({ kind: "ready", path: "a.copc.laz", conversion: null });
+    await openFiles(h.ctx, ["C:/data/a.copc.laz"]);
+    expect(h.reportToBackendConsole).toHaveBeenCalledWith("[M1] opened C:/data/a.copc.laz: points=1000 nodes=1");
   });
 
   it("attaches the breakdown and the download of a conversion, and reports each warning", async () => {

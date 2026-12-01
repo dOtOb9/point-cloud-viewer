@@ -1,4 +1,3 @@
-import { reportToBackendConsole } from "../datasource/tauri";
 import { multiDisplayNameFor } from "../datasource/opfs";
 import { basenameOfPath } from "../datasource/file-name";
 import { formatConversionBreakdown } from "../datasource/conversion-breakdown";
@@ -122,7 +121,7 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
     const label = typeof items[0] === "string" && items.length === 1 ? items[0] : displayName;
     const summary = `[M1] opened ${label}: points=${opened.pointCount} nodes=${opened.nodeCount}`;
     console.log(summary);
-    await reportToBackendConsole(summary);
+    await source.reportToBackendConsole(summary);
   } catch (e) {
     ctx.setConversionProgress(null);
     failOpen(ctx, String(e));

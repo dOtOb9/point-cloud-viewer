@@ -31,5 +31,6 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
     cancelConversion: notExpected("cancelConversion"),
     readNode: notExpected("readNode"),
     close: notExpected("close"),
+    reportToBackendConsole: notExpected("reportToBackendConsole"),
   };
 }

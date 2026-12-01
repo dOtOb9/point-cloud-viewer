@@ -321,6 +321,8 @@ export class WebSource implements DataSource {
     }
   }
 
+  async reportToBackendConsole(): Promise<void> {}
+
   getLastBytesRead(): number {
     return this.lastBytesRead;
   }

@@ -275,6 +275,10 @@ export class TauriSource implements DataSource {
     await invoke("close_copc", { generation: cloudId });
   }
 
+  async reportToBackendConsole(message: string): Promise<void> {
+    await reportToBackendConsole(message);
+  }
+
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
     const segment = buildNodeRequestPath(cloudId, key);
     const url = convertFileSrc(segment, "pcv");

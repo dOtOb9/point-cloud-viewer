@@ -97,4 +97,6 @@ export interface DataSource {
   readNode(cloudId: number, key: string): Promise<ArrayBuffer>;
 
   close(cloudId: number): Promise<void>;
+
+  reportToBackendConsole(message: string): Promise<void>;
 }
