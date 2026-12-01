@@ -1,4 +1,4 @@
-import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome, TextFileFormat } from "./DataSource";
 import { isCopcFile } from "./copc-header";
 import { extensionOfFileName } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
@@ -709,6 +709,9 @@ export class WebSource implements DataSource {
   }
 }
 
+const TEXT_FILE_MIME_TYPES: Record<TextFileFormat, string> = { csv: "text/csv;charset=utf-8", dxf: "application/dxf" };
+const TEXT_DOWNLOAD_URL_LIFETIME_MS = 10_000;
+
 function webToolsOf(source: WebSource): PointCloudToolBackend {
   return {
     extractToCopc: (path, filter, options) => source.extractToCopc(path, filter, options),
@@ -729,6 +732,11 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
       const result = await source.exportRasterGeoTiff(path, request, options);
       if (result.download) startDownload(result.download.url, result.download.fileName);
       return result;
+    },
+    saveText: async (fileName, text, format) => {
+      const url = URL.createObjectURL(new Blob([text], { type: TEXT_FILE_MIME_TYPES[format] }));
+      startDownload(url, fileName);
+      setTimeout(() => URL.revokeObjectURL(url), TEXT_DOWNLOAD_URL_LIFETIME_MS);
     },
     cancel: () => source.cancelConversion(),
   };

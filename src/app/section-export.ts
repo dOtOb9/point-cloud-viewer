@@ -1,10 +1,7 @@
-import { chooseTextDestination, saveTextFile } from "../datasource/tauri";
 import type { DataSource } from "../datasource/DataSource";
-import { WebSource } from "../datasource/web";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { findLayer, type LayersState, type SectionInfo } from "../state/layers";
 import { sectionAlong } from "../state/tool-math";
-import { startDownload } from "../datasource/download";
 
 export type SectionExportFormat = "csv" | "dxf";
 
@@ -73,7 +70,8 @@ export async function exportSectionLine(ctx: SectionExportContext, layerId: stri
   const layer = findLayer(ctx.getLayersState().layers, layerId);
   const section = layer?.section;
   const pairs = section?.line?.history.present.points;
-  if (!layer || !section || !pairs) return;
+  const source = ctx.getSource();
+  if (!layer || !section || !pairs || !source) return;
   try {
     const points = sectionLineWorldPoints(section, pairs);
     if (points === null) {
@@ -82,16 +80,7 @@ export async function exportSectionLine(ctx: SectionExportContext, layerId: stri
     }
     const text = format === "csv" ? sectionLineCsv(points) : sectionLineDxf(points);
     const fileName = `${safeFileName(layer.name)}-断面線.${format}`;
-    if (ctx.getSource() instanceof WebSource) {
-      const mime = format === "csv" ? "text/csv;charset=utf-8" : "application/dxf";
-      const url = URL.createObjectURL(new Blob([text], { type: mime }));
-      startDownload(url, fileName);
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      return;
-    }
-    const destination = await chooseTextDestination(fileName, format === "csv" ? "CSV" : "DXF", format);
-    if (!destination) return;
-    await saveTextFile(destination, text);
+    await source.tools.saveText(fileName, text, format);
   } catch (e) {
     ctx.reportError(`断面線を書き出せませんでした: ${e instanceof Error ? e.message : String(e)}`, "tool");
   }

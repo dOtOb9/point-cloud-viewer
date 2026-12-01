@@ -4,7 +4,15 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome, SaveDestination } from "./DataSource";
+import type {
+  DataSource,
+  OpenedCloud,
+  PointCloudToolBackend,
+  PrepareOptions,
+  PrepareOutcome,
+  SaveDestination,
+  TextFileFormat,
+} from "./DataSource";
 import { basenameOfPath } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import {
@@ -414,14 +422,14 @@ async function saveToolFile(sourcePath: string, destination: string): Promise<vo
   await invoke("save_tool_file", { source: sourcePath, destination });
 }
 
-export async function chooseTextDestination(suggestedName: string, filterName: string, extension: string): Promise<string | null> {
+async function chooseTextDestination(suggestedName: string, filterName: string, extension: string): Promise<string | null> {
   return await saveFileDialog({
     defaultPath: suggestedName,
     filters: [{ name: filterName, extensions: [extension] }],
   });
 }
 
-export async function saveTextFile(destination: string, text: string): Promise<void> {
+async function saveTextFile(destination: string, text: string): Promise<void> {
   await invoke("save_text_file", { destination, text });
 }
 
@@ -505,6 +513,14 @@ async function exportRasterGeoTiffTo(
   return result;
 }
 
+const TEXT_FILE_FILTER_NAMES: Record<TextFileFormat, string> = { csv: "CSV", dxf: "DXF" };
+
+async function saveText(fileName: string, text: string, format: TextFileFormat): Promise<void> {
+  const destination = await chooseTextDestination(fileName, TEXT_FILE_FILTER_NAMES[format], format);
+  if (!destination) return;
+  await saveTextFile(destination, text);
+}
+
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
@@ -519,5 +535,6 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   closeRasterPreview,
   chooseGeoTiffDestination: chooseGeoTiffFileDestination,
   exportRasterGeoTiff: exportRasterGeoTiffTo,
+  saveText,
   cancel: cancelLasConversionAndLogFailure,
 };

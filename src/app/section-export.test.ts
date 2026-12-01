@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataSource } from "../datasource/DataSource";
-import { WebSource } from "../datasource/web";
 import type { SectionInfo, ViewerLayer } from "../state/layers";
+import { fakeDataSource } from "./fake-data-source";
 import { newHistory } from "./section-math";
 import {
   exportSectionLine,
@@ -12,10 +12,7 @@ import {
   type SectionExportContext,
 } from "./section-export";
 
-const tauri = vi.hoisted(() => ({ chooseTextDestination: vi.fn(), saveTextFile: vi.fn(async () => {}) }));
-vi.mock("../datasource/tauri", () => tauri);
-const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
-vi.mock("../datasource/download", () => download);
+const tools = { saveText: vi.fn<(fileName: string, text: string, format: string) => Promise<void>>(async () => {}) };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -114,47 +111,34 @@ function harness(l: ViewerLayer, source: DataSource | null) {
 }
 
 describe("exportSectionLine", () => {
-  const fake = {} as DataSource;
+  const CSV_TEXT = "s,z,X,Y\r\n0.000,1.000,0.000,0.000\r\n10.000,2.000,10.000,0.000\r\n";
 
   it("does nothing for a layer without a line", async () => {
-    const { ctx, errors } = harness(layer(false), fake);
+    const { ctx, errors } = harness(layer(false), fakeDataSource(tools));
     await exportSectionLine(ctx, "sec", "csv");
-    expect(tauri.chooseTextDestination).not.toHaveBeenCalled();
-    expect(tauri.saveTextFile).not.toHaveBeenCalled();
+    expect(tools.saveText).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
   });
 
-  it("asks where to save and writes the CSV on the desktop", async () => {
-    tauri.chooseTextDestination.mockResolvedValueOnce("D:/out/x.csv");
-    const { ctx } = harness(layer(true), fake);
+  it("hands the CSV text, the file name and the format to the data source", async () => {
+    const { ctx, errors } = harness(layer(true), fakeDataSource(tools));
     await exportSectionLine(ctx, "sec", "csv");
-    expect(tauri.chooseTextDestination).toHaveBeenCalledWith("断面_1-断面線.csv", "CSV", "csv");
-    expect(tauri.saveTextFile).toHaveBeenCalledWith("D:/out/x.csv", "s,z,X,Y\r\n0.000,1.000,0.000,0.000\r\n10.000,2.000,10.000,0.000\r\n");
+    expect(tools.saveText).toHaveBeenCalledWith("断面_1-断面線.csv", CSV_TEXT, "csv");
+    expect(errors).toEqual([]);
   });
 
-  it("writes nothing when the dialog is closed", async () => {
-    tauri.chooseTextDestination.mockResolvedValueOnce(null);
-    const { ctx, errors } = harness(layer(true), fake);
-    await exportSectionLine(ctx, "sec", "csv");
-    expect(tauri.saveTextFile).not.toHaveBeenCalled();
-    expect(errors).toEqual([]);
+  it("hands the DXF with its own file name and format", async () => {
+    const { ctx } = harness(layer(true), fakeDataSource(tools));
+    await exportSectionLine(ctx, "sec", "dxf");
+    const [fileName, text, format] = tools.saveText.mock.calls[0];
+    expect([fileName, format]).toEqual(["断面_1-断面線.dxf", "dxf"]);
+    expect(text).toContain("POLYLINE");
   });
 
   it("reports a failure to write", async () => {
-    tauri.chooseTextDestination.mockResolvedValueOnce("D:/out/x.csv");
-    tauri.saveTextFile.mockRejectedValueOnce(new Error("ディスクが一杯です"));
-    const { ctx, errors } = harness(layer(true), fake);
+    tools.saveText.mockRejectedValueOnce(new Error("ディスクが一杯です"));
+    const { ctx, errors } = harness(layer(true), fakeDataSource(tools));
     await exportSectionLine(ctx, "sec", "csv");
     expect(errors).toEqual(["断面線を書き出せませんでした: ディスクが一杯です"]);
-  });
-
-  it("downloads on the Web without asking", async () => {
-    vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
-    const web = Object.create(WebSource.prototype) as DataSource;
-    const { ctx } = harness(layer(true), web);
-    await exportSectionLine(ctx, "sec", "csv");
-    expect(tauri.chooseTextDestination).not.toHaveBeenCalled();
-    expect(download.startDownload).toHaveBeenCalledWith("blob:x", "断面_1-断面線.csv");
-    vi.unstubAllGlobals();
   });
 });

@@ -109,3 +109,32 @@ describe("TauriSource GeoTIFF export", () => {
     expect(invokedCommands()).toEqual(["rasterize_copc"]);
   });
 });
+
+describe("TauriSource.tools.saveText", () => {
+  const CSV_TEXT = "s,z,X,Y\r\n0.000,1.000,0.000,0.000\r\n";
+
+  it("asks where to save and writes the text there", async () => {
+    dialog.save.mockResolvedValueOnce("D:/out/x.csv");
+    await new TauriSource().tools.saveText("断面_1-断面線.csv", CSV_TEXT, "csv");
+    expect(dialog.save).toHaveBeenCalledWith({ defaultPath: "断面_1-断面線.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
+    expect(core.invoke).toHaveBeenCalledWith("save_text_file", { destination: "D:/out/x.csv", text: CSV_TEXT });
+  });
+
+  it("offers the DXF filter for a DXF", async () => {
+    dialog.save.mockResolvedValueOnce("D:/out/x.dxf");
+    await new TauriSource().tools.saveText("断面_1-断面線.dxf", "0\r\nEOF\r\n", "dxf");
+    expect(dialog.save).toHaveBeenCalledWith({ defaultPath: "断面_1-断面線.dxf", filters: [{ name: "DXF", extensions: ["dxf"] }] });
+  });
+
+  it("writes nothing when the dialog is closed", async () => {
+    dialog.save.mockResolvedValueOnce(null);
+    await new TauriSource().tools.saveText("断面_1-断面線.csv", CSV_TEXT, "csv");
+    expect(core.invoke).not.toHaveBeenCalled();
+  });
+
+  it("passes a failure to write on to the caller", async () => {
+    dialog.save.mockResolvedValueOnce("D:/out/x.csv");
+    core.invoke.mockRejectedValueOnce(new Error("ディスクが一杯です"));
+    await expect(new TauriSource().tools.saveText("断面_1-断面線.csv", CSV_TEXT, "csv")).rejects.toThrow("ディスクが一杯です");
+  });
+});

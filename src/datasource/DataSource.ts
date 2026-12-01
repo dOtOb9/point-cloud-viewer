@@ -65,6 +65,8 @@ export type PrepareOutcome =
 
 export type SaveDestination = { kind: "download" } | { kind: "file"; path: string };
 
+export type TextFileFormat = "csv" | "dxf";
+
 export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
   computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
@@ -79,6 +81,7 @@ export interface PointCloudToolBackend {
   closeRasterPreview(sessionId: number): Promise<void>;
   chooseGeoTiffDestination(suggestedName: string): Promise<SaveDestination | null>;
   exportRasterGeoTiff(path: string, request: RasterExportRequest, destination: SaveDestination, options: ToolOptions): Promise<RasterExportResult>;
+  saveText(fileName: string, text: string, format: TextFileFormat): Promise<void>;
   cancel(): void;
 }
 

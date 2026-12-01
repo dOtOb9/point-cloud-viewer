@@ -81,3 +81,34 @@ describe("WebSource GeoTIFF export", () => {
     expect(dialog.save).not.toHaveBeenCalled();
   });
 });
+
+describe("WebSource.tools.saveText", () => {
+  it("downloads the text without asking, and frees the URL later", async () => {
+    vi.useFakeTimers();
+    const revoked: string[] = [];
+    const made: Blob[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: (blob: Blob) => {
+        made.push(blob);
+        return "blob:x";
+      },
+      revokeObjectURL: (url: string) => revoked.push(url),
+    });
+    try {
+      const { source } = makeSource();
+      await source.tools.saveText("断面_1-断面線.csv", "s,z,X,Y\r\n", "csv");
+      expect(download.startDownload).toHaveBeenCalledWith("blob:x", "断面_1-断面線.csv");
+      expect(made[0].type).toBe("text/csv;charset=utf-8");
+      expect(dialog.save).not.toHaveBeenCalled();
+      expect(revoked).toEqual([]);
+      vi.runAllTimers();
+      expect(revoked).toEqual(["blob:x"]);
+
+      await source.tools.saveText("断面_1-断面線.dxf", "0\r\nEOF\r\n", "dxf");
+      expect(made[1].type).toBe("application/dxf");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
