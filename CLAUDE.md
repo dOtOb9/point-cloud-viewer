@@ -74,6 +74,7 @@
 
 `playwright.config.ts`・`e2e/web-conversion.spec.ts`（[ADR-0016](./TaskSheets/ADR-0016-e2e-web-conversion.md)）が、
 Web版の変換の流れを実ブラウザで確かめるのに次の`data-testid`を使っている。
+`e2e/web-view-button.spec.ts`（CM-F14）は、点群を開いた後に視点のボタンが押せ、視点を選ぶとステータスが変わることを確かめるのに使っている。
 UIを作り直すときも、同じ役割の要素にこれらの`data-testid`を付け直すこと
 （クラス名やDOM構造を変えるだけなら問題ない）。削る場合は、E2E側も必ず一緒に直す。
 
@@ -83,6 +84,10 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `conversion-breakdown` | `src/ui/layers/ConversionBreakdownPanel.tsx` | 変換完了後の「変換の内訳」パネル。表示を待つ |
 | `download-link` | `src/ui/layers/LayerInfoSection.tsx` | 変換したCOPCのダウンロードリンク（`<a>`） |
 | `viewer-error` | `src/ui/layers/LayerInfoSection.tsx` | エラーメッセージの`<p>`。無いことを確かめる |
+| `view-button` | `src/plugins/view/index.ts`（リボンの `RibbonItem.testId`。`src/ui/plugins/PluginRibbonItems.tsx` が付ける） | 視点のボタン。開く前は押せず、開いた後に押せることを確かめる |
+| `view-presets` | `src/plugins/view/view/ViewDialogBody.tsx` | 視点のダイアログの、視点のボタンの並び。表示を待つ |
+| `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
+| `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
 
 ## 守ること
 
