@@ -195,6 +195,6 @@ RF-2 のファイルには触っていない（`src/state/useCopcViewer.ts` は 
 
 F-2 で使った grep と結果: `grep -rnE "invariants|4ジョブ|４ジョブ|文字列検索|規約1・2|grep -rl" docs/ TaskSheets/ARCHITECTURE.md --include=*.md` → 7 件（`docs/book/book/` の生成物を除く）。
 `conventions.md` の 10・22・59・110 行（CM-F14 で直した後の今の事実）、`distribution.md` の 15・17 行（直した）、`ARCHITECTURE.md:89`（今の事実と合う）。
-加えて `grep -rn "ジョブ" docs/book/src TaskSheets/ARCHITECTURE.md`（conventions.md を除く）→ 5 件。`distribution.md:17`（直した）、`distribution.md:76・82`（`pages.yml` の build・deploy ジョブで、`pages.yml` の話なので合う）、`ARCHITECTURE.md:89`（合う）、`ARCHITECTURE.md:137`（「規約1/規約2 をCIで機械的に強制している」。M0-4 の完了の行で当時の記録。RF-2 のファイルなので直していない）、`ARCHITECTURE.md:153`（`e2e` ジョブの説明で合う）。`docs/video` には当たらない
+加えて `grep -rn "ジョブ" docs/book/src TaskSheets/ARCHITECTURE.md`（conventions.md を除く）→ 6 件。`distribution.md:17`（直した）、`distribution.md:76・82`（`pages.yml` の build・deploy ジョブで、`pages.yml` の話なので合う）、`ARCHITECTURE.md:89`（合う）、`ARCHITECTURE.md:137`（「規約1/規約2 をCIで機械的に強制している」。M0-4 の完了の行で当時の記録。RF-2 のファイルなので直していない）、`ARCHITECTURE.md:153`（`e2e` ジョブの説明で合う）。`docs/video` には当たらない
 
 再発防止（CM-F14-RP R1）は `TaskSheets/RECURRENCE.md` の「## CM-F14」に書いた。足した仕組み: `scripts/e2e-text-assertions.test.mjs`（8f5ed9a）、`scripts/book-ci-facts.test.mjs`（6917a02）、AGENTS.md の作業役の決まり1行（c181f27）
