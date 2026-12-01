@@ -45,9 +45,20 @@ const MODULE_STATE_SYNTAX = [
     message: MODULE_STATE_MESSAGE,
   },
 ];
+const PLATFORM_SOURCES = {
+  regex: String.raw`(^|/)datasource/(tauri|web)(\.[cm]?[jt]sx?)?$`,
+  message:
+    "src/app は src/datasource/tauri.ts・web.ts を import しない（型も不可）。ツール・保存・キャンセルは DataSource の tools から呼ぶ（RF-2、ADR-0025）。",
+};
+const PLATFORM_SOURCE_MOCKS = [
+  {
+    selector: `CallExpression[callee.object.name="vi"][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/${selectorRegex(PLATFORM_SOURCES.regex)}/]`,
+    message: "src/app のテストは src/datasource/tauri・web を vi.mock で差し替えない。偽の DataSource（src/app/fake-data-source.ts）を渡す（RF-2）。",
+  },
+];
 const APP_FILES = ["src/app/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 const APP_TEST_FILES = ["src/app/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
-const APP_LAYER = [TAURI, REACT, STATE_HOOKS, UNNORMALIZED];
+const APP_LAYER = [TAURI, REACT, STATE_HOOKS, UNNORMALIZED, PLATFORM_SOURCES];
 const PLUGIN_API_REACT = {
   regex: REACT.regex,
   message: "src/plugin-api は型と小さな関数だけで、React を import しない（ADR-0023）。描く物の型は ViewNode を使う。",
@@ -169,7 +180,7 @@ export default tseslint.config(
   { files: SRC_FILES, ignores: ["src/datasource/tauri.ts", GENERATED_WASM], rules: layerRules([TAURI]) },
   { files: ["src/renderer/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"], rules: layerRules([TAURI, REACT], JSX_SYNTAX) },
   { files: APP_FILES, ignores: APP_TEST_FILES, rules: layerRules(APP_LAYER, [...JSX_SYNTAX, ...MODULE_STATE_SYNTAX]) },
-  { files: APP_TEST_FILES, rules: layerRules(APP_LAYER, JSX_SYNTAX) },
+  { files: APP_TEST_FILES, rules: layerRules(APP_LAYER, [...JSX_SYNTAX, ...PLATFORM_SOURCE_MOCKS]) },
   { files: ["src/ui/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"], rules: layerRules([TAURI, RENDERER_CLASS]) },
   {
     files: ["src/plugin-api/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
