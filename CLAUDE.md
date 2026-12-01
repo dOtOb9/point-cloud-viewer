@@ -75,6 +75,7 @@
 `playwright.config.ts`・`e2e/web-conversion.spec.ts`（[ADR-0016](./TaskSheets/ADR-0016-e2e-web-conversion.md)）が、
 Web版の変換の流れを実ブラウザで確かめるのに次の`data-testid`を使っている。
 `e2e/web-view-button.spec.ts`（CM-F14）は、点群を開いた後に視点のボタンが押せ、視点を選ぶとステータスが変わることを確かめるのに使っている。
+このテストは、変換の後に出るダイアログを `data-testid` でなく役割と文言（`role="dialog"` の見出し「変換が完了しました」と「閉じる」のボタン）で探して閉じるので、その文言を変えるときも E2E を一緒に直す。
 UIを作り直すときも、同じ役割の要素にこれらの`data-testid`を付け直すこと
 （クラス名やDOM構造を変えるだけなら問題ない）。削る場合は、E2E側も必ず一緒に直す。
 
