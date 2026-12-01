@@ -8,15 +8,11 @@ import { sectionLineRequestFor, UNKNOWN_UNIT_CSF_WARNING } from "./csf-params";
 import { fakeDataSource } from "./fake-data-source";
 import { cancelTool, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
 
-const tauri = vi.hoisted(() => ({
-  cancelLasConversion: vi.fn(async () => {}),
-}));
-vi.mock("../datasource/tauri", () => tauri);
-
 const tools = {
   extractToCopc: vi.fn(),
   computeSectionLine: vi.fn(),
   mergeCopcs: vi.fn(),
+  cancel: vi.fn(),
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -294,9 +290,15 @@ describe("hideSourceLayers", () => {
 });
 
 describe("cancelTool", () => {
-  it("calls the shared cancel command on desktop", () => {
+  it("asks the data source's tools to cancel", () => {
     const h = makeHarness([], null);
     cancelTool(h.ctx);
-    expect(tauri.cancelLasConversion).toHaveBeenCalledTimes(1);
+    expect(tools.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing before a data source exists", () => {
+    const h = makeHarness([], null);
+    cancelTool({ ...h.ctx, getSource: () => null });
+    expect(tools.cancel).not.toHaveBeenCalled();
   });
 });

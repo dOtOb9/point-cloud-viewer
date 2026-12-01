@@ -12,6 +12,7 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
       extractToCopc: notExpected("tools.extractToCopc"),
       computeSectionLine: notExpected("tools.computeSectionLine"),
       mergeCopcs: notExpected("tools.mergeCopcs"),
+      cancel: notExpected("tools.cancel"),
       ...tools,
     },
     open: notExpected("open"),

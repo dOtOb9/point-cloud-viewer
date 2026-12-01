@@ -713,5 +713,6 @@ function webToolsOf(source: WebSource): PointCloudToolBackend {
     extractToCopc: (path, filter, options) => source.extractToCopc(path, filter, options),
     computeSectionLine: (cloudId, line, request, options) => source.computeSectionLine(cloudId, line, request, options),
     mergeCopcs: (paths, options) => source.mergeCopcs(paths, options),
+    cancel: () => source.cancelConversion(),
   };
 }

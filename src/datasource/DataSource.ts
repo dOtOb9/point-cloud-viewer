@@ -64,6 +64,7 @@ export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
   computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
   mergeCopcs(paths: string[], options: ToolOptions): Promise<ToolResult>;
+  cancel(): void;
 }
 
 export interface DataSource {

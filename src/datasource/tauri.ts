@@ -127,6 +127,12 @@ export async function cancelLasConversion(): Promise<void> {
   await invoke("cancel_las_conversion");
 }
 
+function cancelLasConversionAndLogFailure(): void {
+  cancelLasConversion().catch((e: unknown) => {
+    console.error("cancelLasConversion failed", e);
+  });
+}
+
 const NOOP_UNLISTEN: UnlistenFn = () => {};
 
 export async function onConversionProgress(
@@ -245,9 +251,7 @@ export class TauriSource implements DataSource {
   }
 
   cancelConversion(): void {
-    cancelLasConversion().catch((e: unknown) => {
-      console.error("cancelLasConversion failed", e);
-    });
+    cancelLasConversionAndLogFailure();
   }
 
   async open(path: string): Promise<OpenedCloud> {
@@ -482,4 +486,5 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
   mergeCopcs,
+  cancel: cancelLasConversionAndLogFailure,
 };

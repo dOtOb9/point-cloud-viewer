@@ -1,5 +1,4 @@
 import {
-  cancelLasConversion,
   thinCopc as tauriThinCopc,
   filterCopc as tauriFilterCopc,
   dtmCopc as tauriDtmCopc,
@@ -185,12 +184,7 @@ export async function mergeSelectedLayers(ctx: PointCloudToolsContext): Promise<
 }
 
 export function cancelTool(ctx: PointCloudToolsContext): void {
-  const source = ctx.getSource();
-  if (source instanceof WebSource) {
-    source.cancelConversion();
-    return;
-  }
-  cancelLasConversion().catch((e: unknown) => console.error("cancelLasConversion failed", e));
+  ctx.getSource()?.tools.cancel();
 }
 
 export async function thinLayer(ctx: PointCloudToolsContext, layerId: string, request: ThinRequest): Promise<void> {
