@@ -259,3 +259,22 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 | R1 F-2 投影をホストの文脈（`ViewContext.state`）に残した判断を ADR-0023 にだけ書き、ADR-0022 の「移行」（TP-1 のストアはプラグイン化のときに TEA の形に移す）と食い違ったままだった。採らなかった案の理由（「道がホストに無くなる」）も、確かめずに言い切った | should | AGENTS.md の「ADR と違う形にしたら改訂を書く」を、今いじっている API の ADR（0023）にだけ当て、同じ物（TP-1 のストア）に触れているほかの ADR を探さなかった。採らなかった案の理由は、ほかの案を書き出してから比べず、最初に思いついた不都合をそのまま書いた | 決まり: AGENTS.md の作業役の決まりに「ADR の改訂を書くときは、変えた物の名前で `TaskSheets/ADR-*.md` を grep し、当たった ADR すべてで改訂を書くか食い違わないことを確かめる。確かめていない予想には『推定』と付ける」。機械にしない理由: 「ADR の文が今の判断と食い違うか」は文の意味の判断で、名前の一致だけでは決まらない（例: ADR-0022 の「移行」は「ストア」としか書いておらず、`ViewContext` という名前は出てこない）。grep は人が読む ADR を絞る手段として決まりに入れた | 直しは 9ceab09。決まりは d3eb26a |
 
 - R1 の nit（F-3 "other keys are ignored" から Escape が抜けた、F-4 `useCopcViewer.ts` の `useEffect` の追加）は仕組みにしない。F-3 は消したテストの行き先の表を作るときにケース単位まで見なかった一度きりの抜けで、表がテスト名の単位なのでケースまで機械で突き合わせる手間が見合わない。F-4 は PL-3 以降で片付ける（コーディネーターの指示）
+
+## CM-F14（2026-12-01、監査: R1 で APPROVE（should 2つ）、再発防止: RP R1）
+
+| 指摘 | 重さ | 根本原因 | 防ぐ仕組み（種類: テスト / lint / CI / スクリプト / 決まり / 注意） | 置いた場所・コミット |
+|---|---|---|---|---|
+| R1 F-1 `e2e/web-view-button.spec.ts` の `await expect(viewStatus).not.toHaveText(statusBefore)` が、どんな状態でも通った。`statusBefore` は `innerText`（見えている幅広用の文だけ）、`toHaveText` は `textContent`（幅広用と幅狭用の2つの span をつないだ文）と全体一致で比べるので、いつも「違う」になる | should | 「変わった」を否定の assertion だけで確かめ、その比べ方が同じ状態で「同じ」と言えることを一度も確かめなかった（対照が無い）。AC-1 の「effect を消すと落ちる」は前の段（`toBeEnabled`）で落ちたので、否定の段が何も見ていないことは、その確かめでは分からなかった | テスト: `scripts/e2e-text-assertions.test.mjs`。`e2e/*.spec.ts` の `expect(x).not.toHaveText(…)`・`not.toContainText(…)` は、同じ locator・matcher・引数（オプションも含めて同じ）の肯定の assertion が同じファイルに無いと落ちる（肯定の対が実行時に通ることで、比べ方が働いていることを確かめる）。`innerText()` で取った値を `toHaveText`・`toContainText` で比べるときは `useInnerText: true` を求める。R1 の spec（`git show afa4323:e2e/web-view-button.spec.ts`）に一時的に戻すと、"web-view-button.spec.ts: every negative text assertion has a positive twin …" と "… a value taken with innerText() is compared with useInnerText: true" の2件が落ちることを確かめてから戻した | 直し: c166d96。仕組み: 8f5ed9a |
+| R1 F-2 `docs/book/src/distribution.md` の「`invariants`（規約1・2 の機械検査）」「4ジョブ」が古いまま残った。同じ事実（規約2・3・5 を `invariants` で見る）を `conventions.md` では直していた | should | 古い事実を直すとき、タスクシートが挙げた行とその章だけを直し、同じ事実を表す語（`invariants`・ジョブの数・「文字列検索」）で文書全体を grep しなかった。設計書の CI の説明を `ci.yml` と突き合わせる仕組みも無かった | テスト: `scripts/book-ci-facts.test.mjs`。`ci.yml` のジョブの一覧と、ジョブのステップの名前に書いた規約の番号（今は `invariants` の「規約1」だけ）を読み、`distribution.md` の `ci.yml` の節が全部のジョブの名前とその数を書いていること、`docs/book/src/**`・`TaskSheets/ARCHITECTURE.md`・`CLAUDE.md` で「`<ジョブ>` … 規約N」と書いた所（ジョブ名の後、次の「、」「。」か次のジョブ名まで）の番号がそのジョブのステップにあることを確かめる。R1 の `distribution.md`（202478a）に戻すと2件（`e2e` のジョブが無い・数が違う、`invariants` が規約1・2）、直す前の `conventions.md`（fd1661c）に戻すと1件（40・70・114 行）落ちることを確かめてから戻した。決まり: AGENTS.md の作業役の決まりに「古くなった事実を文書で直すときは、その事実を表す語で `docs/`・`ARCHITECTURE.md`・`CLAUDE.md` を grep し、語と件数を作業報告に書く」を足した | 直し: 6c79c26。仕組み: 6917a02、決まりはこの節と同じコミット |
+
+### 限界
+
+- F-1 のテストは、`expect(<変数>)` の形の文の assertion だけを見る（`expect(page.getByTestId("…"))` のように式を直接渡す形、`toHaveAttribute`・`toHaveValue` などほかの matcher の否定は見ない）。今の spec にその形の否定は無い。否定の対が「同じファイルのどこか」にあればよいので、対照を後ろに置いても通る（実行時に肯定が通れば比べ方は働いている、という意味では足りる）
+- F-2 のテストが番号を確かめるのは、ステップの名前に「規約N」を書いたジョブ（今は `invariants`）だけ。`frontend` の lint が規約2・3・5 を見ることは、ステップの名前に出ないので機械では見ない（`src/layer-rules.test.ts` がルールそのものを見る）。CI 以外の古い事実は、AGENTS.md の決まりの grep に頼る
+- grep で見つけて直さなかった物: `TaskSheets/ARCHITECTURE.md:137` の「規約1/規約2 をCIで機械的に強制している」（M0-4 の完了の行で、その時点の記録。`invariants` の名前を出さないのでテストも当たらない。ARCHITECTURE.md は RF-2 が触るファイルなので、このタスクでは変えない）
+
+### nit
+
+- N-1（変換完了のダイアログを文言で探す）: CLAUDE.md の E2E の節に一言足した（848a2b4）
+- N-2（SwiftShader で描画が出ないときの落ち方）: 直していない。CI の e2e ジョブの結果を見てから決める（出ないなら AC-1 のとおり `view-status` の段を外し、理由をシートに書く）
+- N-3（prettier の設定が無い）: 直していない。リポジトリに整形の道具を入れるかは所有者の決定で、このタスクの範囲外

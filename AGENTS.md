@@ -87,6 +87,7 @@
 - **文書に書く事実（ある・ない、何をする、版、数）は、書く前に該当のコードを開くか、コマンドを実行して確かめる。** 他の文書（REVIEW など）や記憶から写さない。
   確かめ方（開いたファイル・実行したコマンド）を作業報告に書く。パスと `](./…)` 形の相対リンクが存在することは、`TaskSheets/ARCHITECTURE.md`・`TaskSheets/ROADMAP.md`・`CLAUDE.md` に限り `npm run check:docs`（CI の `frontend` ジョブ。`scripts/check-doc-paths.mjs` の `DOCS` が対象）が見る。
   新しい ADR（番号 24 以上）は、同じ `npm run check:docs` の `scripts/check-adr.mjs` が、依存するコードの参照（ファイル・行・識別子）の実在まで見る（上の「設計（ADR）は、前提にするコードを読んでから書く」）。それ以外の文書と事実は機械で見られない
+- **古くなった事実を文書で直すときは、その事実を表す語（ジョブ名・ファイル名・数・古い言い方）で `docs/`・`TaskSheets/ARCHITECTURE.md`・`CLAUDE.md` を grep し、当たった所を全部直すか、直さない理由を書く。** 使った語と件数を作業報告に書く（CM-F14 の監査 R1 F-2: 規約の章の「`invariants` が規約2・3・5 を見る」を直したが、同じ事実を書いた `distribution.md` の「規約1・2」「4ジョブ」が残った）。CI のジョブと規約の対応は `scripts/book-ci-facts.test.mjs` が `ci.yml` と突き合わせる
 - **UI を足す・変えたら、画面を撮って自分の目で見る。** `node scripts/ui-shots.mjs --file <点群> --out <dir> --steps <data-testid,...>` が幅 375px と 1280px で
   操作の前後を撮る（先に `npx vite --port <空き> --strictPort` を自分で起動し、終わったら自分のものだけ止める）。ダイアログ・パネルが、押した結果（点群）を隠していないかを見る。
   見た画像のパスと所見を作業報告に書く（撮れない環境なら「未確認」。TP-1 の F-1 の再発防止）
