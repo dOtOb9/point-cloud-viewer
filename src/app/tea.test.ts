@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProgram, type Effect, type Update } from "./tea";
 
-type Msg =
-  | { type: "add"; amount: number }
-  | { type: "noop" }
-  | { type: "failed"; error: unknown }
-  | { type: "run"; effects: Effect<Msg>[] };
+type Msg = { type: "add"; amount: number } | { type: "noop" } | { type: "failed"; error: unknown } | { type: "run"; effects: Effect<Msg>[] };
 
 interface Model {
   total: number;
@@ -165,7 +161,8 @@ describe("createProgram", () => {
     });
     expect(ran).toEqual(["first effect", "second effect", "effect of the queued msg"]);
   });
-it("reports, instead of feeding back to update, an effect that fails while update handles an effect failure", () => {
+
+  it("reports, instead of feeding back to update, an effect that fails while update handles an effect failure", () => {
     const reported: unknown[] = [];
     let updates = 0;
     const program = createProgram<number, "start" | "failed">(
@@ -215,18 +212,15 @@ it("reports, instead of feeding back to update, an effect that fails while updat
     expect(ran).toEqual(["effect"]);
     expect(reported.map((e) => (e as Error).message)).toEqual(["listener failed", "listener failed"]);
   });
+
   it("reports both errors when effectFailed itself throws, and keeps the program usable", () => {
     const reported: unknown[] = [];
-    const program = createProgram<number, "start" | "add">(
-      0,
-      (model, msg) => (msg === "start" ? [model, [throwing("effect")]] : [model + 1, []]),
-      {
-        effectFailed: () => {
-          throw new Error("conversion");
-        },
-        report: (error) => reported.push(error),
+    const program = createProgram<number, "start" | "add">(0, (model, msg) => (msg === "start" ? [model, [throwing("effect")]] : [model + 1, []]), {
+      effectFailed: () => {
+        throw new Error("conversion");
       },
-    );
+      report: (error) => reported.push(error),
+    });
     expect(() => program.dispatch("start")).not.toThrow();
     expect(reported.map((e) => (e as Error).message)).toEqual(["effect", "conversion"]);
     program.dispatch("add");
