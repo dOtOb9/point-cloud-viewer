@@ -174,3 +174,12 @@ RF-2 のファイルには触っていない（`src/state/useCopcViewer.ts` は 
 
 - `PCV_E2E_PORT=<空き> npx playwright test e2e/web-view-button.spec.ts` が通ること
 - 設計書の「規約1〜5」の章（`docs/book/src/conventions.md`）を読み、CI の検査の説明が `.github/workflows/ci.yml`・`eslint.config.js` と合っていること
+
+### 実装の記録 R1 の追記（メインの決定、2026-12-01。監査の前）
+
+上の「確かめていないこと」の2点（ADR-0022 の順の文、CLAUDE.md の ID の表）も、このタスクで直した。
+
+- `TaskSheets/ADR-0022-tea-architecture.md` の改訂（PL-0）の 78 行を、`src/core/plugin-host.ts` の `program` の順（プラグインの `effectFailed` で Msg にしてから `errors.report`）に合わせて直し、同じ節の末尾に「この節の直し（CM-F14）」を1行足した。本文（改訂より前）は変えていない
+- `CLAUDE.md` の「E2E テストが使う ID は残すこと」: 表の上の説明に `e2e/web-view-button.spec.ts` を足し、表に `view-button`・`view-presets`・`view-preset-top`・`view-status` の4行を足した。
+  場所は開いて確かめた: `view-button` は `src/plugins/view/index.ts` 26 行の `testId: "view-button"`（`src/plugin-api/index.ts` 19 行の `RibbonItem.testId`）で、`src/ui/plugins/PluginRibbonItems.tsx` 21 行が描くボタンに渡す。
+  `view-presets`・`view-preset-${id}` は `src/plugins/view/view/ViewDialogBody.tsx` 17・35 行、`view-status` は `src/plugins/view/view/ViewStatus.tsx`
