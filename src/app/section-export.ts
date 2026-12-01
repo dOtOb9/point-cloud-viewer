@@ -4,7 +4,7 @@ import { WebSource } from "../datasource/web";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { findLayer, type LayersState, type SectionInfo } from "../state/layers";
 import { sectionAlong } from "../state/tool-math";
-import { startDownload } from "./download";
+import { startDownload } from "../datasource/download";
 
 export type SectionExportFormat = "csv" | "dxf";
 

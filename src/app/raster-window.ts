@@ -20,7 +20,7 @@ import { displayLengthToFile } from "../state/tool-math";
 import { lengthUnitsFor, type DisplayUnit } from "../state/units";
 import { CLOSED_RASTER_WINDOW, DEFAULT_RASTER_SETTINGS, type RasterSettings, type RasterWindowState } from "../state/raster-window";
 import { cancelTool, type PointCloudToolsContext } from "./point-cloud-tools";
-import { startDownload } from "./download";
+import { startDownload } from "../datasource/download";
 
 export { cancelTool };
 

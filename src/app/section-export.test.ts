@@ -15,7 +15,7 @@ import {
 const tauri = vi.hoisted(() => ({ chooseTextDestination: vi.fn(), saveTextFile: vi.fn(async () => {}) }));
 vi.mock("../datasource/tauri", () => tauri);
 const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
-vi.mock("./download", () => download);
+vi.mock("../datasource/download", () => download);
 
 beforeEach(() => vi.clearAllMocks());
 
