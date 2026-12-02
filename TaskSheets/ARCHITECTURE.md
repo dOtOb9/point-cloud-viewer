@@ -94,7 +94,6 @@ point-cloud-viewer/
 2. **Tauri の API（`@tauri-apps/*` の npm パッケージ全部。`plugin-dialog`・`plugin-opener` も）を import してよいのは `src/datasource/tauri.ts` だけ。**
    他のファイルは `DataSource` インターフェースしか見ない。Web 版は
    `src/datasource/web.ts`（`WebSource`）がこれを実装する（ADR-0012）。
-   `src/app/` は `src/datasource/tauri.ts`・`web.ts` も import しない（型も不可。テストでの `vi.mock` も不可）。ツールと保存は `DataSource` の `tools` から呼ぶ（RF-2、[ADR-0025](./ADR-0025-tools-in-datasource.md)。`eslint.config.js` の `PLATFORM_SOURCES`、テストは `src/layer-rules.test.ts`）。
 3. **`src/renderer/` は React を知らない。** canvas と `DataSource` だけを受け取る。
    逆向き（RF-1 で決め直した）: **`src/ui/` は `PointCloudRenderer` クラスを import しない。** 純粋な関数・定数・型
    （`screen-project.ts`・`colormap.ts`・`view-presets.ts` など）はよい。レンダラへの操作は `src/state/`・`src/app/` を経由する。
@@ -108,6 +107,7 @@ point-cloud-viewer/
    `react` nor `src/state/use*` (not even `import type`); `src/ui/` calls `src/app/` functions directly. Rules 2, 3 and 5 are checked by ESLint
    (`eslint.config.js`, run by `npm run lint`). (2026-11-16: state now goes in small non-class stores; see the RF-5 revision of ADR-0021. The
    "`useState` in small hooks" sentence above is the older form.)
+   規約 5 の続き（RF-2）: `src/app/` は `src/datasource/tauri.ts`・`web.ts` も import しない（型も不可。テストでの `vi.mock` などの差し替えも不可）。ツールと保存は `DataSource` の `tools` から呼ぶ（[ADR-0025](./ADR-0025-tools-in-datasource.md)。`eslint.config.js` の `PLATFORM_SOURCES`、テストは `src/layer-rules.test.ts`）。
 
 ### `src/renderer/` の内部構成（規約3の補足）
 

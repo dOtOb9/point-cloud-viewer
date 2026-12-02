@@ -103,6 +103,8 @@ React の部品（`src/ui/`）は、状態を表示し、操作されたら `src
 **CI での検査**: `frontend` ジョブの `npm run lint`（ESLint）。`src/app/` で `react` の import、JSX、
 `src/state/use*` の import（`import type` も）があると落ちます。決定の記録は
 [ADR-0021](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0021-thin-react.md) です。
+`src/app/` が `src/datasource/tauri`・`web` を import しても（`import type` も）落ち、`src/app/` のテストがこの2つを `vi.mock` などで差し替えても落ちます。
+ツール・保存・キャンセルは `DataSource.tools` から呼びます（RF-2、[ADR-0025](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0025-tools-in-datasource.md)）。
 
 ## まず読むファイル
 

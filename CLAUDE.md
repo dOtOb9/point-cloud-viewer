@@ -33,7 +33,7 @@
    例外は無い（`@tauri-apps/plugin-opener` も `tauri.ts` から呼ぶ）。検査は `eslint.config.js` のルールで、**import 文（動的 `import()` と型の `import()` を含む）だけを見る**ので、コメントにパッケージ名を書いても落ちない
 3. `src/renderer/` は React を import しない。`src/ui/` は `PointCloudRenderer` クラス（`point-cloud-renderer.ts`）を import しない
    （純粋な関数・定数・型、たとえば `screen-project.ts`・`colormap.ts` はよい。操作は `src/app/` の関数を呼ぶ）
-5. `src/app/` は React も `src/state/use*` も import しない（`import type` も不可）。番号は `ARCHITECTURE.md` に合わせている。4 は検査の対象外
+5. `src/app/` は React も `src/state/use*` も import しない（`import type` も不可）。`src/datasource/tauri.ts`・`web.ts` も import しない（型も、テストの `vi.mock` も不可。ツールは `DataSource.tools` から呼ぶ。RF-2、ADR-0025）。番号は `ARCHITECTURE.md` に合わせている。4 は検査の対象外
 
 規約 2・3・5 は `npm run lint`（CI の `frontend` ジョブ）が、import の循環は `npm run check:circular`（madge。同じジョブ）が、規約 1 は `invariants` ジョブが検査する。
 将来の `src/plugins/**`（ADR-0023）が import してよいのは `src/plugin-api`・自分のフォルダ・`react`・`lucide-react`・`src/ui/kit` だけで、このルールも `eslint.config.js` に入っている（`src/layer-rules.test.ts` がテストする）

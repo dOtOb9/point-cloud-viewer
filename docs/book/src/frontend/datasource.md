@@ -7,13 +7,18 @@
 
 ```ts
 export interface DataSource {
+  readonly tools: PointCloudToolBackend;
   open(path: string): Promise<OpenedCloud>;
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome>;
   cancelConversion(): void;
   readNode(cloudId: number, key: string): Promise<ArrayBuffer>;
   close(cloudId: number): Promise<void>;
+  reportToBackendConsole(message: string): Promise<void>;
 }
 ```
+
+点群ツール・保存・ツールのキャンセルは `tools`（`PointCloudToolBackend`）の後ろにあります（下の「点群ツールの API」。RF-2、[ADR-0025](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0025-tools-in-datasource.md)）。
+`src/app/` は `tauri.ts`・`web.ts` を import せず、`source.tools.<口>` だけを呼びます（`eslint.config.js` が検査する）。
 
 ### prepareToOpen: 開く前の準備
 
@@ -51,7 +56,8 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 ### 点群ツールの API（`tools.ts`）
 
 選択・断面・結合は、**選んだレイヤーのファイルから新しい COPC を作る**関数です（元は書き換えない。ADR-0018）。
-型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tools.ts) にあり、デスクトップ（`tauri.ts`）と Web（`web.ts`）で同じ形です。
+口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web.ts` の `webToolsOf`（`WebSource` のメソッドを呼ぶもの）が実装です。
+引数と結果の型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tools.ts) などにあります。下は主な口で、全部の一覧は ADR-0025 の「口の一覧」です。
 
 - `ExtractFilter` — `ScreenPolygonFilter`（画面上の多角形と `viewProj`。多角形の中に映り、カメラの手前にある点）または `OrientedBoxFilter`（断面の板）。座標はファイルの実座標（f64）。
 - `extractToCopc(path, filter, options)` — フィルターに合う点だけを新しい COPC にする。点が 0 なら「選んだ範囲に点がありません」で失敗（Rust 側のエラー文をそのまま画面に出す）。
@@ -60,9 +66,11 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 - ラスタ化のウィンドウ用（G1。型とバッファの読み方は `src/datasource/raster.ts`。結果はレイヤーにしない）:
   - `openRasterPreview(path)` / `renderRasterPreview(sessionId, request)` / `closeRasterPreview(sessionId)` — 上のほうのレベルだけを読んで Rust 側に持ち、設定ごとにプレビューの絵（RGBA）を返し、閉じるときに捨てる。`request` は `{ cellSize（ファイルの単位）, value, groundOnly }`。
     デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `WebSource` の同名のメソッド（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
-  - `exportRasterGeoTiff(path, request, options)` — 全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。デスクトップは Tauri コマンド `rasterize_copc`（結果はテンポラリのファイル。`chooseGeoTiffDestination` で先に聞いた場所へ `saveToolFile`＝`save_tool_file` でコピー）、
-    Web は Worker の `rasterStart`（結果は `raster-done` で転送した GeoTIFF のバイト列をダウンロード用の URL に）。
-- `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバックと一時フォルダ。
+  - `chooseGeoTiffDestination(suggestedName)` → `exportRasterGeoTiff(path, request, destination, options)` — 先に保存先を選び（デスクトップは保存のダイアログ。取り消したら `null` で、何も走らない。Web はダイアログを出さずに `{ kind: "download" }`）、全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。
+    デスクトップは Tauri コマンド `rasterize_copc`（結果はテンポラリのファイル）を、書いた後に `save_tool_file` で選んだ場所へコピーする。Web は Worker の `rasterStart`（結果は `raster-done` で転送した GeoTIFF のバイト列）を、書いた後にダウンロードする。
+- `saveDtmFile(file, kind)`・`saveText(fileName, text, format)` — DTM の GeoTIFF・LandXML と、断面線の CSV・DXF の保存。デスクトップは保存のダイアログ（取り消したら何もしない）、Web はダウンロード。
+- `cancel()` — ツールのキャンセル。Web は `WebSource.cancelConversion`、デスクトップは変換と共用の `cancel_las_conversion`。
+- `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバック・一時フォルダ（デスクトップだけが読む）・`isMobile`（Web の結合だけが読む）。
 
 これらを呼ぶのは `src/app/point-cloud-tools.ts` です。デスクトップでは変換と同じ `conversion-progress` イベントで進捗が来るため、
 変換側が取り違えないよう `toolLock`（`src/app/point-cloud-tools.ts` の `PointCloudToolsContext`）で区別しています。
@@ -76,7 +84,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 - ファイル選択・ドロップ: UI や state が呼ぶ入口は `file-picker.ts` の `pickFilesToOpen`・`onFilesDroppedToOpen`（Web と Tauri を切り替える）。Tauri 側の実体は `pickLocalFiles`（複数選択）・`onFilesDropped`（OS のドロップ）・`pickTempDirectory`
 - 変換: `startLasConversion`・`startMultiLasConversion`・`cancelLasConversion`、進捗・完了・失敗のイベント購読 `onConversionProgress`／`onConversionDone`／`onConversionFailed`
-- 点群ツール: `extractToCopc`・`mergeCopcs`（下の「点群ツールの API」）
+- 点群ツール: `extractToCopc`・`mergeCopcs` など、`TAURI_TOOLS` に並べる関数（上の「点群ツールの API」。外へは `TauriSource.tools` からだけ出る）
 - バックエンドのコンソールへの報告 `reportToBackendConsole`、アプリバージョンの取得 `getAppVersion`、更新通知で使うリリースページを開く処理
 
 ## `web.ts`・`copc.worker.ts`: Web 実装
