@@ -29,7 +29,7 @@ Web もデスクトップも同じ形式を開けます。
    Web とデスクトップの違いはこの中にあり、`open-files.ts` には `instanceof` が無い。
    **変換が要るときも、この `await` の中で終わる**（完了イベントが `openFile` を呼び直すことはない）。変換の進み具合はコールバックで届く:
    - `onConverting` — 変換が本当に始まったとき1回だけ（COPC そのもの・変換済みキャッシュでは呼ばれない）。`status = "converting"` にする。
-   - `onProgress` — 進捗。`ctx.setConversionProgress` で `useFileOpen` の state（`conversionProgress`）に渡す（点群ツールの実行中、`isToolRunning()` が真の間は無視する）。
+   - `onProgress` — 進捗。`ctx.setConversionProgress` で `useFileOpen` の state（`conversionProgress`）に渡す。デスクトップのツールの進捗は別の `tool-progress` イベントで届くので、ここには来ない（RF-3）。
 
    戻り値 `PrepareOutcome` は3種類:
    - `ready { path, conversion }` — 開ける COPC のパス／キー。`conversion` は変換したときだけ入る（COPC そのもの・キャッシュでは `null`）。2. に進む。

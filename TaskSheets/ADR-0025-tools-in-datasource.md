@@ -27,14 +27,14 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 | `src/datasource/tauri.ts:225` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
 | `src/datasource/tauri.ts:509` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
 | `src/datasource/tauri.ts:138` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
-| `src/datasource/tauri.ts:307` | `withToolProgress` | デスクトップのツールの進捗は、変換と同じ `conversion-progress` のイベントのうち `phase === "reading"` だけを渡す（A-12。RF-3 で専用のイベントにする） |
+| `src/datasource/tauri.ts:323` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
 | `src/datasource/web.ts:717` | `webToolsOf` | Web の口は `WebSource` の今のメソッドを呼ぶだけ。足したのは、書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` だけ |
 | `src/datasource/web.ts:611` | `cancelConversion` | Web のキャンセルは、Worker に `activeConvertId` の `convertCancel` を送る。`activeConvertId` は変換とツールで 1 つの枠を共有する |
 | `src/datasource/web.ts:594` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
 | `src/app/point-cloud-tools.ts:46` | `toolOptionsFor` | `src/app/` は `tempDir`・`isMobile`・`onProgress` を、どのツールにも同じ `ToolOptions` で渡す。どちらを読むかはプラットフォームの側が決める |
 | `src/app/raster-window.ts:106` | `exportRaster` | 保存先を先に選ばせ、`null`（取り消し）なら、ツールのロックも進捗も触らずに戻る。選ばれたら、ロック → 進捗 → `exportRasterGeoTiff` の順 |
 | `src/state/useRendererLifecycle.ts:26` | `useRendererLifecycle` | `TauriSource` と `WebSource` のどちらを作るかは、ここで 1 回だけ決める（35 行目の `isTauriEnvironment()`）。`src/state/` はこの ADR の後も 2 つのクラスを import してよい |
-| `src/app/open-files.ts:84` | `isToolRunning` | 開く処理は今もツールのロックを読んで、ツール中の変換の進捗を捨てる（A-12）。この ADR では変えない（RF-3） |
+| `src/app/open-files.ts:82` | `setConversionProgress` | 開く処理は、`prepareToOpen` の進捗をそのまま `setConversionProgress` に渡し、ツールのロックを読まない（RF-3 で変わった。RF-2 の時点は `isToolRunning` でツール中の進捗を捨てていた（A-12）。末尾の「改訂（RF-3）」） |
 
 ## 数えた物
 
@@ -126,3 +126,17 @@ export interface PointCloudToolBackend {
 
 - RF-3: デスクトップのツールの進捗を専用のイベントにする。`git grep -n "conversion-progress" -- src/datasource/tauri.ts` が `withToolProgress` の中で 0 件、`tools.cancel` と `cancelConversion` が別の Tauri のコマンドに届く（`src/datasource/tauri-tools.test.ts` で固定）
 - PL-2 以降で新しいツール（表示範囲・土量）を足すとき: `src/app/` の差分に `src/datasource/tauri`・`web` の import が 0 件（`npm run lint` が落とす）、`PointCloudToolBackend` に足した口が「口の一覧:」の行にもある（`src/datasource/adr-0025-shape.test.ts` が落とす）
+
+## 改訂（RF-3、2026-12-02）: デスクトップのツールの進捗を専用のイベントにした
+
+受け入れ基準は [RF-3-tool-progress-event.md](./RF-3-tool-progress-event.md)。上の本文のうち、「依存するコードの確認」の `withToolProgress` と `open-files.ts` の 2 行は、`npm run check:docs` がコードと突き合わせるので今の形に直した（行の中に「RF-3 で変わった」と書いた）。それ以外の本文は書き換えない。
+
+- **Rust**: `src-tauri/src/conversion.rs` に `EVENT_TOOL_PROGRESS`（`"tool-progress"`）と `ToolProgressEvent { points_read, total_points, elapsed_secs }` を足した。`tool_progress` は、`tool_progress_event` で作った中身をこのイベントで送る。
+  値は RF-2 の時点の `ConversionProgressEvent::Reading` と同じで、`phase` が無いだけ（`tool_progress_event_carries_the_same_values_as_a_conversion_reading_event`）。変換の `EVENT_PROGRESS`（`"conversion-progress"`）にはツールの進捗が流れない
+- **TS**: `src/datasource/tauri.ts` の `withToolProgress` は、`onToolProgress`（`TOOL_PROGRESS_EVENT`）だけを聞く。変換の `watchConversionEnd` は `onConversionProgress`（`CONVERSION_PROGRESS_EVENT`）だけを聞く。
+  片方のイベントがもう片方の受け手に届かないことは `src/datasource/tauri-progress-events.test.ts` が固定する。TS と Rust のイベント名が同じことも同じテストが `conversion.rs` を読んで確かめる
+- **開く処理**: `OpenFilesContext.isToolRunning` を消した。`openFiles` は `prepareToOpen` の進捗をそのまま `setConversionProgress` に渡す。`useFileOpen` は `toolLock` を受け取らない
+- **`toolLock`**: ツール同士の排他（`point-cloud-tools.ts` の `runTool`・`computeSectionLine`、`raster-window.ts` の `exportRaster`）と、それを作る・渡す配線（`useCopcViewer.ts`・`usePointCloudTools.ts`）だけが使う。
+  上の「数えた物」の「開く処理の `isToolRunning`」は無くなった。`git grep -n toolLock -- src ':!*.test.ts'` は RF-2 の後（`ec27ec7`）の 17 行から 14 行になった
+- **キャンセルは変えていない**: 決まり 4 と「受け入れ基準の案」の「`tools.cancel` と `cancelConversion` が別の Tauri のコマンドに届く」は、RF-3 では採らなかった。
+  変換とツールは Rust の `ConversionState` の 1 つの枠を共有していて、キャンセルを分けるのは同時に走らせる設計の変更になるため（RF-3 のシートの「キャンセル」の節で範囲の外とした）。`tools.cancel` は今も `cancel_las_conversion` に届く

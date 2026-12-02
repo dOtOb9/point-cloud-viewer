@@ -39,7 +39,7 @@
 
 ### 3-B. デスクトップ
 
-1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗は変換と同じ `conversion-progress` イベントを `withToolProgress` が `onProgress` に流す。
+1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
 2. `src-tauri/src/conversion.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `resolve_spill_dir` + `redirect_os_temp_dir`。
 3. 同 `run_tool` — 同時に1つだけ(`ConversionState` にキャンセルフラグを持つ。変換中なら「別の変換またはツールの処理が進行中です」)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
 4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path_and_timings`

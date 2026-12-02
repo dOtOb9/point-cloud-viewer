@@ -15,7 +15,6 @@
 |   useDisplaySettings   --> isMobile, pointShape
 |   useTempDir           --> tempDir
 |   useOpfsStorage       --> refreshOpfsStorageInfo
-|   useRef(false)        --> toolLock  (set by the point-cloud tools)
 |
 |   all of the above, as inputs
 v
@@ -110,7 +109,7 @@ setter が React の state を変えると、React が `AppShell` から下を�
 
 | 形 | 例 | なぜこの形か |
 |---|---|---|
-| 取り出す関数（ゲッター） | `getSource()`・`getRenderer()`・`isToolRunning()` | (*1) renderer と DataSource は `useEffect` の中で作られ、ref に入るのは**最初の描画の後**。コンテキストを作る時点では空かもしれないので、使うときに ref を読む |
+| 取り出す関数（ゲッター） | `getSource()`・`getRenderer()` | (*1) renderer と DataSource は `useEffect` の中で作られ、ref に入るのは**最初の描画の後**。コンテキストを作る時点では空かもしれないので、使うときに ref を読む |
 | setter | `setStatus`・`setConversionProgress`・`addLayerToList` | React の state を変える口 |
 | その時の値 | `tempDir`・`isMobile`・`pointShape` | コンテキストは描画のたびに作り直されるので、押した時点の最新の値が入っている |
 | 書き換えるオブジェクト | `openLock: { busy }` | (*2) 2つのドロップが、新しい `status` で描き直される前に続けて届くことがある。state では間に合わないので、アプリが動いている間ずっと同じ1つのオブジェクトを使う |

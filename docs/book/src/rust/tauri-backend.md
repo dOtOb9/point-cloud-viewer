@@ -75,7 +75,7 @@ Android の `content://` を開く経路は、`tauri-plugin-fs` のソースを�
 | `merge_copcs` | 開いている複数レイヤーの結合(L2-C)。`merge_paths_and_timings` を呼ぶ |
 
 `extract_copc`・`merge_copcs` は `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけ(`ConversionState` のフラグを共有するので、変換中はツールを動かせない)。
-panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗は変換と同じ `conversion-progress` イベントを使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput`)で返します。
+panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput`)で返します。
 出力先は一時フォルダ配下の `pcv-tools/`(`tool_output_path`)です。流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
 Android の一時ディレクトリの扱いは少し込み入っています。`copc-writer` の LOD

@@ -72,8 +72,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 - `cancel()` — ツールのキャンセル。Web は `WebSource.cancelConversion`、デスクトップは変換と共用の `cancel_las_conversion`。
 - `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバック・一時フォルダ（デスクトップだけが読む）・`isMobile`（Web の結合だけが読む）。
 
-これらを呼ぶのは `src/app/point-cloud-tools.ts` です。デスクトップでは変換と同じ `conversion-progress` イベントで進捗が来るため、
-変換側が取り違えないよう `toolLock`（`src/app/point-cloud-tools.ts` の `PointCloudToolsContext`）で区別しています。
+これらを呼ぶのは `src/app/point-cloud-tools.ts` です。デスクトップのツールの進捗は、変換の `conversion-progress` と別の `tool-progress` イベントで来ます（RF-3）。
 
 ## `tauri.ts`: デスクトップ・Android 実装
 
