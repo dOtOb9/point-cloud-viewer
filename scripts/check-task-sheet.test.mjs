@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { findProtectedChanges } from "./check-task-sheet.mjs";
+import { findProtectedChanges, findUnreviewedRecords, recordLines } from "./check-task-sheet.mjs";
 
 const BASE = `# PF
 ## 段階
@@ -87,5 +87,40 @@ describe("check-task-sheet", () => {
 
   it("ignores sheets without acceptance criteria", () => {
     expect(findProtectedChanges("# ADR\ntext\n", "# ADR\nchanged\n")).toEqual([]);
+  });
+});
+
+describe("check-task-sheet: a record written before the coordinator fixed the sheet (RF-3 audit R1 F-1)", () => {
+  const SHEET = "# RF\n- **AC-5** step 3: refused as now\n## 記録\n（作業役が足す）\n";
+  const WITH_RECORD = SHEET.replace("（作業役が足す）", "### 実装の記録 R1\n- step 3: behaves as now\n");
+  const FIXED = WITH_RECORD.replace("- **AC-5** step 3: refused as now", "- **AC-5** step 3: record what happens now");
+
+  it("fails when the record was left as it was after the coordinator changed the criteria", () => {
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, FIXED, "8ef138a")).toHaveLength(1);
+  });
+
+  it("passes once the record names the fixing commit where it was reviewed", () => {
+    const head = FIXED.replace("- step 3: behaves as now", "- step 3: record what happens now (reviewed against 8ef138a)");
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, head, "8ef138a")).toEqual([]);
+  });
+
+  it("does not count the hash written outside the record", () => {
+    const head = FIXED.replace("# RF", "# RF 8ef138a");
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, head, "8ef138a")).toHaveLength(1);
+  });
+
+  it("asks nothing when the sheet had no record before the change (the sheet was just written)", () => {
+    expect(findUnreviewedRecords("", SHEET, SHEET, "d7587a5")).toEqual([]);
+    expect(findUnreviewedRecords(SHEET, SHEET.replace("as now", "as before"), SHEET, "d7587a5")).toEqual([]);
+  });
+
+  it("asks nothing when the commit changed only records (an audit record)", () => {
+    const audited = WITH_RECORD.replace("- step 3: behaves as now", "- step 3: behaves as now\n### 監査の記録\n- APPROVE");
+    expect(findUnreviewedRecords(WITH_RECORD, audited, audited, "ec27ec7")).toEqual([]);
+  });
+
+  it("does not take the placeholder for a record", () => {
+    expect(recordLines(SHEET)).toEqual([]);
+    expect(recordLines("## 記録\n（作業エージェントが日本語で足す）\n")).toEqual([]);
   });
 });

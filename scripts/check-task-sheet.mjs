@@ -29,6 +29,42 @@ export function protectedLines(text) {
   return out;
 }
 
+const RECORD_PLACEHOLDER = /^（作業(エージェント|役)が.*足す）$/;
+
+export function recordLines(text) {
+  const out = [];
+  let recordLevel = null;
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      if (recordLevel !== null && level <= recordLevel) recordLevel = null;
+      if (recordLevel === null && /記録/.test(heading[2])) {
+        recordLevel = level;
+        continue;
+      }
+    }
+    const trimmed = line.trim();
+    if (recordLevel !== null && trimmed !== "" && !RECORD_PLACEHOLDER.test(trimmed)) out.push(line);
+  }
+  return out;
+}
+
+function sameLines(a, b) {
+  return a.length === b.length && a.every((line, i) => line === b[i]);
+}
+
+export function findUnreviewedRecords(beforeFixText, fixText, headText, fixRef) {
+  if (!AC_LINE.test(fixText)) return [];
+  if (sameLines(protectedLines(beforeFixText), protectedLines(fixText))) return [];
+  if (recordLines(beforeFixText).length === 0) return [];
+  if (recordLines(headText).some((line) => line.includes(fixRef))) return [];
+  return [
+    `the coordinator changed this sheet's main part in ${fixRef} after a record was written; ` +
+      `review the record against that change and write "${fixRef}" in the record where you did`,
+  ];
+}
+
 export function findProtectedChanges(baseText, headText) {
   if (!AC_LINE.test(baseText)) return [];
   const base = protectedLines(baseText);
@@ -60,6 +96,28 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+function showOrEmpty(ref, file) {
+  try {
+    return gitQuiet(["show", `${ref}:${file}`]);
+  } catch {
+    return "";
+  }
+}
+
+function gitQuiet(args) {
+  return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function sheetsChangedBy(ref) {
+  try {
+    return gitQuiet(["diff", "--name-only", `${ref}^`, ref, "--", "TaskSheets"])
+      .split("\n")
+      .filter((f) => f.endsWith(".md"));
+  } catch {
+    return [];
+  }
+}
+
 const USAGE = `usage: node scripts/check-task-sheet.mjs <base-ref> [head-ref]
 
 A worker must not change the coordinator's part of a task sheet (AGENTS.md, 作業役の決まり).
@@ -68,7 +126,9 @@ Compares every TaskSheets/*.md that has acceptance criteria ("**AC-<n>**") at <b
 there, in the same order, and no new non-blank line may appear (except the heading of a record section).
 A record section starts at a heading that contains "記録" ("## 記録", "### 実装の記録 R1"), at any level, and ends at
 the next heading of the same or a higher level. A horizontal rule is only a separator.
-<base-ref> = the commit before the loop started; if the coordinator fixed an AC during the loop, the commit after that fix.`;
+<base-ref> = the commit before the loop started; if the coordinator fixed an AC during the loop, the commit after that fix.
+If <base-ref> itself changed the main part of a sheet that already had a record, the record at [head-ref] must contain the
+short hash of <base-ref> (7 characters), written where the worker reviewed the record against that change.`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [baseRef, headRef] = process.argv.slice(2);
@@ -99,6 +159,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       failed = true;
       console.error(`${file}: the coordinator's part changed`);
       for (const p of problems.slice(0, 20)) console.error(`  ${p}`);
+    }
+  }
+  const baseShort = git(["rev-parse", "--short=7", baseRef]).trim();
+  for (const file of sheetsChangedBy(baseRef)) {
+    const beforeFixText = showOrEmpty(`${baseRef}^`, file);
+    const fixText = showOrEmpty(baseRef, file);
+    const headText = headRef ? showOrEmpty(headRef, file) : existsSync(file) ? readFileSync(file, "utf8") : "";
+    const problems = findUnreviewedRecords(beforeFixText, fixText, headText, baseShort);
+    if (problems.length > 0) {
+      failed = true;
+      console.error(`${file}: the record was not reviewed against ${baseShort}`);
+      for (const p of problems) console.error(`  ${p}`);
     }
   }
   if (failed) process.exit(1);
