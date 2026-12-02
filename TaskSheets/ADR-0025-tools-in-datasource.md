@@ -131,7 +131,7 @@ export interface PointCloudToolBackend {
 
 受け入れ基準は [RF-3-tool-progress-event.md](./RF-3-tool-progress-event.md)。上の本文のうち、「依存するコードの確認」の `withToolProgress` と `open-files.ts` の 2 行は、`npm run check:docs` がコードと突き合わせるので今の形に直した（行の中に「RF-3 で変わった」と書いた）。それ以外の本文は書き換えない。
 
-- **Rust**: `src-tauri/src/conversion.rs` に `EVENT_TOOL_PROGRESS`（`"tool-progress"`）と `ToolProgressEvent { points_read, total_points, elapsed_secs }` を足した。`tool_progress` は、`tool_progress_event` で作った中身をこのイベントで送る。
+- **Rust**: `src-tauri/src/conversion.rs` に `EVENT_TOOL_PROGRESS`（`"tool-progress"`）と `ToolProgressEvent { points_read, total_points, elapsed_secs }` を足した。`tool_progress` は、`tool_progress_emission` が返す名前（`EVENT_TOOL_PROGRESS`）と中身で送る。どの関数がどのイベントを送るかは、テスト `every_emit_site_sends_the_event_listed_for_its_function` の表 `EMIT_SITES` が固定する（RF-3 監査 R1 F-2）。
   値は RF-2 の時点の `ConversionProgressEvent::Reading` と同じで、`phase` が無いだけ（`tool_progress_event_carries_the_same_values_as_a_conversion_reading_event`）。変換の `EVENT_PROGRESS`（`"conversion-progress"`）にはツールの進捗が流れない
 - **TS**: `src/datasource/tauri.ts` の `withToolProgress` は、`onToolProgress`（`TOOL_PROGRESS_EVENT`）だけを聞く。変換の `watchConversionEnd` は `onConversionProgress`（`CONVERSION_PROGRESS_EVENT`）だけを聞く。
   片方のイベントがもう片方の受け手に届かないことは `src/datasource/tauri-progress-events.test.ts` が固定する。TS と Rust のイベント名が同じことも同じテストが `conversion.rs` を読んで確かめる
