@@ -43,7 +43,6 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
   const fileOpen = useFileOpen({
     rendererRef,
     sourceRef,
-    toolLock,
     setStatus,
     reportError: errorLog.reportError,
     addLayerToList: (layer) => layers.commitLayers(addLayerToState(layers.layersStateRef.current, layer)),

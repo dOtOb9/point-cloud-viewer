@@ -29,7 +29,6 @@ export interface OpenFilesContext {
   tempDir: string | null;
   isMobile: boolean;
   pointShape: PointShape;
-  isToolRunning: () => boolean;
   refreshOpfsStorageInfo: () => Promise<void>;
   openLock: { busy: boolean };
 }
@@ -80,9 +79,7 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
       tempDir: ctx.tempDir,
       isMobile: ctx.isMobile,
       onConverting: () => ctx.setStatus({ kind: "converting" }),
-      onProgress: (progress) => {
-        if (!ctx.isToolRunning()) ctx.setConversionProgress(progress);
-      },
+      onProgress: ctx.setConversionProgress,
     });
     ctx.setConversionProgress(null);
 

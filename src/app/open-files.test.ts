@@ -41,7 +41,6 @@ interface Harness {
   addLayer: ReturnType<typeof vi.fn>;
   cancel: ReturnType<typeof vi.fn>;
   reportToBackendConsole: ReturnType<typeof vi.fn>;
-  state: { toolRunning: boolean };
 }
 
 function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)): Harness {
@@ -50,7 +49,6 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
   const layers: ViewerLayer[] = [];
   const progresses: Array<ConversionProgress | null> = [];
   const fileNames: string[] = [];
-  const state = { toolRunning: false };
   const prepareToOpen = vi.fn(async () => (typeof outcome === "function" ? outcome() : outcome));
   const open = vi.fn(async () => ({
     cloudId: 7,
@@ -75,11 +73,10 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
     tempDir: null,
     isMobile: false,
     pointShape: "square",
-    isToolRunning: () => state.toolRunning,
     refreshOpfsStorageInfo: async () => {},
     openLock: { busy: false },
   };
-  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, reportToBackendConsole, state };
+  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, reportToBackendConsole };
 }
 
 function fakeFile(name: string): File {
@@ -189,13 +186,12 @@ describe("openFiles progress and file name", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
-  function runWithProgress(toolRunningAtSecond: boolean) {
+  function runWithProgress() {
     const progressA = { phase: "reading", pointsRead: 1, totalPoints: 10, elapsedSecs: 0.1 } as const;
     const progressB = { phase: "postProcessing", elapsedSecs: 0.5 } as const;
     const h: Harness = makeHarness(async () => {
       const options = h.prepareToOpen.mock.calls[0][1] as { onProgress: (p: unknown) => void };
       options.onProgress(progressA);
-      h.state.toolRunning = toolRunningAtSecond;
       options.onProgress(progressB);
       return { kind: "ready", path: "x.copc.laz", conversion: null };
     });
@@ -203,16 +199,10 @@ describe("openFiles progress and file name", () => {
   }
 
   it("sends progress while converting and clears it afterwards", async () => {
-    const { h, progressA, progressB } = runWithProgress(false);
+    const { h, progressA, progressB } = runWithProgress();
     await openFiles(h.ctx, [fakeFile("a.las")]);
     expect(h.progresses).toEqual([null, progressA, progressB, null]);
     expect(h.fileNames).toEqual(["a.las"]);
-  });
-
-  it("ignores progress while a point-cloud tool runs", async () => {
-    const { h, progressA } = runWithProgress(true);
-    await openFiles(h.ctx, [fakeFile("a.las")]);
-    expect(h.progresses).toEqual([null, progressA, null]);
   });
 });
 
