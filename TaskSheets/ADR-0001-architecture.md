@@ -148,6 +148,6 @@ DataSource (interface)
 ## 改訂（RF-2、2026-12-01）: ツールと保存も `DataSource` の後ろに入れた
 
 - 上の「Tauri 依存を1ファイルに閉じ込める」の図は、Web 版を `HttpSource` としている。実際の Web 版は `src/datasource/web.ts` の `WebSource`（Worker で COPC を読む。[ADR-0012](./ADR-0012-web-worker-sync-io.md)）で、`HttpSource` は作っていない
-- 「UI は `DataSource` しか知らない」は、点群ツール（抽出・結合・間引き・フィルタ・DTM・断面線・断面図・ラスタ）と保存では成り立っていなかった。`src/app/` が `tauri.ts` と `web.ts` を両方 import し、`instanceof WebSource` で振り分けていた（17b4864 で 14 か所）
+- 「UI は `DataSource` しか知らない」は、点群ツール（抽出・結合・間引き・フィルタ・DTM・断面線・断面図・ラスタ）と保存では成り立っていなかった。`src/app/` が `tauri.ts` と `web.ts` を両方 import し、`instanceof WebSource` で振り分けていた（9b69000 で 14 か所）
 - RF-2 で、`DataSource` に `tools: PointCloudToolBackend` を足し、ツール・保存・キャンセルをその後ろに入れた（形と理由は [ADR-0025](./ADR-0025-tools-in-datasource.md)）。`src/app/` が `src/datasource/tauri`・`web` を import しないことは `eslint.config.js` が検査する。
   2 つの実装を選んで作るのは `src/state/useRendererLifecycle.ts` の 1 か所だけ

@@ -80,21 +80,21 @@
 
 | コミット | 中身 |
 |---|---|
-| 6088354 | `startDownload` を `src/datasource` に移す（下ごしらえ） |
-| 4616e3c | 抽出（`extractToCopc`）。`PointCloudToolBackend`・`fakeDataSource` を作った |
-| 16ab5c7 | 断面線（`computeSectionLine`） |
-| 9178dca | 結合（`mergeCopcs`）と `ToolOptions.isMobile`・`toolOptionsFor` |
-| 88679c6 | キャンセル（`cancel`） |
-| 0589699 | 間引き（`thinCopc`） |
-| f42a140 | フィルタ（`filterCopc`） |
-| fc75fab | DTM（`dtmCopc`・`saveDtmFile`） |
-| 26512fe | 断面図の点（`readSectionProfile`） |
-| 2cadd98 | ラスタのプレビュー（`openRasterPreview`・`renderRasterPreview`・`closeRasterPreview`） |
-| 69eabbf | GeoTIFF の書き出し（`chooseGeoTiffDestination`・`exportRasterGeoTiff`） |
-| 6b67e6d | 断面線の CSV・DXF（`saveText`） |
-| 0d661da | 開いたファイルの診断ログ（`DataSource.reportToBackendConsole`） |
-| efd9e9c | ESLint の規則と `src/layer-rules.test.ts`（AC-2） |
-| 8b04e48 | ADR-0025・ADR-0001 の改訂・ARCHITECTURE.md・`src/datasource/adr-0025-shape.test.ts` |
+| 6a6e427 | `startDownload` を `src/datasource` に移す（下ごしらえ） |
+| c627709 | 抽出（`extractToCopc`）。`PointCloudToolBackend`・`fakeDataSource` を作った |
+| 885bd82 | 断面線（`computeSectionLine`） |
+| 943639a | 結合（`mergeCopcs`）と `ToolOptions.isMobile`・`toolOptionsFor` |
+| 7706e0d | キャンセル（`cancel`） |
+| bbbe00d | 間引き（`thinCopc`） |
+| 360c056 | フィルタ（`filterCopc`） |
+| ec5b643 | DTM（`dtmCopc`・`saveDtmFile`） |
+| 9d83d3f | 断面図の点（`readSectionProfile`） |
+| 8bfd605 | ラスタのプレビュー（`openRasterPreview`・`renderRasterPreview`・`closeRasterPreview`） |
+| 6c0f910 | GeoTIFF の書き出し（`chooseGeoTiffDestination`・`exportRasterGeoTiff`） |
+| 15b6bae | 断面線の CSV・DXF（`saveText`） |
+| 465631a | 開いたファイルの診断ログ（`DataSource.reportToBackendConsole`） |
+| d34262b | ESLint の規則と `src/layer-rules.test.ts`（AC-2） |
+| 9268bd6 | ADR-0025・ADR-0001 の改訂・ARCHITECTURE.md・`src/datasource/adr-0025-shape.test.ts` |
 
 各コミットで `npm run typecheck`・`npx vitest run src/app src/datasource`・`npx eslint src/app src/datasource` を通してからコミットした。
 
@@ -120,13 +120,13 @@
 | `section-export.test.ts`: "downloads on the Web without asking" | `web-tools.test.ts` "downloads the text without asking, and frees the URL later"（ダイアログを呼ばない・10 秒後に URL を放す・MIME） |
 | `open-files.test.ts` の `vi.mock("../datasource/tauri")` | 偽の source の `reportToBackendConsole`。"tells the data source's backend console what was opened" を足した |
 
-足したテスト: 進捗の値（"hands the temp folder to the data source and shows the tool's progress as it comes"・DTM の "shows the progress as a percentage"・ラスタの "shows the export's progress as it comes"）、`isMobile`・`tempDir` の受け渡し（"hands both platform-only values to the data source, which reads only its own"）、Web の保存の順番（`web-tools.test.ts` "starts the download only after the export has finished"・"chooses the download without asking"・`saveDtmFile`）、`src/datasource/adr-0025-shape.test.ts`。
+足したテスト: 進捗の値（"hands the temp folder to the data source and shows the tool's progress as it comes"・DTM の "shows the progress as a percentage"・ラスタの "shows the export's progress as it comes"）、`isMobile`・`tempDir` の受け渡し（"hands both platform-only values (isMobile and the temp folder) to the merge of the data source"（R2 で名前を直した。監査 R1 F-2））、Web の保存の順番（`web-tools.test.ts` "starts the download only after the export has finished"・"chooses the download without asking"・`saveDtmFile`）、`src/datasource/adr-0025-shape.test.ts`。
 
 #### 今と変わった所（画面の操作からは届かない道だけ）
 
 - `cancelTool`・`exportSectionLine`・`saveDtmFile` は、`DataSource` がまだ無いときに何もしない。前はデスクトップの道（`cancelLasConversion`・保存のダイアログ）に進んだ。点群のレイヤーも断面・DTM のレイヤーも `DataSource` を作った後にしかできないので、画面からは届かない
 - Web の `tools.saveDtmFile` は `downloadUrl` のダウンロードを始める。今の画面（`DtmInfoSection.tsx`）は Web ではリンクを出し、このボタンを出さないので呼ばれない
-- Web の GeoTIFF は、前は保存先を選ばずに同期でロックを取ったが、今は `await chooseGeoTiffDestination()`（すぐ解決する）の後に取る。2 回目のクリックは別のタスクなので、間に入れない（推定。テストはしていない）
+- Web の GeoTIFF は、前は保存先を選ばずに同期でロックを取ったが、今は `await chooseGeoTiffDestination()`（すぐ解決する）の後に取る。監査役が試した結果（R1 の監査 F-4）: 別のタスクから来る 2 回目のクリックは「別の点群ツールを実行中です」で断られる。同じタスクの中で `exportRaster` を 2 回呼ぶと 2 回走るが、画面からは届かない（書き出しの間はボタンが無効になるため）
 
 #### ADR の突き合わせ（AC-7）
 
@@ -146,6 +146,7 @@ Web 版（`npx vite --port 5391 --strictPort`、作業ツリーの dev サーバ
 - `before`: 作業を始める前の作業ツリー（17b4864）、ポート 5391
 - `before2`: 17b4864 を別の作業ツリーに取り出し、ポート 5392 で撮り直したもの（下の 375px の断面の差を確かめるため。撮った後に、その作業ツリーとサーバーは消した）
 - `after`・`after2`: 8b04e48、ポート 5391（2 回）
+- 17b4864・8b04e48 は、R2 で main（dedaad9）の上に付け直す前のハッシュ。付け直した後は 9b69000・9268bd6 で、`git diff --stat 17b4864 9b69000 -- src` と `git diff --stat 8b04e48 9268bd6 -- src` はどちらも main から来た `src/app/tea.test.ts` だけ
 
 画面の所見:
 
@@ -170,11 +171,11 @@ Web の GeoTIFF の書き出し（ダウンロード）・断面線の CSV・DXF
 5. 断面: 2 点を引いて断面を作ると断面図が出る。断面図の「CSV」「DXF」で保存のダイアログが出る。取り消すと何も起きない。保存すると選んだ所にファイルができる
 6. 一時フォルダを設定で変えた後に間引きをして、その一時フォルダが使われる（`tempDir` が届く）
 
-#### 実行したコマンドと結果（R1 の最後、8b04e48 の上）
+#### 実行したコマンドと結果（R1 の最後、付け直す前の 8b04e48 の上。付け直した後は 9268bd6）
 
 - `npm run check:all`（`CARGO_TARGET_DIR=C:/workspace/pcv-cargo-target`）: typecheck・lint・check:circular・check:docs・check:comments・check:wasm-paths・vitest・cargo fmt (workspace)・cargo clippy (workspace)・cargo fmt (vendor/copc-writer) がすべて OK。vitest は 117 files・1517 tests passed
 - `PCV_E2E_PORT=4391 npx playwright test`: 6 passed（30.6s）。終わった後に 4391 で待ち受けるプロセスが無いことを確かめた
-- AC-1: `git grep -n "instanceof WebSource\|instanceof TauriSource" -- src/app src/state src/ui src/plugins src/core` → 0 件（テスト以外の `src` 全体でも 0 件。17b4864 では 14 件）
-- AC-2: `git grep -n 'datasource/tauri\|datasource/web"' -- src/app` → 0 件。規則を外すと `src/layer-rules.test.ts` が 253 件中 42 件落ち、17b4864 の `src/app` の 5 ファイル・テスト 7 ファイルはどれも `npx eslint --stdin` が落ちる
+- AC-1: `git grep -n "instanceof WebSource\|instanceof TauriSource" -- src/app src/state src/ui src/plugins src/core` → 0 件（テスト以外の `src` 全体でも 0 件。付け直す前の 17b4864（今の 9b69000）では 14 件）
+- AC-2: `git grep -n 'datasource/tauri\|datasource/web"' -- src/app` → 0 件。規則を外すと `src/layer-rules.test.ts` が 253 件中 42 件落ち、17b4864（今の 9b69000）の `src/app` の 5 ファイル・テスト 7 ファイルはどれも `npx eslint --stdin` が落ちる
 - AC-7: `npm run check:docs` → "ADRs OK (2 checked)"。`src/datasource/adr-0025-shape.test.ts` は、ADR の「口の一覧:」から `cancel` を消すと 1 件、`DataSource.ts` に口を 1 つ足すと 2 件落ちることを確かめてから戻した
-- 作業中に決まりが変わっていないか: `git log 17b4864..HEAD --oneline -- CLAUDE.md AGENTS.md "TaskSheets/ADR-*.md"` は自分の 8b04e48 だけ。`git fetch` の後、`origin/main` に新しいコミットは無い
+- 作業中に決まりが変わっていないか: `git log 17b4864..HEAD --oneline -- CLAUDE.md AGENTS.md "TaskSheets/ADR-*.md"` は自分の 8b04e48（今の 9268bd6）だけ。`git fetch` の後、`origin/main` に新しいコミットは無い

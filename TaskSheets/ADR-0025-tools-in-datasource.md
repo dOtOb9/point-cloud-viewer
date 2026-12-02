@@ -11,7 +11,7 @@
 `DataSource`（`src/datasource/DataSource.ts`）にあったのは `open`・`prepareToOpen`・`cancelConversion`・`readNode`・`close` の 5 つだけだった。
 点群ツール（抽出・結合・間引き・フィルタ・DTM・断面線・断面図の点・ラスタのプレビューと GeoTIFF）と、その結果の保存（GeoTIFF・LandXML・断面線の CSV・DXF）は、
 Web では `WebSource` のメソッド、デスクトップでは `src/datasource/tauri.ts` の自由関数として別々の形で生えていて、`src/app/` の 4 ファイルが両方を import し、
-`instanceof WebSource` で振り分けていた（17b4864 で 14 か所。下の「数えた物」）。そのため:
+`instanceof WebSource` で振り分けていた（9b69000 で 14 か所。下の「数えた物」）。そのため:
 
 - ツールを 1 つ足すたびに、`src/app/` に分岐を足す（PL-2 の表示範囲・土量も同じ形で足される見込みだった）
 - `src/app/` のテストは `vi.mock("../datasource/tauri")` でモジュールを差し替えないとデスクトップの道を通れず、Web の道はほとんどテストが無かった
@@ -38,11 +38,11 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 
 ## 数えた物
 
-- `instanceof WebSource|instanceof TauriSource`（テスト以外の `src`）: `git grep -n "instanceof WebSource\|instanceof TauriSource" 17b4864 -- src ':!*.test.ts' ':!*.test.tsx' | wc -l` → **14**。
+- `instanceof WebSource|instanceof TauriSource`（テスト以外の `src`）: `git grep -n "instanceof WebSource\|instanceof TauriSource" 9b69000 -- src ':!*.test.ts' ':!*.test.tsx' | wc -l` → **14**。
   RF-2 の後の HEAD で同じコマンド → **0**。`-- src/app src/state src/ui src/plugins src/core` に絞っても **0**
-- `src/datasource/tauri.ts`・`web.ts` を import するテスト以外のファイル: 17b4864 で 8（`src/app` の `open-files.ts`・`point-cloud-tools.ts`・`raster-window.ts`・`section-export.ts`・`section-view.ts`、`src/state` の `useRendererLifecycle.ts`・`useTempDir.ts`・`useUpdateCheck.ts`）。
+- `src/datasource/tauri.ts`・`web.ts` を import するテスト以外のファイル: 9b69000 で 8（`src/app` の `open-files.ts`・`point-cloud-tools.ts`・`raster-window.ts`・`section-export.ts`・`section-view.ts`、`src/state` の `useRendererLifecycle.ts`・`useTempDir.ts`・`useUpdateCheck.ts`）。
   RF-2 の後は 3（`src/state` の 3 つだけ）。コマンドは `git grep -ln 'from "\.\./datasource/tauri"\|from "\.\./datasource/web"' <rev> -- src ':!*.test.ts' ':!*.test.tsx'`
-- `src/app/` のテストで `vi.mock("../datasource/tauri"|"../datasource/web")` を使うファイル: 17b4864 で 7、RF-2 の後は 0
+- `src/app/` のテストで `vi.mock("../datasource/tauri"|"../datasource/web")` を使うファイル: 9b69000 で 7、RF-2 の後は 0
 - 口の数: `PointCloudToolBackend` のメンバーは 15（下の「口の一覧:」の行。`src/datasource/adr-0025-shape.test.ts` が宣言と突き合わせる）
 - 共有している資源と、その使い手:
   - ツールのロック `toolLock`（`git grep -n toolLock -- src ':!*.test.ts'`）: 使うのは `point-cloud-tools.ts` の `runTool`・`computeSectionLine`、`raster-window.ts` の `exportRaster`、開く処理の `isToolRunning`（`useFileOpen.ts` が `toolLock.running` を渡す）。この ADR はどれも変えない
@@ -94,8 +94,8 @@ export interface PointCloudToolBackend {
 4. **キャンセルは `tools.cancel()`。** 中身は今と同じ（Web は `WebSource.cancelConversion`、デスクトップは `cancel_las_conversion`）。変換のキャンセル `DataSource.cancelConversion` とは名前を分けておき、RF-3 でツールだけを止める形にするときに `src/app/` を変えずに済むようにした（推定。RF-3 で確かめる）
 5. **ツール以外で `src/app/` が `tauri.ts` から直接呼んでいた 1 つ（`open-files.ts` の `reportToBackendConsole`）は `DataSource` の直下に足した。** ツールではないので `tools` には入れない。Web は何もしない（今の自由関数も Tauri の外では何もしない）
 6. **検査**: `eslint.config.js` の `PLATFORM_SOURCES` が、`src/app/` の全ファイル（テストを含む）で `src/datasource/tauri`・`web` の import（値・型・動的 `import()`・型の `import()`・`require`・`export from`）を落とし、
-   `src/app/` のテストでは `vi.mock`・`vi.doMock` でその 2 つを差し替える呼び出しも落とす（`src/layer-rules.test.ts` の "RF-2: …"）。`src/app/` のテストは偽の `DataSource`（`src/app/fake-data-source.ts` の `fakeDataSource`）を渡す。
-   `fakeDataSource` は渡されなかった口を呼ぶと投げるので、テストが呼ぶつもりの無い口を呼んだら落ちる
+   `src/app/` のテストでは `vi.mock`・`vi.doMock`・`vi.importActual`・`vi.importMock` でその 2 つを扱う呼び出しと、それらに正規化していないパスを渡す呼び出しも落とす。パスは大文字・小文字を区別せず、式の無いテンプレートリテラルも文字列と同じに見る（`src/layer-rules.test.ts` の "RF-2: …" と "audit RF-2 R1 F-3: …"。別名の `vi` は見ない）。`src/app/` のテストは偽の `DataSource`（`src/app/fake-data-source.ts` の `fakeDataSource`）を渡す。
+   `fakeDataSource` は、渡されなかった口を呼ぶと投げる（手順の `try` の中で呼ばれたときは、テストが落ちるのでなく、エラーの報告になる）
 
 ## 整合の確認
 
