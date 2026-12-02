@@ -1270,7 +1270,7 @@ mod tests {
         let rest = ["pub async fn ", "pub fn ", "async fn ", "fn "]
             .iter()
             .find_map(|prefix| line.strip_prefix(prefix))?;
-        rest.split(|c: char| c == '(' || c == '<').next()
+        rest.split(['(', '<']).next()
     }
 
     fn emitted_events_by_function(source: &str) -> Vec<(String, String)> {
