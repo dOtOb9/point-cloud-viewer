@@ -47,14 +47,22 @@ const MODULE_STATE_SYNTAX = [
 ];
 const PLATFORM_SOURCES = {
   regex: String.raw`(^|/)datasource/(tauri|web)(\.[cm]?[jt]sx?)?$`,
+  caseInsensitive: true,
   message:
     "src/app は src/datasource/tauri.ts・web.ts を import しない（型も不可）。ツール・保存・キャンセルは DataSource の tools から呼ぶ（RF-2、ADR-0025）。",
 };
+const VI_MODULE_FUNCTIONS = "/^(mock|doMock|importActual|importMock)$/";
+const VI_MODULE_CALL = `CallExpression[callee.object.name="vi"]:matches([callee.property.name=${VI_MODULE_FUNCTIONS}], [callee.property.value=${VI_MODULE_FUNCTIONS}])`;
 const PLATFORM_SOURCE_MOCKS = [
-  {
-    selector: `CallExpression[callee.object.name="vi"][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/${selectorRegex(PLATFORM_SOURCES.regex)}/]`,
-    message: "src/app のテストは src/datasource/tauri・web を vi.mock で差し替えない。偽の DataSource（src/app/fake-data-source.ts）を渡す（RF-2）。",
-  },
+  ...staticStringIs("arguments.0", selectorLiteral(PLATFORM_SOURCES)).map((condition) => ({
+    selector: VI_MODULE_CALL + condition,
+    message:
+      "src/app のテストは src/datasource/tauri・web を vi.mock・vi.doMock・vi.importActual・vi.importMock で扱わない。偽の DataSource（src/app/fake-data-source.ts）を渡す（RF-2）。",
+  })),
+  ...staticStringIs("arguments.0", selectorLiteral(UNNORMALIZED)).map((condition) => ({
+    selector: VI_MODULE_CALL + condition,
+    message: "vi.mock などに渡すパスも正規化して書く（./.. や x/../y を使わない）。層の検査をすり抜けるため。",
+  })),
 ];
 const APP_FILES = ["src/app/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 const APP_TEST_FILES = ["src/app/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
@@ -100,16 +108,33 @@ function selectorRegex(regex) {
   return out;
 }
 
+function selectorLiteral(pattern) {
+  return `/${selectorRegex(pattern.regex)}/${pattern.caseInsensitive ? "i" : ""}`;
+}
+
+function staticStringIs(path, literal) {
+  return [
+    `[${path}.value=${literal}]`,
+    `[${path}.type="TemplateLiteral"][${path}.expressions.length=0][${path}.quasis.0.value.cooked=${literal}]`,
+  ];
+}
+
 function layerRules(patterns, extraSyntax = []) {
   const syntax = [...extraSyntax];
-  for (const { regex, message } of patterns) {
-    const re = selectorRegex(regex);
-    syntax.push({ selector: `ImportExpression[source.value=/${re}/]`, message });
-    syntax.push({ selector: `TSImportType[argument.literal.value=/${re}/]`, message });
-    syntax.push({ selector: `CallExpression[callee.name="require"][arguments.0.value=/${re}/]`, message });
+  for (const pattern of patterns) {
+    const { message } = pattern;
+    const literal = selectorLiteral(pattern);
+    for (const condition of staticStringIs("source", literal)) syntax.push({ selector: `ImportExpression${condition}`, message });
+    syntax.push({ selector: `TSImportType[argument.literal.value=${literal}]`, message });
+    for (const condition of staticStringIs("arguments.0", literal)) {
+      syntax.push({ selector: `CallExpression[callee.name="require"]${condition}`, message });
+    }
   }
   return {
-    "no-restricted-imports": ["error", { patterns: patterns.map((p) => ({ ...p, caseSensitive: true })) }],
+    "no-restricted-imports": [
+      "error",
+      { patterns: patterns.map(({ caseInsensitive, ...pattern }) => ({ ...pattern, caseSensitive: !caseInsensitive })) },
+    ],
     "no-restricted-syntax": ["error", ...syntax],
   };
 }

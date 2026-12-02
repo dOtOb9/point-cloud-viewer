@@ -411,3 +411,55 @@ describe("RF-2: src/app reaches the platforms only through DataSource", () => {
     expect(await layerMessages("src/datasource/x.test.ts", 'import { vi } from "vitest";\nvi.mock("./web");')).toEqual([]);
   });
 });
+
+describe("audit RF-2 R1 F-3: forms the first RF-2 rule let through", () => {
+  it.each([
+    "vi.mock(`../datasource/tauri`);",
+    "vi.doMock(`../datasource/web`, () => ({}));",
+    'vi.importActual("../datasource/tauri");',
+    'vi.importMock("../datasource/web");',
+    "vi.importActual(`../datasource/web`);",
+    'vi.mock("../datasource/./tauri");',
+    'vi.mock("../datasource/../datasource/web");',
+    'vi.mock("../datasource/Tauri");',
+    'vi.mock("../DataSource/WEB.ts");',
+    'vi["mock"]("../datasource/tauri");',
+  ])("rejects in a test of src/app: %s", async (call) => {
+    expect(await layerMessages("src/app/x.test.ts", `import { vi } from "vitest";\n${call}`)).not.toEqual([]);
+  });
+
+  it.each([
+    "export const f = () => import(`../datasource/tauri`);",
+    "const t = require(`../datasource/web`);",
+    'import { x } from "../datasource/Tauri";',
+    'export const f = () => import("../datasource/Web");',
+  ])("rejects in src/app: %s", async (code) => {
+    expect(await layerMessages("src/app/x.ts", code)).not.toEqual([]);
+  });
+
+  it.each([
+    ["src/app/x.ts", "export const f = () => import(`react`);"],
+    ["src/app/x.ts", "export const f = () => import(`../state/useLayers`);"],
+    ["src/ui/x.ts", "export const f = () => import(`@tauri-apps/api/core`);"],
+    ["src/ui/x.ts", "const r = require(`../renderer/point-cloud-renderer`);"],
+  ])("rejects a template literal without expressions like a string in the other layer rules: %s %s", async (filePath, code) => {
+    expect(await layerMessages(filePath, code)).not.toEqual([]);
+  });
+
+  it.each([
+    'vi.mock("../datasource/conversion-breakdown", () => ({}));',
+    "vi.mock(`../datasource/conversion-breakdown`, () => ({}));",
+    'vi.importActual("../datasource/web-protocol");',
+    'vi.mock("./download");',
+  ])("still allows in a test of src/app: %s", async (call) => {
+    expect(await layerMessages("src/app/x.test.ts", `import { vi } from "vitest";\n${call}`)).toEqual([]);
+  });
+
+  it("still matches the other layer rules case-sensitively: state/user-settings is not a hook", async () => {
+    expect(await layerMessages("src/app/x.ts", "export const f = () => import(`../state/user-settings`);")).toEqual([]);
+  });
+
+  it("does not see a template literal with an expression (its value is not known to the linter)", async () => {
+    expect(await layerMessages("src/app/x.ts", "const name = \"tauri\";\nexport const f = () => import(`../datasource/${name}`);")).toEqual([]);
+  });
+});
