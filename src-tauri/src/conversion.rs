@@ -17,6 +17,7 @@ use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 pub const EVENT_PROGRESS: &str = "conversion-progress";
 pub const EVENT_DONE: &str = "conversion-done";
 pub const EVENT_FAILED: &str = "conversion-failed";
+pub const EVENT_TOOL_PROGRESS: &str = "tool-progress";
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -29,6 +30,21 @@ pub enum ConversionProgressEvent {
     PostProcessing {
         elapsed_secs: f64,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ToolProgressEvent {
+    pub points_read: u64,
+    pub total_points: u64,
+    pub elapsed_secs: f64,
+}
+
+fn tool_progress_event(progress: ReadProgress, elapsed_secs: f64) -> ToolProgressEvent {
+    ToolProgressEvent {
+        points_read: progress.points_read,
+        total_points: progress.total_points,
+        elapsed_secs,
+    }
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize)]
@@ -690,12 +706,8 @@ fn tool_progress(app: &AppHandle) -> impl FnMut(ReadProgress) + Send + 'static {
     let app = app.clone();
     let started = Instant::now();
     move |progress: ReadProgress| {
-        let event = ConversionProgressEvent::Reading {
-            points_read: progress.points_read,
-            total_points: progress.total_points,
-            elapsed_secs: started.elapsed().as_secs_f64(),
-        };
-        if let Err(e) = app.emit(EVENT_PROGRESS, &event) {
+        let event = tool_progress_event(progress, started.elapsed().as_secs_f64());
+        if let Err(e) = app.emit(EVENT_TOOL_PROGRESS, &event) {
             log::warn!("[tool] progressイベントの送出に失敗した: {e}");
         }
     }
@@ -1234,6 +1246,45 @@ pub async fn dtm_copc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_progress_goes_out_on_its_own_event_name() {
+        assert_eq!(EVENT_TOOL_PROGRESS, "tool-progress");
+        assert_ne!(EVENT_TOOL_PROGRESS, EVENT_PROGRESS);
+    }
+
+    #[test]
+    fn tool_progress_event_carries_the_same_values_as_a_conversion_reading_event() {
+        let progress = ReadProgress {
+            points_read: 1_234,
+            total_points: 5_000_000_000,
+        };
+        let tool = serde_json::to_value(tool_progress_event(progress, 2.5)).unwrap();
+        let reading = serde_json::to_value(ConversionProgressEvent::Reading {
+            points_read: 1_234,
+            total_points: 5_000_000_000,
+            elapsed_secs: 2.5,
+        })
+        .unwrap();
+        let mut reading_without_phase = reading.as_object().unwrap().clone();
+        assert_eq!(
+            reading_without_phase.remove("phase"),
+            Some(serde_json::json!("reading"))
+        );
+        assert_eq!(tool, serde_json::Value::Object(reading_without_phase));
+    }
+
+    #[test]
+    fn tool_progress_event_is_serialized_with_the_field_names_the_frontend_reads() {
+        let progress = ReadProgress {
+            points_read: 7,
+            total_points: 10,
+        };
+        assert_eq!(
+            serde_json::to_value(tool_progress_event(progress, 0.25)).unwrap(),
+            serde_json::json!({ "points_read": 7, "total_points": 10, "elapsed_secs": 0.25 })
+        );
+    }
 
     #[test]
     fn write_text_file_writes_the_text_as_it_is() {

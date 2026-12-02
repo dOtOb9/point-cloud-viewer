@@ -33,7 +33,7 @@ import {
   type ConversionStageBreakdownDto,
 } from "./conversion-dto";
 import { isTauriEnvironment } from "./environment";
-import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
+import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
 import {
@@ -143,12 +143,28 @@ function cancelLasConversionAndLogFailure(): void {
 
 const NOOP_UNLISTEN: UnlistenFn = () => {};
 
+export const CONVERSION_PROGRESS_EVENT = "conversion-progress";
+export const TOOL_PROGRESS_EVENT = "tool-progress";
+
 export async function onConversionProgress(
   callback: (progress: ConversionProgress) => void,
 ): Promise<UnlistenFn> {
   if (!isTauriEnvironment()) return NOOP_UNLISTEN;
-  return await listen<ConversionProgressDto>("conversion-progress", (event) => {
+  return await listen<ConversionProgressDto>(CONVERSION_PROGRESS_EVENT, (event) => {
     callback(toConversionProgress(event.payload));
+  });
+}
+
+interface ToolProgressDto {
+  points_read: number;
+  total_points: number;
+  elapsed_secs: number;
+}
+
+async function onToolProgress(callback: (progress: ToolProgress) => void): Promise<UnlistenFn> {
+  if (!isTauriEnvironment()) return NOOP_UNLISTEN;
+  return await listen<ToolProgressDto>(TOOL_PROGRESS_EVENT, (event) => {
+    callback({ pointsRead: event.payload.points_read, totalPoints: event.payload.total_points });
   });
 }
 
@@ -309,13 +325,7 @@ async function withToolProgress<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   const callback = options?.onProgress;
-  const unlisten = callback
-    ? await onConversionProgress((progress) => {
-        if (progress.phase === "reading") {
-          callback({ pointsRead: progress.pointsRead, totalPoints: progress.totalPoints });
-        }
-      })
-    : NOOP_UNLISTEN;
+  const unlisten = callback ? await onToolProgress(callback) : NOOP_UNLISTEN;
   try {
     return await run();
   } finally {
