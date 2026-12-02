@@ -207,3 +207,36 @@ F-2 で使った grep と結果: `grep -rnE "invariants|4ジョブ|４ジョブ|
 | RP-F2 [should] `scripts/e2e-text-assertions.test.mjs` の限界のうち (b)（正しい「無いこと」の確かめでも落ちる）と (d)（引数に括弧があると見逃す）が RECURRENCE に無い | 直した。`TaskSheets/RECURRENCE.md` の CM-F14 の「限界」に (a)・(b)・(d) を足した。(b) は失敗の文（`NO_POSITIVE_TWIN_HINT`）で `expect(locator.filter({ hasText: "…" })).toHaveCount(0)` で書く道を示し、テスト "rejects a check of absence written as a negative text assertion, and accepts it written as toHaveCount(0)" で、その形が検査に当たらないことを固定した。確かめ直し: R1 の spec（afa4323）に一時的に戻すと 2 failed で、失敗の文に "…toHaveCount(0) instead." が出る | 下の2つ目、RECURRENCE はこの記録と同じコミット |
 
 コミット: `git log --oneline` の「book-ci-facts の ci.yml の読み方を、コメントで崩れないようにする」と「e2e-text-assertions の失敗の文に、無いことの確かめの書き方を示す」
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | APPROVE | F-1 [should] 「ステータスが変わった」の否定の assertion が、`innerText` と `textContent` の取り違えで、いつも通っていた。F-2 [should] `docs/book/src/distribution.md` に、同じ古い CI の事実が残っていた。N-1〜N-3 [nit] |
+| R2 | ループ | APPROVE | F-1（`useInnerText: true` と、押す前の対照2つ）・F-2・N-1 は直った |
+| RP R1 | ループ | APPROVE | 仕組みは元の誤りを捕まえる（古い版に戻すと 4 件落ちる）。RP-F1 [should] `book-ci-facts` が `ci.yml` のコメントで誤って落ちる。RP-F2 [should] `e2e-text-assertions` の限界の書き漏れ → 作業役が RP R2 で直し、PR・CI の監査で見た |
+| PR R1 | PR・CI | APPROVE | CI run 46847288269 は緑（e2e は Linux で 7 passed。新しい `web-view-button.spec.ts` は skip されずに走った。警告は main と同じ）。RP R2 の直し（`2a36d15`・`ffa1de3`・`9819aeb`）も見た。N-1〜N-3 [nit] は下の「残件（PR 監査）」 |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件:
+  - AC-1 ✓ `e2e/web-view-button.spec.ts`（effect を消すと 30 行で落ちる。作業役と監査役がそれぞれ再現した）
+  - AC-2 ✓
+  - AC-3 ✓（`COPC_FORMATS_WITH_RGB`。wasm は名前を戻しても sha256 が同じなので、コミットしない）
+  - AC-4 ✓（ADR-0017 の改訂。`conventions.md`・`distribution.md` を `ci.yml` に合わせた）
+  - AC-5 ✓
+- CLAUDE.md: E2E の ID の表に、視点の4つを足した。変換完了のダイアログを文言で探すことを書いた
+- 再発防止:
+  - `scripts/e2e-text-assertions.test.mjs`
+  - `scripts/book-ci-facts.test.mjs`
+  - AGENTS.md に1行（古い事実を直すときは、同じ語で文書全体を grep する）
+- 残件:
+  - CI の ubuntu・SwiftShader で `view-status` が描かれるか
+  - `TaskSheets/ARCHITECTURE.md:137` の古い記録の行（RF-2 の範囲）
+  - prettier の設定が無いこと（所有者の判断）
+
+残件（PR 監査の nit。後のタスクで）:
+
+- N-1: RP の失敗の文が勧める `expect(locator.filter({ hasText })).toHaveCount(0)` も対照を持たない（testid を打ち間違えると、いつも 0 で通る）→ 「フィルタする前の locator が出ていることを先に確かめる」を一言足す
+- N-2: `book-ci-facts` の `conventionsClaimedForJob` が「規約1, 2」の「,」で止まる（今の文書には無い書き方）
+- N-3: 上の RP R2 の表は、件名でなくハッシュ（`2a36d15`・`ffa1de3`）で指すとよい。RECURRENCE の限界の番号に (c) が無い
