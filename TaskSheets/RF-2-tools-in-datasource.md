@@ -179,3 +179,20 @@ Web の GeoTIFF の書き出し（ダウンロード）・断面線の CSV・DXF
 - AC-2: `git grep -n 'datasource/tauri\|datasource/web"' -- src/app` → 0 件。規則を外すと `src/layer-rules.test.ts` が 253 件中 42 件落ち、17b4864（今の 9b69000）の `src/app` の 5 ファイル・テスト 7 ファイルはどれも `npx eslint --stdin` が落ちる
 - AC-7: `npm run check:docs` → "ADRs OK (2 checked)"。`src/datasource/adr-0025-shape.test.ts` は、ADR の「口の一覧:」から `cancel` を消すと 1 件、`DataSource.ts` に口を 1 つ足すと 2 件落ちることを確かめてから戻した
 - 作業中に決まりが変わっていないか: `git log 17b4864..HEAD --oneline -- CLAUDE.md AGENTS.md "TaskSheets/ADR-*.md"` は自分の 8b04e48（今の 9268bd6）だけ。`git fetch` の後、`origin/main` に新しいコミットは無い
+
+### 実装の記録 R2・RP R1（作業役、2026-12-02）
+
+- main（dedaad9、CM-F14 が入った）の上に `git rebase origin/main` で付け直した。ぶつかりは無かった。付け直した後のシートのコミット 9b69000 を新しい base にした。上の R1 の表と ADR のハッシュは新しいものに直した
+- F-1（should）: 規則を規約 5 にそろえた（de7b281）。`CLAUDE.md` の規約 5 の行、設計書 `docs/book/src/conventions.md` の規約 5 の「CI での検査」、`ARCHITECTURE.md` の規約 5（規約 2 の下から移した）に同じ旨を書いた。
+  設計書の `docs/book/src/frontend/datasource.md` も、`DataSource` の宣言と点群ツールの口が古かったので直した。
+  AGENTS.md の「古くなった事実を直すとき」に従い、`docs/`・`TaskSheets/ARCHITECTURE.md`・`CLAUDE.md` を grep した語と件数（直した後）: 「規約 5」1・「規約5」2・「規約 2・3・5」2・「規約2・3・5」3・「Rules 2, 3 and 5」1。
+  当たった所はどれも規約 5 の中身（React・フック）か、検査するジョブの話で、今回の規則と食い違う文は無い。新しい文にはジョブ名を書いていない（`book-ci-facts.test.mjs` の突き合わせの対象にしないため）
+- F-2（should）: `web-tools.test.ts` に "puts isMobile: true into the Worker's merge request" ほか 1 件を足した（1f0df65）。`WebSource.mergeCopcs` が `false` を送る形に一時的に変えると落ちることを確かめてから戻した。テスト名を "hands both platform-only values (isMobile and the temp folder) to the merge of the data source" に直した
+- F-3（should）: `eslint.config.js` で、式の無いテンプレートリテラルを文字列と同じに見る（層の規則の全部）、`vi.mock`・`vi.doMock`・`vi.importActual`・`vi.importMock`（`vi["mock"]` の形も）を見る、渡すパスの正規化を見る、`PLATFORM_SOURCES` だけ大文字・小文字を区別しない、にした（51e16b6）。
+  `src/layer-rules.test.ts` の "audit RF-2 R1 F-3: …" で固定し、前の設定に戻すと 17 件落ちる。別名の `vi` は見ない（RECURRENCE の限界）
+- F-4（nit）: 上の「今と変わった所」の Web の GeoTIFF の行を、監査役が試した結果に書き直した（a3e5b12）
+- F-5（nit）: ADR-0025 の決まり 6 を「呼ぶと投げる（try の中ではエラーの報告になる）」に直した（a3e5b12。まだ main に入っていない ADR なので本文を直した）
+- RP: `TaskSheets/RECURRENCE.md` に「## RF-2」を書き、`src/layer-rules-coverage.test.ts`・`src/datasource/tool-options-receivers.test.ts` と AGENTS.md の決まり 1 行を足した（28678c7）。
+  R1 の形（9268bd6）の 3 つの文書・`eslint.config.js`・`web-tools.test.ts` に一時的に戻すと、それぞれ 3 件・18 件・1 件落ちることを確かめてから戻した
+- 実行したコマンドと結果（28678c7 の上）: `npm run check:all` は 10 項目すべて OK（vitest 121 files・1649 passed・40 skipped。skipped は `layer-rules-coverage.test.ts` の、vi の書き方を当てない規則の分）。
+  `PCV_E2E_PORT=4391 npx playwright test` は 7 passed。終わった後に 4391 で待ち受けるプロセスは無い
