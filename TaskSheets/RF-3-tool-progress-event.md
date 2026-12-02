@@ -117,11 +117,11 @@
 - **デスクトップ（Tauri）は未確認**（画面で動かしていない）。所有者の確認手順:
   1. デスクトップ版で大きな LAS を開き、レイヤーの欄に変換の進捗（読み込みの点数・その後の段階）が出ること
   2. COPC のレイヤーを選び、間引き（またはフィルタ・抽出）を実行する。進捗が「点群ツールを実行中」のダイアログに点数で出て、変換の進捗の欄には何も出ないこと
-  3. ツールの実行中（ダイアログを畳んで）に、別のファイルを開こうとする。今と同じ振る舞いになること
+  3. ツールの実行中（ダイアログを畳んで）に LAS を開き、今の動きを見て F17 の材料として記録する（変換が始まり、その進捗が変換の欄に出る見込み。下の (a)〜(c) が見えるか）。（R2 で、メインが `8ef138a` で直した AC-5 の手順3に合わせた。R1 の文は「別のファイルを開こうとする。今と同じ振る舞いになること」だった）
 - **手順 3 について、コードを読んで気づいたこと（推定。動かしていない）**: シートの AC-5 は「今と同じく断られる」と書いているが、今のコードでは、ツールの実行中に開くのを断る所が見当たらない。
   - TS: `openFiles` は `openLock` だけを見る（`src/app/open-files.ts` の `openFiles`）。開くボタンの `disabled` は `isFileOpenBusy(viewer.status)`（`opening`・`converting` だけ）で、ツールの進捗のダイアログは畳める（`onCollapse`）。ドロップも同じ `openFiles` を通る
   - Rust: `run_tool` は変換中のツールを断るが、逆（ツール中の変換）は、`decide_and_start` が `ConversionState` の枠を断らずに上書きする（`*state.0.lock()… = Some(cancel_flag.clone())`）。設計書 `flows/open-file.md` の 103-104 行も「Rust は2つ目を拒まず、キャンセルのフラグを上書きする」と書いている
-  - そのため、今も（RF-3 の前も後も）ツールの実行中に LAS を開くと変換が始まる、と推定する。RF-3 の前は、その変換の進捗が `isToolRunning` で捨てられていた。RF-3 の後は、変換の進捗の欄に出る（ツールの進捗はツールのダイアログに出る）。この場合だけ画面が変わる
+  - そのため、今も（RF-3 の前も後も）ツールの実行中に LAS を開くと変換が始まる、と推定する。RF-3 の前は、その変換の進捗が `isToolRunning` で捨てられていた。RF-3 の後は、変換の進捗の欄に出る（ツールの進捗はツールのダイアログに出る）。この場合（変換とツールが重なったとき）に画面が変わる。変わり方は下の「重なったときの画面の変化（R2）」の (a)〜(c)（R1 では (a) しか数えていなかった。監査 R1 F-1）
   - さらに、ツールが先に終わると `run_tool` が枠を `None` にするので、その変換は「キャンセル」が効かなくなる（`cancel_las_conversion` が「進行中の変換が無い」になる）と推定する。これは排他とキャンセルの作りの話で、シートの範囲の外なので直していない。メインの判断に上げる
 - Web の画面（幅 375px・1280px の撮影）は撮っていない。UI の部品を触っていないため
 
@@ -129,3 +129,46 @@
 
 - `PCV_E2E_PORT=4391 npx playwright test` → **7 passed (36.5s)**（web-conversion・web-multi-conversion ×2・web-point-file-conversion ×3・web-view-button）。終わった後、4391 番を待ち受けるプロセスが無いことを確かめた（Playwright の webServer が止めた）
 - `npm run check:all`・`cargo test -p pcv-tauri`・`node scripts/check-task-sheet.mjs d7587a5` の出力は作業報告 RF-3 R1 に貼った
+
+### 実装の記録 R2（作業役、2026-12-03、base `8ef138a`）
+
+メインが `8ef138a` で直したシート（「キャンセル」の訂正と AC-5 の手順3）に照らして、R1 の記録を見直した。直したのは「確かめていないこと」の所有者の手順3（直した AC-5 の文に合わせた）と、重なったときの画面の変化の数（下の (a)〜(c)）。
+
+コミット（R2・RP R1）:
+
+- `9c8a7de` ✅ ツールの進捗を送るイベント名を、送る場所のテストで固定する（F-2）
+- `7a55fb4` ✅ テスト名を確かめている中身に合わせる（F-3）
+- `53ec6e0` 📝 ADR-0025 の改訂（RF-3）の関数名を tool_progress_emission に直す
+- このシートの記録と、再発防止策（`scripts/check-task-sheet.mjs`・AGENTS.md・`RECURRENCE.md`）は、この後のコミット
+
+#### 重なったときの画面の変化（R2。変換とツールが重なったとき。どれも推定で、動かしていない）
+
+| | RF-3 の前 | RF-3 の後 | 根拠（読んだコード） |
+|---|---|---|---|
+| (a) ツールの実行中に LAS を開いた | 変換の進捗は `isToolRunning` で全部捨てられ、変換のダイアログは「変換を準備しています…」のまま。ステータスバーにも変換の割合が出ない | 変換のダイアログとステータスバーに、変換の進捗が出る | `src/ui/dialogs/ConversionDialog.tsx` 67 行、`src/ui/status/StatusBar.tsx` 27 行（`converting` かつ `reading` のときだけ割合を出す） |
+| (b) 同じく重なっている間のツールのダイアログ | `withToolProgress` が `conversion-progress` の `reading` も渡すので、ツールの値と変換の読み込みの点数の間を行き来した。断面線（`computeSectionLine`）は `showAsPercent: true` なので、変換の点数がそのまま % になった | ツールの値だけが出る | `src/app/point-cloud-tools.ts` の `computeSectionLine`（`showAsPercent: true`）、R1 の前の `withToolProgress` |
+| (c) 変換の途中にツールを押した | `run_tool` が「別の変換またはツールの処理が進行中です」で断るまでの短い間、`withToolProgress` が先に聞き始めているので、ツールのダイアログに変換の点数が出えた | 出ない | `tauri.ts` の `withToolProgress`（`invoke` の前に聞き始める）、`conversion.rs` の `run_tool`（断るのは `invoke` の中）。間が短いので、目に見えるかは怪しい |
+
+#### 構成の負債（F17 の材料、推定）
+
+- `runTool` は成功すると `setStatus({ kind: "ready" })` にする（`src/app/point-cloud-tools.ts` 81 行）。ツールの実行中に始まった変換が `converting` の間にツールが終わると、ステータスが `ready` に上書きされ、変換中の表示（開くボタンの `isFileOpenBusy`・ステータスバーの割合）が消える
+- R1 に書いた、`run_tool` が終わると枠を `None` にして重なった変換がキャンセルできなくなる件と合わせて、排他とキャンセルの作り（F17）で扱う
+
+#### 指摘への対応
+
+- **F-1 直した**: 上の手順3を AC-5（`8ef138a`）の文に合わせ、(a)〜(c) と構成の負債を書いた。R1 の「この場合だけ画面が変わる」の行は、(a)〜(c) を指す形に直した
+- **F-2 直した**:
+  - `conversion.rs` の `tool_progress_event` を `tool_progress_emission(progress, elapsed) -> (&'static str, ToolProgressEvent)` にし、`tool_progress` は返った名前で `emit` するだけにした。テスト `tool_progress_emission_names_the_tool_progress_event_not_the_conversion_one`
+  - それだけでは `tool_progress` の中で名前を捨てて `EVENT_PROGRESS` を書くと落ちないので、`conversion.rs` の本番の部分から `emit` の呼び出しを関数ごとに集め、表 `EMIT_SITES` と突き合わせるテスト `every_emit_site_sends_the_event_listed_for_its_function` を足した。走査そのものは `the_emit_site_scan_sees_tool_progress_sent_on_the_conversion_event` が確かめる
+  - `tool_progress` を一時的に `app.emit(EVENT_PROGRESS, &event)`（名前は `_event_name` で捨てる）に戻すと、`every_emit_site_sends_the_event_listed_for_its_function` が落ちることを確かめてから戻した（`cargo test -p pcv-tauri --lib conversion` → `FAILED. 10 passed; 1 failed`。left に `("tool_progress", "EVENT_PROGRESS")`）
+  - 限界: 走査は `emit(` の最初の引数を同じ行から読む。引数を次の行に折ると、名前が空になって表と合わずに落ちる（見逃しではなく、表の直しを求める側に倒れる）
+- **F-3 直した**: テスト名を "does not pass tool progress to prepareToOpen's onProgress" にした（`setConversionProgress` まではこのテストで見ていない）
+- R1 の記録の AC-1 の行の `tool_progress_event` は R1 の時点の名前なので残した。ADR-0025 の改訂（RF-3）は今の名前に直した
+
+### 再発防止策の記録 RP R1（作業役、2026-12-03）
+
+`TaskSheets/RECURRENCE.md` の「## RF-3」に、根本原因と仕組みを書いた。
+
+- **F-1**: `scripts/check-task-sheet.mjs` に `findUnreviewedRecords` を足した。base のコミット自体がシートのメインの部分を変えていて、変える前のシートに記録があったら、head の記録の中に base の短いハッシュ（7 文字）が無いと落ちる。
+  `node scripts/check-task-sheet.mjs 8ef138a 8ef138a`（R1 の記録のまま）→ `the record was not reviewed against 8ef138a` で exit 1。このシートの今の形 → `task sheets OK`。テストは `scripts/check-task-sheet.test.mjs` の "a record written before the coordinator fixed the sheet (RF-3 audit R1 F-1)" の 6 件。AGENTS.md の check-task-sheet の項に 1 文足した
+- **F-2**: 上の `EMIT_SITES` のテスト（仕組み）と、AGENTS.md の作業役の決まりに 1 項（「受け入れ基準の要は、送る・渡す呼び出しを通るテストで固定し、元に戻して落ちることを確かめる」）
