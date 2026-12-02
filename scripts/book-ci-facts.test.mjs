@@ -13,11 +13,36 @@ function readLf(path) {
   return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 }
 
+function withoutYamlComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i).replace(/\s+$/, "");
+    }
+  }
+  return line;
+}
+
+function yamlLinesWithoutComments(yaml) {
+  return yaml
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .map(withoutYamlComment);
+}
+
 function ciJobs(ciYaml) {
-  const jobsAt = ciYaml.indexOf("\njobs:\n");
+  const lines = yamlLinesWithoutComments(ciYaml);
+  const jobsAt = lines.findIndex((line) => /^jobs:\s*$/.test(line));
   const jobs = new Map();
+  if (jobsAt === -1) return jobs;
   let current = null;
-  for (const line of ciYaml.slice(jobsAt + "\njobs:\n".length).split("\n")) {
+  for (const line of lines.slice(jobsAt + 1)) {
+    if (line.trim() === "") continue;
     const job = line.match(/^ {2}([\w-]+):\s*$/);
     if (job) {
       current = job[1];
@@ -107,6 +132,45 @@ describe("the CI facts written in the documents follow ci.yml", () => {
 
 describe("the readers of the CI facts", () => {
   const invariantsLines = ["      - name: \"規約1: pcv-core が wasm32 でビルドできる\"", "        run: cargo build"];
+
+  const smallCi = [
+    "on:",
+    "  push:",
+    "    branches: [main]",
+    "",
+    "jobs:",
+    "  frontend:",
+    "    steps:",
+    "      - run: npm run lint",
+    "  invariants:",
+    "    steps:",
+    "      - name: \"規約1: pcv-core が wasm32 でビルドできる\"",
+    "        run: cargo build -p pcv-core --target wasm32-unknown-unknown",
+  ].join("\n");
+
+  function jobsSummary(yaml) {
+    return [...ciJobs(yaml)].map(([job, lines]) => [job, [...conventionsCheckedBy(lines)]]);
+  }
+
+  it("reads the jobs and their convention numbers from a small ci.yml", () => {
+    expect(jobsSummary(smallCi)).toEqual([
+      ["frontend", []],
+      ["invariants", ["1"]],
+    ]);
+  });
+
+  it("reads the same jobs when comments are added: a whole-line comment between jobs, after jobs:, and at the end of lines", () => {
+    const commented = smallCi
+      .replace("jobs:", "jobs: # all")
+      .replace("  invariants:", "# rust job\n  invariants: # conventions")
+      .replace("      - run: npm run lint", "      - run: npm run lint # 規約2・3・5\n    # 規約9 is not a step")
+      .replace('wasm32 でビルドできる"', 'wasm32 でビルドできる" # 規約7');
+    expect(jobsSummary(commented)).toEqual(jobsSummary(smallCi));
+  });
+
+  it("keeps a # inside a quoted step name", () => {
+    expect(withoutYamlComment('      - name: "規約1: issue #12 の再発防止" # note')).toBe('      - name: "規約1: issue #12 の再発防止"');
+  });
 
   it("takes the convention numbers from the step names of a job", () => {
     expect([...conventionsCheckedBy(invariantsLines)]).toEqual(["1"]);
