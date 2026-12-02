@@ -56,3 +56,70 @@
 ## 記録
 
 （作業役が足す）
+
+### 実装の記録 R1（作業役、2026-12-02、base `d7587a5`）
+
+コミット:
+
+- `4355b90` ♻️ デスクトップのツールの進捗を専用の tool-progress イベントで送る（Rust・`tauri.ts`・テスト）
+- `05e43cc` ♻️ 開く処理からツールのロック（isToolRunning）を読まない
+- `cf8ba50` 📝 設計書と ADR-0025 に、ツールの進捗の専用イベント（RF-3）を書く
+
+#### したこと
+
+- **AC-1**: `src-tauri/src/conversion.rs` に定数 `EVENT_TOOL_PROGRESS`（`"tool-progress"`）、型 `ToolProgressEvent { points_read, total_points, elapsed_secs }`、純粋な関数 `tool_progress_event` を足した。`tool_progress` はこの関数で中身を作り、`EVENT_TOOL_PROGRESS` で送る。`EVENT_PROGRESS` を送るのは変換（`run_conversion_thread` など）だけになった。
+  テスト（`cargo test -p pcv-tauri`）: `tool_progress_goes_out_on_its_own_event_name`・`tool_progress_event_carries_the_same_values_as_a_conversion_reading_event`（JSON にして、`Reading` から `phase` を除いたものと一致）・`tool_progress_event_is_serialized_with_the_field_names_the_frontend_reads`
+- **AC-2**: `src/datasource/tauri.ts` に `CONVERSION_PROGRESS_EVENT`・`TOOL_PROGRESS_EVENT` と `onToolProgress` を足し、`withToolProgress` は `onToolProgress` だけを聞く。変換の `watchConversionEnd` は今までどおり `onConversionProgress` だけ。
+  テスト `src/datasource/tauri-progress-events.test.ts`（偽の `listen` のイベントの表に、両方のイベントを流す）:
+  - "passes the tool progress event to the tool's onProgress"
+  - "does not pass conversion progress to the tool's onProgress"
+  - "stops listening to tool progress when the tool ends" / "… when the tool fails"
+  - "does not listen to any progress when the tool has no onProgress"
+  - "passes conversion progress to prepareToOpen's onProgress"
+  - "does not pass tool progress to prepareToOpen's onProgress, so it never reaches setConversionProgress"
+  - "never listens to the tool progress event while opening"
+  - "uses the event name the Rust side sends tool progress on"（`conversion.rs` を読み、TS と Rust の 2 つのイベント名が同じことを確かめる）
+  `withToolProgress` を一時的に RF-2 の形（`onConversionProgress` の `reading` を渡す）に戻すと、上の 2 件（"passes the tool progress event …"・"does not pass conversion progress …"）が落ちることを確かめてから戻した（`npx vitest run src/datasource/tauri-progress-events.test.ts` → 2 failed / 7 passed）
+- **AC-3**: `OpenFilesContext.isToolRunning` を消し、`openFiles` は `onProgress: ctx.setConversionProgress` にした。`useFileOpen` の入力から `toolLock` を、`useCopcViewer` から渡す行を消した。
+  `git grep -n isToolRunning -- src/app/open-files.ts src/state/useFileOpen.ts` → 0 件（出力なし）
+- **AC-4**: `git grep -n toolLock -- src ':!*.test.ts'` の行数: 前（`d7587a5`、`ec27ec7` も同じ）**17** → 後 **14**。
+  後の使い手: `src/app/point-cloud-tools.ts` 7 行（型と `runTool`・`computeSectionLine`）、`src/app/raster-window.ts` 3 行（`exportRaster`）、`src/state/useCopcViewer.ts` 2 行（作る・`usePointCloudTools` に渡す）、`src/state/usePointCloudTools.ts` 2 行（型の `Pick` と渡す）。消えたのは `useCopcViewer.ts` の `useFileOpen` に渡す 1 行と `useFileOpen.ts` の 2 行
+- **AC-5**: 画面の部品は触っていない。Web は Worker を触っていない（`git diff d7587a5 --stat` に `copc.worker.ts`・`web.ts` は無い）。E2E の結果は下の「実行したコマンド」。デスクトップは**未確認**（下の手順）
+- **AC-6**: 下の「実行したコマンド」
+
+#### 消した・書き換えたテストと移した先
+
+| 前のテスト | どうしたか | 移した先 |
+|---|---|---|
+| `src/app/open-files.test.ts` "ignores progress while a point-cloud tool runs" | 消した（`isToolRunning` が無くなった） | `src/datasource/tauri-progress-events.test.ts` "does not pass tool progress to prepareToOpen's onProgress, so it never reaches setConversionProgress"・"never listens to the tool progress event while opening"（ツールの進捗は開く処理の `onProgress` に来ないので、`setConversionProgress` に入らない） |
+| `src/app/open-files.test.ts` の `runWithProgress(toolRunningAtSecond)` と、試験台の `state.toolRunning`・`isToolRunning` | 引数と箱を消した | "sends progress while converting and clears it afterwards" は残した（中身は同じ） |
+
+#### 採らなかった案
+
+- **ツールの進捗も `ConversionProgressEvent::Reading` の形のまま、イベント名だけ変える**: TS の受け手は `phase` を見ずに済むが、ツールの進捗に「変換の段階（phase）」が付いたままになり、変換の型にツールの都合が残る。点数 2 つと経過時間だけの `ToolProgressEvent` にし、値が同じことはテストで固定した
+- **`onConversionProgress` に「どちらのイベントか」の引数を足す**: 受け手が 1 つの関数に戻り、取り違えの道が残る。関数を分けた（`onToolProgress` は `tauri.ts` の中だけで使うので `export` しない）
+
+#### 文書（設計書・ADR）
+
+- 直した: `docs/book/src/flows/open-file.md`（`onProgress` の項）、`flows/point-cloud-tools.md`（3-B の 1）、`frontend/datasource.md`（ツールの節の末尾 2 行を 1 行に）、`frontend/state.md`（`toolLock` の項）、`maps/open-file.md`（図の `toolLock` の行と、ゲッターの表の `isToolRunning()`）、`rust/tauri-backend.md`（ツールの進捗のイベント）
+- grep の語と件数: `grep -rn "isToolRunning\|conversion-progress\|toolLock" docs/ CLAUDE.md TaskSheets/ARCHITECTURE.md`（`docs/book/book/` を除く）→ 直した後は 9 件。残りは変換の進捗の話（`flows/conversion.md:46`・`flows/open-file.md:47, 103-104`・`ARCHITECTURE.md:151`）と、ツール同士の排他の話（`flows/point-cloud-tools.md:36`）、直した 3 行で、どれも今のコードと合う。`ARCHITECTURE.md` はツールの進捗に触れていないので直していない
+- ADR: `grep -ln "toolLock\|isToolRunning\|withToolProgress\|conversion-progress\|onConversionProgress\|tool-progress\|EVENT_PROGRESS" TaskSheets/ADR-*.md` → ADR-0025 だけ。末尾に「改訂（RF-3、2026-12-02）」を足した。
+  本文の「依存するコードの確認」の 2 行（`withToolProgress`・`open-files.ts`）は、`npm run check:docs`（`check-adr.mjs`。ADR-0025 は「提案」なので行の近さまで見る）が `isToolRunning is not in the file at all` で落ちたので、今の形に直し、行の中に「RF-3 で変わった」と書いた
+
+#### 確かめていないこと・気づいたこと
+
+- **デスクトップ（Tauri）は未確認**（画面で動かしていない）。所有者の確認手順:
+  1. デスクトップ版で大きな LAS を開き、レイヤーの欄に変換の進捗（読み込みの点数・その後の段階）が出ること
+  2. COPC のレイヤーを選び、間引き（またはフィルタ・抽出）を実行する。進捗が「点群ツールを実行中」のダイアログに点数で出て、変換の進捗の欄には何も出ないこと
+  3. ツールの実行中（ダイアログを畳んで）に、別のファイルを開こうとする。今と同じ振る舞いになること
+- **手順 3 について、コードを読んで気づいたこと（推定。動かしていない）**: シートの AC-5 は「今と同じく断られる」と書いているが、今のコードでは、ツールの実行中に開くのを断る所が見当たらない。
+  - TS: `openFiles` は `openLock` だけを見る（`src/app/open-files.ts` の `openFiles`）。開くボタンの `disabled` は `isFileOpenBusy(viewer.status)`（`opening`・`converting` だけ）で、ツールの進捗のダイアログは畳める（`onCollapse`）。ドロップも同じ `openFiles` を通る
+  - Rust: `run_tool` は変換中のツールを断るが、逆（ツール中の変換）は、`decide_and_start` が `ConversionState` の枠を断らずに上書きする（`*state.0.lock()… = Some(cancel_flag.clone())`）。設計書 `flows/open-file.md` の 103-104 行も「Rust は2つ目を拒まず、キャンセルのフラグを上書きする」と書いている
+  - そのため、今も（RF-3 の前も後も）ツールの実行中に LAS を開くと変換が始まる、と推定する。RF-3 の前は、その変換の進捗が `isToolRunning` で捨てられていた。RF-3 の後は、変換の進捗の欄に出る（ツールの進捗はツールのダイアログに出る）。この場合だけ画面が変わる
+  - さらに、ツールが先に終わると `run_tool` が枠を `None` にするので、その変換は「キャンセル」が効かなくなる（`cancel_las_conversion` が「進行中の変換が無い」になる）と推定する。これは排他とキャンセルの作りの話で、シートの範囲の外なので直していない。メインの判断に上げる
+- Web の画面（幅 375px・1280px の撮影）は撮っていない。UI の部品を触っていないため
+
+#### 実行したコマンド（R1）
+
+- `PCV_E2E_PORT=4391 npx playwright test` → **7 passed (36.5s)**（web-conversion・web-multi-conversion ×2・web-point-file-conversion ×3・web-view-button）。終わった後、4391 番を待ち受けるプロセスが無いことを確かめた（Playwright の webServer が止めた）
+- `npm run check:all`・`cargo test -p pcv-tauri`・`node scripts/check-task-sheet.mjs d7587a5` の出力は作業報告 RF-3 R1 に貼った
