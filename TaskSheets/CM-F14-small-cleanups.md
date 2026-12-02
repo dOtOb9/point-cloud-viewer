@@ -198,3 +198,12 @@ F-2 で使った grep と結果: `grep -rnE "invariants|4ジョブ|４ジョブ|
 加えて `grep -rn "ジョブ" docs/book/src TaskSheets/ARCHITECTURE.md`（conventions.md を除く）→ 6 件。`distribution.md:17`（直した）、`distribution.md:76・82`（`pages.yml` の build・deploy ジョブで、`pages.yml` の話なので合う）、`ARCHITECTURE.md:89`（合う）、`ARCHITECTURE.md:137`（「規約1/規約2 をCIで機械的に強制している」。M0-4 の完了の行で当時の記録。RF-2 のファイルなので直していない）、`ARCHITECTURE.md:153`（`e2e` ジョブの説明で合う）。`docs/video` には当たらない
 
 再発防止（CM-F14-RP R1）は `TaskSheets/RECURRENCE.md` の「## CM-F14」に書いた。足した仕組み: `scripts/e2e-text-assertions.test.mjs`（8f5ed9a）、`scripts/book-ci-facts.test.mjs`（6917a02）、AGENTS.md の作業役の決まり1行（c181f27）
+
+### 実装の記録 RP R2（監査 RP R1 の should の直し、2026-12-02）
+
+| 指摘 | 対応 | コミット |
+|---|---|---|
+| RP-F1 [should] `scripts/book-ci-facts.test.mjs` の `ciJobs` が、ジョブの間の行頭のコメント（`# rust job`）で読むのを止め、`jobs: # all` で jobs の行を見つけられない | 直した。読む前に行頭からのコメント行を捨て、引用の外の行末の ` #…` を落とす（`withoutYamlComment`・`yamlLinesWithoutComments`）。`jobs:` は行として探し、無ければ空の一覧を返す（"reads the jobs of ci.yml" が落ちる）。"the readers of the CI facts" に3件足した: "reads the jobs and their convention numbers from a small ci.yml"、"reads the same jobs when comments are added: a whole-line comment between jobs, after jobs:, and at the end of lines"、"keeps a # inside a quoted step name"。確かめ: RP R1 の `ciJobs`（6917a02）に一時的に戻すと "reads the same jobs when comments are added …" が `expected [ [ 'frontend', [] ] ] to deeply equal [ [ 'frontend', [] ], …(1) ]` で落ちる。直した形で、元の誤りに戻すと落ちることを確かめ直した: R1 の `distribution.md`（202478a）で 2 failed、直す前の `conventions.md`（fd1661c）で 1 failed | 下の1つ目 |
+| RP-F2 [should] `scripts/e2e-text-assertions.test.mjs` の限界のうち (b)（正しい「無いこと」の確かめでも落ちる）と (d)（引数に括弧があると見逃す）が RECURRENCE に無い | 直した。`TaskSheets/RECURRENCE.md` の CM-F14 の「限界」に (a)・(b)・(d) を足した。(b) は失敗の文（`NO_POSITIVE_TWIN_HINT`）で `expect(locator.filter({ hasText: "…" })).toHaveCount(0)` で書く道を示し、テスト "rejects a check of absence written as a negative text assertion, and accepts it written as toHaveCount(0)" で、その形が検査に当たらないことを固定した。確かめ直し: R1 の spec（afa4323）に一時的に戻すと 2 failed で、失敗の文に "…toHaveCount(0) instead." が出る | 下の2つ目、RECURRENCE はこの記録と同じコミット |
+
+コミット: `git log --oneline` の「book-ci-facts の ci.yml の読み方を、コメントで崩れないようにする」と「e2e-text-assertions の失敗の文に、無いことの確かめの書き方を示す」

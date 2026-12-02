@@ -270,6 +270,11 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 ### 限界
 
 - F-1 のテストは、`expect(<変数>)` の形の文の assertion だけを見る（`expect(page.getByTestId("…"))` のように式を直接渡す形、`toHaveAttribute`・`toHaveValue` などほかの matcher の否定は見ない）。今の spec にその形の否定は無い。否定の対が「同じファイルのどこか」にあればよいので、対照を後ろに置いても通る（実行時に肯定が通れば比べ方は働いている、という意味では足りる）
+- F-1 のテストの限界の追記（CM-F14-RP 監査 R1 RP-F2）:
+  - (a) 対を locator の変数の名前で探すので、同じ要素を別の変数で指して肯定を書くと、対として数えない（落ちる側に倒れる）。逆に、同じ名前の変数が別の要素を指す形（ブロックごとに `const status = …` を作り直す）では、別の要素への肯定を対として数えてしまう
+  - (b) 肯定の対を作れない、正しい「無いこと」の確かめ（例 `expect(log).not.toContainText("panicked at")`）でも落ちる。この形には逃げ道（例外の印）を作っていない。代わりに `expect(locator.filter({ hasText: "…" })).toHaveCount(0)` で書く（落ちたときの文がこの道を示す。テスト "rejects a check of absence written as a negative text assertion, and accepts it written as toHaveCount(0)"）
+  - (d) 引数に括弧がある形（`not.toHaveText(String(before))`・`not.toHaveText(new RegExp(x))`）は、正規表現が引数の括弧を読まないので見逃す。今の spec にこの形は無い
+- F-2 のテストは ci.yml を正規表現で行ごとに読む（YAML の構文解析はしない）。行頭のコメント行と、引用の外の行末の ` #…` は読む前に落とす（RP-F1 で直した。テスト "reads the same jobs when comments are added: …"）。複数行の文字列（`run: |`）の中の `#` も落とすが、ジョブと規約の番号の読み取りには使わない行なので影響しない。フロー形式（`jobs: { a: … }`）やアンカーは読まない
 - F-2 のテストが番号を確かめるのは、ステップの名前に「規約N」を書いたジョブ（今は `invariants`）だけ。`frontend` の lint が規約2・3・5 を見ることは、ステップの名前に出ないので機械では見ない（`src/layer-rules.test.ts` がルールそのものを見る）。CI 以外の古い事実は、AGENTS.md の決まりの grep に頼る
 - grep で見つけて直さなかった物: `TaskSheets/ARCHITECTURE.md:137` の「規約1/規約2 をCIで機械的に強制している」（M0-4 の完了の行で、その時点の記録。`invariants` の名前を出さないのでテストも当たらない。ARCHITECTURE.md は RF-2 が触るファイルなので、このタスクでは変えない）
 
