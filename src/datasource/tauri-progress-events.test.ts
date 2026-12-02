@@ -144,7 +144,7 @@ describe("desktop conversion progress event", () => {
     expect(received).toEqual([{ phase: "reading", pointsRead: 40, totalPoints: 100, elapsedSecs: 1 }]);
   });
 
-  it("does not pass tool progress to prepareToOpen's onProgress, so it never reaches setConversionProgress", async () => {
+  it("does not pass tool progress to prepareToOpen's onProgress", async () => {
     const received: ConversionProgress[] = [];
     await convertWhileBothEventsArrive((p) => received.push(p));
     expect(received).toHaveLength(1);
