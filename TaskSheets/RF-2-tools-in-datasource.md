@@ -196,3 +196,35 @@ Web の GeoTIFF の書き出し（ダウンロード）・断面線の CSV・DXF
   R1 の形（9268bd6）の 3 つの文書・`eslint.config.js`・`web-tools.test.ts` に一時的に戻すと、それぞれ 3 件・18 件・1 件落ちることを確かめてから戻した
 - 実行したコマンドと結果（28678c7 の上）: `npm run check:all` は 10 項目すべて OK（vitest 121 files・1649 passed・40 skipped。skipped は `layer-rules-coverage.test.ts` の、vi の書き方を当てない規則の分）。
   `PCV_E2E_PORT=4391 npx playwright test` は 7 passed。終わった後に 4391 で待ち受けるプロセスは無い
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | APPROVE | F-1 [should] 新しい規則が規約の説明（CLAUDE.md・設計書）に無く、番号も ADR-0025（規約5）と ARCHITECTURE.md（規約2）で食い違う。F-2 [should] Web の結合が `isMobile` を読むテストが無く、テスト名が言い過ぎ。F-3 [should] ESLint の抜け道（テンプレートリテラル・`vi.importActual` など・大文字・正規化していないパス）。F-4・F-5 [nit] |
+| R2 | ループ | APPROVE | CM-F14 が入った main（`dedaad9`）の上に付け直した（`git range-diff` で中身は同じ）。F-1〜F-5 は直った。F-1 はメインの判断で範囲を `CLAUDE.md`・`docs/book/src/conventions.md` に広げた |
+| RP R1 | ループ | APPROVE | `src/layer-rules-coverage.test.ts`・`src/datasource/tool-options-receivers.test.ts`・AGENTS.md に1行。R1 の形に戻すと 18・3・1 件落ちることを監査役が確かめた |
+| PR R1 | PR・CI | APPROVE | CI run 46853902379 は緑（e2e 7 passed、vitest 1649 passed・40 skipped）。全 23 コミットで `tsc --noEmit` が通ることを監査役が一時 worktree で確かめた（AC-8）。F-1 [should] 非推奨の `TSImportType[argument…]` の警告が CI で増えた（PLAN の F8 へ）。F-2〜F-4 [nit] |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件: AC-1〜AC-10 ✓（AC-9 のデスクトップは未確認）。根拠は実装の記録 R1・R2
+- 実装:
+  - `DataSource.tools: PointCloudToolBackend`（15 の口）と `DataSource.reportToBackendConsole` を足した。Tauri は `TAURI_TOOLS`、Web は `webToolsOf`。どちらも前の関数・メソッドを呼ぶだけ
+  - GeoTIFF は「`chooseGeoTiffDestination` → `exportRasterGeoTiff`」の 2 段。デスクトップは先にダイアログを出し、取り消したらロックにも進捗にも触らない。Web は書き出した後にダウンロードする
+  - `src/app` のテストは偽の `DataSource`（`src/app/fake-data-source.ts`）で書く
+  - 規約 5 に「`src/app` は `src/datasource/tauri.ts`・`web.ts` を import しない」を足した（`CLAUDE.md`・`ARCHITECTURE.md`・`conventions.md`。設計書の `frontend/datasource.md` も今の形に直した）
+  - 数: `instanceof` は 14 → 0、tauri・web を `vi.mock` するファイルは 7 → 0
+- 残件:
+  - デスクトップ（Tauri）の確認（上の「所有者の確認手順」）
+  - Web で画面から動かしていないもの: GeoTIFF・CSV・DXF のダウンロード、DTM・結合・フィルタ・キャンセル（単体テストだけ）
+  - 後のタスク（PLAN）:
+    - RF-3: ツール専用の進捗のイベント。`tools.cancel` を変換のキャンセルと分ける
+    - F8: `eslint.config.js` の `TSImportType[argument…]` を `source` に移す。CI の非推奨の警告は 15 行 → 24 行に増えた
+    - F15: `src/datasource/web.ts` が 745 行。PL-2 の前に `webToolsOf` を分ける
+    - F16: 幅 375px の断面図のツールバーで、ボタンの文字が1文字ずつ縦に折り返す（前からある）
+  - nit:
+    - `layer-rules-coverage.test.ts` の 40 skipped は、`PATTERNS` を先に絞って出さない形にできる
+    - `UNNORMALIZED` の vi の形のうち、テンプレートリテラルは、どこでも確かめていない
+    - 設計書 `frontend/datasource.md` の「呼ぶのは `point-cloud-tools.ts`」は、`raster-window.ts`・`section-export.ts`・`section-view.ts` も呼ぶ（前からある文）
+    - `fake-data-source.ts` はテストでない場所にある（本番からは import されない）
