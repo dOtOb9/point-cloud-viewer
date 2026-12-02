@@ -283,3 +283,16 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 - N-1（変換完了のダイアログを文言で探す）: CLAUDE.md の E2E の節に一言足した（848a2b4）
 - N-2（SwiftShader で描画が出ないときの落ち方）: 直していない。CI の e2e ジョブの結果を見てから決める（出ないなら AC-1 のとおり `view-status` の段を外し、理由をシートに書く）
 - N-3（prettier の設定が無い）: 直していない。リポジトリに整形の道具を入れるかは所有者の決定で、このタスクの範囲外
+
+## RF-2（2026-12-02、監査: R1 で APPROVE（should 3つ）、再発防止: RP R1）
+
+| 指摘 | 重さ | 根本原因 | 防ぐ仕組み（種類: テスト / lint / CI / スクリプト / 決まり / 注意） | 置いた場所・コミット |
+|---|---|---|---|---|
+| R1 F-1 新しい lint の規則（`src/app` は `src/datasource/tauri`・`web` を import しない）が、`CLAUDE.md` の規約 5 と設計書の規約 5 に書かれず、`ARCHITECTURE.md` では規約 2 の下に足していた。ADR-0025 は「規約 5 に加わった」と書いていて、番号も食い違った | should | 規則を `eslint.config.js` に足したとき、規約の説明（`CLAUDE.md`・設計書・`ARCHITECTURE.md`）を同じ番号でそろえて直す手順が無かった。どこに書くかを「話の近い所」（規約 2 の Tauri の話）で選び、規則がどの規約の検査かを先に決めなかった。3 つの文書と lint の規則を突き合わせる物が無かった | テスト: `src/layer-rules-coverage.test.ts`。番号の付いた規約の層（`src/app`・`src/renderer`・`src/ui`・`src/state`・`src/datasource`）で ESLint が使う `no-restricted-imports` の型を全部集め、表 `PATTERNS` と一致することを確かめる（"covers every restricted-import pattern …（a new one must be added here）"）。表の各行は規約の番号と文書の語を持ち、`CLAUDE.md` の「## 規約」・`ARCHITECTURE.md` の「## 守る規約」の番号の項と、設計書の「## 規約N:」の節に、その語があることを確かめる。項は次の番号の項で切るので、規約 2 の下に書いた語は規約 5 と読まない（"stops a numbered item at the next item …"）。3 つの文書を R1 の形（9268bd6）に一時的に戻すと、"is written in … under convention 5" が 3 件落ちることを確かめてから戻した | 直し: de7b281。仕組み: この節と同じコミット |
+| R1 F-2 `isMobile` を「渡す側が明示する」から「受け取る側（Web の結合）が読む」に変えたのに、受け取る側が `isMobile` を Worker の要求に入れることのテストが無かった。テスト名 "…, which reads only its own" は確かめていないことを言っていた | should | 値の受け渡しの形を変えたとき、渡す側（`src/app` の偽の `DataSource`）だけをテストし、読む側（`WebSource.mergeCopcs`）は「中身を変えていないから」とテストを足さなかった。テスト名を、テストの中身でなく設計の意図から付けた | テスト: `src/datasource/tool-options-receivers.test.ts`。`ToolOptions` のメンバーを `tools.ts` から読み、どのメンバーの名前も、プラットフォームの側のテスト（`web-tools.test.ts`・`tauri-tools.test.ts`）に出てくることを確かめる。`web-tools.test.ts` を R1 の形（9268bd6）に戻すと "isMobile appears in a platform test" が落ちることを確かめた。決まり: AGENTS.md の作業役の決まりに「値を『受け取る側が読む』形に変えたら、読む側で値が効くことのテストを置く。テスト名は確かめている中身だけを言う」を足した | 直し: 1f0df65。仕組み: この節と同じコミット |
+| R1 F-3 RF-2 の規則が、式の無いテンプレートリテラル（`` import(`…`) ``・`` vi.mock(`…`) ``）、`vi.importActual`・`vi.importMock`、正規化していないパス、大文字（`"../datasource/Tauri"`）をすり抜けた | should | 新しい規則を、前からの層の規則の書き方（`layerRules` の選択子）にそのまま乗せ、その書き方の穴を引き継いだ。「その規則をすり抜ける書き方」を先に全部書き出さず、思いついた形（値・型・動的 `import()`・`require`）だけをテストした | テスト: `src/layer-rules-coverage.test.ts` の `IMPORT_FORMS`・`MOCK_FORMS`。表 `PATTERNS` のどの規則にも、同じ 8 つの import の書き方（値・型・再エクスポート・動的 `import()` の文字列とテンプレートリテラル・`import()` 型・`require` の文字列とテンプレートリテラル）を当て、`src/app` のテストを差し替えさせない規則には `vi.mock`・`vi.doMock`・`vi.importActual`・`vi.importMock` の文字列とテンプレートリテラルも当てる。規則を足すと表に足すまで網羅のテストが落ち、表に足せば全部の書き方を自動で当てる。`eslint.config.js` を R1 の形（9268bd6）に戻すと 18 件落ちることを確かめた。個々の形は `src/layer-rules.test.ts` の "audit RF-2 R1 F-3: …" | 直し: 51e16b6。仕組み: この節と同じコミット |
+
+- 限界（F-3）: 別名の `vi`（`import { vi as v }`）と、式を含むテンプレートリテラル（`` import(`../datasource/${name}`) ``）は見ない。前者はわざと書かないと起きず、後者は値が lint の時点で分からない（"does not see a template literal with an expression" で固定）。`vi["mock"]` の形は見る
+- 限界（F-1）: 表は `src/core`・`src/plugin-api`・`src/plugins` の規則（ADR-0023。番号の付いた規約ではない）を対象にしていない。文書の語は「その語がその規約の節にある」ことしか見ず、文の正しさは見ない
+- 限界（F-2）: テストは「名前がプラットフォームのテストに出てくる」ことしか見ず、値が効くことの確かめまでは見ない。そのため決まりの方でも「読む側で値が効くことのテスト」を求めた
+- nit F-4・F-5 は記録と ADR の文の直しで、仕組みにしない（一度きりの書き方の誤り）

@@ -76,6 +76,7 @@
   「〜は変えずに済む」「N 個ある」と書く前に、そのコードを開き、数えたコマンドと出力を載せる。`npm run check:docs` の `scripts/check-adr.mjs` が参照の実在を検査する（CI でも走る。下の「文書に書く事実」と同じ考えで、ADR はその厳しい形）
 - **ADR に書かれた API・形と違う形で実装したら、同じ作業で ADR の末尾に「改訂（<タスクID>、<日付>）」の節を足す**（本文は書き換えない）。タスクシートの記録だけに書かない。
   形が名前の一覧や型の宣言なら、ADR とコードを突き合わせるテストを置く（例: `src/core/adr-shape.test.ts`。PL-0 の F-4: 3引数の `createProgram`・`shortcuts.add` の形がシートにしか無かった）
+- **値を「渡す側が明示する」形から「受け取る側が読む」形に変えたら（例: プラットフォームだけが使う引数を共通の options に入れる）、読む側で値が効くことのテストを置く。テスト名は確かめている中身だけを言う**（RF-2 の監査 R1 F-2: Web の結合が `isMobile` を Worker に渡すテストが無く、テスト名は "which reads only its own" と確かめていないことを言った。`ToolOptions` は `src/datasource/tool-options-receivers.test.ts` が見る）
 - **失敗を処理に戻す道（例外を Msg・イベントにして同じ処理に戻す）を作ったら、「戻した先でまた失敗したとき」の行き先をテストで固定する**（PL-0 の F-2: 効果の失敗を Msg に戻す道が、同期の無限ループになりえた）
 - 計測は `scripts/bench/` の道具を使う（`run-native.ps1`・`sampler.ps1`。CSV は桁区切り無し）。CSV は `node scripts/bench/summarize-samples.mjs` で読む（列の数が合わない行は、黙って捨てずにエラーになる）。表に書く数値は、この出力か、測定ツール自身の出力から写す
 - 1コミット1関心事。コミットはローカルだけ（push はメインがする。作業役は push しない）
