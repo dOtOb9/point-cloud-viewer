@@ -260,7 +260,7 @@ describe("mergeSelectedLayers", () => {
     expect(h.statuses).toEqual([{ kind: "ready" }]);
   });
 
-  it("hands both platform-only values to the data source, which reads only its own", async () => {
+  it("hands both platform-only values (isMobile and the temp folder) to the merge of the data source", async () => {
     tools.mergeCopcs.mockResolvedValueOnce(result());
     const h = makeHarness([pointCloudLayer("a", "A"), pointCloudLayer("b", "B")], "b", ["a", "b"]);
     h.ctx.isMobile = true;

@@ -11,6 +11,17 @@ vi.mock("./download", () => download);
 const dialog = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
+vi.mock("./opfs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./opfs")>()),
+  isOpfsAvailable: async () => true,
+  ensurePersistentStorage: async () => "granted",
+  estimateQuota: async () => ({ quota: 1e12, usage: 0 }),
+}));
+vi.mock("./point-count-estimate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./point-count-estimate")>()),
+  estimatePointCountForLasFile: async () => null,
+}));
+
 beforeEach(() => vi.clearAllMocks());
 
 class FakeWorker implements WorkerLike {
@@ -110,5 +121,25 @@ describe("WebSource.tools.saveText", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("WebSource.tools.mergeCopcs", () => {
+  async function sentMerge(isMobile: boolean | undefined): Promise<WorkerRequest | undefined> {
+    const { source, worker } = makeSource();
+    const a = source.registerFile(new File([new Uint8Array(4)], "a.copc.laz"));
+    const b = source.registerFile(new File([new Uint8Array(4)], "b.copc.laz"));
+    void source.tools.mergeCopcs([a, b], isMobile === undefined ? {} : { isMobile });
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
+    return worker.sent[0];
+  }
+
+  it("puts isMobile: true into the Worker's merge request", async () => {
+    expect(await sentMerge(true)).toMatchObject({ type: "toolMergeStart", isMobile: true });
+  });
+
+  it("puts isMobile: false when the option is false or missing", async () => {
+    expect(await sentMerge(false)).toMatchObject({ type: "toolMergeStart", isMobile: false });
+    expect(await sentMerge(undefined)).toMatchObject({ type: "toolMergeStart", isMobile: false });
   });
 });
