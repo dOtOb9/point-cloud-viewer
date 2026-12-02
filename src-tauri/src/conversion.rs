@@ -39,12 +39,16 @@ pub struct ToolProgressEvent {
     pub elapsed_secs: f64,
 }
 
-fn tool_progress_event(progress: ReadProgress, elapsed_secs: f64) -> ToolProgressEvent {
-    ToolProgressEvent {
+fn tool_progress_emission(
+    progress: ReadProgress,
+    elapsed_secs: f64,
+) -> (&'static str, ToolProgressEvent) {
+    let event = ToolProgressEvent {
         points_read: progress.points_read,
         total_points: progress.total_points,
         elapsed_secs,
-    }
+    };
+    (EVENT_TOOL_PROGRESS, event)
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize)]
@@ -706,8 +710,8 @@ fn tool_progress(app: &AppHandle) -> impl FnMut(ReadProgress) + Send + 'static {
     let app = app.clone();
     let started = Instant::now();
     move |progress: ReadProgress| {
-        let event = tool_progress_event(progress, started.elapsed().as_secs_f64());
-        if let Err(e) = app.emit(EVENT_TOOL_PROGRESS, &event) {
+        let (event_name, event) = tool_progress_emission(progress, started.elapsed().as_secs_f64());
+        if let Err(e) = app.emit(event_name, &event) {
             log::warn!("[tool] progressイベントの送出に失敗した: {e}");
         }
     }
@@ -1253,13 +1257,101 @@ mod tests {
         assert_ne!(EVENT_TOOL_PROGRESS, EVENT_PROGRESS);
     }
 
+    const EMIT_SITES: &[(&str, &str)] = &[
+        ("emit_failed", "EVENT_FAILED"),
+        ("run_conversion_thread", "EVENT_DONE"),
+        ("run_conversion_thread", "EVENT_PROGRESS"),
+        ("run_merge_conversion_thread", "EVENT_DONE"),
+        ("run_merge_conversion_thread", "EVENT_PROGRESS"),
+        ("tool_progress", "tool_progress_emission"),
+    ];
+
+    fn top_level_fn_name(line: &str) -> Option<&str> {
+        let rest = ["pub async fn ", "pub fn ", "async fn ", "fn "]
+            .iter()
+            .find_map(|prefix| line.strip_prefix(prefix))?;
+        rest.split(|c: char| c == '(' || c == '<').next()
+    }
+
+    fn emitted_events_by_function(source: &str) -> Vec<(String, String)> {
+        let emit_call = concat!(".", "emit(");
+        let production = source.split("#[cfg(test)]").next().unwrap_or("");
+        let mut current_fn = String::new();
+        let mut event_source_line = String::new();
+        let mut sites = Vec::new();
+        for line in production.lines() {
+            if let Some(name) = top_level_fn_name(line) {
+                current_fn = name.to_string();
+                event_source_line.clear();
+            }
+            if line.contains("tool_progress_emission(") {
+                event_source_line = "tool_progress_emission".to_string();
+            }
+            if let Some(at) = line.find(emit_call) {
+                let argument = line[at + emit_call.len()..]
+                    .split(',')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let event = if argument.starts_with("EVENT_") {
+                    argument
+                } else {
+                    event_source_line.clone()
+                };
+                sites.push((current_fn.clone(), event));
+            }
+        }
+        sites.sort();
+        sites.dedup();
+        sites
+    }
+
+    #[test]
+    fn every_emit_site_sends_the_event_listed_for_its_function() {
+        let expected: Vec<(String, String)> = EMIT_SITES
+            .iter()
+            .map(|(f, e)| (f.to_string(), e.to_string()))
+            .collect();
+        assert_eq!(
+            emitted_events_by_function(include_str!("conversion.rs")),
+            expected
+        );
+    }
+
+    #[test]
+    fn the_emit_site_scan_sees_tool_progress_sent_on_the_conversion_event() {
+        let reverted = concat!(
+            "fn tool_progress(app: &AppHandle) {\n",
+            "    let event = 1;\n",
+            "    app.",
+            "emit(EVENT_PROGRESS, &event);\n",
+            "}\n",
+        );
+        assert_eq!(
+            emitted_events_by_function(reverted),
+            vec![("tool_progress".to_string(), "EVENT_PROGRESS".to_string())]
+        );
+    }
+
+    #[test]
+    fn tool_progress_emission_names_the_tool_progress_event_not_the_conversion_one() {
+        let progress = ReadProgress {
+            points_read: 1,
+            total_points: 2,
+        };
+        let (event_name, _) = tool_progress_emission(progress, 0.0);
+        assert_eq!(event_name, "tool-progress");
+        assert_ne!(event_name, EVENT_PROGRESS);
+    }
+
     #[test]
     fn tool_progress_event_carries_the_same_values_as_a_conversion_reading_event() {
         let progress = ReadProgress {
             points_read: 1_234,
             total_points: 5_000_000_000,
         };
-        let tool = serde_json::to_value(tool_progress_event(progress, 2.5)).unwrap();
+        let tool = serde_json::to_value(tool_progress_emission(progress, 2.5).1).unwrap();
         let reading = serde_json::to_value(ConversionProgressEvent::Reading {
             points_read: 1_234,
             total_points: 5_000_000_000,
@@ -1281,7 +1373,7 @@ mod tests {
             total_points: 10,
         };
         assert_eq!(
-            serde_json::to_value(tool_progress_event(progress, 0.25)).unwrap(),
+            serde_json::to_value(tool_progress_emission(progress, 0.25).1).unwrap(),
             serde_json::json!({ "points_read": 7, "total_points": 10, "elapsed_secs": 0.25 })
         );
     }
