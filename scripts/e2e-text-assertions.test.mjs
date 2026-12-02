@@ -58,6 +58,18 @@ const CM_F14_R2_FORM = `
     await expect(viewStatus).toContainText("上");
 `;
 
+const NO_POSITIVE_TWIN_HINT =
+  "A negative text assertion needs a positive twin (same locator, matcher and arguments) that runs in the same spec, so the comparison is known to work. " +
+  "To check that some text is absent where no positive twin can exist, write expect(locator.filter({ hasText: \"…\" })).toHaveCount(0) instead.";
+
+const ABSENCE_WITHOUT_TWIN = `
+    await expect(log).not.toContainText("panicked at");
+`;
+
+const ABSENCE_AS_COUNT = `
+    await expect(page.getByTestId("log-line").filter({ hasText: "panicked at" })).toHaveCount(0);
+`;
+
 describe("text assertions in the e2e specs", () => {
   it("finds the spec files", () => {
     expect(e2eSpecFiles().map((file) => file.name)).toContain("web-view-button.spec.ts");
@@ -66,7 +78,7 @@ describe("text assertions in the e2e specs", () => {
   it.each(e2eSpecFiles().map((file) => [file.name, file.source]))(
     "%s: every negative text assertion has a positive twin with the same locator, matcher and arguments",
     (_name, source) => {
-      expect(negativeTextAssertionsWithoutPositiveTwin(source)).toEqual([]);
+      expect(negativeTextAssertionsWithoutPositiveTwin(source), NO_POSITIVE_TWIN_HINT).toEqual([]);
     },
   );
 
@@ -85,6 +97,12 @@ describe("text assertions in the e2e specs", () => {
   it("accepts the CM-F14 R2 form: each negative check has a positive twin, and innerText is compared as innerText", () => {
     expect(negativeTextAssertionsWithoutPositiveTwin(CM_F14_R2_FORM)).toEqual([]);
     expect(innerTextComparedByTextContent(CM_F14_R2_FORM)).toEqual([]);
+  });
+
+  it("rejects a check of absence written as a negative text assertion, and accepts it written as toHaveCount(0)", () => {
+    expect(negativeTextAssertionsWithoutPositiveTwin(ABSENCE_WITHOUT_TWIN)).toHaveLength(1);
+    expect(textAssertionsOf(ABSENCE_AS_COUNT)).toEqual([]);
+    expect(NO_POSITIVE_TWIN_HINT).toContain("toHaveCount(0)");
   });
 
   it("rejects a positive twin whose options differ, because then the twin checks another comparison", () => {
