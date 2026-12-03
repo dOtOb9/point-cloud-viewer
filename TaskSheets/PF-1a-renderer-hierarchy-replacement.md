@@ -67,4 +67,93 @@
 
 ## 記録
 
-（作業役が足す）
+### 実装の記録 R1（作業役、2026-12-03）
+
+#### したこと（コミット順）
+
+1. `NodeCache` に `remove(key)`（キーを1つ捨て、頂点・uniform のバッファを `destroy`、点数を減らす）と `peek(key)`（LRU の順を動かさずに読む）を足した
+2. `NodeLoader` に `cancel(key)` と `loadingCountWithPrefix`・`queuedCountWithPrefix` を足した。待ちのキーは消し、読み込み中のキーは結果を `onLoaded`・`onFailed` に渡さない（要求ごとの印で見分けるので、取り消した直後に同じキーをまた読んでも、新しい読み込みの結果だけが届く）
+3. `node-selection.ts` に、木だけが読む欄 `positionKey?` を持つ `LayerHierarchyNode`（`HierarchyNodeInfo` を広げた型）を足し、`treeOf` が親子を `positionKey ?? key` で探すようにした
+4. 新しいモジュール `src/renderer/layer-nodes.ts`: レイヤーの階層まわりの欄（`LayerNodes`）と、差し替え（`replaceLayerNodes`）・読み込んだノードを受ける（`storeLoadedNode`）・前のフレームのノードのうちまだキャッシュにあるもの（`stillCached`）
+5. `point-cloud-renderer.ts` に `replaceLayerHierarchy`・`getLayerStats` を足し、`handleNodeLoaded` を `storeLoadedNode` に通した。`Layer` は `LayerNodes` を広げる形にした。
+   行数を増やさないため、`RenderStats` の型を `src/renderer/render-stats.ts` に移し（`point-cloud-renderer.ts` から型として出し直すので、使う側の import は変えていない）、`LayerStats` と `layerStatsOf` も同じファイルに置いた。
+   `point-cloud-renderer.ts` は 867 行 → 840 行。`src/code-limits.test.ts` の `BASELINE` を 840 に下げた
+6. ADR-0024 の末尾に「改訂（PF-1a、2026-12-03）」を足し、`src/renderer/adr-0024-shape.test.ts` で改訂の ts のブロックとコードを突き合わせた
+
+#### 受け入れ基準ごとの根拠
+
+| AC | 満たすコード | テスト |
+|---|---|---|
+| AC-1 | `point-cloud-renderer.ts` の `replaceLayerHierarchy`、`layer-nodes.ts` の `replaceLayerNodes` | `point-cloud-renderer-layers.test.ts` の "keeps the layer id, the camera and the other layers"・"only widens the intensity range across replacements and never resets it"、`layer-nodes.test.ts` の "swaps the hierarchy, the key index and the scene bounds for the new ones" |
+| AC-2 | `layer-nodes.ts` の `storeLoadedNode`・`inheritFirstDrawn`・`retirePredecessor` | "draws the old key until the new key is loaded, then draws only the new key with the old first-drawn time"（レンダラ）、"keeps drawing the old key until the new key is loaded"・"hands the first-drawn time to the new key, destroys the old buffers and drops the old key once the new key is loaded"・"leaves the old key drawn while the new key keeps failing to load"（`layer-nodes.test.ts`） |
+| AC-3 | `NodeLoader.cancel`、`replaceLayerNodes` の外れたキーの取り消しと `NodeCache.remove`、`storeLoadedNode` の「今の階層に無いキーは捨てる」 | `node-loader.test.ts` の "NodeLoader.cancel" の 6 件、`layer-nodes.test.ts` の "cancels the loads of keys that left the hierarchy and evicts them from the cache"・"does not put a result for a key outside the current hierarchy into the cache"・"drops a late result for an old generation that was retired"、レンダラの "drops a result that arrives for a key the replacement removed, so it never enters the cache" |
+| AC-4 | `node-selection.ts` の `LayerHierarchyNode`・`positionKeyOf`・`treeOf` | `node-selection-generations.test.ts` の "keeps a generation-keyed child under its parent, …"・"selects each node once when generation keys and plain keys are mixed"・"hangs the children on the newer generation …"・"drops the child with the generation it hangs on, …"・"keeps the previous selection for a COPC hierarchy without positionKey"、`layer-nodes.test.ts` の "keeps both generations in the key index while the new one is loading"。既存の `node-selection*.test.ts` 4 ファイルは変えずに通る |
+| AC-5 | `getLayerStats`、`render-stats.ts` の `layerStatsOf`、`NodeLoader.…WithPrefix` | `render-stats.test.ts` の 3 件、レンダラの "returns the counts of one layer, and the totals stay the sum of the layers"・"returns null for a layer that was removed"、`node-loader.test.ts` の "counts loading and queued keys of one layer prefix only" |
+| AC-6 | （変更なし。今の `treeOf` が受ける） | `node-selection-generations.test.ts` の "a flat hierarchy (ADR-0024, fragile point 1 (1))" の 3 件 |
+| AC-7 | — | `npm run check:all` の vitest（128 ファイル、1724 件が通り 40 件がスキップ）。`point-cloud-renderer.ts` は 840 行 |
+| AC-8 | ADR-0024 の「改訂（PF-1a、2026-12-03）」と「レンダラの暗黙の約束」 | `adr-0024-shape.test.ts`、`npm run check:docs` |
+| AC-9 | — | 作業報告に `npm run check:all` と `node scripts/check-task-sheet.mjs 047621e` の出力を貼る |
+
+#### AC-6 の結果（平らな階層）
+
+**受ける。** キーが `cell-<ix>-<iy>`（`d-x-y-z` の形でない）の 16×16 = 256 のセルを 1 レイヤーの階層として渡すと、`parentKey` が `null` を返すので全部が根になり、
+キャッシュにあるセルは 256 個とも `toDraw` に入り、`wanted` は空だった（"selects every one of the 16x16 cells as a root and draws the cached ones"）。
+細かくする条件で根で止めても 256 個とも選ばれる（"selects every cell even when refinement would stop at the roots"）。世代つきのキー（`cell-…@g1`）と、`d-x-y-z` でない `positionKey` でも同じ（"also treats flat cells …"）。
+そのため、下見を「根 1 つ＋8 の子」の 2 段にする判断は要らない（止まって報告する条件に当たらない）
+
+#### 決めたこと・採らなかった案
+
+- **`positionKey` を `HierarchyNodeInfo`（`src/datasource/DataSource.ts`）ではなく、レンダラの型 `LayerHierarchyNode` に置いた。** AC-4 は「`HierarchyNodeInfo` に足す」と書くが、このシートの範囲は `src/datasource/` を「触らない」としていて、両方は守れない。
+  範囲の方を守り、型は `HierarchyNodeInfo` を広げたもの（`HierarchyNodeInfo[]` をそのまま渡せる）にした。`DataSource` から下見の階層を渡す PF-1b で、`HierarchyNodeInfo` に移すかを決める（ADR-0024 の改訂にも書いた）
+- **同じ位置の新旧が重なったとき、木は「配列の後のもの」に子をつなぐ（今の `treeOf` の「重複したキーは後のものが勝つ」のまま）。** `replaceLayerNodes` が古い世代を配列の前に並べ直すので、呼ぶ側の順に依らない。
+  採らなかった案: `treeOf` が `@g<n>` を読んで世代を比べる（レンダラがキーの形を知ることになり、ADR の「レンダラの選択のコードは `treeOf` のほかに変わらない」より踏み込む）
+- **対にした古いキーがまだ GPU に無いときは、すぐ外して取り消す。** 残しても描く物が無く、残すと次のフレームでまた要求されるため（"drops an old key at once when it was never loaded, so it is not requested again"）
+- **後継待ちの後継をさらに差し替えたら、描いている一番古い世代を持ち続ける**（"keeps showing the oldest loaded generation when a still-loading generation is replaced again"）。前の呼び出しの対は、次の呼び出しに書かなくても続く
+- **取り消した読み込みは、返るまで同時に読む枠を使い続ける。** `readNode` は止められないので、枠をすぐ空けると、裏で走る読み込みが上限を超えて増える。`loadingCount` には数えない（"takes a cancelled key out of the loading count at once but keeps its slot until the read returns"）
+- **`getLayerStats` は呼ばれたときに前のフレームの `lastDrawn` から数える。** `updateStats` は `onStats` が無いと走らず 500 ms ごとなので、そこで数えると呼ぶ側が値の古さを知れない。全体の `RenderStats` は変えていない
+- **`pickPoint` の `renderDepthWindow` に、まだキャッシュにあるノードだけを渡す（`stillCached`）。** 差し替えで古いキーのバッファを `destroy` した後、次のフレームまで `lastDrawn` に残るため（壊したバッファを描かせない）。GPU での確認はしていない（未確認）
+- 往復のテスト: `layer-nodes.test.ts` の "never leaves a cached key outside the hierarchy, draws each cell once after settling, and keeps the first-drawn time"（4 セル、60 回の差し替えと、ばらばらの順の読み込み）、`node-loader.test.ts` の "keeps the slots consistent after many cancel and request rounds"、`node-cache.test.ts` の "keeps the point total equal to the sum of the cached nodes after many set and remove calls"
+
+#### 要を元に戻して落ちることの確かめ（AGENTS.md「受け入れ基準の要は…元に戻して落ちることを確かめる」）
+
+一時的に書き換えて `npx vitest run` を実行し、元に戻した:
+
+- `handleNodeLoaded` を前の形（`createCachedNode` → `cache.set`）に戻す → レンダラのテストの 2 件（AC-2・AC-3）が落ちた
+- `replaceLayerHierarchy` の中の `replaceLayerNodes` の呼び出しを消す → レンダラのテストの 4 件が落ちた
+- `storeLoadedNode` の `inheritFirstDrawn` を消す → 3 件、「今の階層に無いキーは捨てる」を消す → 2 件、古い世代を前に並べ直すのをやめる → 1 件、`loader?.cancel` を消す → 3 件が落ちた
+- `treeOf` を `n.key` に戻す → `node-selection-generations.test.ts` の 2 件が落ちた
+- ADR の改訂の `cancel(key: string): void` を `cancel(key: string, reason: string): void` に変える → `adr-0024-shape.test.ts` の 1 件が落ちた
+
+#### 触ったファイル
+
+- `src/renderer/node-cache.ts`・`node-cache.test.ts`（新）
+- `src/renderer/node-loader.ts`・`node-loader.test.ts`
+- `src/renderer/node-selection.ts`・`node-selection-generations.test.ts`（新）
+- `src/renderer/layer-nodes.ts`（新）・`layer-nodes.test.ts`（新）
+- `src/renderer/render-stats.ts`（新）・`render-stats.test.ts`（新）
+- `src/renderer/point-cloud-renderer.ts`・`point-cloud-renderer-layers.test.ts`（新。`./gpu-resources` をモックして、GPU なしでレンダラの口を通す）
+- `src/renderer/adr-0024-shape.test.ts`（新）、`src/code-limits.test.ts`（`BASELINE` を 840 に）
+- `TaskSheets/ADR-0024-progressive-open.md`（末尾の改訂の節と、「依存するコードの確認」の `hierarchyByKey` の 1 行の参照先。状態の行は触っていない）
+
+#### ADR の本文を 1 行直したこと
+
+`npm run check:docs`（`scripts/check-adr.mjs`）が「`src/renderer/point-cloud-renderer.ts:309` の `hierarchyByKey` が宣言されていない」で落ちた（`hierarchyByKey` を作る所が `layer-nodes.ts` に移ったため）。
+AC-8 は check:docs が通ることを求めるので、「依存するコードの確認」の表のその行の参照先だけを `src/renderer/layer-nodes.ts:34` に直し、改訂の節に直したことを書いた。前提の文は変えていない。
+ほかの行（`addLayer`・`handleNodeLoaded`・`updateStats`）の行番号は数十行ずれたが、`node scripts/check-adr.mjs --base 047621e`（厳しい形）も通るので直していない
+
+#### 共有の関数の使い手
+
+- `selectNodesForLayers`・`selectNodesForFrame` の本番の使い手は `point-cloud-renderer.ts` の 1 か所（`git grep -n "selectNodesForLayers\|selectNodesForFrame" -- src ':!*.test.ts'`）。`positionKey` の無い階層では木が前と同じなので、壊れて困る側（COPC の選択）は変わらない（既存の `node-selection*.test.ts` と "keeps the previous selection for a COPC hierarchy without positionKey"）
+- `NodeCache`・`NodeLoader` を作るのは `point-cloud-renderer.ts` の 1 か所ずつ。`removeByPrefix` は変えていない。`NodeLoader` の `inFlight` を `Set` から `Map` にしたが、`cancel` を呼ばない限り、数え方と枠の使い方は前と同じ（既存の `node-loader.test.ts` の 5 件が通る）
+
+#### 確かめていないこと
+
+- 実 GPU・画面での見た目（PF-1a では誰も新しい口を呼ばないので、画面は変わらない。下見が画面に出る PF-1b で確かめる）。未確認
+- `stillCached` で、差し替えの直後の点の拾い上げが WebGPU のエラーを出さないこと（GPU が要る）。未確認
+- 1 秒に数回・数千ノードの差し替えの速さ（`replaceLayerNodes` と、後継が載るたびの `computeSceneBounds` はノード数に比例する）。未測定
+
+#### 所有者が確かめる手順
+
+1. `npx vitest run src/renderer/layer-nodes.test.ts src/renderer/point-cloud-renderer-layers.test.ts src/renderer/node-selection-generations.test.ts`（`C:\` の大文字から）が通ること
+2. `src/renderer/point-cloud-renderer.ts` の `replaceLayerHierarchy`・`getLayerStats`・`handleNodeLoaded` を読み、処理が `layer-nodes.ts` の関数に出ていること
+3. 画面は変わらないので、いつもの COPC を開いて、前と同じに描かれること（未確認。新しい口は誰も呼ばない）
