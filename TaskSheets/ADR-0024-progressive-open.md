@@ -1,6 +1,6 @@
 # ADR-0024: LAS/LAZ などを開くとき、変換の完了を待たずに「下見の点」を描く
 
-- 状態: **提案**（PF-0 の作業エージェントの草稿。R2 で監査の F-2〜F-7 を反映。所有者の判断の前。未採択）
+- 状態: **承認**（所有者 2026-12-03。案 (a) の下見の点を採る。PF-1 は描く側（PF-1a のレンダラの口）から分けて進める）。それまでは提案（PF-0 の作業エージェントの草稿。R2 で監査の F-2〜F-7 を反映）
 - 日付: 2026-11-16
 - 関係: [PF-first-open.md](./PF-first-open.md)（受け入れ基準）、[BENCH-first-open.md](./BENCH-first-open.md)（実測）、
   [ADR-0006](./ADR-0006-conversion-strategy.md)（out-of-core の変換）、[ADR-0019](./ADR-0019-record-carrying-lod.md)（レコードを運ぶ LOD）、
