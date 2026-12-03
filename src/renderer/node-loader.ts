@@ -25,7 +25,8 @@ export class NodeLoader {
   private readonly maxConcurrent: number;
 
   private pending = new Map<string, number>();
-  private inFlight = new Set<string>();
+  private inFlight = new Map<string, object>();
+  private cancelledInFlight = 0;
 
   private generation = 0;
 
@@ -49,6 +50,19 @@ export class NodeLoader {
     return this.pending.size;
   }
 
+  loadingCountWithPrefix(prefix: string): number {
+    return countKeysWithPrefix(this.inFlight.keys(), prefix);
+  }
+
+  queuedCountWithPrefix(prefix: string): number {
+    return countKeysWithPrefix(this.pending.keys(), prefix);
+  }
+
+  cancel(key: string): void {
+    this.pending.delete(key);
+    if (this.inFlight.delete(key)) this.cancelledInFlight++;
+  }
+
   setWanted(requests: NodeLoadRequest[], isAlreadyAvailable: (key: string) => boolean): void {
     this.pending.clear();
     for (const request of requests) {
@@ -62,16 +76,18 @@ export class NodeLoader {
     this.generation++;
     this.pending.clear();
     this.inFlight.clear();
+    this.cancelledInFlight = 0;
   }
 
   dispose(): void {
     this.pending.clear();
     this.inFlight.clear();
+    this.cancelledInFlight = 0;
     this.generation++;
   }
 
   private pump(): void {
-    while (this.inFlight.size < this.maxConcurrent && this.pending.size > 0) {
+    while (this.inFlight.size + this.cancelledInFlight < this.maxConcurrent && this.pending.size > 0) {
       const nextKey = this.pickHighestPriority();
       if (nextKey === null) break;
       this.pending.delete(nextKey);
@@ -92,24 +108,33 @@ export class NodeLoader {
   }
 
   private startLoad(key: string): void {
-    this.inFlight.add(key);
+    const request = {};
+    this.inFlight.set(key, request);
     const requestGeneration = this.generation;
+    const isCurrent = () => requestGeneration === this.generation && this.inFlight.get(key) === request;
     this.dataSource
       .readNode(key)
       .then((buffer) => {
-        if (requestGeneration !== this.generation) return;
+        if (!isCurrent()) return;
         const parsed = parseNodeBuffer(buffer);
         this.onLoaded(key, parsed);
       })
       .catch((error: unknown) => {
         if (error instanceof StaleNodeRequestError) return;
-        if (requestGeneration !== this.generation) return;
+        if (!isCurrent()) return;
         this.onFailed(key, error);
       })
       .finally(() => {
         if (requestGeneration !== this.generation) return;
-        this.inFlight.delete(key);
+        if (this.inFlight.get(key) === request) this.inFlight.delete(key);
+        else this.cancelledInFlight--;
         this.pump();
       });
   }
+}
+
+function countKeysWithPrefix(keys: Iterable<string>, prefix: string): number {
+  let count = 0;
+  for (const key of keys) if (key.startsWith(prefix)) count++;
+  return count;
 }
