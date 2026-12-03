@@ -20,19 +20,27 @@ interface HierarchyTree {
   children: number[][];
 }
 
-const treeCache = new WeakMap<readonly HierarchyNodeInfo[], HierarchyTree>();
+export interface LayerHierarchyNode extends HierarchyNodeInfo {
+  positionKey?: string;
+}
 
-function treeOf(hierarchy: readonly HierarchyNodeInfo[]): HierarchyTree {
+function positionKeyOf(node: LayerHierarchyNode): string {
+  return node.positionKey ?? node.key;
+}
+
+const treeCache = new WeakMap<readonly LayerHierarchyNode[], HierarchyTree>();
+
+function treeOf(hierarchy: readonly LayerHierarchyNode[]): HierarchyTree {
   let tree = treeCache.get(hierarchy);
   if (tree) return tree;
 
   const indexByKey = new Map<string, number>();
-  hierarchy.forEach((n, i) => indexByKey.set(n.key, i));
+  hierarchy.forEach((n, i) => indexByKey.set(positionKeyOf(n), i));
 
   const roots: number[] = [];
   const children: number[][] = hierarchy.map(() => []);
   hierarchy.forEach((n, i) => {
-    let ancestor = parentKey(n.key);
+    let ancestor = parentKey(positionKeyOf(n));
     while (ancestor !== null) {
       const p = indexByKey.get(ancestor);
       if (p !== undefined) {
@@ -59,7 +67,7 @@ export interface WantedNode {
 
 export interface SelectionLayer {
   keyPrefix: string;
-  hierarchy: readonly HierarchyNodeInfo[];
+  hierarchy: readonly LayerHierarchyNode[];
 }
 
 export interface NodeSelectionResult {
@@ -68,7 +76,7 @@ export interface NodeSelectionResult {
 }
 
 export function selectNodesForFrame(
-  hierarchy: readonly HierarchyNodeInfo[],
+  hierarchy: readonly LayerHierarchyNode[],
   planes: Plane[],
   viewProj: Mat4,
   canvasWidth: number,
@@ -113,7 +121,7 @@ export function selectNodesForLayers(
   }[] = [];
 
   const visit = (
-    hierarchy: readonly HierarchyNodeInfo[],
+    hierarchy: readonly LayerHierarchyNode[],
     tree: HierarchyTree,
     keyPrefix: string,
     offset: number,
