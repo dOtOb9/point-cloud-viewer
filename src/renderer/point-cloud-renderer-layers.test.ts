@@ -22,6 +22,7 @@ function fakeBuffer(): FakeBuffer {
 const gpuLog = vi.hoisted(() => ({
   drawnFrames: [] as string[][],
   intensityRanges: [] as ({ min: number; max: number } | null)[],
+  depthWindowNodes: [] as string[][],
 }));
 
 vi.mock("./gpu-resources", () => ({
@@ -50,6 +51,15 @@ vi.mock("./gpu-resources", () => ({
     }
     drawFrame(_viewProj: unknown, _w: number, _h: number, nodes: CachedNode[]) {
       gpuLog.drawnFrames.push(nodes.map((n) => n.key));
+    }
+    readDepthWindow(_x0: number, _y0: number, size: number) {
+      const depths = new Float32Array(size * size);
+      depths[Math.floor((size * size) / 2)] = 0.5;
+      return Promise.resolve(depths);
+    }
+    renderDepthWindow(_viewProj: unknown, _size: number, nodes: CachedNode[]) {
+      gpuLog.depthWindowNodes.push(nodes.map((n) => n.key));
+      return Promise.resolve(null);
     }
   },
 }));
@@ -140,6 +150,7 @@ function cachedEntry(renderer: Renderer, key: string): CachedNode | undefined {
 beforeEach(() => {
   gpuLog.drawnFrames.length = 0;
   gpuLog.intensityRanges.length = 0;
+  gpuLog.depthWindowNodes.length = 0;
 });
 
 describe("PointCloudRenderer.replaceLayerHierarchy", () => {
@@ -152,15 +163,19 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
     renderFrame(renderer);
     await readerA.deliverAll();
     await readerB.deliverAll();
+    for (let i = 0; i < 5; i++) renderFrame(renderer);
     const eyeBefore = renderer["camera"].eye();
     const targetBefore = [...renderer["camera"].target];
+    const focusedBefore = renderer["focusedLayerId"];
     const otherHierarchy = renderer["layers"].get("b")?.hierarchy;
 
     renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0", -3, 3)], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
+    for (let i = 0; i < 5; i++) renderFrame(renderer);
 
     expect(renderer.getLayerStats("a")).not.toBeNull();
     expect(renderer["camera"].eye()).toEqual(eyeBefore);
     expect([...renderer["camera"].target]).toEqual(targetBefore);
+    expect(renderer["focusedLayerId"]).toBe(focusedBefore);
     expect(renderer["layers"].get("b")?.hierarchy).toBe(otherHierarchy);
     expect(renderer["layers"].get("a")?.sceneBounds?.max).toEqual([3, 3, 3]);
     expect([...(renderer["layers"].get("a")?.hierarchyByKey.keys() ?? [])].sort()).toEqual(["c0@g1", "c0@g2"]);
@@ -187,6 +202,22 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
     expect(cachedEntry(renderer, "1:c0@g2")?.firstDrawnAtMs).toBe(firstDrawn);
     expect((old?.vertexBuffer as unknown as FakeBuffer).destroyed).toBe(true);
     expect(cachedEntry(renderer, "1:c0@g1")).toBeUndefined();
+  });
+
+  it("does not hand the depth pick a node whose buffers the replacement destroyed before the next frame", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", [cell("c0@g1", "c0")], reader);
+    renderFrame(renderer);
+    await reader.deliver("c0@g1");
+    expect(renderFrame(renderer)).toEqual(["1:c0@g1"]);
+    renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0")], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
+    renderFrame(renderer);
+    await reader.deliver("c0@g2");
+
+    await renderer.pickPoint(400, 300);
+
+    expect(gpuLog.depthWindowNodes).toEqual([[]]);
   });
 
   it("drops a result that arrives for a key the replacement removed, so it never enters the cache", async () => {
