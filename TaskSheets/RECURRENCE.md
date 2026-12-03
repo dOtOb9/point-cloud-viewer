@@ -329,3 +329,15 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 - F-RP-2（should）: `check-task-sheet.mjs` の「どこまで確かめたか」の語に、スクリーンショット・E2E（大文字・小文字）・Playwright を足し、それぞれ通るテストを置いた（"passes a line where it was seen on a screenshot" など 3 件）。足した語を一時的に外すと 3 件が落ち、R1 の head（`220960d`）の平らな階層の行は今も落ちることを確かめた（`bb49546`）
 - nit: 閉じ括弧だけの行（`};`・`});`・`)` など）は変異させない（`93dd75f`）。PF-1a の 6 ファイルの変異は 63 から 61 に減り、`61 mutations, 0 survived` だった
 - 限界（F-RP-1 で足したもの）: 一時の worktree は HEAD から作り、作業ツリーの変更をファイルごと写すので、git が無視するファイル（`.gitignore` に当たる生成物）は写らない。同じリポジトリで 2 つの実行を同時に走らせると、後から起動した方が前の方の一時の worktree を「残り」とみなして消す（同時には走らせない）
+
+### PF-1a-RP R3 での直し（監査 F-RP-3・F-RP-4・nit）
+
+- F-RP-3（must）: R2 の一時の写しは git の worktree で、止まった実行が残すと `git worktree list` に載った。その木を `git worktree remove --force` で消すと、git が `node_modules` のジャンクションの先までたどり、元の木の `node_modules` の中身を消す（監査役が再現）。R2 のテストの fixture には `node_modules` が無く、ジャンクションの道をどのテストも通っていなかった。
+  直し（`7591d43`）: 写しを git の worktree にしない。`%TEMP%\pcv-wiring-mutations\run-*` の普通のフォルダに、追跡と未追跡（無視されないもの）のファイルを写し、`node_modules` はジャンクションでつなぐ。片付けは、ジャンクションを `unlinkSync` で外してから `rmSync` だけを使う。diff は元の作業ツリーで取る。
+  テスト: `scripts/wiring-mutations.test.mjs` の "keeps the working tree and the real node_modules when a run is killed in the middle of a mutation and the next start cleans up"。fixture に目印のファイルを入れた偽の `node_modules`（gitignore したもの）を置き、変異のテスト中に殺し、`git worktree list` に写しが無いこと、次の起動で写しが片付き、目印が残ることを確かめる。
+  決まり: AGENTS.md の項に「ジャンクションを含む木を `git worktree remove --force` で消さない」を足した（この節と同じコミット）。
+  途中で分かったこと: Windows で、殺した実行の子（シェルとテストのプロセス）が写しを作業フォルダにしている間は `rmSync` が EBUSY で落ち、`maxRetries` を渡しても待たずに落ちた（node v22.16.0 で、子に 3 秒待たせて試した）。そこで自前で 250 ms ずつ、最大 60 回待って消し直す。起動のときの片付けは、消せなければ知らせて次の起動に回す
+- F-RP-4（should）: 起動のたびに前置きの付いた写しを全部消していたので、並行する実行の写しも消した。写しに実行の pid と repoRoot を `.wiring-mutations-owner.json` に書き、起動のときは pid が生きていない写し（と、持ち主の書かれていない写し）だけを消す。変異をかけ終えた後に変異なしのテストをもう一度走らせ、落ちたら「the tests fail without mutations after the run」と出して exit 2 にする（0 survived の誤った緑を出さない）。
+  テスト: "does not remove the copy of a run that is still alive (PF-1a-RP audit R2 F-RP-4)"、"does not trust the result when the tests fail without mutations after the run (PF-1a-RP audit R2 F-RP-4)"、`scratchCopiesToRemove` の 1 件。生きているかの判定を外すと 2 件、最後の走らせ直しを外すと 1 件が落ちることを確かめた（`7591d43`）
+- nit: 限界に足す（下）
+- 限界（R3 の形）: gitignore されていない未追跡のファイル（例: うっかり置いた `.env`）も一時フォルダに写る（実行の間だけ。終われば消える。止まった実行の写しは、次の起動まで残る）。git が無視する生成物は写らない。pid は OS が使い回すので、死んだ実行の pid を別のプロセスが使っていると、その写しは消されずに残る（消しすぎる側ではなく残す側）。実行の途中で作業ツリーを書き換えても、写しは起動のときの内容のまま
