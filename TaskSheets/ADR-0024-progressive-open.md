@@ -334,9 +334,9 @@ queuedCountWithPrefix(prefix: string): number
   3. 前の呼び出しの対（後継待ち）は、次の呼び出しの `replacements` に書かなくても続く。後継のキーが次の階層に無いか、古いキーがキャッシュから消えていたら、対を捨てる
   4. 古いキーは、レンダラが階層の配列の**前**に並べ直す。木（`treeOf`）は同じ位置のキーが重なると配列の後のものに子をつなぐので、呼ぶ側が新旧をどの順で渡しても、子は新しい世代につながる
   5. 後継が載るとき、古いキーの `firstDrawnAtMs` は `cache.set` の**前**に読む（`set` の追い出しで古いキーが先に消えても、フェードを引き継げるように）
-  6. 差し替えでバッファを捨てたノードが前のフレームの `lastDrawn` に残るので、点の拾い上げ（`pickPoint` の `renderDepthWindow`）には、まだキャッシュにあるノードだけを渡す（`stillCached`）
+  6. 差し替えでバッファを捨てたノードが前のフレームの `lastDrawn` に残るので、点の拾い上げ（`pickPoint` の `renderDepthWindow`）には、まだキャッシュにあるノードだけを渡す（`stillCached`）。渡すノードはテスト（`src/renderer/point-cloud-renderer-layers.test.ts` の "does not hand the depth pick a node whose buffers the replacement destroyed before the next frame"。GPU をモックしたもの）で確かめた。実 GPU で WebGPU のエラーが出ないことは未確認
 - 「依存するコードの確認」の表の `hierarchyByKey` の行だけ、参照先を `src/renderer/point-cloud-renderer.ts:309` から `src/renderer/layer-nodes.ts:34` に直した（PF-1a で `hierarchyByKey` を作る所が `layer-nodes.ts` の `hierarchyFieldsOf` に移り、`npm run check:docs` が「宣言が無い」で落ちたため。前提の文は変えていない）。ほかの行（`addLayer`・`handleNodeLoaded`・`updateStats` など）の行番号は PF-1a で数十行ずれたが、検査が通るので直していない
-- 平らな階層（「壊れやすい所」の 1 の (1)）: `d-x-y-z` 形でないキーの 16×16 のセルは、全部が根として選ばれて描かれた（`src/renderer/node-selection-generations.test.ts` の "selects every one of the 16x16 cells as a root and draws the cached ones"）。下見を 2 段の階層にする必要は無い
+- 平らな階層（「壊れやすい所」の 1 の (1)）: `d-x-y-z` 形でないキーの 16×16 のセルは、全部が根として選ばれ、キャッシュにあるものは選択の結果の `toDraw` に入った（vitest。GPU での描画は未確認。`src/renderer/node-selection-generations.test.ts` の "selects every one of the 16x16 cells as a root and puts the cached ones in toDraw"）。下見を 2 段の階層にする必要は無い
 
 ### レンダラの暗黙の約束（PF-1a で書き出した）
 

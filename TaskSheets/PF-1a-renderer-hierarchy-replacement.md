@@ -97,7 +97,7 @@
 #### AC-6 の結果（平らな階層）
 
 **受ける。** キーが `cell-<ix>-<iy>`（`d-x-y-z` の形でない）の 16×16 = 256 のセルを 1 レイヤーの階層として渡すと、`parentKey` が `null` を返すので全部が根になり、
-キャッシュにあるセルは 256 個とも `toDraw` に入り、`wanted` は空だった（"selects every one of the 16x16 cells as a root and draws the cached ones"）。
+キャッシュにあるセルは 256 個とも `toDraw` に入り、`wanted` は空だった（"selects every one of the 16x16 cells as a root and puts the cached ones in toDraw"）。
 細かくする条件で根で止めても 256 個とも選ばれる（"selects every cell even when refinement would stop at the roots"）。世代つきのキー（`cell-…@g1`）と、`d-x-y-z` でない `positionKey` でも同じ（"also treats flat cells …"）。
 そのため、下見を「根 1 つ＋8 の子」の 2 段にする判断は要らない（止まって報告する条件に当たらない）
 

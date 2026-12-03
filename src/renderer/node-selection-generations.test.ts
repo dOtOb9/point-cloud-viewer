@@ -128,7 +128,7 @@ describe("a flat hierarchy (ADR-0024, fragile point 1 (1))", () => {
     return cells;
   }
 
-  it("selects every one of the 16x16 cells as a root and draws the cached ones", () => {
+  it("selects every one of the 16x16 cells as a root and puts the cached ones in toDraw", () => {
     const cells = flatCells();
     const vp = viewProj();
 
