@@ -189,3 +189,38 @@
   - `tool_progress` を一時的に `app.emit(EVENT_PROGRESS, &event)` に戻すと `every_emit_site_sends_the_event_listed_for_its_function` が落ちる（left に `("tool_progress", "EVENT_PROGRESS")`）ことを確かめてから戻した
   - RECURRENCE の「限界（F-2）」に、まだ見ないもの（別の関数を通した `emit` など）と、正しい変更でも落ちる側の例を書いた
 - **F-RP-3 直した（nit）**: AGENTS.md の check-task-sheet の 1 文を、絞った範囲（作業役の記録が変わったシートだけ）に合わせた。送る・渡す呼び出しの項はそのまま
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | APPROVE | F-1 [should] 作業役の記録が、メインの訂正（`8ef138a`、AC-5 の手順3）の後も前の文のままだった。重なったときの画面の変化も (a) しか数えていなかった。F-2 [should] ツールの進捗を送る名前が、定数の値のテストでしか守られていなかった。F-3・F-4 [nit] |
+| R2 | ループ | APPROVE | F-1〜F-3 は直った（`tool_progress_emission` と `EMIT_SITES`。`EVENT_PROGRESS` に戻すと落ちることを監査役も確かめた） |
+| RP R1 | ループ | CHANGES_REQUESTED | F-RP-1 [must] 新しい `check-task-sheet` の規則が、過去のメインのコミット（`20288fd`・`46f3a71`・`5fb37cb`）を base にすると、関係の無いシートで落ちた。F-RP-2 [should] emit の走査が、文字の名前・`emit_to`・途中の `#[cfg(test)]` を見逃した（監査役の赤のテスト3件） |
+| RP R2 | ループ | APPROVE | 規則を「作業役の記録が変わったシート」に絞り、走査を広げた。過去のコミットに当て直して、誤った落ち方が無いことと、狙いの形で落ちることを確かめた。メインの判断: 規則は作業役が記録を書いた後に走らせる前提（head = base では必ず通る） |
+| PR R1 | PR・CI | APPROVE | CI run 47077690428 は緑（pcv-tauri のテストは 21 → 32 件が走った。警告・skip は main と同じ）。途中のコミットを抜き取りで確かめた（`9c8a7de` だけ clippy が落ち、`f8b9f23` で直る）。S-1 [should] PLAN に F17 が無い → マージで足した。S-2 [should] 設計書の「同時に1つだけ」の文 → F17 に含めた。N-1〜N-3 [nit] |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 変えたこと:
+  - Rust: ツールの進捗を専用のイベント `"tool-progress"`（`EVENT_TOOL_PROGRESS`、`ToolProgressEvent`）で送る。値は前の `ConversionProgressEvent::Reading` と同じで、`phase` が無いだけ。名前と中身は `tool_progress_emission` が返す
+  - TS: `withToolProgress` は `onToolProgress` だけを、変換の `watchConversionEnd` は `onConversionProgress` だけを聞く
+  - 開く処理から `isToolRunning` を消した。`toolLock` はツール同士の排他にだけ使う（行数 17 → 14）
+  - 設計書 6 ファイルと ADR-0025 の改訂（RF-3）
+- 画面の変化（デスクトップ、推定。動かしていない）: 変換とツールが重なったとき（ツールの実行中に LAS を開いた）だけ変わる
+  - (a) 変換の進捗が出るようになる
+  - (b) ツールのダイアログに変換の点数が混ざらなくなる
+  - (c) 断られるまでの短い間の表示が変わる
+  - Web は変わらない（E2E 7 passed）
+- 再発防止:
+  - `scripts/check-task-sheet.mjs` の `findUnreviewedRecords`
+  - `conversion.rs` の `EMIT_SITES` の走査
+  - AGENTS.md の2か所
+  - RECURRENCE の「## RF-3」
+- 範囲の外（PLAN の F17）: 変換を始める側が Rust の枠を確かめずに上書きする。そのため、ツールの実行中に LAS を開くと変換が始まり、ツールが先に終わるとその変換をキャンセルできなくなる。`runTool` の成功で status が ready になり、重なった変換の表示も消える（どれも推定）。RF-3 の前からあり、RF-3 は悪くしない
+- 残件:
+  - デスクトップの確認（上の所有者の手順 1〜3）
+  - nit: emit の走査は、別の関数・別のファイルの `emit` を見ない（RECURRENCE の限界）
+- PR 監査の nit（後のタスクで）:
+  - `conversion.rs` のテストの、意味の無い文字列の分け書き（`format!("{separator}{}", "emit")` など）
+  - 赤のテストの名前の接頭辞 `audit_rf3_r2_red_`
