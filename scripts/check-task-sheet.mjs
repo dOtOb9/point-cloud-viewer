@@ -123,7 +123,7 @@ export function findProtectedChanges(baseText, headText) {
 
 const SCREEN_RESULT = /描かれ(た|る|て)|描いた|表示され(た|る)|画面に(出|映)|見え(た|る|て)/;
 const TEST_EVIDENCE = /\.test\.(ts|tsx|mjs)\b|vitest|"[A-Za-z][^"]{8,}"/;
-const SAYS_HOW_FAR_IT_WAS_CHECKED = /未確認|未検証|モック|GPU なし|実 GPU|ui-shots|画面で確かめ|撮った/;
+const SAYS_HOW_FAR_IT_WAS_CHECKED = /未確認|未検証|モック|GPU なし|実 GPU|ui-shots|画面で確かめ|撮った|スクリーンショット|[Ee]2[Ee]|[Pp]laywright/;
 
 export function findUnqualifiedScreenClaims(baseText, headText) {
   const baseSet = new Set(baseText.split(/\r?\n/));
@@ -187,7 +187,7 @@ without "監査" in the heading) changed between <base-ref> and [head-ref], the 
 short hash of <base-ref> (7 characters), written where the worker reviewed the record against that change.
 In every TaskSheets/*.md changed since <base-ref>, a new line that says something was drawn or shown (描かれた・表示された・
 見えた…) and gives a test (.test.ts, vitest, a quoted test name) as the evidence must also say how far it was checked
-(未確認・未検証・モック・実 GPU・ui-shots…): a test does not see the screen.`;
+(未確認・未検証・モック・実 GPU・ui-shots・スクリーンショット・E2E・Playwright…): a vitest test does not see the screen.`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [baseRef, headRef] = process.argv.slice(2);

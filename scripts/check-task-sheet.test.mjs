@@ -165,6 +165,9 @@ describe("findUnqualifiedScreenClaims (PF-1a audit R1 F-3)", () => {
     ["no test is given as the evidence", "- 画面で点が描かれた（所有者が見た）"],
     ["nothing is said to be drawn", '- 外れたキーは捨てる（"cancels the loads of keys that left the hierarchy"）'],
     ["it says how it was seen", "- ui-shots で撮った画像で点が見えた（`src/x.test.ts`）"],
+    ["it was seen on a screenshot", '- スクリーンショットで "view-preset-top" のボタンが見えた'],
+    ["the evidence is an E2E test in a real browser", '- 実ブラウザの E2E（`e2e/web-view-button.spec.ts` の "switches the view preset"）で状態の文が表示された'],
+    ["the evidence is a Playwright run", '- Playwright の "opens the sample cloud" で点群が描かれた'],
   ])("passes a line where %s", (_why, line) => {
     expect(findUnqualifiedScreenClaims("", line)).toEqual([]);
   });
