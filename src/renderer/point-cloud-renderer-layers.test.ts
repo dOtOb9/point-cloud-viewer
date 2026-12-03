@@ -1,0 +1,266 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
+import type { CachedNode } from "./node-cache";
+import type { LayerHierarchyNode } from "./node-selection";
+import type { RenderStats } from "./render-stats";
+
+interface FakeBuffer {
+  destroyed: boolean;
+  destroy(): void;
+}
+
+function fakeBuffer(): FakeBuffer {
+  return {
+    destroyed: false,
+    destroy() {
+      this.destroyed = true;
+    },
+  };
+}
+
+const gpuLog = vi.hoisted(() => ({
+  drawnFrames: [] as string[][],
+  intensityRanges: [] as ({ min: number; max: number } | null)[],
+}));
+
+vi.mock("./gpu-resources", () => ({
+  GpuResources: class {
+    isReady() {
+      return true;
+    }
+    resize() {}
+    dispose() {}
+    createColorSettingsBuffer() {
+      return fakeBuffer();
+    }
+    writeColorSettings(_buffer: unknown, _mode: unknown, _elevation: unknown, intensity: { min: number; max: number } | null) {
+      gpuLog.intensityRanges.push(intensity);
+    }
+    createCachedNode(key: string, node: ParsedNode): CachedNode {
+      return {
+        key,
+        origin: node.origin,
+        pointCount: node.pointCount,
+        vertexBuffer: fakeBuffer() as unknown as GPUBuffer,
+        uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
+        bindGroup: {} as GPUBindGroup,
+        firstDrawnAtMs: null,
+      };
+    }
+    drawFrame(_viewProj: unknown, _w: number, _h: number, nodes: CachedNode[]) {
+      gpuLog.drawnFrames.push(nodes.map((n) => n.key));
+    }
+  },
+}));
+
+const { PointCloudRenderer } = await import("./point-cloud-renderer");
+type Renderer = InstanceType<typeof PointCloudRenderer>;
+
+function nodeBuffer(intensities: number[]): ArrayBuffer {
+  const buffer = new ArrayBuffer(NODE_HEADER_BYTES + intensities.length * NODE_POINT_STRIDE);
+  const view = new DataView(buffer);
+  for (let i = 0; i < NODE_MAGIC.length; i++) view.setUint8(i, NODE_MAGIC.charCodeAt(i));
+  view.setUint32(4, NODE_VERSION, true);
+  view.setUint32(8, intensities.length, true);
+  view.setUint32(12, NODE_POINT_STRIDE, true);
+  intensities.forEach((value, i) => view.setUint16(NODE_HEADER_BYTES + i * NODE_POINT_STRIDE + 16, value, true));
+  return buffer;
+}
+
+function cell(key: string, positionKey?: string, min = -1, max = 1): LayerHierarchyNode {
+  return {
+    key,
+    pointCount: 2,
+    boundsMin: [min, min, min],
+    boundsMax: [max, max, max],
+    ...(positionKey === undefined ? {} : { positionKey }),
+  };
+}
+
+class ControlledReader {
+  readonly requested: string[] = [];
+  private readonly waiting = new Map<string, (buffer: ArrayBuffer) => void>();
+  intensitiesFor: (key: string) => number[] = () => [100, 200];
+
+  readonly readNode = (key: string): Promise<ArrayBuffer> => {
+    this.requested.push(key);
+    return new Promise((resolve) => this.waiting.set(key, resolve));
+  };
+
+  async deliver(key: string): Promise<void> {
+    const resolve = this.waiting.get(key);
+    if (!resolve) throw new Error(`readNode("${key}") is not waiting`);
+    this.waiting.delete(key);
+    resolve(nodeBuffer(this.intensitiesFor(key)));
+    await flushMicrotasks();
+  }
+
+  async deliverAll(): Promise<void> {
+    for (const key of [...this.waiting.keys()]) await this.deliver(key);
+  }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+function fakeCanvas(): HTMLCanvasElement {
+  return {
+    width: 800,
+    height: 600,
+    clientWidth: 800,
+    clientHeight: 600,
+    getBoundingClientRect: () => ({ width: 800, height: 600 }),
+  } as unknown as HTMLCanvasElement;
+}
+
+let clock = 0;
+function renderFrame(renderer: Renderer): string[] {
+  clock += 1000;
+  renderer["renderOnce"](clock);
+  return gpuLog.drawnFrames[gpuLog.drawnFrames.length - 1] ?? [];
+}
+
+function addLayer(renderer: Renderer, id: string, hierarchy: HierarchyNodeInfo[], reader: ControlledReader): void {
+  renderer.addLayer(id, {
+    hierarchy,
+    readNode: reader.readNode,
+    boundsMin: [-1, -1, -1],
+    boundsMax: [1, 1, 1],
+    colorMode: "intensity",
+    visible: true,
+  });
+}
+
+function cachedEntry(renderer: Renderer, key: string): CachedNode | undefined {
+  return renderer["cache"].peek(key);
+}
+
+beforeEach(() => {
+  gpuLog.drawnFrames.length = 0;
+  gpuLog.intensityRanges.length = 0;
+});
+
+describe("PointCloudRenderer.replaceLayerHierarchy", () => {
+  it("keeps the layer id, the camera and the other layers", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const readerA = new ControlledReader();
+    const readerB = new ControlledReader();
+    addLayer(renderer, "a", [cell("c0@g1", "c0")], readerA);
+    addLayer(renderer, "b", [cell("0-0-0-0")], readerB);
+    renderFrame(renderer);
+    await readerA.deliverAll();
+    await readerB.deliverAll();
+    const eyeBefore = renderer["camera"].eye();
+    const targetBefore = [...renderer["camera"].target];
+    const otherHierarchy = renderer["layers"].get("b")?.hierarchy;
+
+    renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0", -3, 3)], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
+
+    expect(renderer.getLayerStats("a")).not.toBeNull();
+    expect(renderer["camera"].eye()).toEqual(eyeBefore);
+    expect([...renderer["camera"].target]).toEqual(targetBefore);
+    expect(renderer["layers"].get("b")?.hierarchy).toBe(otherHierarchy);
+    expect(renderer["layers"].get("a")?.sceneBounds?.max).toEqual([3, 3, 3]);
+    expect([...(renderer["layers"].get("a")?.hierarchyByKey.keys() ?? [])].sort()).toEqual(["c0@g1", "c0@g2"]);
+  });
+
+  it("draws the old key until the new key is loaded, then draws only the new key with the old first-drawn time", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", [cell("c0@g1", "c0")], reader);
+    renderFrame(renderer);
+    await reader.deliver("c0@g1");
+    renderFrame(renderer);
+    const old = cachedEntry(renderer, "1:c0@g1");
+    const firstDrawn = old?.firstDrawnAtMs;
+    expect(firstDrawn).not.toBeNull();
+
+    renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0")], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
+    expect(renderFrame(renderer)).toEqual(["1:c0@g1"]);
+    expect(renderFrame(renderer)).toEqual(["1:c0@g1"]);
+
+    await reader.deliver("c0@g2");
+
+    expect(renderFrame(renderer)).toEqual(["1:c0@g2"]);
+    expect(cachedEntry(renderer, "1:c0@g2")?.firstDrawnAtMs).toBe(firstDrawn);
+    expect((old?.vertexBuffer as unknown as FakeBuffer).destroyed).toBe(true);
+    expect(cachedEntry(renderer, "1:c0@g1")).toBeUndefined();
+  });
+
+  it("drops a result that arrives for a key the replacement removed, so it never enters the cache", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", [cell("c0"), cell("c1", undefined, 2, 3)], reader);
+    renderFrame(renderer);
+    expect(reader.requested.sort()).toEqual(["c0", "c1"]);
+
+    renderer.replaceLayerHierarchy("a", [cell("c0")], []);
+    await reader.deliver("c1");
+    renderer["handleNodeLoaded"]("1:c1", parseNodeBuffer(nodeBuffer([1, 2])));
+
+    expect(cachedEntry(renderer, "1:c1")).toBeUndefined();
+    expect(renderer["cache"].size).toBe(0);
+    await reader.deliver("c0");
+    expect(renderer["cache"].size).toBe(1);
+  });
+
+  it("only widens the intensity range across replacements and never resets it", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reader = new ControlledReader();
+    reader.intensitiesFor = (key) => (key === "c0@g1" ? [10, 500] : [200, 300]);
+    addLayer(renderer, "a", [cell("c0@g1", "c0")], reader);
+    renderFrame(renderer);
+    await reader.deliver("c0@g1");
+
+    renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0")], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
+    renderFrame(renderer);
+    expect(gpuLog.intensityRanges[gpuLog.intensityRanges.length - 1]).toEqual({ min: 10, max: 500 });
+    await reader.deliver("c0@g2");
+    renderFrame(renderer);
+
+    expect(gpuLog.intensityRanges[gpuLog.intensityRanges.length - 1]).toEqual({ min: 10, max: 500 });
+  });
+
+  it("does nothing for a layer that is gone", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+
+    expect(() => renderer.replaceLayerHierarchy("missing", [cell("c0")], [])).not.toThrow();
+  });
+});
+
+describe("PointCloudRenderer.getLayerStats", () => {
+  it("returns the counts of one layer, and the totals stay the sum of the layers", async () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const readerA = new ControlledReader();
+    const readerB = new ControlledReader();
+    addLayer(renderer, "a", [cell("c0"), cell("c1", undefined, 0, 1)], readerA);
+    addLayer(renderer, "b", [cell("c0")], readerB);
+    let totals: RenderStats | null = null;
+    renderer.onStatsUpdate((stats) => (totals = stats));
+    renderFrame(renderer);
+    await readerA.deliver("c0");
+    await readerB.deliver("c0");
+    renderFrame(renderer);
+
+    const a = renderer.getLayerStats("a");
+    const b = renderer.getLayerStats("b");
+
+    expect(a).toEqual({ drawnPoints: 2, drawnNodes: 1, loadingNodes: 1, queuedNodes: 0 });
+    expect(b).toEqual({ drawnPoints: 2, drawnNodes: 1, loadingNodes: 0, queuedNodes: 0 });
+    const last = totals as RenderStats | null;
+    expect(last?.drawnPoints).toBe(4);
+    expect(last?.drawnNodes).toBe(2);
+    expect(last?.loadingNodes).toBe(1);
+  });
+
+  it("returns null for a layer that was removed", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("c0")], new ControlledReader());
+
+    renderer.removeLayer("a");
+
+    expect(renderer.getLayerStats("a")).toBeNull();
+  });
+});

@@ -42,7 +42,7 @@ import { NodeCache, type CachedNode } from "./node-cache";
 import { NodeLoader } from "./node-loader";
 import { layerKeyPrefix, parseLayerNodeKey } from "./layer-key";
 import { formatNodeLoadErrorMessage } from "./node-load-error";
-import { selectNodesForLayers, type SelectionLayer } from "./node-selection";
+import { selectNodesForLayers, type LayerHierarchyNode, type SelectionLayer } from "./node-selection";
 import { DEFAULT_CENTER_PRIORITY_STRENGTH, DEFAULT_MIN_CENTER_PRIORITY_WEIGHT } from "./center-priority";
 import { DEFAULT_BACKGROUND_MODE, type BackgroundMode } from "./sky";
 import { DEFAULT_GRID_ENABLED, gridFadeDistance, niceGridCellSize } from "./ground-grid";
@@ -50,15 +50,14 @@ import { DEFAULT_EDL_RADIUS_PX, DEFAULT_EDL_STRENGTH } from "./edl";
 import { GpuResources, type DrawFrameOptions, type NodePointStyle } from "./gpu-resources";
 import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, sanitizePointSize } from "./layer-focus";
 import { extendRange, type ColorMode, type ValueRange } from "./colormap";
-import {
-  computeSceneBounds,
-  elevationRangeFromCloudBounds,
-  mergeSceneBounds,
-  type SceneBounds,
-} from "./scene-bounds";
+import { elevationRangeFromCloudBounds, mergeSceneBounds, type SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
 import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
 import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
+import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
+import { layerNodesOf, replaceLayerNodes, stillCached, storeLoadedNode, type LayerNodes, type NodeReplacement } from "./layer-nodes";
+
+export type { LayerStats, RenderStats } from "./render-stats";
 
 const AUTO_POINT_BUDGET_MIN = 200_000;
 
@@ -66,36 +65,6 @@ const AUTO_POINT_BUDGET_FRAME_HISTORY = 20;
 const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
 const STATS_INTERVAL_MS = 500;
 const AUTO_POINT_BUDGET_INTERVAL_MS = STATS_INTERVAL_MS;
-
-export interface RenderStats {
-  drawnPoints: number;
-  drawnNodes: number;
-  loadingNodes: number;
-  queuedNodes: number;
-  cachedNodes: number;
-  fps: number;
-  pointBudget: number;
-  autoPointBudgetEnabled: boolean;
-  backgroundMode: BackgroundMode;
-  gridEnabled: boolean;
-  cameraPitch: number;
-  cameraYaw: number;
-  cameraUpAxis: [number, number, number];
-  cameraEye: [number, number, number];
-  viewPreset: ViewPresetId | null;
-  cameraAnimating: boolean;
-  idleBoosting: boolean;
-  edlEnabled: boolean;
-  edlStrength: number;
-  layerCount: number;
-  visibleLayerCount: number;
-  renderScale: number;
-  pointShape: PointShape;
-  isMobile: boolean;
-  pointBudgetMax: number;
-  centerPriorityStrength: number;
-  minCenterPriorityWeight: number;
-}
 
 export interface LayerInput {
   hierarchy: HierarchyNodeInfo[];
@@ -108,16 +77,12 @@ export interface LayerInput {
   pointSizePx?: number;
 }
 
-interface Layer {
+interface Layer extends LayerNodes {
   id: string;
   serial: number;
-  keyPrefix: string;
-  hierarchy: HierarchyNodeInfo[];
-  hierarchyByKey: Map<string, HierarchyNodeInfo>;
   readNode: (key: string) => Promise<ArrayBuffer>;
   boundsMin: [number, number, number];
   boundsMax: [number, number, number];
-  sceneBounds: SceneBounds | null;
   elevationRange: ValueRange;
   intensityRange: ValueRange | null;
   colorMode: ColorMode;
@@ -289,7 +254,7 @@ export class PointCloudRenderer {
     const refined = refinedProjection(projection, width / Math.max(height, 1), eyeDistanceFromDepth(projection, hit.depth));
     const refineSize = 2 * REFINE_HALF + 1;
     const refineVP = windowViewProj(multiply(refined.matrix, view), hx, hy, refineSize, width, height);
-    const fine = await this.gpu.renderDepthWindow(refineVP, refineSize, this.lastDrawn, options);
+    const fine = await this.gpu.renderDepthWindow(refineVP, refineSize, stillCached(this.lastDrawn, this.cache), options);
     const fineHit = fine ? nearestHit(fine, refineSize) : null;
     if (fineHit) {
       const point = unprojectWindowSample(refineVP, fineHit.ix, fineHit.iy, refineSize, fineHit.depth);
@@ -305,12 +270,10 @@ export class PointCloudRenderer {
       id: layerId,
       serial,
       keyPrefix: layerKeyPrefix(serial),
-      hierarchy: input.hierarchy,
-      hierarchyByKey: new Map(input.hierarchy.map((n) => [n.key, n])),
+      ...layerNodesOf(input.hierarchy),
       readNode: input.readNode,
       boundsMin: [input.boundsMin[0], input.boundsMin[1], input.boundsMin[2]],
       boundsMax: [input.boundsMax[0], input.boundsMax[1], input.boundsMax[2]],
-      sceneBounds: computeSceneBounds(input.hierarchy),
       elevationRange: elevationRangeFromCloudBounds(input.boundsMin, input.boundsMax),
       intensityRange: null,
       colorMode: input.colorMode,
@@ -323,6 +286,18 @@ export class PointCloudRenderer {
     this.layersBySerial.set(serial, layer);
 
     if (layer.visible) this.moveCameraToLayer(layer, !hadVisibleLayer);
+  }
+
+  replaceLayerHierarchy(layerId: string, hierarchy: LayerHierarchyNode[], replacements: readonly NodeReplacement[]): void {
+    const layer = this.layers.get(layerId);
+    if (!layer) return;
+    replaceLayerNodes(layer, hierarchy, replacements, this.cache, this.loader);
+    this.updateGridFromVisibleLayers();
+  }
+
+  getLayerStats(layerId: string): LayerStats | null {
+    const layer = this.layers.get(layerId);
+    return layer ? layerStatsOf(layer.keyPrefix, this.lastDrawn, this.loader) : null;
   }
 
   removeLayer(layerId: string): void {
@@ -647,12 +622,10 @@ export class PointCloudRenderer {
     if (this.disposed) return;
     const parsed = parseLayerNodeKey(key);
     const layer = parsed ? this.layersBySerial.get(parsed.serial) : undefined;
-    if (!layer) return;
+    if (!parsed || !layer) return;
     const colorBuffer = this.ensureColorBuffer(layer);
     if (!colorBuffer) return;
-    const cached = this.gpu.createCachedNode(key, node, colorBuffer);
-    if (!cached) return;
-    this.cache.set(cached);
+    if (!storeLoadedNode(layer, parsed.nodeKey, this.cache, () => this.gpu.createCachedNode(key, node, colorBuffer))) return;
 
     const nodeIntensityRange = computeIntensityRange(node);
     if (nodeIntensityRange) {
