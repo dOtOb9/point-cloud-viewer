@@ -254,6 +254,19 @@ describe("NodeLoader.cancel", () => {
   });
 });
 
+describe("NodeLoader.cancel then reset", () => {
+  it("frees the slot of a cancelled in-flight load when the loader is reset", () => {
+    const { dataSource, loader } = makeHarness(1);
+    loader.setWanted([{ key: "1:a", priority: 1 }], () => false);
+    loader.cancel("1:a");
+
+    loader.reset();
+    loader.setWanted([{ key: "1:b", priority: 1 }], () => false);
+
+    expect(dataSource.requestedKeys).toEqual(["1:a", "1:b"]);
+  });
+});
+
 describe("NodeLoader counts by key prefix", () => {
   it("counts loading and queued keys of one layer prefix only", () => {
     const { loader } = makeHarness(2);

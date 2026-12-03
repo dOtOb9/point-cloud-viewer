@@ -82,7 +82,6 @@ export class NodeLoader {
   dispose(): void {
     this.pending.clear();
     this.inFlight.clear();
-    this.cancelledInFlight = 0;
     this.generation++;
   }
 

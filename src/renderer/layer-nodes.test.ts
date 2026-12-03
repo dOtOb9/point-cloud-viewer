@@ -204,6 +204,7 @@ describe("replaceLayerNodes: no flicker for replaced nodes (AC-2)", () => {
     replaceLayerNodes(layer, [cell("c5@g2", "c5"), cell("c5@g3", "c5")], [{ oldKey: "c5@g2", newKey: "c5@g3" }], cache, loader);
 
     expect(keysOf(layer)).toEqual(["c5@g1", "c5@g3"]);
+    expect([...layer.predecessorByKey]).toEqual([["c5@g3", "c5@g1"]]);
     expect(loader.cancelled).toContain(PREFIX + "c5@g2");
     expect(select(layer, cache)).toEqual({ drawn: [PREFIX + "c5@g1"], wanted: [PREFIX + "c5@g3"] });
 
@@ -211,6 +212,45 @@ describe("replaceLayerNodes: no flicker for replaced nodes (AC-2)", () => {
     expect(third?.firstDrawnAtMs).toBe(7);
     expect(isDestroyed(first)).toBe(true);
     expect(keysOf(layer)).toEqual(["c5@g3"]);
+    expect(layer.predecessorByKey.size).toBe(0);
+  });
+
+  it("drops a waiting pair, and the old key with it, when the new key leaves the hierarchy", () => {
+    const layer = layerOf([cell("c5@g1", "c5"), cell("c6")]);
+    const cache = new NodeCache(1e9);
+    const old = load(layer, cache, "c5@g1");
+    if (!old) throw new Error("old node was not stored");
+    replaceLayerNodes(layer, [cell("c5@g1", "c5"), cell("c5@g2", "c5"), cell("c6")], [{ oldKey: "c5@g1", newKey: "c5@g2" }], cache, null);
+
+    replaceLayerNodes(layer, [cell("c6")], [], cache, null);
+
+    expect(keysOf(layer)).toEqual(["c6"]);
+    expect(layer.predecessorByKey.size).toBe(0);
+    expect(isDestroyed(old)).toBe(true);
+  });
+
+  it("keeps the old key and the pair when the GPU could not make the new node", () => {
+    const layer = layerOf([cell("c5@g1", "c5")]);
+    const cache = new NodeCache(1e9);
+    load(layer, cache, "c5@g1");
+    replaceLayerNodes(layer, [cell("c5@g1", "c5"), cell("c5@g2", "c5")], [{ oldKey: "c5@g1", newKey: "c5@g2" }], cache, null);
+
+    const stored = storeLoadedNode(layer, "c5@g2", cache, () => null);
+
+    expect(stored).toBeNull();
+    expect(cache.size).toBe(1);
+    expect(select(layer, cache).drawn).toEqual([PREFIX + "c5@g1"]);
+    expect([...layer.predecessorByKey]).toEqual([["c5@g2", "c5@g1"]]);
+  });
+
+  it("keeps the same hierarchy array when a node without a predecessor is loaded, so the tree is not rebuilt", () => {
+    const layer = layerOf([cell("a"), cell("b")]);
+    const cache = new NodeCache(1e9);
+    const hierarchy = layer.hierarchy;
+
+    load(layer, cache, "a");
+
+    expect(layer.hierarchy).toBe(hierarchy);
   });
 
   it("hangs the children on the new generation even when the caller lists the new one before the old one", () => {

@@ -254,6 +254,25 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
     expect(gpuLog.intensityRanges[gpuLog.intensityRanges.length - 1]).toEqual({ min: 10, max: 500 });
   });
 
+  it("fits the ground grid to the replaced hierarchy", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("c0")], new ControlledReader());
+    const cellSizeBefore = renderer["gridCellSize"];
+
+    renderer.replaceLayerHierarchy("a", [cell("c0"), cell("c1", undefined, -500, 500)], []);
+
+    expect(renderer["gridCellSize"]).toBeGreaterThan(cellSizeBefore);
+  });
+
+  it("drops without throwing a result that arrives for a layer that was removed", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("c0")], new ControlledReader());
+    renderer.removeLayer("a");
+
+    expect(() => renderer["handleNodeLoaded"]("1:c0", parseNodeBuffer(nodeBuffer([1, 2])))).not.toThrow();
+    expect(renderer["cache"].size).toBe(0);
+  });
+
   it("does nothing for a layer that is gone", () => {
     const renderer = new PointCloudRenderer(fakeCanvas());
 
