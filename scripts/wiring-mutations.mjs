@@ -1,9 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+export const SCRATCH_TREE_PREFIX = "pcv-wiring-mutations-";
 
 const DECLARATION_ONLY =
   /^\s*((private|public|protected|readonly)\s|import\b|export\s+(type|interface)\b|export\s*\{|type\s|interface\s|(export\s+)?(async\s+)?function\b|(private\s+|public\s+|readonly\s+)*[\w$]+\??:\s[^=]*;$|[\w$]+\(.*\)(:\s*[^{]+)?\s*\{$|[\w$]+\??\(.*\)\s*:\s*[^=]+;$)/;
+const CLOSING_BRACKETS_ONLY = /^[\s)\]}]*[;,]?\s*$/;
 const STATEMENT_END = /;\s*$/;
 const WRAPPING_CALL = /\b([A-Za-z_$][\w$]*)\(([^(),]+),\s*[^()]*\)/g;
 
@@ -25,7 +30,7 @@ export function addedLineNumbers(unifiedDiff) {
 
 export function mutationsOfLine(line) {
   const trimmed = line.trim();
-  if (trimmed === "" || DECLARATION_ONLY.test(line)) return [];
+  if (CLOSING_BRACKETS_ONLY.test(line) || DECLARATION_ONLY.test(line)) return [];
   const mutations = [];
   if (STATEMENT_END.test(line) && !/^(return\b|const |let |var )/.test(trimmed)) {
     mutations.push({ kind: "delete the statement", text: "" });
@@ -54,19 +59,110 @@ export function mutationsOfFile(text, lineNumbers) {
   return out;
 }
 
-const USAGE = `usage: node scripts/wiring-mutations.mjs <base-ref> <source file…> [--tests <vitest filter…>]
+export function leftScratchTrees(worktreeListPorcelain) {
+  return worktreeListPorcelain
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("worktree "))
+    .map((line) => line.slice("worktree ".length))
+    .filter((path) => basename(path).startsWith(SCRATCH_TREE_PREFIX));
+}
+
+const USAGE = `usage: node scripts/wiring-mutations.mjs <base-ref> <source file…> [--tests <vitest filter…>] [--command <test command>]
 
 For every line a source file gained since <base-ref> (git diff <base-ref> against the working tree), makes small
 mutations one at a time: deletes the statement, and replaces a call that wraps its first argument
-(f(a, b) → a). Runs "npx vitest run <tests>" for each and lists the mutations no test noticed (exit 1 if any).
-Declarations (types, interfaces, imports, method headers) and declarations of variables are not mutated.
+(f(a, b) → a). Runs "npx vitest run <tests>" (or <test command>) for each and lists the mutations no test noticed
+(exit 1 if any). Declarations (types, interfaces, imports, method headers), declarations of variables and lines of
+closing brackets only are not mutated.
 A surviving mutation is a wire no test goes through; add a test that fails with it, or write in the task sheet
-why the mutation does not change the behavior. The file is restored after each run, also on failure.
-Run it from C:\\ with a capital drive letter on Windows (vitest).`;
+why the mutation does not change the behavior.
+The mutations are made in a scratch copy, never in your working tree: a git worktree of HEAD in the temp folder
+(${SCRATCH_TREE_PREFIX}*) with the uncommitted and untracked files of the working tree copied in and node_modules
+linked. A scratch copy that a stopped run left is removed at the next start.
+A run takes minutes: start it in the background. On Windows, start it from C:\\ with a capital drive letter (vitest).`;
 
-function runTests(filters) {
-  const r = spawnSync("npx", ["vitest", "run", ...filters], { shell: true, encoding: "utf8" });
-  return r.status === 0;
+function git(cwd, args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function isLink(path) {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function removeScratchTree(repoRoot, path) {
+  const link = join(path, "node_modules");
+  if (isLink(link)) unlinkSync(link);
+  try {
+    git(repoRoot, ["worktree", "remove", "--force", path]);
+  } catch {
+    rmSync(path, { recursive: true, force: true });
+    git(repoRoot, ["worktree", "prune"]);
+  }
+}
+
+function removeLeftScratchTrees(repoRoot) {
+  for (const path of leftScratchTrees(git(repoRoot, ["worktree", "list", "--porcelain"]))) {
+    removeScratchTree(repoRoot, path);
+    console.log(`removed the scratch copy a stopped run left: ${path}`);
+  }
+}
+
+function makeScratchTree(repoRoot) {
+  const path = mkdtempSync(join(tmpdir(), SCRATCH_TREE_PREFIX));
+  rmSync(path, { recursive: true, force: true });
+  git(repoRoot, ["worktree", "add", "--detach", path, "HEAD"]);
+  const changed = git(repoRoot, ["diff", "--name-only", "-z", "HEAD"]).split("\u0000").filter(Boolean);
+  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\u0000").filter(Boolean);
+  for (const file of [...changed, ...untracked]) {
+    const from = join(repoRoot, file);
+    const to = join(path, file);
+    if (existsSync(from)) {
+      mkdirSync(dirname(to), { recursive: true });
+      cpSync(from, to);
+    } else {
+      rmSync(to, { force: true });
+    }
+  }
+  const modules = join(repoRoot, "node_modules");
+  if (existsSync(modules)) symlinkSync(modules, join(path, "node_modules"), "junction");
+  return path;
+}
+
+function runTests(cwd, command) {
+  return spawnSync(command, { cwd, shell: true, encoding: "utf8" }).status === 0;
+}
+
+function withUpperCaseDriveLetter(path) {
+  return /^[a-z]:/.test(path) ? path[0].toUpperCase() + path.slice(1) : path;
+}
+
+function mutateInScratchTree(scratch, baseRef, files, command) {
+  if (!runTests(scratch, command)) {
+    console.error("the tests fail before any mutation; fix them first");
+    return 2;
+  }
+  const survivors = [];
+  let tried = 0;
+  for (const file of files) {
+    const target = join(scratch, file);
+    const original = readFileSync(target, "utf8");
+    for (const m of mutationsOfFile(original, addedLineNumbers(git(scratch, ["diff", "-U0", baseRef, "--", file])))) {
+      tried++;
+      console.log(`trying   ${file}:${m.line} ${m.kind}`);
+      writeFileSync(target, m.mutatedText);
+      const caught = !runTests(scratch, command);
+      writeFileSync(target, original);
+      console.log(`${caught ? "caught  " : "SURVIVED"} ${file}:${m.line} ${m.kind}: ${m.original}`);
+      if (!caught) survivors.push(`${file}:${m.line} ${m.kind}: ${m.original}`);
+    }
+  }
+  console.log(`\n${tried} mutations, ${survivors.length} survived`);
+  for (const s of survivors) console.log(`  ${s}`);
+  return survivors.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -75,32 +171,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(USAGE);
     process.exit(args.length === 0 ? 2 : 0);
   }
+  const commandAt = args.indexOf("--command");
+  const customCommand = commandAt >= 0 ? args.splice(commandAt, 2)[1] : null;
   const testsAt = args.indexOf("--tests");
   const tests = testsAt >= 0 ? args.slice(testsAt + 1) : [];
   const [baseRef, ...files] = testsAt >= 0 ? args.slice(0, testsAt) : args;
-  if (!runTests(tests)) {
-    console.error("the tests fail before any mutation; fix them first");
-    process.exit(2);
+  const command = customCommand ?? ["npx", "vitest", "run", ...tests].join(" ");
+  const repoRoot = withUpperCaseDriveLetter(resolve(git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim()));
+  removeLeftScratchTrees(repoRoot);
+  const scratch = withUpperCaseDriveLetter(makeScratchTree(repoRoot));
+  let exitCode = 2;
+  try {
+    exitCode = mutateInScratchTree(scratch, baseRef, files, command);
+  } finally {
+    removeScratchTree(repoRoot, scratch);
   }
-  const survivors = [];
-  let tried = 0;
-  for (const file of files) {
-    const diff = execFileSync("git", ["diff", "-U0", baseRef, "--", file], { encoding: "utf8" });
-    const original = readFileSync(file, "utf8");
-    const mutations = mutationsOfFile(original, addedLineNumbers(diff));
-    try {
-      for (const m of mutations) {
-        tried++;
-        writeFileSync(file, m.mutatedText);
-        const caught = !runTests(tests);
-        console.log(`${caught ? "caught  " : "SURVIVED"} ${file}:${m.line} ${m.kind}: ${m.original}`);
-        if (!caught) survivors.push(`${file}:${m.line} ${m.kind}: ${m.original}`);
-      }
-    } finally {
-      writeFileSync(file, original);
-    }
-  }
-  console.log(`\n${tried} mutations, ${survivors.length} survived`);
-  for (const s of survivors) console.log(`  ${s}`);
-  process.exit(survivors.length > 0 ? 1 : 0);
+  process.exit(exitCode);
 }
