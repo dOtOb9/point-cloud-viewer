@@ -117,3 +117,7 @@ function retirePredecessor(layer: LayerNodes, newKey: string, cache: Replacement
   layer.predecessorByKey.delete(newKey);
   Object.assign(layer, hierarchyFieldsOf(layer.hierarchy.filter((n) => n.key !== oldKey)));
 }
+
+export function stillCached(nodes: readonly CachedNode[], cache: Pick<ReplacementCache, "peek">): CachedNode[] {
+  return nodes.filter((node) => cache.peek(node.key) === node);
+}

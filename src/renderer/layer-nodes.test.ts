@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frustumPlanes } from "./frustum";
-import { layerNodesOf, replaceLayerNodes, storeLoadedNode, type LayerNodes } from "./layer-nodes";
+import { layerNodesOf, replaceLayerNodes, stillCached, storeLoadedNode, type LayerNodes } from "./layer-nodes";
 import { lookAt, multiply, perspective } from "./mat4";
 import { NodeCache, type CachedNode } from "./node-cache";
 import { selectNodesForLayers, type LayerHierarchyNode } from "./node-selection";
@@ -330,5 +330,31 @@ describe("replaceLayerNodes: many rounds of replacement", () => {
     expect(cache.size).toBe(cells.length);
     expect(cache.totalCachedPoints()).toBe(cells.length * 100);
     for (const c of cells) expect(cache.peek(PREFIX + keyOf(c))?.firstDrawnAtMs).toBe(1000 + cells.indexOf(c));
+  });
+});
+
+describe("stillCached", () => {
+  it("leaves out nodes whose buffers were destroyed by a replacement after the frame was drawn", () => {
+    const layer = layerOf([cell("c5@g1", "c5")]);
+    const cache = new NodeCache(1e9);
+    const old = load(layer, cache, "c5@g1");
+    if (!old) throw new Error("old node was not stored");
+    replaceLayerNodes(layer, [cell("c5@g1", "c5"), cell("c5@g2", "c5")], [{ oldKey: "c5@g1", newKey: "c5@g2" }], cache, null);
+    const lastDrawn = [old];
+
+    load(layer, cache, "c5@g2");
+
+    expect(stillCached(lastDrawn, cache)).toEqual([]);
+  });
+
+  it("keeps nodes that are still the cached entry for their key", () => {
+    const cache = new NodeCache(1e9);
+    const node = cachedNode("a");
+    cache.set(node);
+    const replacedEntry = cachedNode("b");
+    cache.set(replacedEntry);
+    cache.set(cachedNode("b"));
+
+    expect(stillCached([node, replacedEntry], cache)).toEqual([node]);
   });
 });
