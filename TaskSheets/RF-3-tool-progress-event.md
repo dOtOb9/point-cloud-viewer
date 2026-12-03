@@ -172,3 +172,20 @@
 - **F-1**: `scripts/check-task-sheet.mjs` に `findUnreviewedRecords` を足した。base のコミット自体がシートのメインの部分を変えていて、変える前のシートに記録があったら、head の記録の中に base の短いハッシュ（7 文字）が無いと落ちる。
   `node scripts/check-task-sheet.mjs 8ef138a 8ef138a`（R1 の記録のまま）→ `the record was not reviewed against 8ef138a` で exit 1。このシートの今の形 → `task sheets OK`。テストは `scripts/check-task-sheet.test.mjs` の "a record written before the coordinator fixed the sheet (RF-3 audit R1 F-1)" の 6 件。AGENTS.md の check-task-sheet の項に 1 文足した
 - **F-2**: 上の `EMIT_SITES` のテスト（仕組み）と、AGENTS.md の作業役の決まりに 1 項（「受け入れ基準の要は、送る・渡す呼び出しを通るテストで固定し、元に戻して落ちることを確かめる」）
+
+### 再発防止策の記録 RP R2（作業役、2026-12-03、base `8ef138a`）
+
+- **F-RP-1 直した（must）**: `findUnreviewedRecords` が見るシートを絞った。base が変えたシートのうち、base から head までに作業役の記録（`workerRecordLines`。見出しに「監査」を含む節を除いた記録の節）が変わったものだけを見る。ハッシュも作業役の記録の中だけで探す。
+  - 監査役が挙げた誤って落ちる 3 つは通る: `node scripts/check-task-sheet.mjs 20288fd 20288fd`・`46f3a71 46f3a71`・`5fb37cb 5fb37cb` → どれも `task sheets OK`。`5fb37cb` の次の監査の記録だけのコミット `73cfce8` を head にしても通る
+  - 狙いの形は、作業役が次のラウンドを書いた head で落ちる: `0da6fe9` → `1329400`・`8d2360f` は `not reviewed`。このシートで、記録から `8ef138a` を一時的に消すと `node scripts/check-task-sheet.mjs 8ef138a` が exit 1
+  - 監査役が「直した後も落ちること」に挙げた `d05c858`・`0da6fe9` を head = base で当てると、今は通る。範囲を「作業役の記録が変わったシート」に絞ったので、作業役がまだ何も書いていない head では、作りの上で落ちない（監査役の案「base..head で変わったシート」でも同じ）。作業役の次のコミットを head にすると、`0da6fe9` は落ち、`d05c858` → `c2f1c56` は作業役の記録が `d05c858` を書いているので通る
+  - 当てた数（一時スクリプトで、新しい規則だけを 150 コミットに当てた）: head = base で 0 件、head = `8ef138a` で 1 件（`46f3a71` の CM-F2。メインが `2d8a0eb` で付け替えに合わせて作業役の記録のハッシュを直したため。RECURRENCE の限界に書いた）
+  - テスト（`scripts/check-task-sheet.test.mjs`）: "asks nothing of a sheet nobody writes a worker record on after the fix (… like CM-0 in 20288fd)"、"asks nothing when only an audit record is added after the fix (… like 73cfce8 after 5fb37cb)"、"does not count the hash written only in an audit record"、"leaves audit sections out of the worker's record, at any level"。前の "fails when the record was left as it was …" は "fails when the worker writes the next round but leaves the record as it was before the coordinator's fix" に書き換えた（記録が変わらない形は、今は求めない）
+- **F-RP-2 直した（should）**: `conversion.rs` の走査を直し、監査役の赤のテスト 3 件を弱めずに一緒にコミットした（`b4503a2`）
+  - (a) `tool_progress_emission` の戻り値を `let (名前, …)` で束ねた名前を渡したときだけ `tool_progress_emission` とみなす。それ以外は引数の文字をそのまま記録する
+  - (b) `.emit…(` と `…::emit…(` を探し、`emit` 以外は `メソッド:イベント` の形で記録する（`emit_to` は 2 つ目、`…::emit` は 2 つ目、`emit`・`emit_filter` は 1 つ目の引数をイベントとする）
+  - (c) 本番の部分は `#[cfg(test)]` の直後の行が `mod tests` で始まる所の前まで
+  - 足したテスト: `the_emit_site_scan_records_each_emitting_method_with_its_event_argument`・`the_emit_site_scan_takes_only_the_name_bound_from_tool_progress_emission`
+  - `tool_progress` を一時的に `app.emit(EVENT_PROGRESS, &event)` に戻すと `every_emit_site_sends_the_event_listed_for_its_function` が落ちる（left に `("tool_progress", "EVENT_PROGRESS")`）ことを確かめてから戻した
+  - RECURRENCE の「限界（F-2）」に、まだ見ないもの（別の関数を通した `emit` など）と、正しい変更でも落ちる側の例を書いた
+- **F-RP-3 直した（nit）**: AGENTS.md の check-task-sheet の 1 文を、絞った範囲（作業役の記録が変わったシートだけ）に合わせた。送る・渡す呼び出しの項はそのまま
