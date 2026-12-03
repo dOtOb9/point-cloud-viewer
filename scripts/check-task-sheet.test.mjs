@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { findProtectedChanges, findUnreviewedRecords, recordLines, workerRecordLines } from "./check-task-sheet.mjs";
+import { findProtectedChanges, findUnqualifiedScreenClaims, findUnreviewedRecords, recordLines, workerRecordLines } from "./check-task-sheet.mjs";
 
 const BASE = `# PF
 ## 段階
@@ -142,5 +142,34 @@ describe("check-task-sheet: a record written before the coordinator fixed the sh
   it("leaves audit sections out of the worker's record, at any level", () => {
     const text = "## 記録\n### 実装の記録 R1\n- did x\n### 監査の記録\n- APPROVE\n#### R1\n- F-1\n### 再発防止策の記録\n- y\n## 監査の記録\n- z\n";
     expect(workerRecordLines(text)).toEqual(["### 実装の記録 R1", "- did x", "### 再発防止策の記録", "- y"]);
+  });
+});
+
+describe("findUnqualifiedScreenClaims (PF-1a audit R1 F-3)", () => {
+  const R1_LINE =
+    "- 平らな階層（「壊れやすい所」の 1 の (1)）: `d-x-y-z` 形でないキーの 16×16 のセルは、全部が根として選ばれて描かれた（`src/renderer/node-selection-generations.test.ts` の \"selects every one of the 16x16 cells as a root and draws the cached ones\"）。";
+
+  it("catches the R1 line that called a vitest selection result drawn", () => {
+    expect(findUnqualifiedScreenClaims("", R1_LINE)).toHaveLength(1);
+  });
+
+  it("passes the same line once it says the GPU was not checked", () => {
+    expect(findUnqualifiedScreenClaims("", R1_LINE.replace("描かれた（", "描かれた（vitest。GPU での描画は未確認。"))).toEqual([]);
+  });
+
+  it("looks only at lines that are new since the base", () => {
+    expect(findUnqualifiedScreenClaims(R1_LINE, R1_LINE)).toEqual([]);
+  });
+
+  it.each([
+    ["no test is given as the evidence", "- 画面で点が描かれた（所有者が見た）"],
+    ["nothing is said to be drawn", '- 外れたキーは捨てる（"cancels the loads of keys that left the hierarchy"）'],
+    ["it says how it was seen", "- ui-shots で撮った画像で点が見えた（`src/x.test.ts`）"],
+  ])("passes a line where %s", (_why, line) => {
+    expect(findUnqualifiedScreenClaims("", line)).toEqual([]);
+  });
+
+  it.each(["表示された", "描いた", "画面に出た", "見えた"])("catches %s with a test name as the evidence", (word) => {
+    expect(findUnqualifiedScreenClaims("", `- 点が${word}（vitest の "draws the old key until the new key is loaded"）`)).toHaveLength(1);
   });
 });

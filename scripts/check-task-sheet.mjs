@@ -121,6 +121,32 @@ export function findProtectedChanges(baseText, headText) {
   return problems;
 }
 
+const SCREEN_RESULT = /描かれ(た|る|て)|描いた|表示され(た|る)|画面に(出|映)|見え(た|る|て)/;
+const TEST_EVIDENCE = /\.test\.(ts|tsx|mjs)\b|vitest|"[A-Za-z][^"]{8,}"/;
+const SAYS_HOW_FAR_IT_WAS_CHECKED = /未確認|未検証|モック|GPU なし|実 GPU|ui-shots|画面で確かめ|撮った/;
+
+export function findUnqualifiedScreenClaims(baseText, headText) {
+  const baseSet = new Set(baseText.split(/\r?\n/));
+  const problems = [];
+  headText.split(/\r?\n/).forEach((line, i) => {
+    if (baseSet.has(line)) return;
+    if (!SCREEN_RESULT.test(line) || !TEST_EVIDENCE.test(line) || SAYS_HOW_FAR_IT_WAS_CHECKED.test(line)) return;
+    problems.push(`line ${i + 1} says something was drawn or shown, with a test as the evidence, but not that the screen or GPU was left unchecked (write 未確認, or how it was seen): ${line.slice(0, 120)}`);
+  });
+  return problems;
+}
+
+function sheetsChangedSince(baseRef, headRef) {
+  try {
+    return gitQuiet(["diff", "--name-only", baseRef, ...(headRef ? [headRef] : []), "--", "TaskSheets"])
+      .split("\n")
+      .map((f) => f.trim())
+      .filter((f) => f.endsWith(".md"));
+  } catch {
+    return [];
+  }
+}
+
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
@@ -158,7 +184,10 @@ the next heading of the same or a higher level. A horizontal rule is only a sepa
 <base-ref> = the commit before the loop started; if the coordinator fixed an AC during the loop, the commit after that fix.
 If <base-ref> itself changed the main part of a sheet that already had a record, and the worker's record (record sections
 without "監査" in the heading) changed between <base-ref> and [head-ref], the worker's record at [head-ref] must contain the
-short hash of <base-ref> (7 characters), written where the worker reviewed the record against that change.`;
+short hash of <base-ref> (7 characters), written where the worker reviewed the record against that change.
+In every TaskSheets/*.md changed since <base-ref>, a new line that says something was drawn or shown (描かれた・表示された・
+見えた…) and gives a test (.test.ts, vitest, a quoted test name) as the evidence must also say how far it was checked
+(未確認・未検証・モック・実 GPU・ui-shots…): a test does not see the screen.`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [baseRef, headRef] = process.argv.slice(2);
@@ -200,6 +229,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (problems.length > 0) {
       failed = true;
       console.error(`${file}: the record was not reviewed against ${baseShort}`);
+      for (const p of problems) console.error(`  ${p}`);
+    }
+  }
+  for (const file of sheetsChangedSince(baseRef, headRef)) {
+    const headText = headRef ? showOrEmpty(headRef, file) : existsSync(file) ? readFileSync(file, "utf8") : "";
+    const problems = findUnqualifiedScreenClaims(showOrEmpty(baseRef, file), headText);
+    if (problems.length > 0) {
+      failed = true;
+      console.error(`${file}: a test is given as the evidence that something was drawn`);
       for (const p of problems) console.error(`  ${p}`);
     }
   }
