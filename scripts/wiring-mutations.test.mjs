@@ -1,11 +1,19 @@
 // @vitest-environment node
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { addedLineNumbers, leftScratchTrees, mutationsOfFile, mutationsOfLine, SCRATCH_TREE_PREFIX } from "./wiring-mutations.mjs";
+import {
+  addedLineNumbers,
+  isProcessAlive,
+  mutationsOfFile,
+  mutationsOfLine,
+  OWNER_FILE,
+  removeScratchCopy,
+  scratchCopiesToRemove,
+} from "./wiring-mutations.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./wiring-mutations.mjs", import.meta.url));
 
@@ -82,36 +90,47 @@ describe("wiring-mutations", () => {
 
 const BASE_TEXT = "a();\n";
 const WORKING_TEXT = "a();\nb();\n";
+const MODULES_MARKER = "keep-me.txt";
 const CHECK_SCRIPT = [
-  'import { readFileSync } from "node:fs";',
-  'if (readFileSync("a.ts", "utf8").includes("b()")) process.exit(0);',
-  "setTimeout(() => process.exit(1), 3000);",
+  'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+  'if (!readFileSync("a.ts", "utf8").includes("b()")) setTimeout(() => process.exit(1), 3000);',
+  'else if (existsSync("fail-from-now")) process.exit(1);',
+  "else process.exit(0);",
   "",
 ].join("\n");
 
 function fixtureRepo() {
   const dir = mkdtempSync(join(tmpdir(), "pcv-wiring-fixture-"));
+  const scratchRoot = join(dir, "..", `${basename(dir)}-scratch`);
   const run = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   run("init", "-q");
   run("config", "user.email", "fixture@example.invalid");
   run("config", "user.name", "fixture");
   run("config", "core.autocrlf", "false");
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
   writeFileSync(join(dir, "a.ts"), BASE_TEXT);
-  run("add", "a.ts");
+  run("add", "a.ts", ".gitignore");
   run("commit", "-q", "-m", "base");
   writeFileSync(join(dir, "a.ts"), WORKING_TEXT);
   writeFileSync(join(dir, "check.mjs"), CHECK_SCRIPT);
+  mkdirSync(join(dir, "node_modules"));
+  writeFileSync(join(dir, "node_modules", MODULES_MARKER), "the real node_modules");
   const cleanUp = () => {
-    for (const path of leftScratchTrees(run("worktree", "list", "--porcelain"))) rmSync(path, { recursive: true, force: true });
+    for (const name of existsSync(scratchRoot) ? readdirSync(scratchRoot) : []) removeScratchCopy(join(scratchRoot, name));
+    rmSync(scratchRoot, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   };
-  return { dir, worktrees: () => run("worktree", "list", "--porcelain"), cleanUp };
+  return { dir, scratchRoot, worktrees: () => run("worktree", "list", "--porcelain"), cleanUp };
 }
 
-function startScript(cwd, command) {
-  const child = spawn(process.execPath, [SCRIPT, "HEAD", "a.ts", "--command", command], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+function startScript(cwd, scratchRoot, command) {
+  const child = spawn(process.execPath, [SCRIPT, "HEAD", "a.ts", "--command", command, "--scratch-root", scratchRoot], {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
+  child.stderr.on("data", (chunk) => (out += chunk));
   const ended = new Promise((resolve) => child.on("close", (code) => resolve({ out, code })));
   const printed = (text) =>
     new Promise((resolve, reject) => {
@@ -125,47 +144,100 @@ function startScript(cwd, command) {
   return { child, ended, printed };
 }
 
-describe("wiring-mutations never leaves a mutation in the working tree (PF-1a-RP audit R1 F-RP-1)", () => {
-  it("keeps the working tree as it was when the run is killed in the middle of a mutation, and removes the left copy at the next start", async () => {
-    const { dir, worktrees, cleanUp } = fixtureRepo();
+function scratchCopies(scratchRoot) {
+  return existsSync(scratchRoot) ? readdirSync(scratchRoot) : [];
+}
+
+describe("wiring-mutations never leaves a mutation in the working tree (PF-1a-RP audit R1 F-RP-1, R2 F-RP-3)", () => {
+  it("keeps the working tree and the real node_modules when a run is killed in the middle of a mutation and the next start cleans up", async () => {
+    const { dir, scratchRoot, worktrees, cleanUp } = fixtureRepo();
     try {
-      const killed = startScript(dir, "node check.mjs");
+      const killed = startScript(dir, scratchRoot, "node check.mjs");
       await killed.printed("trying");
       killed.child.kill("SIGKILL");
       await killed.ended;
 
       expect(readFileSync(join(dir, "a.ts"), "utf8")).toBe(WORKING_TEXT);
-      expect(leftScratchTrees(worktrees())).toHaveLength(1);
+      expect(scratchCopies(scratchRoot)).toHaveLength(1);
+      expect(worktrees().match(/^worktree /gm)).toHaveLength(1);
 
-      const { out, code } = await startScript(dir, "node check.mjs").ended;
+      const { out, code } = await startScript(dir, scratchRoot, "node check.mjs").ended;
 
       expect(out).toContain("removed the scratch copy a stopped run left");
       expect(out).toContain("1 mutations, 0 survived");
       expect(code).toBe(0);
-      expect(leftScratchTrees(worktrees())).toEqual([]);
+      expect(scratchCopies(scratchRoot)).toEqual([]);
+      expect(readFileSync(join(dir, "node_modules", MODULES_MARKER), "utf8")).toBe("the real node_modules");
       expect(readFileSync(join(dir, "a.ts"), "utf8")).toBe(WORKING_TEXT);
     } finally {
       cleanUp();
     }
   }, 60_000);
 
-  it("reports a mutation no test notices, and leaves no copy behind", async () => {
-    const { dir, worktrees, cleanUp } = fixtureRepo();
+  it("reports a mutation no test notices, and leaves no copy behind and the real node_modules in place", async () => {
+    const { dir, scratchRoot, cleanUp } = fixtureRepo();
     try {
-      const { out, code } = await startScript(dir, "node -e 0").ended;
+      const { out, code } = await startScript(dir, scratchRoot, "node -e 0").ended;
 
       expect(out).toContain("SURVIVED a.ts:2 delete the statement: b();");
       expect(code).toBe(1);
-      expect(leftScratchTrees(worktrees())).toEqual([]);
-      expect(readFileSync(join(dir, "a.ts"), "utf8")).toBe(WORKING_TEXT);
+      expect(scratchCopies(scratchRoot)).toEqual([]);
+      expect(existsSync(join(dir, "node_modules", MODULES_MARKER))).toBe(true);
     } finally {
       cleanUp();
     }
   }, 60_000);
 
-  it("finds its scratch copies in a worktree list by their prefix", () => {
-    const list = ["worktree C:/repo", "HEAD 1", "", `worktree C:/Temp/${SCRATCH_TREE_PREFIX}abc`, "HEAD 2", "detached", ""].join("\n");
+  it("does not remove the copy of a run that is still alive (PF-1a-RP audit R2 F-RP-4)", async () => {
+    const { dir, scratchRoot, cleanUp } = fixtureRepo();
+    try {
+      const living = join(scratchRoot, "run-living");
+      mkdirSync(living, { recursive: true });
+      writeFileSync(join(living, OWNER_FILE), JSON.stringify({ pid: process.pid, repoRoot: dir }));
 
-    expect(leftScratchTrees(list)).toEqual([`C:/Temp/${SCRATCH_TREE_PREFIX}abc`]);
+      const { code } = await startScript(dir, scratchRoot, "node check.mjs").ended;
+
+      expect(code).toBe(0);
+      expect(existsSync(join(living, OWNER_FILE))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 60_000);
+
+  it("does not trust the result when the tests fail without mutations after the run (PF-1a-RP audit R2 F-RP-4)", async () => {
+    const { dir, scratchRoot, cleanUp } = fixtureRepo();
+    const breakAfterFirstMutation = [
+      'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+      'if (!readFileSync("a.ts", "utf8").includes("b()")) { writeFileSync("fail-from-now", ""); process.exit(1); }',
+      'if (existsSync("fail-from-now")) process.exit(1);',
+      "process.exit(0);",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "check.mjs"), breakAfterFirstMutation);
+    try {
+      const { out, code } = await startScript(dir, scratchRoot, "node check.mjs").ended;
+
+      expect(out).toContain("the tests fail without mutations after the run");
+      expect(out).not.toContain("0 survived");
+      expect(code).toBe(2);
+    } finally {
+      cleanUp();
+    }
+  }, 60_000);
+});
+
+describe("scratchCopiesToRemove", () => {
+  it("removes copies whose run is gone or that have no owner, and keeps the ones whose run is alive", () => {
+    const entries = [
+      { path: "a", owner: { pid: 1 } },
+      { path: "b", owner: { pid: 2 } },
+      { path: "c", owner: null },
+    ];
+
+    expect(scratchCopiesToRemove(entries, (pid) => pid === 2)).toEqual(["a", "c"]);
+  });
+
+  it("sees this process as alive", () => {
+    expect(isProcessAlive(process.pid)).toBe(true);
   });
 });

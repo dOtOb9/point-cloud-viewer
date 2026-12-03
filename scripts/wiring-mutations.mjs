@@ -1,10 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-export const SCRATCH_TREE_PREFIX = "pcv-wiring-mutations-";
 
 const DECLARATION_ONLY =
   /^\s*((private|public|protected|readonly)\s|import\b|export\s+(type|interface)\b|export\s*\{|type\s|interface\s|(export\s+)?(async\s+)?function\b|(private\s+|public\s+|readonly\s+)*[\w$]+\??:\s[^=]*;$|[\w$]+\(.*\)(:\s*[^{]+)?\s*\{$|[\w$]+\??\(.*\)\s*:\s*[^=]+;$)/;
@@ -59,15 +57,26 @@ export function mutationsOfFile(text, lineNumbers) {
   return out;
 }
 
-export function leftScratchTrees(worktreeListPorcelain) {
-  return worktreeListPorcelain
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => line.slice("worktree ".length))
-    .filter((path) => basename(path).startsWith(SCRATCH_TREE_PREFIX));
+
+export const DEFAULT_SCRATCH_ROOT = join(tmpdir(), "pcv-wiring-mutations");
+export const OWNER_FILE = ".wiring-mutations-owner.json";
+const SCRATCH_REMOVE_ATTEMPTS = 60;
+const SCRATCH_REMOVE_RETRY_DELAY_MS = 250;
+
+export function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
 }
 
-const USAGE = `usage: node scripts/wiring-mutations.mjs <base-ref> <source file…> [--tests <vitest filter…>] [--command <test command>]
+export function scratchCopiesToRemove(entries, isAlive) {
+  return entries.filter((entry) => entry.owner === null || !isAlive(entry.owner.pid)).map((entry) => entry.path);
+}
+
+const USAGE = `usage: node scripts/wiring-mutations.mjs <base-ref> <source file…> [--tests <vitest filter…>] [--command <test command>] [--scratch-root <dir>]
 
 For every line a source file gained since <base-ref> (git diff <base-ref> against the working tree), makes small
 mutations one at a time: deletes the statement, and replaces a call that wraps its first argument
@@ -76,9 +85,12 @@ mutations one at a time: deletes the statement, and replaces a call that wraps i
 closing brackets only are not mutated.
 A surviving mutation is a wire no test goes through; add a test that fails with it, or write in the task sheet
 why the mutation does not change the behavior.
-The mutations are made in a scratch copy, never in your working tree: a git worktree of HEAD in the temp folder
-(${SCRATCH_TREE_PREFIX}*) with the uncommitted and untracked files of the working tree copied in and node_modules
-linked. A scratch copy that a stopped run left is removed at the next start.
+The mutations are made in a scratch copy, never in your working tree: a plain folder under <dir>
+(default: the temp folder's pcv-wiring-mutations) with the tracked and untracked, not ignored files of the working
+tree copied in and node_modules linked as a junction. It is not a git worktree. The copy holds ${OWNER_FILE}
+with the pid of its run; at the start, copies whose run is no longer alive are removed (the link first, then the
+folder, never following the link). After the last mutation the tests run once more without mutations; if they fail,
+the result is not trusted and the exit code is 2.
 A run takes minutes: start it in the background. On Windows, start it from C:\\ with a capital drive letter (vitest).`;
 
 function git(cwd, args) {
@@ -93,39 +105,67 @@ function isLink(path) {
   }
 }
 
-function removeScratchTree(repoRoot, path) {
+export function removeScratchCopy(path) {
   const link = join(path, "node_modules");
   if (isLink(link)) unlinkSync(link);
-  try {
-    git(repoRoot, ["worktree", "remove", "--force", path]);
-  } catch {
-    rmSync(path, { recursive: true, force: true });
-    git(repoRoot, ["worktree", "prune"]);
-  }
+  removeFolderRetryingWhileBusy(path);
 }
 
-function removeLeftScratchTrees(repoRoot) {
-  for (const path of leftScratchTrees(git(repoRoot, ["worktree", "list", "--porcelain"]))) {
-    removeScratchTree(repoRoot, path);
-    console.log(`removed the scratch copy a stopped run left: ${path}`);
-  }
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function makeScratchTree(repoRoot) {
-  const path = mkdtempSync(join(tmpdir(), SCRATCH_TREE_PREFIX));
-  rmSync(path, { recursive: true, force: true });
-  git(repoRoot, ["worktree", "add", "--detach", path, "HEAD"]);
-  const changed = git(repoRoot, ["diff", "--name-only", "-z", "HEAD"]).split("\u0000").filter(Boolean);
-  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\u0000").filter(Boolean);
-  for (const file of [...changed, ...untracked]) {
-    const from = join(repoRoot, file);
-    const to = join(path, file);
-    if (existsSync(from)) {
-      mkdirSync(dirname(to), { recursive: true });
-      cpSync(from, to);
-    } else {
-      rmSync(to, { force: true });
+function removeFolderRetryingWhileBusy(path) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rmSync(path, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (attempt >= SCRATCH_REMOVE_ATTEMPTS || !["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code)) throw error;
+      sleepSync(SCRATCH_REMOVE_RETRY_DELAY_MS);
     }
+  }
+}
+
+function readOwner(path) {
+  try {
+    return JSON.parse(readFileSync(join(path, OWNER_FILE), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function removeLeftScratchCopies(scratchRoot) {
+  if (!existsSync(scratchRoot)) return;
+  const entries = readdirSync(scratchRoot).map((name) => {
+    const path = join(scratchRoot, name);
+    return { path, owner: readOwner(path) };
+  });
+  for (const path of scratchCopiesToRemove(entries, isProcessAlive)) {
+    try {
+      removeScratchCopy(path);
+      console.log(`removed the scratch copy a stopped run left: ${path}`);
+    } catch (error) {
+      console.log(`could not remove the scratch copy a stopped run left (${error?.code ?? error}); it is tried again at the next start: ${path}`);
+    }
+  }
+}
+
+function filesOf(repoRoot) {
+  const list = (args) => git(repoRoot, args).split("\u0000").filter(Boolean);
+  return [...new Set([...list(["ls-files", "-z"]), ...list(["ls-files", "--others", "--exclude-standard", "-z"])])];
+}
+
+function makeScratchCopy(repoRoot, scratchRoot) {
+  mkdirSync(scratchRoot, { recursive: true });
+  const path = mkdtempSync(join(scratchRoot, "run-"));
+  writeFileSync(join(path, OWNER_FILE), JSON.stringify({ pid: process.pid, repoRoot }));
+  for (const file of filesOf(repoRoot)) {
+    const from = join(repoRoot, file);
+    if (!existsSync(from) || isLink(from)) continue;
+    const to = join(path, file);
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to);
   }
   const modules = join(repoRoot, "node_modules");
   if (existsSync(modules)) symlinkSync(modules, join(path, "node_modules"), "junction");
@@ -140,7 +180,8 @@ function withUpperCaseDriveLetter(path) {
   return /^[a-z]:/.test(path) ? path[0].toUpperCase() + path.slice(1) : path;
 }
 
-function mutateInScratchTree(scratch, baseRef, files, command) {
+function mutateInScratchCopy(repoRoot, scratch, baseRef, files, command) {
+  const addedLinesByFile = new Map(files.map((file) => [file, addedLineNumbers(git(repoRoot, ["diff", "-U0", baseRef, "--", file]))]));
   if (!runTests(scratch, command)) {
     console.error("the tests fail before any mutation; fix them first");
     return 2;
@@ -150,7 +191,7 @@ function mutateInScratchTree(scratch, baseRef, files, command) {
   for (const file of files) {
     const target = join(scratch, file);
     const original = readFileSync(target, "utf8");
-    for (const m of mutationsOfFile(original, addedLineNumbers(git(scratch, ["diff", "-U0", baseRef, "--", file])))) {
+    for (const m of mutationsOfFile(original, addedLinesByFile.get(file) ?? [])) {
       tried++;
       console.log(`trying   ${file}:${m.line} ${m.kind}`);
       writeFileSync(target, m.mutatedText);
@@ -160,9 +201,18 @@ function mutateInScratchTree(scratch, baseRef, files, command) {
       if (!caught) survivors.push(`${file}:${m.line} ${m.kind}: ${m.original}`);
     }
   }
+  if (!runTests(scratch, command)) {
+    console.error(`\nthe tests fail without mutations after the run; the ${tried} results are not trusted`);
+    return 2;
+  }
   console.log(`\n${tried} mutations, ${survivors.length} survived`);
   for (const s of survivors) console.log(`  ${s}`);
   return survivors.length > 0 ? 1 : 0;
+}
+
+function takeOption(args, name) {
+  const at = args.indexOf(name);
+  return at >= 0 ? args.splice(at, 2)[1] : null;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -171,20 +221,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(USAGE);
     process.exit(args.length === 0 ? 2 : 0);
   }
-  const commandAt = args.indexOf("--command");
-  const customCommand = commandAt >= 0 ? args.splice(commandAt, 2)[1] : null;
+  const customCommand = takeOption(args, "--command");
+  const scratchRoot = resolve(takeOption(args, "--scratch-root") ?? DEFAULT_SCRATCH_ROOT);
   const testsAt = args.indexOf("--tests");
   const tests = testsAt >= 0 ? args.slice(testsAt + 1) : [];
   const [baseRef, ...files] = testsAt >= 0 ? args.slice(0, testsAt) : args;
   const command = customCommand ?? ["npx", "vitest", "run", ...tests].join(" ");
   const repoRoot = withUpperCaseDriveLetter(resolve(git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim()));
-  removeLeftScratchTrees(repoRoot);
-  const scratch = withUpperCaseDriveLetter(makeScratchTree(repoRoot));
+  removeLeftScratchCopies(scratchRoot);
+  const scratch = withUpperCaseDriveLetter(makeScratchCopy(repoRoot, scratchRoot));
   let exitCode = 2;
   try {
-    exitCode = mutateInScratchTree(scratch, baseRef, files, command);
+    exitCode = mutateInScratchCopy(repoRoot, scratch, baseRef, files, command);
   } finally {
-    removeScratchTree(repoRoot, scratch);
+    removeScratchCopy(scratch);
   }
   process.exit(exitCode);
 }
