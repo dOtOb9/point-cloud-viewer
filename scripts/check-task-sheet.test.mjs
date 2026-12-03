@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { findProtectedChanges, findUnreviewedRecords, recordLines } from "./check-task-sheet.mjs";
+import { findProtectedChanges, findUnreviewedRecords, recordLines, workerRecordLines } from "./check-task-sheet.mjs";
 
 const BASE = `# PF
 ## 段階
@@ -94,33 +94,53 @@ describe("check-task-sheet: a record written before the coordinator fixed the sh
   const SHEET = "# RF\n- **AC-5** step 3: refused as now\n## 記録\n（作業役が足す）\n";
   const WITH_RECORD = SHEET.replace("（作業役が足す）", "### 実装の記録 R1\n- step 3: behaves as now\n");
   const FIXED = WITH_RECORD.replace("- **AC-5** step 3: refused as now", "- **AC-5** step 3: record what happens now");
+  const NEXT_ROUND = FIXED + "### 実装の記録 R2\n- fixed the audit findings\n";
 
-  it("fails when the record was left as it was after the coordinator changed the criteria", () => {
-    expect(findUnreviewedRecords(WITH_RECORD, FIXED, FIXED, "8ef138a")).toHaveLength(1);
+  it("fails when the worker writes the next round but leaves the record as it was before the coordinator's fix", () => {
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, NEXT_ROUND, "8ef138a")).toHaveLength(1);
   });
 
   it("passes once the record names the fixing commit where it was reviewed", () => {
-    const head = FIXED.replace("- step 3: behaves as now", "- step 3: record what happens now (reviewed against 8ef138a)");
+    const head = NEXT_ROUND.replace("- step 3: behaves as now", "- step 3: record what happens now (reviewed against 8ef138a)");
     expect(findUnreviewedRecords(WITH_RECORD, FIXED, head, "8ef138a")).toEqual([]);
   });
 
   it("does not count the hash written outside the record", () => {
-    const head = FIXED.replace("# RF", "# RF 8ef138a");
+    const head = NEXT_ROUND.replace("# RF", "# RF 8ef138a");
     expect(findUnreviewedRecords(WITH_RECORD, FIXED, head, "8ef138a")).toHaveLength(1);
   });
 
+  it("does not count the hash written only in an audit record", () => {
+    const head = NEXT_ROUND + "### 監査の記録\n- R1 reviewed against 8ef138a\n";
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, head, "8ef138a")).toHaveLength(1);
+  });
+
+  it("asks nothing of a sheet nobody writes a worker record on after the fix (a finished sheet the coordinator touched, like CM-0 in 20288fd)", () => {
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, FIXED, "20288fd")).toEqual([]);
+  });
+
+  it("asks nothing when only an audit record is added after the fix (the coordinator's audit commit, like 73cfce8 after 5fb37cb)", () => {
+    const audited = FIXED + "### 監査の記録\n- APPROVE\n";
+    expect(findUnreviewedRecords(WITH_RECORD, FIXED, audited, "5fb37cb")).toEqual([]);
+  });
+
   it("asks nothing when the sheet had no record before the change (the sheet was just written)", () => {
-    expect(findUnreviewedRecords("", SHEET, SHEET, "d7587a5")).toEqual([]);
-    expect(findUnreviewedRecords(SHEET, SHEET.replace("as now", "as before"), SHEET, "d7587a5")).toEqual([]);
+    expect(findUnreviewedRecords("", SHEET, NEXT_ROUND, "d7587a5")).toEqual([]);
+    expect(findUnreviewedRecords(SHEET, SHEET.replace("as now", "as before"), NEXT_ROUND, "d7587a5")).toEqual([]);
   });
 
   it("asks nothing when the commit changed only records (an audit record)", () => {
     const audited = WITH_RECORD.replace("- step 3: behaves as now", "- step 3: behaves as now\n### 監査の記録\n- APPROVE");
-    expect(findUnreviewedRecords(WITH_RECORD, audited, audited, "ec27ec7")).toEqual([]);
+    expect(findUnreviewedRecords(WITH_RECORD, audited, audited + "### 実装の記録 R2\n- x\n", "ec27ec7")).toEqual([]);
   });
 
   it("does not take the placeholder for a record", () => {
     expect(recordLines(SHEET)).toEqual([]);
     expect(recordLines("## 記録\n（作業エージェントが日本語で足す）\n")).toEqual([]);
+  });
+
+  it("leaves audit sections out of the worker's record, at any level", () => {
+    const text = "## 記録\n### 実装の記録 R1\n- did x\n### 監査の記録\n- APPROVE\n#### R1\n- F-1\n### 再発防止策の記録\n- y\n## 監査の記録\n- z\n";
+    expect(workerRecordLines(text)).toEqual(["### 実装の記録 R1", "- did x", "### 再発防止策の記録", "- y"]);
   });
 });

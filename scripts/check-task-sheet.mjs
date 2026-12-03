@@ -50,6 +50,34 @@ export function recordLines(text) {
   return out;
 }
 
+const AUDIT_HEADING = /監査/;
+
+export function workerRecordLines(text) {
+  const out = [];
+  let recordLevel = null;
+  let auditLevel = null;
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      if (recordLevel !== null && level <= recordLevel) recordLevel = null;
+      if (auditLevel !== null && level <= auditLevel) auditLevel = null;
+      if (recordLevel === null && /記録/.test(heading[2])) {
+        recordLevel = level;
+        if (AUDIT_HEADING.test(heading[2])) auditLevel = level;
+        continue;
+      }
+      if (recordLevel !== null && auditLevel === null && AUDIT_HEADING.test(heading[2])) {
+        auditLevel = level;
+        continue;
+      }
+    }
+    const trimmed = line.trim();
+    if (recordLevel !== null && auditLevel === null && trimmed !== "" && !RECORD_PLACEHOLDER.test(trimmed)) out.push(line);
+  }
+  return out;
+}
+
 function sameLines(a, b) {
   return a.length === b.length && a.every((line, i) => line === b[i]);
 }
@@ -58,7 +86,8 @@ export function findUnreviewedRecords(beforeFixText, fixText, headText, fixRef) 
   if (!AC_LINE.test(fixText)) return [];
   if (sameLines(protectedLines(beforeFixText), protectedLines(fixText))) return [];
   if (recordLines(beforeFixText).length === 0) return [];
-  if (recordLines(headText).some((line) => line.includes(fixRef))) return [];
+  if (sameLines(workerRecordLines(fixText), workerRecordLines(headText))) return [];
+  if (workerRecordLines(headText).some((line) => line.includes(fixRef))) return [];
   return [
     `the coordinator changed this sheet's main part in ${fixRef} after a record was written; ` +
       `review the record against that change and write "${fixRef}" in the record where you did`,
@@ -127,7 +156,8 @@ there, in the same order, and no new non-blank line may appear (except the headi
 A record section starts at a heading that contains "記録" ("## 記録", "### 実装の記録 R1"), at any level, and ends at
 the next heading of the same or a higher level. A horizontal rule is only a separator.
 <base-ref> = the commit before the loop started; if the coordinator fixed an AC during the loop, the commit after that fix.
-If <base-ref> itself changed the main part of a sheet that already had a record, the record at [head-ref] must contain the
+If <base-ref> itself changed the main part of a sheet that already had a record, and the worker's record (record sections
+without "監査" in the heading) changed between <base-ref> and [head-ref], the worker's record at [head-ref] must contain the
 short hash of <base-ref> (7 characters), written where the worker reviewed the record against that change.`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
