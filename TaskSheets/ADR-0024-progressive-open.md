@@ -42,7 +42,7 @@
 | `src/renderer/node-selection.ts:25` | `treeOf` | 階層ごとに 1 回、位置のキー → 配列の添字（`indexByKey`）で木を作る。重複したキーは後のものが勝つ。先祖の無いノードは roots |
 | `src/renderer/node-selection.ts:96` | `selectNodesForLayers` | 全レイヤーの候補を **1 つの点予算**で選ぶ（c + p ≤ B。切り替えの条件と下見の上限 B/2 の理由）。候補のキーは `keyPrefix + node.key` |
 | `src/renderer/point-cloud-renderer.ts:301` | `addLayer` | `LayerInput.hierarchy` を一度だけ `Layer` に写す。あとから変える口が無い（階層の差し替えの口が要る理由） |
-| `src/renderer/point-cloud-renderer.ts:309` | `hierarchyByKey` | `n.key` を索引にした Map。`key` が重複すると片方が消える（新旧の世代は `key` を変える理由） |
+| `src/renderer/layer-nodes.ts:34` | `hierarchyByKey` | `n.key` を索引にした Map。`key` が重複すると片方が消える（新旧の世代は `key` を変える理由） |
 | `src/renderer/point-cloud-renderer.ts:454` | `readLayerNode` | `"<通し番号>:<ノードキー>"` からレイヤーの `readNode` を引く。`readNode` の引数はノードキーそのもの |
 | `src/renderer/point-cloud-renderer.ts:646` | `handleNodeLoaded` | 通し番号で消えたレイヤーかどうかだけを見て捨てる。階層に無いキーを捨てる確認は今は無い（足す確認） |
 | `src/renderer/point-cloud-renderer.ts:763` | `updateStats` | 統計は全レイヤーの合計だけ。レイヤーごとの値は無い（`getLayerStats` を足す理由） |
@@ -294,3 +294,52 @@ PF-2（複数 LAS。`PreviewSink` を `merge_paths_and_timings` に足す）の 
 - 下見あり・なしでの変換の時間
 - 55 枚の下見の見え方と、LAS の先読み（読み取り量）の測定
 - 空きメモリの閾値と `cap` の式の割合（4%）を、実機で変換のピークと比べて決め直す
+
+## 改訂（PF-1a、2026-12-03）: レンダラの口の実際の形
+
+PF-1a で「レンダラに足す口」を実装した。本文の案と違う所と、レンダラの暗黙の約束をここに書く（本文は書き換えない）。
+形は `src/renderer/adr-0024-shape.test.ts` が、下の ts のブロックとコードを突き合わせる。
+
+```ts
+interface LayerHierarchyNode extends HierarchyNodeInfo {
+  positionKey?: string;
+}
+interface NodeReplacement {
+  oldKey: string;
+  newKey: string;
+}
+interface LayerStats {
+  drawnPoints: number;
+  drawnNodes: number;
+  loadingNodes: number;
+  queuedNodes: number;
+}
+replaceLayerHierarchy(layerId: string, hierarchy: LayerHierarchyNode[], replacements: readonly NodeReplacement[]): void
+getLayerStats(layerId: string): LayerStats | null
+remove(key: string): void
+peek(key: string): CachedNode | undefined
+cancel(key: string): void
+loadingCountWithPrefix(prefix: string): number
+queuedCountWithPrefix(prefix: string): number
+```
+
+- 置き場所: `replaceLayerHierarchy`・`getLayerStats` は `src/renderer/point-cloud-renderer.ts`、`LayerHierarchyNode` は `src/renderer/node-selection.ts`、`NodeReplacement` と差し替えの手順（`replaceLayerNodes`・`storeLoadedNode`）は `src/renderer/layer-nodes.ts`、`LayerStats` と `layerStatsOf` は `src/renderer/render-stats.ts`、`remove`・`peek` は `NodeCache`、`cancel`・`…WithPrefix` は `NodeLoader`
+- **`positionKey` は `HierarchyNodeInfo` ではなく、レンダラの型 `LayerHierarchyNode`（`HierarchyNodeInfo` を広げたもの）に置いた。** PF-1a の範囲が `src/datasource/` を触らないため。`HierarchyNodeInfo[]` はそのまま `LayerHierarchyNode[]` として渡せるので、`addLayer` と COPC の道は変わらない。下見の階層を `DataSource` から渡す PF-1b で、`HierarchyNodeInfo` に移すかを決める
+- `getLayerStats` の描画の値は、`updateStats` で数えるのではなく、呼ばれたときに前のフレームで描いたノード（`lastDrawn`）から数える。読み込み中・待ちは `NodeLoader` のキーをレイヤーの接頭辞で数える。全体の `RenderStats` は変えていない
+- 足した口: 本文に無い `NodeCache.peek`（LRU の順を動かさずに読む。引き継ぐ `firstDrawnAtMs` を読むのに使う）、`NodeLoader.loadingCountWithPrefix`・`queuedCountWithPrefix`（`getLayerStats` 用）
+- `NodeLoader.cancel` は、待ちのキーを消し、読み込み中のキーはその結果を `onLoaded`・`onFailed` に渡さない。`readNode` 自体は止められないので、返るまでは同時に読む枠を使い続ける（`loadingCount` には数えない）
+- 差し替えの手順で、本文より細かく決めたこと:
+  1. 対にした古いキーがまだ GPU に無い（読み込み中か、読んでいない）なら、残しても描く物が無いので、すぐ階層から外し、読み込みを取り消す（残すと、次のフレームでまた要求される）
+  2. 後継がまだ載らないうちに後継をさらに差し替えたとき（g1 を描いている間に g2 → g3）は、描いている g1 を g3 の前の世代として持ち続ける。g2 は外して取り消す。g3 が載ったら g1 の `firstDrawnAtMs` を g3 が引き継ぐ
+  3. 前の呼び出しの対（後継待ち）は、次の呼び出しの `replacements` に書かなくても続く。後継のキーが次の階層に無いか、古いキーがキャッシュから消えていたら、対を捨てる
+  4. 古いキーは、レンダラが階層の配列の**前**に並べ直す。木（`treeOf`）は同じ位置のキーが重なると配列の後のものに子をつなぐので、呼ぶ側が新旧をどの順で渡しても、子は新しい世代につながる
+  5. 後継が載るとき、古いキーの `firstDrawnAtMs` は `cache.set` の**前**に読む（`set` の追い出しで古いキーが先に消えても、フェードを引き継げるように）
+  6. 差し替えでバッファを捨てたノードが前のフレームの `lastDrawn` に残るので、点の拾い上げ（`pickPoint` の `renderDepthWindow`）には、まだキャッシュにあるノードだけを渡す（`stillCached`）
+- 「依存するコードの確認」の表の `hierarchyByKey` の行だけ、参照先を `src/renderer/point-cloud-renderer.ts:309` から `src/renderer/layer-nodes.ts:34` に直した（PF-1a で `hierarchyByKey` を作る所が `layer-nodes.ts` の `hierarchyFieldsOf` に移り、`npm run check:docs` が「宣言が無い」で落ちたため。前提の文は変えていない）。ほかの行（`addLayer`・`handleNodeLoaded`・`updateStats` など）の行番号は PF-1a で数十行ずれたが、検査が通るので直していない
+- 平らな階層（「壊れやすい所」の 1 の (1)）: `d-x-y-z` 形でないキーの 16×16 のセルは、全部が根として選ばれて描かれた（`src/renderer/node-selection-generations.test.ts` の "selects every one of the 16x16 cells as a root and draws the cached ones"）。下見を 2 段の階層にする必要は無い
+
+### レンダラの暗黙の約束（PF-1a で書き出した）
+
+1. **同じ `key` の中身は変えない。** 中身が変わるノードは新しい `key`（例 `3-1-2-0@g5`）にする。レンダラは `key` が同じなら読み直さず、キャッシュの中身をそのまま使う
+2. **`key` は読み込み・キャッシュ・選択の唯一のキー。** `readNode` の引数、`NodeCache` のキー（レイヤーの接頭辞＋`key`）、選択の候補、`hierarchyByKey`、`handleNodeLoaded` の「今の階層にあるか」の確認は、全部 `key` で引く。`positionKey` はこれらに使わない
+3. **親子は `positionKey ?? key` の位置で決まる。** 位置が `d-x-y-z` の形なら、`parentKey` で先祖をたどってつなぐ。形が違う位置（平らなセルなど）や、先祖が階層に無いノードは根になる。同じ位置が重なったら、配列の後のものが子を持つ（`replaceLayerHierarchy` は古い世代を前に置く）
