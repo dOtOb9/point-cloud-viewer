@@ -157,3 +157,13 @@ AC-8 は check:docs が通ることを求めるので、「依存するコード
 1. `npx vitest run src/renderer/layer-nodes.test.ts src/renderer/point-cloud-renderer-layers.test.ts src/renderer/node-selection-generations.test.ts`（`C:\` の大文字から）が通ること
 2. `src/renderer/point-cloud-renderer.ts` の `replaceLayerHierarchy`・`getLayerStats`・`handleNodeLoaded` を読み、処理が `layer-nodes.ts` の関数に出ていること
 3. 画面は変わらないので、いつもの COPC を開いて、前と同じに描かれること（未確認。新しい口は誰も呼ばない）
+
+### 実装の記録 R2（作業役、2026-12-03。監査 R1 の指摘への対応）
+
+- F-1 直した（`df55659`）: `point-cloud-renderer-layers.test.ts` のモックに `readDepthWindow`（真ん中に当たりを 1 つ返す）と `renderDepthWindow`（渡されたノードのキーを記録する）を足し、"does not hand the depth pick a node whose buffers the replacement destroyed before the next frame" を置いた。差し替えて新しいキーが載った後、次のフレームの前に `pickPoint` を呼び、深さの描き直しに渡したノードが空であることを確かめる。`stillCached(this.lastDrawn, this.cache)` を `this.lastDrawn` に戻すとこのテストが落ちることを確かめた（GPU をモックしたもので、実 GPU は未確認）
+- F-2 直した（`df55659`）: "keeps the layer id, the camera and the other layers" で、差し替えの前後にそれぞれ 5 フレームを進めてから `eye`・`target`・`focusedLayerId` を比べるようにした。`replaceLayerHierarchy` に `this.moveCameraToLayer(layer, false);` を足すと落ちることを確かめた
+- F-3 直した（`b49fad0`）: ADR-0024 の改訂の平らな階層の行を「キャッシュにあるものは選択の結果の `toDraw` に入った（vitest。GPU での描画は未確認）」に、手順の 6 に「実 GPU で WebGPU のエラーが出ないことは未確認」を足した。テスト名も "selects every one of the 16x16 cells as a root and puts the cached ones in toDraw" に直し、R1 の記録のテスト名もそろえた
+- nit（`replaceLayerNodes` を分ける）直した（`d8b2891`）: `carriedOverPairs`・`addNewPairs`・`orderOldGenerationsFirst`・`dropLeftKeys` に分けた。振る舞いは変えていない（`src/renderer` の 42 ファイル 403 件が通った）
+- nit（「元に戻すと落ちる」の件数）: R1 の記録の「今の階層に無いキーは捨てる → 2 件」は、監査役の実行では 3 件だった。R1 で自分が実行したときの出力は 2 件（"does not put a result for a key outside the current hierarchy into the cache"・"drops a late result for an old generation that was retired"）で、数え方の違いは確かめていない（未検証）。R1 の記録の文は直していない
+- nit（PF-1b で考える）: 1 つの古いキーを複数の新しいキーに対にしたとき（1:N）、最初の後継が載った時点で古いキーが消え、残りの後継のセルが一時的に空くこと。古いキーが LRU で追い出されたとき、階層に残っているので読み直されること。差し替えでグリッドが小さい階層に合わせて縮むこと（`updateGridFromVisibleLayers` は今の階層の範囲に合わせる）
+- 再発防止（PF-1a-RP）で、`scripts/wiring-mutations.mjs` を PF-1a の 6 ファイル（`point-cloud-renderer.ts`・`layer-nodes.ts`・`node-loader.ts`・`node-cache.ts`・`node-selection.ts`・`render-stats.ts`）に当てた。最初は 71 変異のうち 16 が残り、テストを足した後（`94a1bf2`）は `63 mutations, 0 survived` だった（数が減ったのは、interface のメソッドの宣言を変異させないようスクリプトを直したのと、`NodeLoader.dispose` の使われない 1 行を消したため）。表は `TaskSheets/RECURRENCE.md` の「## PF-1a」
