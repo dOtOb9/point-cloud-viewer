@@ -52,6 +52,19 @@ export class NodeCache {
     }
   }
 
+  peek(key: string): CachedNode | undefined {
+    return this.entries.get(key);
+  }
+
+  remove(key: string): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    this.totalPoints -= entry.pointCount;
+    entry.vertexBuffer.destroy();
+    entry.uniformBuffer.destroy();
+  }
+
   removeByPrefix(prefix: string): void {
     for (const [key, entry] of this.entries) {
       if (!key.startsWith(prefix)) continue;
