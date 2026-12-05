@@ -172,7 +172,7 @@ AC-8 は check:docs が通ることを求めるので、「依存するコード
 
 | ラウンド | 監査役 | 判定 | 主な指摘 |
 |---|---|---|---|
-| R1 | ループ | APPROVE | 監査役の負荷のテスト（LRU を小さくし差し替えと読み込みを 200 回まぜる、8 通り）で、二重の `destroy`・漏れ・`totalPoints` のずれは無かった。F-1 [should] `pickPoint` が `stillCached` を通すことをどのテストも確かめていない。F-2 [should] カメラが変わらないことをフレームを進めずに比べていた。F-3 [should] ADR に vitest だけを根拠に「描かれた」と書いた |
+| R1 | ループ | APPROVE | 監査役の負荷のテスト（LRU を小さくし差し替えと読み込みを 200 回まぜる、8 通り）で、二重の `destroy`・漏れ・`totalPoints` のずれは無かった。F-1 [should] `pickPoint` が `stillCached` を通すことをどのテストも確かめていない。F-2 [should] カメラが変わらないことをフレームを進めずに比べていた。F-3 [should] ADR に、vitest の選択の結果だけを根拠に、GPU で描画まで確かめたように書いていた（GPU は未確認と書いていなかった） |
 | R2 | ループ | APPROVE | F-1〜F-3 は直った（元に戻すと足したテストが落ちる）。`replaceLayerNodes` を4つの小さな関数に分けた |
 | RP R1 | ループ | CHANGES_REQUESTED | F-RP-1 [must] 新しい `wiring-mutations.mjs` が作業ツリーのソースを書き換えて変異をかけ、途中で殺すと書き換えたソースが残った。F-RP-2 [should] 「描かれた」の検査が、スクリーンショットで本当に見た行まで落とした |
 | RP R2 | ループ | CHANGES_REQUESTED | F-RP-3 [must] 直し方の一時の git worktree が止まった実行で残り、中の `node_modules` は本物へのジャンクション。`git worktree remove --force` で片付けると git がジャンクションの先まで消す（監査役が使い捨てのリポジトリで再現）。F-RP-4 [should] 並行する実行の写しまで消した |
