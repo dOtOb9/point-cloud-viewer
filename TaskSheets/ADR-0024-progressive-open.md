@@ -355,7 +355,9 @@ TS の形は `src/datasource/adr-0024-preview-shape.test.ts` が、下の ts の
   - `PreviewSink`（`begin(&PreviewSource)`・`accept(index, &LasPointRecord)`・`end_of_batch()`）。`streaming.rs` の `BatchedLasPoints` が、ヘッダーを読んだ後に `begin`、点を 1 つ渡すたびに `accept`（通し番号は 0 始まりの読んだ順）、バッチを読み足す前と読み終えたときに `end_of_batch` を呼ぶ
   - 口を受けるのは新しい `convert_and_timings_with_preview`。`convert_and_timings` は口の無い `NoPreview` で呼ぶだけで、前と同じに動く。口の有無で COPC がバイト単位で同じことを、105 万点の LAS でテストした（`crates/pcv-convert/tests/preview_conversion.rs` の `the_copc_is_byte_for_byte_the_same_with_and_without_the_preview_feed`）
   - `PreviewFeed`（`PreviewSink` の実装）は、残す点だけを手元に最大 64Ki 点（`PREVIEW_PENDING_LIMIT`）ためて、バッチの終わりに保管庫へ入れる。保管庫は `PreviewChannel`（`Mutex` と `Condvar`）の中にあり、`pcv://` の読み出しと共有する
-  - `PreviewChannel::run_publisher` を別のスレッドで回し、変わったセルがあれば階層を作って送る。**最初の 1 回はすぐ、そのあとは 500 ms（`PREVIEW_PUBLISH_INTERVAL`）より短い間隔では送らない**。間の変化は「変わったセル」の印として畳まれ、次の 1 回にまとまる。`close` の後も、残った変化を間隔を守って 1 回送ってから止まる
+  - `PreviewChannel::run_publisher` を別のスレッドで回し、変わったセルがあれば階層を作って送る。**最初の 1 回はすぐ、そのあとは 500 ms（`PREVIEW_PUBLISH_INTERVAL`）より短い間隔では送らない**。間の変化は「変わったセル」の印として畳まれ、次の 1 回にまとまる。
+  - **例外（監査 R1 F-1 で直した）**: `close`（変換の終わり。成功・失敗とも）の後は、残った変化を**間隔を待たずにすぐ** 1 回送ってから止まる。間隔を待つと、`PreviewSession::finish` がこのスレッドを待つので `conversion-done` が最大 0.5 秒遅れるため。このため、変換の終わりの前後だけは 500 ms より短い間隔で 2 回送ることがある。最後の下見は `conversion-done`・`conversion-failed` より先に送る（`finish` が送るスレッドの終わりを待ってから、変換のスレッドが終わりのイベントを送る）
+  - 送るかどうかの判定は純粋な関数 `next_publisher_step`（中止 → 止まる、変化なし → close なら止まる・でなければ待つ、変化あり → close か初回か間隔が過ぎたら送る・でなければ残りを待つ）で、`crates/pcv-convert/tests/preview_channel.rs` がテストする
 - 本文の「64Ki 点ごとのバッチ」は誤りだった。`BatchedLasPoints` は 1Mi 点（`READ_BATCH_SIZE`）ずつ読む。保管庫へ入れるのは、64Ki 点の手元の上限か、1Mi 点の読み足しのどちらか早いほう
 - 保管庫（`PreviewStore`）は、セルごとに **20 B の点のレコード（`encode_node` で作ったものからヘッダーを除いた部分）と、点ごとの間引きの段（1 B）** を持つ。読み出しのときに `encode_node(&[], …)` のヘッダーに点数を書き入れて前に付ける（形式は変えていない。`a_node_reads_as_encode_node_of_its_points_with_the_cell_corner_as_origin` が `encode_node` と同じバイト列になることを確かめる）。原点はセルの角（x・y はセルの下端、z はヘッダーの最小）
 - 間引きの段は、通し番号の `splitmix64` のハッシュの末尾の 0 の数（最大 63）。段が `k` 以上の点を残す。`k` の初期値は `ceil(log2(総点数 ÷ cap))`。点数が cap を超えたら `k+1` にして、段が `k+1` 未満の点を捨てる（入れ子）
@@ -397,8 +399,10 @@ onPreview?: (preview: ConversionPreview) => void;
 ### `pcv://` のパス
 
 - 下見のノードは `preview/<変換の ID>/cell-<ix>-<iy>@g<世代>`（TS は `buildPreviewNodeRequestPath`。`convertFileSrc` が `/`・`@` を符号化したものも読む）。COPC のパス `<世代番号>/<d-x-y-z>` は最初が数なので、`preview/` で始まるパスと取り違えない（`lib.rs` の `the_copc_parser_never_takes_a_preview_path_for_a_node`）
-- 応答: 形の不正（ID が数でない・キーが `cell-<0..15>-<0..15>@g<1 以上>` でない）は 400。下見が無い・キーが今の世代でない・間引きで中身が変わった世代は 409（COPC の「古い世代」と同じ。TS は `StaleNodeRequestError` にする）。読み出しの panic は 500
-- **同じキーの中身は変えない**（PF-1a の約束 1）: セルは送った後も点が後ろに足されるだけなので、送った世代のキーは、送ったときの点数までを返す。次の世代を送った後、または間引きで点が抜けた後は、古い世代のキーは 409 になる（前の世代の中身を別に持たないため。レンダラは、まだ GPU に無い古いキーをすぐ取り消すので、困らない見込み。実機は未確認）
+- 応答: 形の不正（ID が数でない・キーが `cell-<0..15>-<0..15>@g<1 以上>` でない）は 400。下見が無い・キーが最後に送った世代でない場合は 409（COPC の「古い世代」と同じ。TS は `StaleNodeRequestError` にする）。読み出しの panic は 500
+- **同じキーの中身は変えない**（PF-1a の約束 1）: セルは送った後も点が後ろに足されるだけなので、送った世代のキーは、送ったときの点数までを返す。次の世代を送った後は、古い世代のキーは 409 になる（レンダラは、まだ GPU に無い古いキーをすぐ取り消すので、困らない見込み。実機は未確認）。
+  間引きで、送った世代の点が抜けたセルは、抜く直前に送った世代の中身（ノードのバッファ）を写して持ち、次にそのセルを送るまでその写しを返す（監査 R1 F-3。中止の直前に間引きが起きると、画面が持つ最後の階層のキーが読めなくなっていた）。中止の後は送らないので、写しは捨てるまで残る。
+  メインの指示は「中止の前の変化を、中止の後も 1 回だけ送る」だったが、監査役の赤のテスト（`preview_audit_red.rs` の `every_key_of_the_last_update_sent_before_a_cancel_stays_readable`）は中止の後に何も送らないことも求めるので、送らずに、最後に送ったキーを読めるようにする形にした（AC-7 の「中止したら受け取りも止まる」とも合う）
 
 ### 保管庫を捨てる時期
 
@@ -406,14 +410,24 @@ onPreview?: (preview: ConversionPreview) => void;
 - 変換が**終わっても・失敗しても・中止しても捨てない**（本文の「失敗・中止なら下見は残す」と、PF-1c が COPC へ切り替えるまで読める必要があるため）。中止したら、点の受け取りと送るのは止まる
 - 捨てるのは次のとき:
   1. TS が `ConversionPreview.discard()`（Tauri のコマンド `discard_preview`）を呼んだとき（PF-1c が切り替えの後、または利用者が下見のレイヤーを消したときに呼ぶ）
-  2. 新しい変換を始めたとき、終わった下見のうち新しい 1 つ（`MAX_ENDED_PREVIEWS_HELD`）より古いものを捨てる（TS が `discard` を呼び忘れても、持ち続ける保管庫は「動いている変換の分＋1 つ」に限られる）
+  2. 新しい変換を始めたとき、終わった下見のうち**保管庫を持つもの**の新しい 1 つ（`MAX_ENDED_PREVIEWS_HELD`）より古いものと、保管庫を持たない終わった下見（100 万点以下の入力など）を捨てる（TS が `discard` を呼び忘れても、持ち続ける保管庫は「動いている変換の分＋1 つ」に限られる。下見を作らなかった変換が前の下見を押し出さない。監査 R1 F-8）
 - 変換のスレッドが panic しても、`PreviewSession` の `Drop` が送るスレッドを止め、終わった扱いにする
 
 ### 仮の cap（PF-1e まで）
 
 - デスクトップの cap は固定の **400 万点**（`DESKTOP_PREVIEW_POINT_CAP`）。本文の Web の値に合わせた。保管庫は 1 点 21 B（20 B のレコード＋1 B の段）なので約 84 MB。`pointBudgetMax` の 1/2（約 1,342 万点）より小さく、平らな 16×16 の階層で全部を描いても点予算の半分に収まる
 - 本文の式（空きメモリの 4%）は PF-1e で入れる
+- 抱えるメモリ: 点数は cap 以下。バイトは、レコードと段の容量（間引いた後は `shrink_to_fit` で返す。足すときは `Vec` の伸び方で最大 2 倍）と、間引きのときの送った世代の写し（最大で cap 点ぶん）を合わせて、cap × (3 × 21 B) ＋ 小さなヘッダー以下（`never_holds_more_points_than_the_cap_however_many_points_come_in` が `retained_bytes` で確かめる）
+
+### 構成の負債（監査 R1 F-4。このタスクでは直さない）
+
+- 16×16 の平らな格子では、1 セルの点数に上限が無い（外れ値で範囲が広がると、点が 1 セルに集まりうる）
+- `pcv://preview` の読み出しは、保管庫の `Mutex` を握ったまま、そのセルのバッファを写す。点が集まったセルを読むたびに、変換の読み込み（保管庫へ入れる側）が待たされうる（推定。未測定）
+- PF-1c で、下見を描いている間の読み出しの時間と fps を測り、必要なら、送った世代のバッファを `Arc` で共有して錠の外で写す、セルを細かく割る、などを決める
 
 ### 測ったこと（AC-6）
 
 - `beer.laz`（66,848,096 点）の計測は、タスクシート `PF-1b-desktop-preview-source.md` の記録に、コマンドと出力のまま書いた
+- **下見ありの変換時間が「+5% 以内」かは未確認**（監査 R1 F-2）。変換時間の回ごとのぶれ（下見なしだけで 10〜30%）が閾値より大きく、下見あり・なしの中央値の差は、作業役の 2 回で −2.3%・−0.8%、監査役の再計測で +11.4% と、どちらにも出た
+- 代わりに、下見の処理にかかった時間そのものを積算した（`crates/pcv-convert/examples/preview_cost_bench.rs`）: 読み込みのスレッドの `accept`・`end_of_batch` が 0.438〜0.460 秒、送る前の階層づくり（`publish`）が 0.002〜0.003 秒（3 回、P コア固定）。同じ日の下見なしの変換（31.7〜54.5 秒）の 0.8〜1.5% に当たる。読み込みのスレッドで順に足される時間の見積もり（推定）で、変換時間の差を直接測ったものではない
+- 最初の下見の階層ができるまでは 0.233〜0.269 秒（作業役・監査役の計 9 回）で、目安の 0.5 秒以内
