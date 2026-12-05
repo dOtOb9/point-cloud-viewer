@@ -40,7 +40,8 @@ const core = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/api/core", () => core);
 
-vi.mock("./environment", () => ({ isTauriEnvironment: () => true }));
+const environment = vi.hoisted(() => ({ isTauri: true }));
+vi.mock("./environment", () => ({ isTauriEnvironment: () => environment.isTauri }));
 
 const CONVERSION_DONE_DTO = {
   output_path: "C:/cache/a.copc.laz",
@@ -105,6 +106,7 @@ beforeEach(() => {
   bus.handlers.clear();
   core.invoke.mockImplementation(async () => undefined);
   vi.unstubAllGlobals();
+  environment.isTauri = true;
 });
 
 describe("desktop conversion preview event", () => {
@@ -177,6 +179,32 @@ describe("desktop conversion preview event", () => {
 
     await received[0].discard();
     expect(core.invoke).toHaveBeenCalledWith("discard_preview", { conversionId: OUR_CONVERSION });
+  });
+
+  it("does not listen to previews outside Tauri", async () => {
+    environment.isTauri = false;
+    core.invoke.mockImplementation(async () => {
+      expect(bus.listenerCount(CONVERSION_PREVIEW_EVENT)).toBe(0);
+      throw new Error("no backend");
+    });
+    await expect(new TauriSource().prepareToOpen(["C:/data/a.laz"], options(() => {}))).rejects.toThrow("no backend");
+    expect(core.invoke).toHaveBeenCalledWith("start_las_conversion", expect.anything());
+  });
+
+  it("passes on the backend's message when a preview node cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("unknown pcv:// preview node key: x", { status: 400 })));
+    const received: ConversionPreview[] = [];
+    convertWhile(() => {}, () => bus.emit(CONVERSION_PREVIEW_EVENT, previewDto(OUR_CONVERSION, "cell-3-4@g1")));
+    await new TauriSource().prepareToOpen(["C:/data/a.laz"], options((p) => received.push(p)));
+
+    await expect(received[0].readNode("cell-3-4@g1")).rejects.toThrow("unknown pcv:// preview node key: x");
+  });
+
+  it("still reads a COPC node from pcv://<generation>/<key>", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([9]))));
+    const bytes = await new TauriSource().readNode(3, "1-0-0-0");
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([9]));
+    expect(core.convertFileSrc).toHaveBeenCalledWith("3/1-0-0-0", "pcv");
   });
 
   it("reports a preview node that is no longer held as a stale request", async () => {
