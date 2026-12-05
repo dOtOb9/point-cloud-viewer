@@ -248,7 +248,7 @@ last points       : 2088980
 | 1 回目 | 37.861 秒 | 36.987 秒 | −2.3% | 0.259 秒・0.269 秒 |
 | 2 回目 | 47.930 秒 | 47.553 秒 | −0.8% | 0.260 秒・0.263 秒 |
 
-- 変換時間: どちらの回も、下見ありは下見なしの +5% 以内（中央値で下見ありの方がわずかに短いのは、回ごとのぶれの範囲。1 回目の下見なしのぶれは 31.7〜42.3 秒）
+- 変換時間: ~~どちらの回も、下見ありは下見なしの +5% 以内~~（**R2 で取り下げた**。ぶれが閾値より大きく、この計測からは言えない。下の「実装の記録 R2」の F-2）。中央値の差は −2.3%・−0.8%。1 回目の下見なしのぶれは 31.7〜42.3 秒
 - 最初の下見の階層ができるまで（変換を始めてから、`run_publisher` が最初の階層を作るまで）: 0.242〜0.269 秒で、目安の 0.5 秒以内。最初の階層は 12 セル（`beer.laz` は走査の順に並んでいて、最初の 1Mi 点が範囲の一部にしか無いため）
 - 下見の最終の点数は 2,088,980 点（cap 400 万点、`k = 5`。66,848,096 ÷ 32 の見込みと合う）。送った回数は 40〜59 回
 - private のピーク（`run-native.ps1` の `peak_private_mib`）は、下見なし 378〜531 MiB、下見あり 427〜553 MiB で、回ごとのぶれ（下見なしだけで 150 MiB 幅）より差が小さく、この計測からは下見の増分を言えない（未測定として残す。見込みは 2,088,980 点 × 21 B ≈ 42 MiB）
@@ -276,3 +276,79 @@ last points       : 2088980
 2. `npx vitest run src/datasource/tauri-preview-events.test.ts src/datasource/conversion-preview.test.ts src/datasource/adr-0024-preview-shape.test.ts`（`C:\` の大文字から）が通ること
 3. `cargo run --release -p pcv-convert --example preview_bench -- with C:\rust\point-cloud-viewer\data\beer.laz <出力>.copc.laz <一時フォルダ>` で `first preview (s)` が 0.5 秒前後、`last points` が 400 万以下であること（P コアに固定するなら `scripts/bench/run-native.ps1` を使う）
 4. 画面は変わらない（PF-1c まで、誰も `onPreview` を渡さない）。いつもの LAS/LAZ を開いて、変換と表示が前と同じであること（未確認）
+
+### 実装の記録 R2（作業役、2026-12-05。監査 R1 の指摘への対応）
+
+| 指摘 | 対応 | コミット | 根拠（テスト・コマンド） |
+|---|---|---|---|
+| F-1 [must] 変換の完了が下見のせいで最大 0.5 秒遅れる | 直した。送るかどうかの判定を純粋な関数 `next_publisher_step` に出し、`close` の後は間隔を待たずにすぐ送って止まる。最後の下見が `conversion-done` より先に届く順は変えていない（`finish` が送るスレッドを待ってから終わりのイベントを送る）。「最大 2 回/秒」の例外として ADR-0024 の改訂（PF-1b）に書いた | `18b6df8` | 監査役の赤のテスト `preview_audit_red.rs` の `closing_right_after_an_update_does_not_hold_the_conversion_for_the_publish_interval`（弱めずにコミット）。`preview_channel.rs` の `the_publisher_sends_the_last_changes_at_once_when_closed_and_then_stops`・`the_publisher_waits_out_the_interval_while_the_conversion_runs`・`the_publisher_stops_on_cancel_whatever_else_holds`。`next_publisher_step` の close の枝を一時的に消すと、赤のテストが落ちることを確かめた（戻した）。既存の `updates_are_an_interval_apart_and_fold_the_changes_in_between` は、close の後の最後の 1 回を間隔の確かめから外した（F-1 の例外どおり） |
+| F-2 [must] AC-6 の「+5% 以内」はこの計測から言えない | R1 の記録の「+5% 以内」を取り下げ、記録と ADR に「未確認（ぶれが閾値より大きい）」と書き、監査役の数値も並べた（下）。ぶれの小さい量として、下見の処理にかかった時間を積算する example（`preview_cost_bench`）を足して測った | 下の「コミット（R2）」 | 下の「計測 R2」 |
+| F-3 [should] 中止の直前の間引きで、画面が持つ階層のキーが読めなくなる | 直した。間引きで送った世代の点が抜けるセルは、抜く直前に送った世代のバッファを写して持ち、次にそのセルを送るまでその写しを返す。**メインの決定（中止の前の変化を中止の後も 1 回送る）とは違う形**にした: 赤のテストは中止の後に何も送らないこと（`assert!(sent_after_cancel.is_empty())`）も求めていて、送る形ではこのテストが落ちるため。送らずに、最後に送ったキーが読めるようにした（AC-7 の「中止したら受け取りも止まる」とも合う）。メインの判断を仰ぎたい | `51a69e8` | 赤のテスト `every_key_of_the_last_update_sent_before_a_cancel_stays_readable`（弱めずにコミット）。写しを作る行（`retire_published_content`）を一時的に消すと、このテストが落ちることを確かめた（戻した）。自分の R1 のテスト `coarsening_gives_the_thinned_cells_new_keys_and_retires_the_old_content` は、間引いた直後に 409 になることを確かめていたので、`…_and_keeps_the_sent_content_until_the_next_update`（次に送るまで同じ中身が読め、送った後は 409）に直した |
+| F-4 [should] 読み出しが錠を握ったままセルを写す | メインの決定どおり直さない。ADR-0024 の改訂に「構成の負債」として書いた（16×16 の格子では 1 セルの点数に上限が無いこと、読み出しが錠を握ること、PF-1c で読み出しの時間と fps を測ること） | ADR のコミット | — |
+| F-5 [nit] 間引いた後に容量が返らない | 直した。間引いたセルで `shrink_to_fit` する。抱えるバイトの上限を `retained_bytes` で確かめるようにした（cap × (3 × 21 B) ＋ 小さなヘッダー。F-3 の写しを含む） | `51a69e8` | `never_holds_more_points_than_the_cap_however_many_points_come_in` |
+| F-6 [nit] バイト比較が色ありの非圧縮 LAS だけ | 直した。色の無い LAS（形式 0）と LAZ でも 1 回ずつ比べる。書いたファイルが本当に圧縮・色なしであることも読み直して確かめる | `dfbc0c4` | `the_copc_of_a_las_without_color_is_byte_for_byte_the_same_with_and_without_the_preview_feed`・`the_copc_of_a_laz_is_byte_for_byte_the_same_with_and_without_the_preview_feed` |
+| F-7 [nit] ADR-0025 の `tauri.ts:138` | 直した（140） | ADR-0025 のコミット | `npm run check:docs` |
+| F-8 [nit] 空の下見が前の大きな下見を押し出す | 直した。終わった下見のうち保管庫を持つものだけを数えて新しい 1 つを残し、保管庫を持たない終わった下見は捨てる。送るスレッドを起こしてから登録する（起こせなければ登録しない） | `b437ad3` | `conversion_preview.rs` の `a_conversion_without_a_preview_does_not_push_out_the_preview_still_held`。数え方を前の形（保管庫の有無を見ない）に一時的に戻すと落ちることを確かめた（戻した） |
+| 構成の負債（監査役の勧め） | 受けた。`run_publisher` の判定を `next_publisher_step` に出した（F-1） | `18b6df8` | 上の F-1 |
+
+`run_publisher` は、下見を作るのにかかった時間（`publish` の時間の合計）を返すようにした（計測用。本番の呼び出しは使わない）。
+`publish` の後に中止に気づいても、作り終えた 1 回は送る（作った後に送らないと、画面の階層と、写しを捨てた保管庫が食い違うため。中止と同じ瞬間の競合で、作り始める前の中止なら送らない）。
+
+#### 計測 R2（F-2）
+
+変換時間の差（下見あり − 下見なし）は、ぶれが閾値より大きく決まらなかった。**AC-6 の「+5% 以内」は未確認**。並べると:
+
+| 計測 | 下見なしの中央値 | 下見ありの中央値 | 差 | 下見なしの 3 回の幅 |
+|---|---|---|---|---|
+| 作業役 1 回目（R1） | 37.861 秒 | 36.987 秒 | −2.3% | 31.661〜42.343 秒 |
+| 作業役 2 回目（R1） | 47.930 秒 | 47.553 秒 | −0.8% | 47.331〜49.486 秒 |
+| 監査役（`C:\Users\<利用者名>\AppData\Local\Temp\claude\…\scratchpad\bench-out.txt`） | 45.765 秒 | 50.978 秒 | +11.4% | 43.135〜54.520 秒 |
+
+監査役の出力（`wall (s)`）: 下見なし 45.765・43.135・54.520 秒、下見あり 44.573・52.932・50.978 秒、最初の下見 0.233・0.243・0.253 秒。
+
+ぶれの小さい量として、下見の処理にかかった時間を積算した。`crates/pcv-convert/examples/preview_cost_bench.rs` は、`beer.laz` を 1Mi 点ずつ読んで `LasPointRecord` にし（ここは測らない）、そのバッチを `PreviewFeed` に通す時間（`accept` を 1Mi 回と `end_of_batch`）だけを積算する。送るスレッドは本番と同じ `run_publisher`（500 ms）で回し、その `publish` の時間の合計を返させる。
+
+コマンド（P コア固定。`$S` は scratchpad）:
+
+```powershell
+foreach ($round in 1..3) {
+  $tag = "cost-$round"
+  & C:\workspace\pcv-wt-PF-1b\scripts\bench\run-native.ps1 -Exe "$S\cost\preview_cost_bench.exe" -ArgLine "C:\rust\point-cloud-viewer\data\beer.laz" -Tag $tag -OutDir "$S\cost"
+  Get-Content "$S\cost\$tag.stdout"
+}
+```
+
+出力:
+
+```
+RESULT tag=cost-1 wall_s=10.2 peak_private_mib=291 min_free_gb=256.2
+points            : 66848096
+wall (s)          : 10.094
+feed (s)          : 0.440
+publish (s)       : 0.002
+stored points     : 2088980
+RESULT tag=cost-2 wall_s=10.5 peak_private_mib=248 min_free_gb=256.2
+points            : 66848096
+wall (s)          : 10.422
+feed (s)          : 0.438
+publish (s)       : 0.002
+stored points     : 2088980
+RESULT tag=cost-3 wall_s=10.7 peak_private_mib=291 min_free_gb=256.2
+points            : 66848096
+wall (s)          : 10.631
+feed (s)          : 0.460
+publish (s)       : 0.003
+stored points     : 2088980
+```
+
+- 下見の処理は、読み込みのスレッドで 0.438〜0.460 秒（3 回の幅は 5%）、送るスレッドで 0.002〜0.003 秒
+- 同じ日の下見なしの変換（作業役・監査役の 9 回で 31.661〜54.520 秒）に対して 0.8〜1.5%。読み込みのスレッドで順に足されるとみなした見積もり（推定）で、変換時間の差を直接測ったものではない。変換の中では、`accept` は 1Mi 点ずつではなく 1 点ずつ他の処理と混ざって呼ばれるので、キャッシュの効き方が違いうる（未確認）
+- 最初の下見の階層ができるまで: 作業役 6 回と監査役 3 回で 0.233〜0.269 秒。目安の 0.5 秒以内
+
+#### コミット（R2）
+
+- `51a69e8` 🐛 fix: 間引きで中身が変わったセルの、送った世代の中身を次に送るまで写しで持ち、間引いた後に容量を返す（F-3・F-5）
+- `18b6df8` 🐛 fix: 変換が終わったら、最後の下見を間隔を待たずにすぐ送り、conversion-done を遅らせない（F-1。赤のテストを含む）
+- `b437ad3` 🐛 fix: 下見を作らなかった変換や、送るスレッドを起こせなかった変換が、前の下見を押し出さないようにする（F-8）
+- `dfbc0c4` ✅ test: 口の有無で COPC が同じことを、色の無い LAS と LAZ でも確かめる（F-6）
+- ADR-0025 の行番号（F-7）、`preview_cost_bench`（F-2）、ADR-0024 の改訂の直し（F-1〜F-4・F-8）、この記録
