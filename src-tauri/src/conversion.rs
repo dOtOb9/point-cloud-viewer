@@ -9,15 +9,18 @@ use copc_writer::CopcWriterParams;
 use pcv_convert::import::{self, SourceFormat};
 use pcv_convert::merge;
 use pcv_convert::stage_timings::ConversionStageTimings;
-use pcv_convert::streaming::{convert_and_timings, AtomicCancel, ReadProgress};
+use pcv_convert::streaming::{convert_and_timings_with_preview, AtomicCancel, ReadProgress};
 use pcv_convert::{cache, copc_detect, disk_space, output_path};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+
+use crate::conversion_preview::{next_conversion_id, PreviewEvent, PreviewSession, PreviewState};
 
 pub const EVENT_PROGRESS: &str = "conversion-progress";
 pub const EVENT_DONE: &str = "conversion-done";
 pub const EVENT_FAILED: &str = "conversion-failed";
 pub const EVENT_TOOL_PROGRESS: &str = "tool-progress";
+pub const EVENT_PREVIEW: &str = "conversion-preview";
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -131,7 +134,9 @@ pub enum ConversionOutcome {
         required_bytes: u64,
         available_bytes: u64,
     },
-    Converting,
+    Converting {
+        conversion_id: u64,
+    },
 }
 
 pub fn redirect_os_temp_dir(dir: &Path) {
@@ -278,7 +283,10 @@ pub fn start_multi_las_conversion(
     }
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
-    *state.0.lock().expect("ConversionState mutex poisoned") = Some(cancel_flag.clone());
+    *state
+        .0
+        .lock()
+        .map_err(|_| "ConversionState mutex poisoned".to_string())? = Some(cancel_flag.clone());
 
     let app_for_thread = app.clone();
     spawn_guarded_conversion(app.clone(), move || {
@@ -292,7 +300,9 @@ pub fn start_multi_las_conversion(
         );
     });
 
-    Ok(ConversionOutcome::Converting)
+    Ok(ConversionOutcome::Converting {
+        conversion_id: next_conversion_id(),
+    })
 }
 
 fn run_merge_conversion_thread(
@@ -500,7 +510,11 @@ fn decide_and_start(
     }
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
-    *state.0.lock().expect("ConversionState mutex poisoned") = Some(cancel_flag.clone());
+    *state
+        .0
+        .lock()
+        .map_err(|_| "ConversionState mutex poisoned".to_string())? = Some(cancel_flag.clone());
+    let conversion_id = next_conversion_id();
 
     let import_format = import::detect_format(path_for_naming);
     let source_format_label = path_for_naming
@@ -521,10 +535,11 @@ fn decide_and_start(
             cancel_flag,
             import_format,
             source_format_label,
+            conversion_id,
         );
     });
 
-    Ok(ConversionOutcome::Converting)
+    Ok(ConversionOutcome::Converting { conversion_id })
 }
 
 fn resolve_spill_dir(app: &AppHandle, temp_dir_override: Option<&str>) -> Result<PathBuf, String> {
@@ -553,6 +568,7 @@ fn run_conversion_thread(
     cancel_flag: Arc<AtomicBool>,
     import_format: Option<SourceFormat>,
     source_format_label: String,
+    conversion_id: u64,
 ) {
     let file = match open_for_convert() {
         Ok(file) => file,
@@ -587,19 +603,27 @@ fn run_conversion_thread(
         }
     };
 
-    let cancel = AtomicCancel(cancel_flag);
+    let cancel = AtomicCancel(cancel_flag.clone());
     let mut timings = ConversionStageTimings::default();
     let mut point_count: u64 = 0;
     let result: copc_core::Result<()> = match import_format {
-        None => convert_and_timings(
-            BufReader::new(file),
-            &output_path,
-            &spill_dir,
-            &CopcWriterParams::default(),
-            &cancel,
-            on_progress,
-            &mut timings,
-        ),
+        None => {
+            let preview = start_preview_session(&app, conversion_id, cancel_flag);
+            let result = convert_and_timings_with_preview(
+                BufReader::new(file),
+                &output_path,
+                &spill_dir,
+                &CopcWriterParams::default(),
+                &cancel,
+                on_progress,
+                preview.as_ref().map(PreviewSession::feed),
+                &mut timings,
+            );
+            if let Some(preview) = preview {
+                preview.finish();
+            }
+            result
+        }
         Some(format) => import::convert_to_copc_and_timings(
             BufReader::new(file),
             format,
@@ -645,6 +669,30 @@ fn run_conversion_thread(
             log::error!("[conversion] 変換に失敗した: {e}");
             emit_failed(&app, e.to_string(), false);
         }
+    }
+}
+
+fn start_preview_session(
+    app: &AppHandle,
+    conversion_id: u64,
+    cancel_flag: Arc<AtomicBool>,
+) -> Option<PreviewSession> {
+    let app_for_emit = app.clone();
+    let state = app.state::<PreviewState>();
+    match PreviewSession::start(&state, conversion_id, cancel_flag, move |event| {
+        emit_preview(&app_for_emit, &event)
+    }) {
+        Ok(session) => Some(session),
+        Err(e) => {
+            log::warn!("[conversion] 下見を始められなかった(下見なしで変換する): {e}");
+            None
+        }
+    }
+}
+
+fn emit_preview(app: &AppHandle, event: &PreviewEvent) {
+    if let Err(e) = app.emit(EVENT_PREVIEW, event) {
+        log::warn!("[conversion] preview イベントの送出に失敗した: {e}");
     }
 }
 
@@ -1259,6 +1307,7 @@ mod tests {
 
     const EMIT_SITES: &[(&str, &str)] = &[
         ("emit_failed", "EVENT_FAILED"),
+        ("emit_preview", "EVENT_PREVIEW"),
         ("run_conversion_thread", "EVENT_DONE"),
         ("run_conversion_thread", "EVENT_PROGRESS"),
         ("run_merge_conversion_thread", "EVENT_DONE"),

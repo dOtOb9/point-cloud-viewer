@@ -1,7 +1,9 @@
 mod conversion;
+mod conversion_preview;
 mod copc_state;
 
 use conversion::ConversionState;
+use conversion_preview::PreviewState;
 use copc_state::CopcState;
 use tauri::Manager;
 
@@ -84,6 +86,10 @@ fn handle_pcv_protocol(
     request: tauri::http::Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
 ) {
+    if let Some(preview_request) = conversion_preview::parse_preview_path(request.uri().path()) {
+        handle_preview_node_request(&ctx, preview_request, responder);
+        return;
+    }
     let PcvNodeRequest { generation, key } = match parse_pcv_path(request.uri().path()) {
         Ok(request) => request,
         Err(message) => {
@@ -114,6 +120,40 @@ fn handle_pcv_protocol(
         };
         responder.respond(response);
     });
+}
+
+fn handle_preview_node_request(
+    ctx: &tauri::UriSchemeContext<'_, tauri::Wry>,
+    parsed: Result<conversion_preview::PreviewNodeRequest, String>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let request = match parsed {
+        Ok(request) => request,
+        Err(message) => {
+            responder.respond(bad_request_response(&message));
+            return;
+        }
+    };
+    let app_handle = ctx.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_handle.state::<PreviewState>();
+        let result = state.read_node(request.conversion_id, &request.key);
+        responder.respond(preview_node_response(result));
+    });
+}
+
+fn preview_node_response(
+    result: Result<Vec<u8>, pcv_convert::preview::PreviewReadError>,
+) -> tauri::http::Response<Vec<u8>> {
+    use pcv_convert::preview::PreviewReadError;
+    match result {
+        Ok(bytes) => octet_stream_response(bytes),
+        Err(PreviewReadError::InvalidKey(key)) => {
+            bad_request_response(&format!("unknown pcv:// preview node key: {key}"))
+        }
+        Err(PreviewReadError::Gone) => stale_generation_response(),
+        Err(PreviewReadError::Internal(message)) => internal_server_error_response(&message),
+    }
 }
 
 fn allow_fetch_from_dev_server_origin(
@@ -167,6 +207,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .manage(CopcState::default())
         .manage(ConversionState::default())
+        .manage(PreviewState::default())
         .manage(conversion::RasterPreviewState::default())
         .setup(|app| {
             setup_android_temp_dir(app);
@@ -180,6 +221,7 @@ pub fn run() {
             conversion::start_las_conversion,
             conversion::start_multi_las_conversion,
             conversion::cancel_las_conversion,
+            conversion_preview::discard_preview,
             conversion::extract_copc,
             conversion::merge_copcs,
             conversion::rasterize_copc,
@@ -293,6 +335,27 @@ mod tests {
             err.contains("unknown pcv:// node key"),
             "unexpected message: {err}"
         );
+    }
+
+    #[test]
+    fn the_copc_parser_never_takes_a_preview_path_for_a_node() {
+        for path in ["/preview/3/cell-0-0@g1", "/preview%2F3%2Fcell-0-0%40g1"] {
+            assert!(parse_pcv_path(path).is_err(), "{path}");
+            assert!(
+                conversion_preview::parse_preview_path(path).is_some(),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn answers_a_preview_node_read_with_the_status_for_its_result() {
+        use pcv_convert::preview::PreviewReadError;
+        let status = |result| preview_node_response(result).status().as_u16();
+        assert_eq!(status(Ok(vec![1, 2, 3])), 200);
+        assert_eq!(status(Err(PreviewReadError::InvalidKey("x".into()))), 400);
+        assert_eq!(status(Err(PreviewReadError::Gone)), 409);
+        assert_eq!(status(Err(PreviewReadError::Internal("x".into()))), 500);
     }
 
     #[test]
