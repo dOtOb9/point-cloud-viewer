@@ -2,13 +2,13 @@ export type ConversionOutcomeDto =
   | { kind: "already_copc"; path: string }
   | { kind: "cached"; output_path: string }
   | { kind: "insufficient_space"; required_bytes: number; available_bytes: number }
-  | { kind: "converting" };
+  | { kind: "converting"; conversion_id?: number };
 
 export type ConversionOutcome =
   | { kind: "alreadyCopc"; path: string }
   | { kind: "cached"; outputPath: string }
   | { kind: "insufficientSpace"; requiredBytes: number; availableBytes: number }
-  | { kind: "converting" }
+  | { kind: "converting"; conversionId: number | null }
   | { kind: "opfsUnavailable" }
   | {
       kind: "insufficientSpaceWeb";
@@ -32,7 +32,7 @@ export function toConversionOutcome(dto: ConversionOutcomeDto): ConversionOutcom
         availableBytes: dto.available_bytes,
       };
     case "converting":
-      return { kind: "converting" };
+      return { kind: "converting", conversionId: dto.conversion_id ?? null };
   }
 }
 

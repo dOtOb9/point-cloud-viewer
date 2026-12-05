@@ -32,6 +32,27 @@ export interface HierarchyNodeInfo {
   boundsMax: readonly [number, number, number];
 }
 
+export interface PreviewNodeInfo extends HierarchyNodeInfo {
+  positionKey: string;
+}
+
+export interface PreviewNodeReplacement {
+  oldKey: string;
+  newKey: string;
+}
+
+export interface ConversionPreview {
+  conversionId: number;
+  totalPoints: number;
+  hasColor: boolean;
+  boundsMin: readonly [number, number, number];
+  boundsMax: readonly [number, number, number];
+  nodes: PreviewNodeInfo[];
+  replacements: PreviewNodeReplacement[];
+  readNode(key: string): Promise<ArrayBuffer>;
+  discard(): Promise<void>;
+}
+
 export interface OpenedCloud {
   cloudId: number;
   info: CloudInfo;
@@ -47,6 +68,7 @@ export interface PrepareOptions {
   isMobile: boolean;
   onConverting?: () => void;
   onProgress?: (progress: ConversionProgress) => void;
+  onPreview?: (preview: ConversionPreview) => void;
 }
 
 export interface ConversionResult {

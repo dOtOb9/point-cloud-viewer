@@ -5,6 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  ConversionPreview,
   DataSource,
   OpenedCloud,
   PointCloudToolBackend,
@@ -48,7 +49,8 @@ import {
 import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from "./section-profile";
 import { decodeSectionLine, type SectionGroundLine, type SectionLineRequest } from "./section-line";
 import { StaleNodeRequestError } from "./stale-node-error";
-import { buildNodeRequestPath } from "./tauri-protocol";
+import { buildNodeRequestPath, buildPreviewNodeRequestPath } from "./tauri-protocol";
+import { createPreviewRelay, type ConversionPreviewDto, type PreviewAccess } from "./conversion-preview";
 import { OPENABLE_EXTENSIONS } from "./source-format";
 
 function openDialogFilters(): { name: string; extensions: string[] }[] {
@@ -145,6 +147,7 @@ const NOOP_UNLISTEN: UnlistenFn = () => {};
 
 export const CONVERSION_PROGRESS_EVENT = "conversion-progress";
 export const TOOL_PROGRESS_EVENT = "tool-progress";
+export const CONVERSION_PREVIEW_EVENT = "conversion-preview";
 
 export async function onConversionProgress(
   callback: (progress: ConversionProgress) => void,
@@ -201,6 +204,47 @@ export async function onConversionFailed(
   });
 }
 
+async function onConversionPreview(callback: (dto: ConversionPreviewDto) => void): Promise<UnlistenFn> {
+  if (!isTauriEnvironment()) return NOOP_UNLISTEN;
+  return await listen<ConversionPreviewDto>(CONVERSION_PREVIEW_EVENT, (event) => {
+    callback(event.payload);
+  });
+}
+
+const TAURI_PREVIEW_ACCESS: PreviewAccess = {
+  readNode: (conversionId, key) => fetchPcvNode(buildPreviewNodeRequestPath(conversionId, key), key),
+  discard: async (conversionId) => {
+    await invoke("discard_preview", { conversionId });
+  },
+};
+
+interface PreviewWatch {
+  follow(conversionId: number | null): void;
+  stop(): void;
+}
+
+const IGNORED_PREVIEWS: PreviewWatch = { follow: () => {}, stop: () => {} };
+
+async function watchPreviews(onPreview: ((preview: ConversionPreview) => void) | undefined): Promise<PreviewWatch> {
+  if (!onPreview) return IGNORED_PREVIEWS;
+  const relay = createPreviewRelay(onPreview, TAURI_PREVIEW_ACCESS);
+  const unlisten = await onConversionPreview((dto) => relay.receive(dto));
+  return { follow: (conversionId) => relay.follow(conversionId), stop: unlisten };
+}
+
+async function fetchPcvNode(segment: string, key: string): Promise<ArrayBuffer> {
+  const url = convertFileSrc(segment, "pcv");
+  const res = await fetch(url);
+  if (res.status === STALE_GENERATION_HTTP_STATUS) {
+    throw new StaleNodeRequestError(key);
+  }
+  if (!res.ok) {
+    const errorMessageFromBackend = await res.text().catch(() => "");
+    throw new Error(errorMessageFromBackend || `pcv://${segment} failed: ${res.status}`);
+  }
+  return await res.arrayBuffer();
+}
+
 type ConversionEnd =
   | {
       kind: "done";
@@ -247,12 +291,15 @@ export class TauriSource implements DataSource {
       paths.push(item);
     }
     const watch = await watchConversionEnd(options.onProgress);
+    let previews = IGNORED_PREVIEWS;
     try {
+      previews = await watchPreviews(options.onPreview);
       const isMulti = paths.length !== 1;
       const started = isMulti
         ? await startMultiLasConversion(paths, options.tempDir)
         : await startLasConversion(paths[0], options.tempDir);
       if (started.kind !== "converting") return toPrepareOutcome(started, isMulti);
+      previews.follow(started.conversionId);
 
       options.onConverting?.();
       const end = await watch.end;
@@ -271,6 +318,7 @@ export class TauriSource implements DataSource {
       };
     } finally {
       watch.stop();
+      previews.stop();
     }
   }
 
@@ -296,17 +344,7 @@ export class TauriSource implements DataSource {
   }
 
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
-    const segment = buildNodeRequestPath(cloudId, key);
-    const url = convertFileSrc(segment, "pcv");
-    const res = await fetch(url);
-    if (res.status === STALE_GENERATION_HTTP_STATUS) {
-      throw new StaleNodeRequestError(key);
-    }
-    if (!res.ok) {
-      const errorMessageFromBackend = await res.text().catch(() => "");
-      throw new Error(errorMessageFromBackend || `pcv://${segment} failed: ${res.status}`);
-    }
-    return await res.arrayBuffer();
+    return await fetchPcvNode(buildNodeRequestPath(cloudId, key), key);
   }
 }
 

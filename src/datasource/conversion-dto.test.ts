@@ -32,7 +32,8 @@ describe("toConversionOutcome", () => {
 
   it("convertingをそのまま変換する", () => {
     const dto: ConversionOutcomeDto = { kind: "converting" };
-    expect(toConversionOutcome(dto)).toEqual({ kind: "converting" });
+    expect(toConversionOutcome(dto)).toEqual({ kind: "converting", conversionId: null });
+    expect(toConversionOutcome({ kind: "converting", conversion_id: 7 })).toEqual({ kind: "converting", conversionId: 7 });
   });
 });
 
