@@ -17,9 +17,18 @@ const POINTS_ABOVE_THE_PREVIEW_THRESHOLD: u32 = 1_050_000;
 const SMALL_TEST_CAP: u64 = 20_000;
 const SHORT_PUBLISH_INTERVAL: Duration = Duration::from_millis(20);
 
+const FORMAT_WITH_COLOR: u8 = 2;
+const FORMAT_WITHOUT_COLOR: u8 = 0;
+
 fn write_grid_las(path: &Path, point_count: u32) {
+    write_grid_las_in_format(path, point_count, FORMAT_WITH_COLOR);
+}
+
+fn write_grid_las_in_format(path: &Path, point_count: u32, format: u8) {
     let mut builder = las::Builder::from((1, 2));
-    builder.point_format = las::point::Format::new(2).expect("format 2");
+    builder.point_format = las::point::Format::new(format).expect("point format");
+    builder.point_format.is_compressed = path.extension().is_some_and(|e| e == "laz");
+    let has_color = builder.point_format.has_color;
     let header = builder.into_header().expect("valid header");
     let mut writer = las::Writer::from_path(path, header).expect("LAS writer");
     for i in 0..point_count {
@@ -28,7 +37,7 @@ fn write_grid_las(path: &Path, point_count: u32) {
             y: f64::from(i / 1000) * 0.1,
             z: f64::from(i % 7),
             intensity: (i % 65_000) as u16,
-            color: Some(las::Color::new((i % 256) as u16 * 256, 0, 65_535)),
+            color: has_color.then(|| las::Color::new((i % 256) as u16 * 256, 0, 65_535)),
             ..Default::default()
         };
         writer.write_point(point).expect("write point");
@@ -120,9 +129,28 @@ fn the_preview_sink_sees_every_point_once_in_reading_order() {
 
 #[test]
 fn the_copc_is_byte_for_byte_the_same_with_and_without_the_preview_feed() {
+    assert_same_copc_with_and_without_the_preview("grid.las", FORMAT_WITH_COLOR);
+}
+
+#[test]
+fn the_copc_of_a_las_without_color_is_byte_for_byte_the_same_with_and_without_the_preview_feed() {
+    assert_same_copc_with_and_without_the_preview("grid.las", FORMAT_WITHOUT_COLOR);
+}
+
+#[test]
+fn the_copc_of_a_laz_is_byte_for_byte_the_same_with_and_without_the_preview_feed() {
+    assert_same_copc_with_and_without_the_preview("grid.laz", FORMAT_WITH_COLOR);
+}
+
+fn assert_same_copc_with_and_without_the_preview(file_name: &str, format: u8) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("grid.las");
-    write_grid_las(&source, POINTS_ABOVE_THE_PREVIEW_THRESHOLD);
+    let source = dir.path().join(file_name);
+    write_grid_las_in_format(&source, POINTS_ABOVE_THE_PREVIEW_THRESHOLD, format);
+    let written = las::Reader::from_path(&source).expect("read back");
+    let written_format = written.header().point_format();
+    assert_eq!(written_format.is_compressed, file_name.ends_with(".laz"));
+    assert_eq!(written_format.has_color, format == FORMAT_WITH_COLOR);
+    drop(written);
 
     let without = dir.path().join("without.copc.laz");
     convert_file::<PreviewFeed>(
