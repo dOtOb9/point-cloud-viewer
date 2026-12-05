@@ -134,7 +134,12 @@ fn parse_decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
 struct PublishedCell {
     generation: u32,
     point_count: usize,
-    readable: bool,
+}
+
+#[derive(Debug)]
+struct RetiredContent {
+    generation: u32,
+    node_bytes: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -146,10 +151,58 @@ struct PreviewCell {
     levels: Vec<u8>,
     generation: u32,
     published: Option<PublishedCell>,
+    retired: Option<RetiredContent>,
     changed: bool,
 }
 
 impl PreviewCell {
+    fn node_bytes(&self, point_count: usize, has_color: bool) -> Result<Vec<u8>, PreviewReadError> {
+        let count = u32::try_from(point_count)
+            .map_err(|_| PreviewReadError::Internal(format!("too many points: {point_count}")))?;
+        let mut bytes = encode_node(&[], self.origin, has_color).bytes;
+        bytes[NODE_POINT_COUNT_OFFSET..NODE_POINT_COUNT_OFFSET + 4]
+            .copy_from_slice(&count.to_le_bytes());
+        bytes.extend_from_slice(&self.records[..point_count * POINT_STRIDE]);
+        Ok(bytes)
+    }
+
+    fn published_content(
+        &self,
+        generation: u32,
+        has_color: bool,
+    ) -> Result<Vec<u8>, PreviewReadError> {
+        if let Some(retired) = self.retired.as_ref().filter(|r| r.generation == generation) {
+            return Ok(retired.node_bytes.clone());
+        }
+        match self.published {
+            Some(p) if p.generation == generation && self.retired.is_none() => {
+                self.node_bytes(p.point_count, has_color)
+            }
+            _ => Err(PreviewReadError::Gone),
+        }
+    }
+
+    fn retire_published_content(&mut self, has_color: bool) {
+        let Some(published) = self.published else {
+            return;
+        };
+        if self.retired.is_some() {
+            return;
+        }
+        if let Ok(node_bytes) = self.node_bytes(published.point_count, has_color) {
+            self.retired = Some(RetiredContent {
+                generation: published.generation,
+                node_bytes,
+            });
+        }
+    }
+
+    fn retained_bytes(&self) -> usize {
+        self.records.capacity()
+            + self.levels.capacity()
+            + self.retired.as_ref().map_or(0, |r| r.node_bytes.capacity())
+    }
+
     fn point_count(&self) -> usize {
         self.levels.len()
     }
@@ -169,8 +222,13 @@ impl PreviewCell {
         self.changed = true;
     }
 
-    fn keep_levels_at_least(&mut self, coarseness: u32) -> usize {
+    fn keep_levels_at_least(&mut self, coarseness: u32, has_color: bool) -> usize {
         let before = self.point_count();
+        let removes_any = self.levels.iter().any(|&l| u32::from(l) < coarseness);
+        if !removes_any {
+            return 0;
+        }
+        self.retire_published_content(has_color);
         let mut kept = 0;
         for i in 0..before {
             if u32::from(self.levels[i]) < coarseness {
@@ -187,14 +245,10 @@ impl PreviewCell {
         }
         self.levels.truncate(kept);
         self.records.truncate(kept * POINT_STRIDE);
-        let removed = before - kept;
-        if removed > 0 {
-            self.changed = true;
-            if let Some(published) = self.published.as_mut() {
-                published.readable = false;
-            }
-        }
-        removed
+        self.levels.shrink_to_fit();
+        self.records.shrink_to_fit();
+        self.changed = true;
+        before - kept
     }
 }
 
@@ -242,6 +296,10 @@ impl PreviewStore {
         self.stored_points
     }
 
+    pub fn retained_bytes(&self) -> usize {
+        self.cells.iter().map(PreviewCell::retained_bytes).sum()
+    }
+
     pub fn has_changes(&self) -> bool {
         self.cells.iter().any(|cell| cell.changed)
     }
@@ -279,10 +337,11 @@ impl PreviewStore {
     fn coarsen(&mut self) {
         self.coarseness += 1;
         let coarseness = self.coarseness;
+        let has_color = self.source.has_color;
         let removed: usize = self
             .cells
             .iter_mut()
-            .map(|cell| cell.keep_levels_at_least(coarseness))
+            .map(|cell| cell.keep_levels_at_least(coarseness, has_color))
             .sum();
         self.stored_points -= removed as u64;
     }
@@ -299,6 +358,7 @@ impl PreviewStore {
             cell.changed = false;
             let (ix, iy) = (i % PREVIEW_GRID_SIDE, i / PREVIEW_GRID_SIDE);
             let previous = cell.published.take();
+            cell.retired = None;
             if cell.point_count() == 0 {
                 continue;
             }
@@ -313,7 +373,6 @@ impl PreviewStore {
             cell.published = Some(PublishedCell {
                 generation: cell.generation,
                 point_count: cell.point_count(),
-                readable: true,
             });
         }
         Some(PreviewUpdate {
@@ -344,17 +403,7 @@ impl PreviewStore {
     pub fn read_node(&self, key: &str) -> Result<Vec<u8>, PreviewReadError> {
         let (ix, iy, generation) = parse_generation_key(key)?;
         let cell = &self.cells[iy * PREVIEW_GRID_SIDE + ix];
-        let published = match cell.published {
-            Some(p) if p.generation == generation && p.readable => p,
-            _ => return Err(PreviewReadError::Gone),
-        };
-        let point_count = u32::try_from(published.point_count)
-            .map_err(|_| PreviewReadError::Internal(format!("too many points in {key}")))?;
-        let mut bytes = encode_node(&[], cell.origin, self.source.has_color).bytes;
-        bytes[NODE_POINT_COUNT_OFFSET..NODE_POINT_COUNT_OFFSET + 4]
-            .copy_from_slice(&point_count.to_le_bytes());
-        bytes.extend_from_slice(&cell.records[..published.point_count * POINT_STRIDE]);
-        Ok(bytes)
+        cell.published_content(generation, self.source.has_color)
     }
 
     fn cell_index_of(&self, position: [f64; 3]) -> usize {
@@ -432,6 +481,7 @@ fn new_cell(source: &PreviewSource, ix: usize, iy: usize) -> PreviewCell {
         levels: Vec::new(),
         generation: 0,
         published: None,
+        retired: None,
         changed: false,
     }
 }

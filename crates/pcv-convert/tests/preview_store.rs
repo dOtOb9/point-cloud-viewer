@@ -11,6 +11,7 @@ use pcv_core::{encode_node, NodePoint, HEADER_BYTES, POINT_STRIDE};
 
 const SIDE: f64 = 160.0;
 const CELL: f64 = SIDE / PREVIEW_GRID_SIDE as f64;
+const RETAINED_BYTES_PER_CAPPED_POINT: usize = 3 * (POINT_STRIDE + 1) + 2 * HEADER_BYTES;
 
 fn source(total_points: u64, has_color: bool) -> PreviewSource {
     PreviewSource {
@@ -131,6 +132,12 @@ fn never_holds_more_points_than_the_cap_however_many_points_come_in() {
             store.stored_points()
         );
         peak = peak.max(store.stored_points());
+        store.publish();
+        assert!(
+            store.retained_bytes() <= RETAINED_BYTES_PER_CAPPED_POINT * cap as usize,
+            "retained {} bytes for a cap of {cap}",
+            store.retained_bytes()
+        );
     }
     assert!(store.coarseness() > initial_coarseness(1_100_000, cap));
     assert!(
@@ -251,7 +258,7 @@ fn a_published_key_keeps_its_content_until_it_is_replaced_and_is_gone_after() {
 }
 
 #[test]
-fn coarsening_gives_the_thinned_cells_new_keys_and_retires_the_old_content() {
+fn coarsening_gives_the_thinned_cells_new_keys_and_keeps_the_sent_content_until_the_next_update() {
     let cap = 400;
     let mut store = PreviewStore::new(source(1_100_000, false), cap).expect("store");
     let k = store.coarseness();
@@ -261,7 +268,7 @@ fn coarsening_gives_the_thinned_cells_new_keys_and_retires_the_old_content() {
         .collect();
     store.add(&left);
     store.publish();
-    assert!(store.read_node("cell-1-1@g1").is_ok());
+    let sent = store.read_node("cell-1-1@g1").expect("g1");
 
     let right: Vec<_> = kept_indices(1_000_000, 300, k)
         .into_iter()
@@ -270,9 +277,10 @@ fn coarsening_gives_the_thinned_cells_new_keys_and_retires_the_old_content() {
     store.add(&right);
     assert!(store.coarseness() > k);
     assert!(store.stored_points() <= cap);
-    assert_eq!(store.read_node("cell-1-1@g1"), Err(PreviewReadError::Gone));
+    assert_eq!(store.read_node("cell-1-1@g1"), Ok(sent));
 
     let update = store.publish().expect("update");
+    assert_eq!(store.read_node("cell-1-1@g1"), Err(PreviewReadError::Gone));
     assert!(update.replacements.contains(&PreviewReplacement {
         old_key: "cell-1-1@g1".into(),
         new_key: "cell-1-1@g2".into()
