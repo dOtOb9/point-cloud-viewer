@@ -12,7 +12,9 @@ import {
   mutationsOfLine,
   OWNER_FILE,
   removeScratchCopy,
+  OWNERLESS_COPY_MIN_AGE_MS,
   scratchCopiesToRemove,
+  unsafeScratchRootReason,
 } from "./wiring-mutations.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./wiring-mutations.mjs", import.meta.url));
@@ -227,17 +229,75 @@ describe("wiring-mutations never leaves a mutation in the working tree (PF-1a-RP
 });
 
 describe("scratchCopiesToRemove", () => {
-  it("removes copies whose run is gone or that have no owner, and keeps the ones whose run is alive", () => {
-    const entries = [
-      { path: "a", owner: { pid: 1 } },
-      { path: "b", owner: { pid: 2 } },
-      { path: "c", owner: null },
-    ];
+  const NOW = 1_000_000_000;
+  const entry = (name, owner, ageMs = 0, isDirectory = true) => ({
+    name,
+    path: `root/${name}`,
+    isDirectory,
+    owner,
+    modifiedMs: NOW - ageMs,
+  });
 
-    expect(scratchCopiesToRemove(entries, (pid) => pid === 2)).toEqual(["a", "c"]);
+  it("removes its copies whose run is gone, and keeps the ones whose run is alive", () => {
+    const entries = [entry("run-a", { pid: 1 }), entry("run-b", { pid: 2 })];
+
+    expect(scratchCopiesToRemove(entries, (pid) => pid === 2, NOW)).toEqual(["root/run-a"]);
+  });
+
+  it("looks only at folders named run-* (PF-1a-PR audit R1 F-1)", () => {
+    const entries = [entry("src", null, OWNERLESS_COPY_MIN_AGE_MS * 10), entry(".git", null, OWNERLESS_COPY_MIN_AGE_MS * 10), entry("run-file", null, OWNERLESS_COPY_MIN_AGE_MS * 10, false)];
+
+    expect(scratchCopiesToRemove(entries, () => false, NOW)).toEqual([]);
+  });
+
+  it("keeps a run-* folder without an owner file while it may still be being made, and removes it once it is old", () => {
+    const entries = [entry("run-new", null, OWNERLESS_COPY_MIN_AGE_MS - 1), entry("run-old", null, OWNERLESS_COPY_MIN_AGE_MS)];
+
+    expect(scratchCopiesToRemove(entries, () => false, NOW)).toEqual(["root/run-old"]);
   });
 
   it("sees this process as alive", () => {
     expect(isProcessAlive(process.pid)).toBe(true);
   });
+});
+
+describe("unsafeScratchRootReason (PF-1a-PR audit R1 F-1)", () => {
+  const repo = join(tmpdir(), "some-repo");
+
+  it.each([
+    ["the repository itself", repo, false],
+    ["a folder inside the repository", join(repo, "scratch"), false],
+    ["a folder above the repository", tmpdir(), false],
+    ["a folder that holds a .git", join(tmpdir(), "other-repo"), true],
+  ])("refuses %s", (_what, scratchRoot, hasGitEntry) => {
+    expect(unsafeScratchRootReason(scratchRoot, repo, hasGitEntry)).not.toBeNull();
+  });
+
+  it("accepts the default scratch root and a sibling folder", () => {
+    expect(unsafeScratchRootReason(join(tmpdir(), "pcv-wiring-mutations"), repo, false)).toBeNull();
+    expect(unsafeScratchRootReason(join(tmpdir(), "some-repo-scratch"), repo, false)).toBeNull();
+  });
+
+  it("refuses the repository written with another letter case on Windows", () => {
+    if (process.platform !== "win32") return;
+    expect(unsafeScratchRootReason(repo.toUpperCase(), repo, false)).not.toBeNull();
+  });
+
+  it("refuses --scratch-root . before it removes anything, and the working tree stays", async () => {
+    const { dir, cleanUp } = fixtureRepo();
+    try {
+      mkdirSync(join(dir, "run-looks-like-a-copy"));
+      writeFileSync(join(dir, "run-looks-like-a-copy", "keep-me.txt"), "x");
+
+      const { out, code } = await startScript(dir, ".", "node -e 0").ended;
+
+      expect(code).toBe(2);
+      expect(out).toContain("refusing --scratch-root");
+      expect(existsSync(join(dir, "run-looks-like-a-copy", "keep-me.txt"))).toBe(true);
+      expect(readFileSync(join(dir, "a.ts"), "utf8")).toBe(WORKING_TEXT);
+      expect(existsSync(join(dir, "node_modules", MODULES_MARKER))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 60_000);
 });

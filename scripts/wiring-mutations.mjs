@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DECLARATION_ONLY =
@@ -72,8 +72,32 @@ export function isProcessAlive(pid) {
   }
 }
 
-export function scratchCopiesToRemove(entries, isAlive) {
-  return entries.filter((entry) => entry.owner === null || !isAlive(entry.owner.pid)).map((entry) => entry.path);
+export const SCRATCH_COPY_PREFIX = "run-";
+export const OWNERLESS_COPY_MIN_AGE_MS = 10 * 60 * 1000;
+
+export function scratchCopiesToRemove(entries, isAlive, nowMs) {
+  return entries
+    .filter((entry) => entry.isDirectory && entry.name.startsWith(SCRATCH_COPY_PREFIX))
+    .filter((entry) => (entry.owner === null ? nowMs - entry.modifiedMs >= OWNERLESS_COPY_MIN_AGE_MS : !isAlive(entry.owner.pid)))
+    .map((entry) => entry.path);
+}
+
+function samePathKey(path) {
+  const normalized = resolve(path).replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+function isSameOrInside(path, ancestor) {
+  const p = samePathKey(path);
+  const a = samePathKey(ancestor);
+  return p === a || p.startsWith(a + sep);
+}
+
+export function unsafeScratchRootReason(scratchRoot, repoRoot, hasGitEntry) {
+  if (isSameOrInside(scratchRoot, repoRoot)) return "it is the repository or inside it";
+  if (isSameOrInside(repoRoot, scratchRoot)) return "the repository is inside it";
+  if (hasGitEntry) return "it holds a .git";
+  return null;
 }
 
 const USAGE = `usage: node scripts/wiring-mutations.mjs <base-ref> <source file…> [--tests <vitest filter…>] [--command <test command>] [--scratch-root <dir>]
@@ -88,8 +112,9 @@ why the mutation does not change the behavior.
 The mutations are made in a scratch copy, never in your working tree: a plain folder under <dir>
 (default: the temp folder's pcv-wiring-mutations) with the tracked and untracked, not ignored files of the working
 tree copied in and node_modules linked as a junction. It is not a git worktree. The copy holds ${OWNER_FILE}
-with the pid of its run; at the start, copies whose run is no longer alive are removed (the link first, then the
-folder, never following the link). After the last mutation the tests run once more without mutations; if they fail,
+with the pid of its run; at the start, only folders named ${SCRATCH_COPY_PREFIX}* whose run is no longer alive
+(or, without an owner file, older than 10 minutes) are removed (the link first, then the folder, never following
+the link). A <dir> that is the repository, inside it, above it or holds a .git is refused (exit 2). After the last mutation the tests run once more without mutations; if they fail,
 the result is not trusted and the exit code is 2.
 A run takes minutes: start it in the background. On Windows, start it from C:\\ with a capital drive letter (vitest).`;
 
@@ -137,11 +162,11 @@ function readOwner(path) {
 
 function removeLeftScratchCopies(scratchRoot) {
   if (!existsSync(scratchRoot)) return;
-  const entries = readdirSync(scratchRoot).map((name) => {
-    const path = join(scratchRoot, name);
-    return { path, owner: readOwner(path) };
+  const entries = readdirSync(scratchRoot, { withFileTypes: true }).map((dirent) => {
+    const path = join(scratchRoot, dirent.name);
+    return { name: dirent.name, path, isDirectory: dirent.isDirectory(), owner: readOwner(path), modifiedMs: statSync(path).mtimeMs };
   });
-  for (const path of scratchCopiesToRemove(entries, isProcessAlive)) {
+  for (const path of scratchCopiesToRemove(entries, isProcessAlive, Date.now())) {
     try {
       removeScratchCopy(path);
       console.log(`removed the scratch copy a stopped run left: ${path}`);
@@ -158,7 +183,7 @@ function filesOf(repoRoot) {
 
 function makeScratchCopy(repoRoot, scratchRoot) {
   mkdirSync(scratchRoot, { recursive: true });
-  const path = mkdtempSync(join(scratchRoot, "run-"));
+  const path = mkdtempSync(join(scratchRoot, SCRATCH_COPY_PREFIX));
   writeFileSync(join(path, OWNER_FILE), JSON.stringify({ pid: process.pid, repoRoot }));
   for (const file of filesOf(repoRoot)) {
     const from = join(repoRoot, file);
@@ -228,6 +253,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [baseRef, ...files] = testsAt >= 0 ? args.slice(0, testsAt) : args;
   const command = customCommand ?? ["npx", "vitest", "run", ...tests].join(" ");
   const repoRoot = withUpperCaseDriveLetter(resolve(git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim()));
+  const unsafe = unsafeScratchRootReason(scratchRoot, repoRoot, existsSync(join(scratchRoot, ".git")));
+  if (unsafe !== null) {
+    console.error(`refusing --scratch-root ${scratchRoot}: ${unsafe}`);
+    process.exit(2);
+  }
   removeLeftScratchCopies(scratchRoot);
   const scratch = withUpperCaseDriveLetter(makeScratchCopy(repoRoot, scratchRoot));
   let exitCode = 2;
