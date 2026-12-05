@@ -7,6 +7,7 @@ use std::sync::Arc;
 use copc_core::{CancelCheck, LasPointRecord, StreamingLayout};
 use copc_writer::{write_streaming_with_cancel_and_timings, CopcWriterParams};
 
+use crate::preview::{preview_source_of_las_header, NoPreview, PreviewSink};
 use crate::stage_timings::ConversionStageTimings;
 use crate::write_metadata::copc_write_metadata_from_source_header;
 
@@ -33,17 +34,18 @@ pub struct ReadProgress {
     pub total_points: u64,
 }
 
-struct BatchedLasPoints<F: FnMut(ReadProgress)> {
+struct BatchedLasPoints<F: FnMut(ReadProgress), P: PreviewSink> {
     reader: las::Reader,
     point_data: las::PointData,
     batch: VecDeque<las::Result<las::Point>>,
     points_read: u64,
     total_points: u64,
     on_progress: F,
+    preview: P,
     exhausted: bool,
 }
 
-impl<F: FnMut(ReadProgress)> Iterator for BatchedLasPoints<F> {
+impl<F: FnMut(ReadProgress), P: PreviewSink> Iterator for BatchedLasPoints<F, P> {
     type Item = copc_core::Result<LasPointRecord>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -58,15 +60,21 @@ impl<F: FnMut(ReadProgress)> Iterator for BatchedLasPoints<F> {
                         total_points: self.total_points,
                     });
                 }
+                let index = self.points_read - 1;
                 return Some(
                     result
-                        .map(|point| LasPointRecord::from_las_point(&point))
+                        .map(|point| {
+                            let record = LasPointRecord::from_las_point(&point);
+                            self.preview.accept(index, &record);
+                            record
+                        })
                         .map_err(|e| copc_core::Error::Las(e.to_string())),
                 );
             }
             if self.exhausted {
                 return None;
             }
+            self.preview.end_of_batch();
             match self
                 .reader
                 .fill_points(READ_BATCH_SIZE, &mut self.point_data)
@@ -124,6 +132,34 @@ where
     R: Read + Seek + Send + Sync + 'static,
     F: FnMut(ReadProgress),
 {
+    convert_and_timings_with_preview(
+        source,
+        output,
+        spill_dir,
+        params,
+        cancel,
+        on_progress,
+        NoPreview,
+        timings,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn convert_and_timings_with_preview<R, F, P>(
+    source: R,
+    output: &Path,
+    spill_dir: &Path,
+    params: &CopcWriterParams,
+    cancel: &(dyn CancelCheck + Sync),
+    on_progress: F,
+    mut preview: P,
+    timings: &mut ConversionStageTimings,
+) -> copc_core::Result<()>
+where
+    R: Read + Seek + Send + Sync + 'static,
+    F: FnMut(ReadProgress),
+    P: PreviewSink,
+{
     let las_reader = las::Reader::new(source).map_err(|e| copc_core::Error::Las(e.to_string()))?;
     let layout = StreamingLayout::from_las_header(las_reader.header());
     let metadata = copc_write_metadata_from_source_header(las_reader.header());
@@ -131,6 +167,7 @@ where
     let point_data = las::PointDataBuilder::new()
         .for_header(las_reader.header())
         .build();
+    preview.begin(&preview_source_of_las_header(las_reader.header()));
 
     let points = BatchedLasPoints {
         reader: las_reader,
@@ -139,6 +176,7 @@ where
         points_read: 0,
         total_points,
         on_progress,
+        preview,
         exhausted: false,
     };
 
