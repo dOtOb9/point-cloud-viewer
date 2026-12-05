@@ -91,10 +91,19 @@ impl PreviewState {
 
     fn register(&self, conversion_id: u64, channel: Arc<PreviewChannel>) -> Result<(), String> {
         let mut entries = self.entries()?;
-        let ended_count = entries.iter().filter(|e| e.ended).count();
-        let mut to_drop = ended_count.saturating_sub(MAX_ENDED_PREVIEWS_HELD);
+        let ended_with_points = entries
+            .iter()
+            .filter(|e| e.ended && e.channel.holds_store())
+            .count();
+        let mut to_drop = ended_with_points.saturating_sub(MAX_ENDED_PREVIEWS_HELD);
         entries.retain(|entry| {
-            if entry.ended && to_drop > 0 {
+            if !entry.ended {
+                return true;
+            }
+            if !entry.channel.holds_store() {
+                return false;
+            }
+            if to_drop > 0 {
                 to_drop -= 1;
                 entry.channel.discard();
                 return false;
@@ -167,8 +176,11 @@ impl PreviewSession {
         emit: impl FnMut(PreviewEvent) + Send + 'static,
     ) -> Result<PreviewSession, String> {
         let channel = PreviewChannel::new(cancel);
-        state.register(conversion_id, channel.clone())?;
         let publisher = spawn_publisher(channel.clone(), conversion_id, emit)?;
+        if let Err(e) = state.register(conversion_id, channel.clone()) {
+            channel.close();
+            return Err(e);
+        }
         Ok(PreviewSession {
             conversion_id,
             channel,
@@ -415,6 +427,30 @@ mod tests {
         let (running, _) = session_with_points(&state, 4, not_cancelled());
 
         assert_eq!(state.held_conversion_ids(), vec![3, 4]);
+        drop(running);
+    }
+
+    #[test]
+    fn a_conversion_without_a_preview_does_not_push_out_the_preview_still_held() {
+        let state = PreviewState::default();
+        let (large, events) = session_with_points(&state, 1, not_cancelled());
+        let event = events.recv_timeout(WAIT_LIMIT).expect("event");
+        large.finish();
+        for small_id in 2..=3 {
+            let small =
+                PreviewSession::start(&state, small_id, not_cancelled(), |_| {}).expect("start");
+            let mut feed = small.feed();
+            feed.begin(&PreviewSource {
+                total_points: 1_000,
+                ..source()
+            });
+            feed.end_of_batch();
+            small.finish();
+        }
+        let (running, _) = session_with_points(&state, 4, not_cancelled());
+
+        assert_eq!(state.held_conversion_ids(), vec![1, 4]);
+        assert!(state.read_node(1, &first_key(&event)).is_ok());
         drop(running);
     }
 

@@ -79,6 +79,10 @@ impl PreviewChannel {
         self.wake.notify_all();
     }
 
+    pub fn holds_store(&self) -> bool {
+        self.lock().is_some_and(|slot| slot.store.is_some())
+    }
+
     pub fn stored_points(&self) -> u64 {
         self.lock()
             .and_then(|slot| slot.store.as_ref().map(PreviewStore::stored_points))
