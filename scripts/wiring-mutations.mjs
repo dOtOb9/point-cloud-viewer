@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DECLARATION_ONLY =
@@ -73,17 +73,43 @@ export function isProcessAlive(pid) {
 }
 
 export const SCRATCH_COPY_PREFIX = "run-";
-export const OWNERLESS_COPY_MIN_AGE_MS = 10 * 60 * 1000;
+function isRunFolder(entry) {
+  return entry.isDirectory && entry.name.startsWith(SCRATCH_COPY_PREFIX);
+}
 
-export function scratchCopiesToRemove(entries, isAlive, nowMs) {
+function isOwnerRecord(owner) {
+  return owner !== null && typeof owner === "object" && Number.isInteger(owner.pid) && typeof owner.repoRoot === "string";
+}
+
+export function scratchCopiesToRemove(entries, isAlive, repoRoot) {
   return entries
-    .filter((entry) => entry.isDirectory && entry.name.startsWith(SCRATCH_COPY_PREFIX))
-    .filter((entry) => (entry.owner === null ? nowMs - entry.modifiedMs >= OWNERLESS_COPY_MIN_AGE_MS : !isAlive(entry.owner.pid)))
+    .filter(isRunFolder)
+    .filter((entry) => isOwnerRecord(entry.owner))
+    .filter((entry) => samePathKey(entry.owner.repoRoot) === samePathKey(repoRoot))
+    .filter((entry) => !isAlive(entry.owner.pid))
     .map((entry) => entry.path);
 }
 
+export function runFoldersWithoutOwner(entries) {
+  return entries
+    .filter(isRunFolder)
+    .filter((entry) => !isOwnerRecord(entry.owner))
+    .map((entry) => entry.path);
+}
+
+function realPathOfNearestExisting(path) {
+  const absolute = resolve(path);
+  let existing = absolute;
+  while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing);
+  try {
+    return join(realpathSync.native(existing), relative(existing, absolute));
+  } catch {
+    return absolute;
+  }
+}
+
 function samePathKey(path) {
-  const normalized = resolve(path).replace(/[\\/]+$/, "");
+  const normalized = realPathOfNearestExisting(path).replace(/[\\/]+$/, "");
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
@@ -112,10 +138,12 @@ why the mutation does not change the behavior.
 The mutations are made in a scratch copy, never in your working tree: a plain folder under <dir>
 (default: the temp folder's pcv-wiring-mutations) with the tracked and untracked, not ignored files of the working
 tree copied in and node_modules linked as a junction. It is not a git worktree. The copy holds ${OWNER_FILE}
-with the pid of its run; at the start, only folders named ${SCRATCH_COPY_PREFIX}* whose run is no longer alive
-(or, without an owner file, older than 10 minutes) are removed (the link first, then the folder, never following
-the link). A <dir> that is the repository, inside it, above it or holds a .git is refused (exit 2). After the last mutation the tests run once more without mutations; if they fail,
-the result is not trusted and the exit code is 2.
+with the pid and the repository of its run. At the start, a folder is removed only when it is named
+${SCRATCH_COPY_PREFIX}*, holds that owner file, the owner file names this repository and its pid is no longer alive
+(the link first, then the folder, never following the link). A ${SCRATCH_COPY_PREFIX}* folder without the owner file is only
+reported, never removed, however old. A <dir> that is the repository, inside it, above it or holds a .git is
+refused (exit 2); links are followed before comparing. After the last mutation the tests run once more without
+mutations; if they fail, the result is not trusted and the exit code is 2.
 A run takes minutes: start it in the background. On Windows, start it from C:\\ with a capital drive letter (vitest).`;
 
 function git(cwd, args) {
@@ -160,13 +188,16 @@ function readOwner(path) {
   }
 }
 
-function removeLeftScratchCopies(scratchRoot) {
+function removeLeftScratchCopies(scratchRoot, repoRoot) {
   if (!existsSync(scratchRoot)) return;
   const entries = readdirSync(scratchRoot, { withFileTypes: true }).map((dirent) => {
     const path = join(scratchRoot, dirent.name);
-    return { name: dirent.name, path, isDirectory: dirent.isDirectory(), owner: readOwner(path), modifiedMs: statSync(path).mtimeMs };
+    return { name: dirent.name, path, isDirectory: dirent.isDirectory(), owner: dirent.isDirectory() ? readOwner(path) : null };
   });
-  for (const path of scratchCopiesToRemove(entries, isProcessAlive, Date.now())) {
+  for (const path of runFoldersWithoutOwner(entries)) {
+    console.log(`left as it is, a ${SCRATCH_COPY_PREFIX}* folder without ${OWNER_FILE} (not made by this script, or by a run killed at once): ${path}`);
+  }
+  for (const path of scratchCopiesToRemove(entries, isProcessAlive, repoRoot)) {
     try {
       removeScratchCopy(path);
       console.log(`removed the scratch copy a stopped run left: ${path}`);
@@ -258,7 +289,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.error(`refusing --scratch-root ${scratchRoot}: ${unsafe}`);
     process.exit(2);
   }
-  removeLeftScratchCopies(scratchRoot);
+  removeLeftScratchCopies(scratchRoot, repoRoot);
   const scratch = withUpperCaseDriveLetter(makeScratchCopy(repoRoot, scratchRoot));
   let exitCode = 2;
   try {

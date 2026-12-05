@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import {
   mutationsOfLine,
   OWNER_FILE,
   removeScratchCopy,
-  OWNERLESS_COPY_MIN_AGE_MS,
+  runFoldersWithoutOwner,
   scratchCopiesToRemove,
   unsafeScratchRootReason,
 } from "./wiring-mutations.mjs";
@@ -229,31 +229,34 @@ describe("wiring-mutations never leaves a mutation in the working tree (PF-1a-RP
 });
 
 describe("scratchCopiesToRemove", () => {
-  const NOW = 1_000_000_000;
-  const entry = (name, owner, ageMs = 0, isDirectory = true) => ({
-    name,
-    path: `root/${name}`,
-    isDirectory,
-    owner,
-    modifiedMs: NOW - ageMs,
-  });
+  const REPO = join(tmpdir(), "some-repo");
+  const OTHER_REPO = join(tmpdir(), "other-repo");
+  const entry = (name, owner, isDirectory = true) => ({ name, path: `root/${name}`, isDirectory, owner });
+  const ownedBy = (pid, repoRoot = REPO) => ({ pid, repoRoot });
 
   it("removes its copies whose run is gone, and keeps the ones whose run is alive", () => {
-    const entries = [entry("run-a", { pid: 1 }), entry("run-b", { pid: 2 })];
+    const entries = [entry("run-a", ownedBy(1)), entry("run-b", ownedBy(2))];
 
-    expect(scratchCopiesToRemove(entries, (pid) => pid === 2, NOW)).toEqual(["root/run-a"]);
+    expect(scratchCopiesToRemove(entries, (pid) => pid === 2, REPO)).toEqual(["root/run-a"]);
   });
 
   it("looks only at folders named run-* (PF-1a-PR audit R1 F-1)", () => {
-    const entries = [entry("src", null, OWNERLESS_COPY_MIN_AGE_MS * 10), entry(".git", null, OWNERLESS_COPY_MIN_AGE_MS * 10), entry("run-file", null, OWNERLESS_COPY_MIN_AGE_MS * 10, false)];
+    const entries = [entry("src", ownedBy(1)), entry(".git", ownedBy(1)), entry("run-file", ownedBy(1), false)];
 
-    expect(scratchCopiesToRemove(entries, () => false, NOW)).toEqual([]);
+    expect(scratchCopiesToRemove(entries, () => false, REPO)).toEqual([]);
   });
 
-  it("keeps a run-* folder without an owner file while it may still be being made, and removes it once it is old", () => {
-    const entries = [entry("run-new", null, OWNERLESS_COPY_MIN_AGE_MS - 1), entry("run-old", null, OWNERLESS_COPY_MIN_AGE_MS)];
+  it("never removes a run-* folder without an owner file, however old, and only reports it (PF-1a-PR audit R2 F-5)", () => {
+    const entries = [entry("run-2026-11-30", null), entry("run-broken-owner", { pid: "x" }), entry("run-a", ownedBy(1))];
 
-    expect(scratchCopiesToRemove(entries, () => false, NOW)).toEqual(["root/run-old"]);
+    expect(scratchCopiesToRemove(entries, () => false, REPO)).toEqual(["root/run-a"]);
+    expect(runFoldersWithoutOwner(entries)).toEqual(["root/run-2026-11-30", "root/run-broken-owner"]);
+  });
+
+  it("keeps a dead run's copy that another repository made (PF-1a-PR audit R2 F-5)", () => {
+    const entries = [entry("run-mine", ownedBy(1)), entry("run-theirs", ownedBy(1, OTHER_REPO))];
+
+    expect(scratchCopiesToRemove(entries, () => false, REPO)).toEqual(["root/run-mine"]);
   });
 
   it("sees this process as alive", () => {
@@ -276,6 +279,25 @@ describe("unsafeScratchRootReason (PF-1a-PR audit R1 F-1)", () => {
   it("accepts the default scratch root and a sibling folder", () => {
     expect(unsafeScratchRootReason(join(tmpdir(), "pcv-wiring-mutations"), repo, false)).toBeNull();
     expect(unsafeScratchRootReason(join(tmpdir(), "some-repo-scratch"), repo, false)).toBeNull();
+  });
+
+  it("refuses a link that points to the repository or to a folder above it (PF-1a-PR audit R2 F-6)", () => {
+    const base = mkdtempSync(join(tmpdir(), "pcv-wiring-links-"));
+    try {
+      const realRepo = join(base, "parent", "repo");
+      mkdirSync(join(realRepo, "src"), { recursive: true });
+      const toRepo = join(base, "link-to-repo");
+      const toParent = join(base, "link-to-parent");
+      symlinkSync(realRepo, toRepo, "junction");
+      symlinkSync(join(base, "parent"), toParent, "junction");
+
+      expect(unsafeScratchRootReason(join(toRepo, "src"), realRepo, false)).not.toBeNull();
+      expect(unsafeScratchRootReason(toParent, realRepo, false)).not.toBeNull();
+      expect(unsafeScratchRootReason(join(base, "elsewhere"), realRepo, false)).toBeNull();
+    } finally {
+      for (const link of ["link-to-repo", "link-to-parent"]) unlinkSync(join(base, link));
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it("refuses the repository written with another letter case on Windows", () => {
