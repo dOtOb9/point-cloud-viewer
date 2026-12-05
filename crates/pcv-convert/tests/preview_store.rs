@@ -11,7 +11,12 @@ use pcv_core::{encode_node, NodePoint, HEADER_BYTES, POINT_STRIDE};
 
 const SIDE: f64 = 160.0;
 const CELL: f64 = SIDE / PREVIEW_GRID_SIDE as f64;
-const RETAINED_BYTES_PER_CAPPED_POINT: usize = 3 * (POINT_STRIDE + 1) + 2 * HEADER_BYTES;
+const RETAINED_BYTES_PER_CAPPED_POINT: usize = 3 * (POINT_STRIDE + 1);
+
+fn retained_bytes_limit(cap: u64) -> usize {
+    RETAINED_BYTES_PER_CAPPED_POINT * cap as usize
+        + PREVIEW_GRID_SIDE * PREVIEW_GRID_SIDE * HEADER_BYTES
+}
 
 fn source(total_points: u64, has_color: bool) -> PreviewSource {
     PreviewSource {
@@ -132,10 +137,15 @@ fn never_holds_more_points_than_the_cap_however_many_points_come_in() {
             store.stored_points()
         );
         peak = peak.max(store.stored_points());
+        assert!(
+            store.retained_bytes() <= retained_bytes_limit(cap),
+            "retained {} bytes right after adding, for a cap of {cap}",
+            store.retained_bytes()
+        );
         store.publish();
         assert!(
-            store.retained_bytes() <= RETAINED_BYTES_PER_CAPPED_POINT * cap as usize,
-            "retained {} bytes for a cap of {cap}",
+            store.retained_bytes() <= retained_bytes_limit(cap),
+            "retained {} bytes after sending, for a cap of {cap}",
             store.retained_bytes()
         );
     }

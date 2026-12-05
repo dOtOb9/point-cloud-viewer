@@ -277,6 +277,7 @@ mod tests {
     use std::time::Duration;
 
     const WAIT_LIMIT: Duration = Duration::from_secs(5);
+    const FINISH_TIME_LIMIT: Duration = Duration::from_millis(100);
 
     fn source() -> PreviewSource {
         PreviewSource {
@@ -428,6 +429,32 @@ mod tests {
 
         assert_eq!(state.held_conversion_ids(), vec![3, 4]);
         drop(running);
+    }
+
+    #[test]
+    fn finishing_right_after_an_update_sends_the_last_changes_without_waiting_for_the_interval() {
+        let state = PreviewState::default();
+        let (session, events) = session_with_points(&state, 1, not_cancelled());
+        events.recv_timeout(WAIT_LIMIT).expect("first event");
+        let mut feed = session.feed();
+        feed.begin(&source());
+        for i in 500_000..700_000 {
+            feed.accept(i, &record(i));
+        }
+        feed.end_of_batch();
+
+        let finishing = std::time::Instant::now();
+        session.finish();
+        let held = finishing.elapsed();
+
+        assert!(
+            held < FINISH_TIME_LIMIT,
+            "finishing held the conversion for {held:?}"
+        );
+        assert!(
+            events.try_iter().count() >= 1,
+            "the last changes must be sent before finish returns"
+        );
     }
 
     #[test]
