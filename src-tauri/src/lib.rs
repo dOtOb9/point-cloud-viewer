@@ -137,9 +137,27 @@ fn handle_preview_node_request(
     let app_handle = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app_handle.state::<PreviewState>();
-        let result = state.read_node(request.conversion_id, &request.key);
+        let result = read_preview_node_catching_panic(|| {
+            state.read_node(request.conversion_id, &request.key)
+        });
         responder.respond(preview_node_response(result));
     });
+}
+
+fn read_preview_node_catching_panic(
+    read: impl FnOnce() -> Result<Vec<u8>, pcv_convert::preview::PreviewReadError>,
+) -> Result<Vec<u8>, pcv_convert::preview::PreviewReadError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        log::error!("[pcv] preview node read panicked: {message}");
+        Err(pcv_convert::preview::PreviewReadError::Internal(format!(
+            "下見のノードの読み出し中に panic が発生した: {message}"
+        )))
+    })
 }
 
 fn preview_node_response(
@@ -356,6 +374,16 @@ mod tests {
         assert_eq!(status(Err(PreviewReadError::InvalidKey("x".into()))), 400);
         assert_eq!(status(Err(PreviewReadError::Gone)), 409);
         assert_eq!(status(Err(PreviewReadError::Internal("x".into()))), 500);
+    }
+
+    #[test]
+    fn turns_a_panic_while_reading_a_preview_node_into_an_internal_error() {
+        let result = read_preview_node_catching_panic(|| panic!("broken store"));
+        assert!(matches!(
+            result,
+            Err(pcv_convert::preview::PreviewReadError::Internal(ref message)) if message.contains("broken store")
+        ));
+        assert_eq!(preview_node_response(result).status().as_u16(), 500);
     }
 
     #[test]
