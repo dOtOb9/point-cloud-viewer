@@ -343,3 +343,77 @@ queuedCountWithPrefix(prefix: string): number
 1. **同じ `key` の中身は変えない。** 中身が変わるノードは新しい `key`（例 `3-1-2-0@g5`）にする。レンダラは `key` が同じなら読み直さず、キャッシュの中身をそのまま使う
 2. **`key` は読み込み・キャッシュ・選択の唯一のキー。** `readNode` の引数、`NodeCache` のキー（レイヤーの接頭辞＋`key`）、選択の候補、`hierarchyByKey`、`handleNodeLoaded` の「今の階層にあるか」の確認は、全部 `key` で引く。`positionKey` はこれらに使わない
 3. **親子は `positionKey ?? key` の位置で決まる。** 位置が `d-x-y-z` の形なら、`parentKey` で先祖をたどってつなぐ。形が違う位置（平らなセルなど）や、先祖が階層に無いノードは根になる。同じ位置が重なったら、配列の後のものが子を持つ（`replaceLayerHierarchy` は古い世代を前に置く）
+
+## 改訂（PF-1b、2026-12-05）: 下見を受ける口・イベント・`pcv://` のパス・保管庫を捨てる時期・仮の cap
+
+PF-1b で、デスクトップの単一 LAS/LAZ の変換から下見の点を取り出し、`DataSource` まで渡す道を作った（画面に描くのは PF-1c）。本文の案と違う所と、決めたことを書く（本文は書き換えない）。
+TS の形は `src/datasource/adr-0024-preview-shape.test.ts` が、下の ts のブロックとコードを突き合わせる。
+
+### 口の形
+
+- Rust（`crates/pcv-convert/src/preview/`）:
+  - `PreviewSink`（`begin(&PreviewSource)`・`accept(index, &LasPointRecord)`・`end_of_batch()`）。`streaming.rs` の `BatchedLasPoints` が、ヘッダーを読んだ後に `begin`、点を 1 つ渡すたびに `accept`（通し番号は 0 始まりの読んだ順）、バッチを読み足す前と読み終えたときに `end_of_batch` を呼ぶ
+  - 口を受けるのは新しい `convert_and_timings_with_preview`。`convert_and_timings` は口の無い `NoPreview` で呼ぶだけで、前と同じに動く。口の有無で COPC がバイト単位で同じことを、105 万点の LAS でテストした（`crates/pcv-convert/tests/preview_conversion.rs` の `the_copc_is_byte_for_byte_the_same_with_and_without_the_preview_feed`）
+  - `PreviewFeed`（`PreviewSink` の実装）は、残す点だけを手元に最大 64Ki 点（`PREVIEW_PENDING_LIMIT`）ためて、バッチの終わりに保管庫へ入れる。保管庫は `PreviewChannel`（`Mutex` と `Condvar`）の中にあり、`pcv://` の読み出しと共有する
+  - `PreviewChannel::run_publisher` を別のスレッドで回し、変わったセルがあれば階層を作って送る。**最初の 1 回はすぐ、そのあとは 500 ms（`PREVIEW_PUBLISH_INTERVAL`）より短い間隔では送らない**。間の変化は「変わったセル」の印として畳まれ、次の 1 回にまとまる。`close` の後も、残った変化を間隔を守って 1 回送ってから止まる
+- 本文の「64Ki 点ごとのバッチ」は誤りだった。`BatchedLasPoints` は 1Mi 点（`READ_BATCH_SIZE`）ずつ読む。保管庫へ入れるのは、64Ki 点の手元の上限か、1Mi 点の読み足しのどちらか早いほう
+- 保管庫（`PreviewStore`）は、セルごとに **20 B の点のレコード（`encode_node` で作ったものからヘッダーを除いた部分）と、点ごとの間引きの段（1 B）** を持つ。読み出しのときに `encode_node(&[], …)` のヘッダーに点数を書き入れて前に付ける（形式は変えていない。`a_node_reads_as_encode_node_of_its_points_with_the_cell_corner_as_origin` が `encode_node` と同じバイト列になることを確かめる）。原点はセルの角（x・y はセルの下端、z はヘッダーの最小）
+- 間引きの段は、通し番号の `splitmix64` のハッシュの末尾の 0 の数（最大 63）。段が `k` 以上の点を残す。`k` の初期値は `ceil(log2(総点数 ÷ cap))`。点数が cap を超えたら `k+1` にして、段が `k+1` 未満の点を捨てる（入れ子）
+- 色の 8 bit・16 bit は、最初に保管庫へ入れた点で決める（どれかの成分が 255 を超えたら 16 bit。COPC の `color_depth::detect` と同じ規則を、`pcv-core` を変えずに `store.rs` に持った）。決めた後に別の深さの点が来ても変えない（COPC は根のノードの点で決めるので、まれに色の明るさが下見と COPC で違いうる。未確認）
+- ヘッダーの範囲の外の点は、端のセルに入れ、そのセルの範囲（`bounds_min`・`bounds_max`）を広げる。座標が有限でない点は捨てる。点が 0 個のセルは階層に出さない。間引きで点が 0 個になったセルは、階層から外す（`replacements` には書かない）
+- `positionKey` は `HierarchyNodeInfo` に移さず、`DataSource.ts` の新しい型 `PreviewNodeInfo`（`HierarchyNodeInfo` を広げたもの）に置いた。レンダラの `LayerHierarchyNode` とは構造が同じなので、そのまま渡せる。COPC の道は変わらない
+
+```ts
+interface PreviewNodeInfo extends HierarchyNodeInfo {
+  positionKey: string;
+}
+interface PreviewNodeReplacement {
+  oldKey: string;
+  newKey: string;
+}
+interface ConversionPreview {
+  conversionId: number;
+  totalPoints: number;
+  hasColor: boolean;
+  boundsMin: readonly [number, number, number];
+  boundsMax: readonly [number, number, number];
+  nodes: PreviewNodeInfo[];
+  replacements: PreviewNodeReplacement[];
+  readNode(key: string): Promise<ArrayBuffer>;
+  discard(): Promise<void>;
+}
+onPreview?: (preview: ConversionPreview) => void;
+```
+
+- `onPreview` は `PrepareOptions` に足した。`TauriSource` は `onPreview` があるときだけイベントを聞く。`WebSource` は読まない（PF-1d）
+- 変換の ID: `start_las_conversion`・`start_multi_las_conversion` の `Converting` は `{ kind: "converting", conversion_id }` を返す（TS は `conversionId: number | null`。Web は `null`）。変換の開始の応答より先に届いた下見は TS が持っておき、ID が分かってからその ID の分だけを順に渡す（`createPreviewRelay`）
+
+### イベント
+
+- 名前は `conversion-preview`（`src-tauri/src/conversion.rs` の `EVENT_PREVIEW`。送るのは `emit_preview` の 1 か所で、表 `EMIT_SITES` に足した）
+- 中身: `conversion_id`・`total_points`・`has_color`・`bounds_min`・`bounds_max`（ヘッダーの値）・`nodes`（今の下見の階層の全部。`key`・`position_key`・`point_count`・`bounds_min`・`bounds_max`）・`replacements`（前に送った階層からの `old_key`→`new_key`）
+- `replacements` は、前に**送った**キーから今のキーへの対だけ。送る間に何度変わっても、セルは送るときに 1 回だけ世代を上げるので、対は 1 つに畳まれる
+
+### `pcv://` のパス
+
+- 下見のノードは `preview/<変換の ID>/cell-<ix>-<iy>@g<世代>`（TS は `buildPreviewNodeRequestPath`。`convertFileSrc` が `/`・`@` を符号化したものも読む）。COPC のパス `<世代番号>/<d-x-y-z>` は最初が数なので、`preview/` で始まるパスと取り違えない（`lib.rs` の `the_copc_parser_never_takes_a_preview_path_for_a_node`）
+- 応答: 形の不正（ID が数でない・キーが `cell-<0..15>-<0..15>@g<1 以上>` でない）は 400。下見が無い・キーが今の世代でない・間引きで中身が変わった世代は 409（COPC の「古い世代」と同じ。TS は `StaleNodeRequestError` にする）。読み出しの panic は 500
+- **同じキーの中身は変えない**（PF-1a の約束 1）: セルは送った後も点が後ろに足されるだけなので、送った世代のキーは、送ったときの点数までを返す。次の世代を送った後、または間引きで点が抜けた後は、古い世代のキーは 409 になる（前の世代の中身を別に持たないため。レンダラは、まだ GPU に無い古いキーをすぐ取り消すので、困らない見込み。実機は未確認）
+
+### 保管庫を捨てる時期
+
+- 変換の ID ごとに 1 つの保管庫を、Tauri の `PreviewState`（`src-tauri/src/conversion_preview.rs`）が持つ
+- 変換が**終わっても・失敗しても・中止しても捨てない**（本文の「失敗・中止なら下見は残す」と、PF-1c が COPC へ切り替えるまで読める必要があるため）。中止したら、点の受け取りと送るのは止まる
+- 捨てるのは次のとき:
+  1. TS が `ConversionPreview.discard()`（Tauri のコマンド `discard_preview`）を呼んだとき（PF-1c が切り替えの後、または利用者が下見のレイヤーを消したときに呼ぶ）
+  2. 新しい変換を始めたとき、終わった下見のうち新しい 1 つ（`MAX_ENDED_PREVIEWS_HELD`）より古いものを捨てる（TS が `discard` を呼び忘れても、持ち続ける保管庫は「動いている変換の分＋1 つ」に限られる）
+- 変換のスレッドが panic しても、`PreviewSession` の `Drop` が送るスレッドを止め、終わった扱いにする
+
+### 仮の cap（PF-1e まで）
+
+- デスクトップの cap は固定の **400 万点**（`DESKTOP_PREVIEW_POINT_CAP`）。本文の Web の値に合わせた。保管庫は 1 点 21 B（20 B のレコード＋1 B の段）なので約 84 MB。`pointBudgetMax` の 1/2（約 1,342 万点）より小さく、平らな 16×16 の階層で全部を描いても点予算の半分に収まる
+- 本文の式（空きメモリの 4%）は PF-1e で入れる
+
+### 測ったこと（AC-6）
+
+- `beer.laz`（66,848,096 点）の計測は、タスクシート `PF-1b-desktop-preview-source.md` の記録に、コマンドと出力のまま書いた
