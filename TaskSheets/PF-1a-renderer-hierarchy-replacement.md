@@ -167,3 +167,37 @@ AC-8 は check:docs が通ることを求めるので、「依存するコード
 - nit（「元に戻すと落ちる」の件数）: R1 の記録の「今の階層に無いキーは捨てる → 2 件」は、監査役の実行では 3 件だった。R1 で自分が実行したときの出力は 2 件（"does not put a result for a key outside the current hierarchy into the cache"・"drops a late result for an old generation that was retired"）で、数え方の違いは確かめていない（未検証）。R1 の記録の文は直していない
 - nit（PF-1b で考える）: 1 つの古いキーを複数の新しいキーに対にしたとき（1:N）、最初の後継が載った時点で古いキーが消え、残りの後継のセルが一時的に空くこと。古いキーが LRU で追い出されたとき、階層に残っているので読み直されること。差し替えでグリッドが小さい階層に合わせて縮むこと（`updateGridFromVisibleLayers` は今の階層の範囲に合わせる）
 - 再発防止（PF-1a-RP）で、`scripts/wiring-mutations.mjs` を PF-1a の 6 ファイル（`point-cloud-renderer.ts`・`layer-nodes.ts`・`node-loader.ts`・`node-cache.ts`・`node-selection.ts`・`render-stats.ts`）に当てた。最初は 71 変異のうち 16 が残り、テストを足した後（`94a1bf2`）は `63 mutations, 0 survived` だった（数が減ったのは、interface のメソッドの宣言を変異させないようスクリプトを直したのと、`NodeLoader.dispose` の使われない 1 行を消したため）。その後、RP R2 で閉じ括弧だけの行を変異させないようにしたので、最新の数は `61 mutations, 0 survived`（PF-1a の PR 監査 R1 の直しの後、`9c8def6` で実行）。表は `TaskSheets/RECURRENCE.md` の「## PF-1a」
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | APPROVE | 監査役の負荷のテスト（LRU を小さくし差し替えと読み込みを 200 回まぜる、8 通り）で、二重の `destroy`・漏れ・`totalPoints` のずれは無かった。F-1 [should] `pickPoint` が `stillCached` を通すことをどのテストも確かめていない。F-2 [should] カメラが変わらないことをフレームを進めずに比べていた。F-3 [should] ADR に vitest だけを根拠に「描かれた」と書いた |
+| R2 | ループ | APPROVE | F-1〜F-3 は直った（元に戻すと足したテストが落ちる）。`replaceLayerNodes` を4つの小さな関数に分けた |
+| RP R1 | ループ | CHANGES_REQUESTED | F-RP-1 [must] 新しい `wiring-mutations.mjs` が作業ツリーのソースを書き換えて変異をかけ、途中で殺すと書き換えたソースが残った。F-RP-2 [should] 「描かれた」の検査が、スクリーンショットで本当に見た行まで落とした |
+| RP R2 | ループ | CHANGES_REQUESTED | F-RP-3 [must] 直し方の一時の git worktree が止まった実行で残り、中の `node_modules` は本物へのジャンクション。`git worktree remove --force` で片付けると git がジャンクションの先まで消す（監査役が使い捨てのリポジトリで再現）。F-RP-4 [should] 並行する実行の写しまで消した |
+| RP R3 | ループ | APPROVE | 写しを普通の一時フォルダにし、片付けはジャンクションを外してから `rmSync`。持ち主の pid を見て生きている実行の写しは消さない。最後に変異なしで走らせ直す。12 秒で止めても作業ツリー・`node_modules`・`git worktree list` は無事で、次の起動で片付いた |
+| PR R1 | PR・CI | CHANGES_REQUESTED | CI run 47102109639 は緑。今の COPC の描画が前と同じことを main のコードと照らした。F-1 [must] 誤った `--scratch-root`（例 `.`）で、作業ツリーと本物の `node_modules` を消せた（監査役の赤のテスト） |
+| PR R2 | PR・CI | CHANGES_REQUESTED | F-1〜F-4 は直った。F-5 [must] 印の無い古い `run-*`（ほかの道具の結果）を消した（赤のテスト）。差し戻しが上限を超えたので、所有者が「もう1回だけ直す」と決めた（2026-12-05） |
+| PR R3 | PR・CI | APPROVE | F-5・F-6 は直った（消すのは印があり、印のリポジトリが今のもので、印の pid が死んでいる `run-*` だけ。`--scratch-root` はリンクを解決してから拒む）。CI run 47472740367 は緑 |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件: AC-1〜AC-9 ✓（根拠は実装の記録 R1・R2）。AC-6 の平らな階層（16×16 のセル）は全部根になり、`toDraw` に入った（vitest。GPU での描画は未確認）。下見を 2 段の階層にする必要は無い
+- 実装:
+  - `src/renderer/layer-nodes.ts`（`replaceLayerNodes`・`storeLoadedNode`・`stillCached`）、`src/renderer/render-stats.ts`（`layerStatsOf`）
+  - レンダラの口 `replaceLayerHierarchy`・`getLayerStats`
+  - `NodeCache.remove`・`peek`、`NodeLoader.cancel`・`loadingCountWithPrefix`・`queuedCountWithPrefix`
+  - `LayerHierarchyNode.positionKey?`（木は `positionKey ?? key` でつなぐ）
+  - `point-cloud-renderer.ts` は 867 → 840 行
+  - ADR-0024 を所有者の判断で承認にし、末尾に「改訂（PF-1a）」とレンダラの暗黙の約束3つを書いた
+- 再発防止:
+  - `scripts/wiring-mutations.mjs`（足した行を1つずつ変異させ、どのテストも落ちない配線を出す。手で `run_in_background` で走らせる。1 回約 3 分なので CI には入れない。PF-1a の範囲で `61 mutations, 0 survived`。片付けで消すのは自分の印があり pid が死んでいる `run-*` だけ。リポジトリの中・上・`.git` を含む `--scratch-root` は拒む）
+  - `check-task-sheet.mjs` の `findUnqualifiedScreenClaims`
+  - AGENTS.md（配線を足したら変異のスクリプトを走らせる、「変わらない」はフレームを進めてから比べる、ジャンクションを含む木を `git worktree remove --force` で消さない）
+- 残件:
+  - 実 GPU（PF-1b で、下見が画面に出てから）: 差し替えの直後に点を拾ったときの WebGPU のエラー、フェードの引き継ぎの見た目、平らなセルが描かれるか
+  - 未測定: 数千ノードの差し替えの速さ（`replaceLayerNodes` と後継が載るたびの `hierarchyFieldsOf` はノード数に比例）
+  - PF-1b で決めること: `positionKey` を `HierarchyNodeInfo` に移すか、1:N の対、後継を待つ古いキーが LRU で追い出されたときの読み直し、`retirePredecessor` でグリッドが縮まないこと
+  - nit: 写しを作ってから持ち主の印を書くまでの短い間の競合（消されても安全な側）。止まった実行の写しを手で消さない（「次の起動に消させる」を AGENTS.md に一言足すとよい）
+  - 構成の負債（PLAN の F4）: `layer-rules*.test.ts` は ESLint を起こすので負荷で時間切れになる。wiring-mutations と check:all を同時に走らせると踏みやすい
