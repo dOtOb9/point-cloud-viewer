@@ -11,6 +11,7 @@ pub mod dtm;
 pub mod extract;
 pub mod merge;
 pub mod output_path;
+pub mod preview;
 pub mod raster;
 pub mod stage_timings;
 pub mod streaming;
