@@ -95,49 +95,84 @@ impl PreviewChannel {
         }
     }
 
-    pub fn run_publisher(&self, interval: Duration, mut emit: impl FnMut(PreviewUpdate)) {
+    pub fn run_publisher(
+        &self,
+        interval: Duration,
+        mut emit: impl FnMut(PreviewUpdate),
+    ) -> Duration {
         let mut last_published: Option<Instant> = None;
+        let mut publishing = Duration::ZERO;
         let Some(mut slot) = self.lock() else {
-            return;
+            return publishing;
         };
         loop {
-            if self.is_cancelled() {
-                return;
-            }
-            let has_changes = slot.store.as_ref().is_some_and(PreviewStore::has_changes);
-            if !has_changes {
-                if slot.closed {
-                    return;
+            let step = next_publisher_step(PublisherView {
+                cancelled: self.is_cancelled(),
+                closed: slot.closed,
+                has_changes: slot.store.as_ref().is_some_and(PreviewStore::has_changes),
+                since_last_publish: last_published.map(|at| at.elapsed()),
+                interval,
+            });
+            let wait = match step {
+                PublisherStep::Stop => return publishing,
+                PublisherStep::Wait(wait) => wait,
+                PublisherStep::Publish => {
+                    let started = Instant::now();
+                    let update = slot.store.as_mut().and_then(PreviewStore::publish);
+                    publishing += started.elapsed();
+                    drop(slot);
+                    last_published = Some(Instant::now());
+                    if let Some(update) = update {
+                        emit(update);
+                    }
+                    slot = match self.lock() {
+                        Some(slot) => slot,
+                        None => return publishing,
+                    };
+                    continue;
                 }
-                slot = match self.wake.wait_timeout(slot, interval) {
-                    Ok((slot, _)) => slot,
-                    Err(_) => return,
-                };
-                continue;
-            }
-            let wait = last_published
-                .map(|at| interval.saturating_sub(at.elapsed()))
-                .unwrap_or(Duration::ZERO);
-            if !wait.is_zero() {
-                slot = match self.wake.wait_timeout(slot, wait) {
-                    Ok((slot, _)) => slot,
-                    Err(_) => return,
-                };
-                continue;
-            }
-            let update = slot.store.as_mut().and_then(PreviewStore::publish);
-            drop(slot);
-            last_published = Some(Instant::now());
-            if let Some(update) = update {
-                if self.is_cancelled() {
-                    return;
-                }
-                emit(update);
-            }
-            slot = match self.lock() {
-                Some(slot) => slot,
-                None => return,
+            };
+            slot = match self.wake.wait_timeout(slot, wait) {
+                Ok((slot, _)) => slot,
+                Err(_) => return publishing,
             };
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublisherView {
+    pub cancelled: bool,
+    pub closed: bool,
+    pub has_changes: bool,
+    pub since_last_publish: Option<Duration>,
+    pub interval: Duration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublisherStep {
+    Publish,
+    Wait(Duration),
+    Stop,
+}
+
+pub fn next_publisher_step(view: PublisherView) -> PublisherStep {
+    if view.cancelled {
+        return PublisherStep::Stop;
+    }
+    if !view.has_changes {
+        return if view.closed {
+            PublisherStep::Stop
+        } else {
+            PublisherStep::Wait(view.interval)
+        };
+    }
+    if view.closed {
+        return PublisherStep::Publish;
+    }
+    match view.since_last_publish {
+        None => PublisherStep::Publish,
+        Some(since) if since >= view.interval => PublisherStep::Publish,
+        Some(since) => PublisherStep::Wait(view.interval - since),
     }
 }

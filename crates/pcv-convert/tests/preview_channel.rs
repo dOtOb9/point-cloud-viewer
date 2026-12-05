@@ -3,6 +3,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use pcv_convert::preview::channel::{next_publisher_step, PublisherStep, PublisherView};
 use pcv_convert::preview::store::{sample_level, PREVIEW_GRID_SIDE};
 use pcv_convert::preview::{
     PreviewChannel, PreviewPoint, PreviewReadError, PreviewSource, PreviewStore, PreviewUpdate,
@@ -99,7 +100,8 @@ fn updates_are_an_interval_apart_and_fold_the_changes_in_between() {
     publisher.join().expect("publisher");
 
     let published: Vec<Published> = updates.try_iter().collect();
-    for pair in published.windows(2) {
+    let sent_while_running = &published[..published.len().saturating_sub(1)];
+    for pair in sent_while_running.windows(2) {
         let gap = pair[1].at.duration_since(pair[0].at);
         assert!(gap >= interval - Duration::from_millis(5), "gap {gap:?}");
     }
@@ -194,4 +196,80 @@ fn every_update_carries_the_source_it_was_made_from() {
     channel.close();
     publisher.join().expect("publisher");
     assert_eq!(first.update.source, source);
+}
+
+fn view() -> PublisherView {
+    PublisherView {
+        cancelled: false,
+        closed: false,
+        has_changes: true,
+        since_last_publish: Some(Duration::from_millis(100)),
+        interval: Duration::from_millis(500),
+    }
+}
+
+#[test]
+fn the_publisher_waits_out_the_interval_while_the_conversion_runs() {
+    assert_eq!(
+        next_publisher_step(view()),
+        PublisherStep::Wait(Duration::from_millis(400))
+    );
+    assert_eq!(
+        next_publisher_step(PublisherView {
+            since_last_publish: Some(Duration::from_millis(500)),
+            ..view()
+        }),
+        PublisherStep::Publish
+    );
+    assert_eq!(
+        next_publisher_step(PublisherView {
+            since_last_publish: None,
+            ..view()
+        }),
+        PublisherStep::Publish
+    );
+    assert_eq!(
+        next_publisher_step(PublisherView {
+            has_changes: false,
+            ..view()
+        }),
+        PublisherStep::Wait(Duration::from_millis(500))
+    );
+}
+
+#[test]
+fn the_publisher_sends_the_last_changes_at_once_when_closed_and_then_stops() {
+    assert_eq!(
+        next_publisher_step(PublisherView {
+            closed: true,
+            ..view()
+        }),
+        PublisherStep::Publish
+    );
+    assert_eq!(
+        next_publisher_step(PublisherView {
+            closed: true,
+            has_changes: false,
+            ..view()
+        }),
+        PublisherStep::Stop
+    );
+}
+
+#[test]
+fn the_publisher_stops_on_cancel_whatever_else_holds() {
+    for closed in [false, true] {
+        for has_changes in [false, true] {
+            for since_last_publish in [None, Some(Duration::ZERO), Some(Duration::from_secs(9))] {
+                let step = next_publisher_step(PublisherView {
+                    cancelled: true,
+                    closed,
+                    has_changes,
+                    since_last_publish,
+                    ..view()
+                });
+                assert_eq!(step, PublisherStep::Stop);
+            }
+        }
+    }
 }
