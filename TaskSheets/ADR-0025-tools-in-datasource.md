@@ -21,13 +21,13 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 
 | 場所 | 識別子 | この ADR の前提（読んで確かめたこと） |
 |---|---|---|
-| `src/datasource/DataSource.ts:70` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
-| `src/datasource/DataSource.ts:89` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
-| `src/datasource/tauri.ts:528` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
-| `src/datasource/tauri.ts:225` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
-| `src/datasource/tauri.ts:509` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
+| `src/datasource/DataSource.ts:92` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
+| `src/datasource/DataSource.ts:111` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
+| `src/datasource/tauri.ts:576` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
+| `src/datasource/tauri.ts:284` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
+| `src/datasource/tauri.ts:557` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
 | `src/datasource/tauri.ts:138` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
-| `src/datasource/tauri.ts:323` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
+| `src/datasource/tauri.ts:361` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
 | `src/datasource/web.ts:717` | `webToolsOf` | Web の口は `WebSource` の今のメソッドを呼ぶだけ。足したのは、書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` だけ |
 | `src/datasource/web.ts:611` | `cancelConversion` | Web のキャンセルは、Worker に `activeConvertId` の `convertCancel` を送る。`activeConvertId` は変換とツールで 1 つの枠を共有する |
 | `src/datasource/web.ts:594` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
@@ -140,3 +140,8 @@ export interface PointCloudToolBackend {
   上の「数えた物」の「開く処理の `isToolRunning`」は無くなった。`git grep -n toolLock -- src ':!*.test.ts'` は RF-2 の後（`ec27ec7`）の 17 行から 14 行になった
 - **キャンセルは変えていない**: 決まり 4 と「受け入れ基準の案」の「`tools.cancel` と `cancelConversion` が別の Tauri のコマンドに届く」は、RF-3 では採らなかった。
   変換とツールは Rust の `ConversionState` の 1 つの枠を共有していて、キャンセルを分けるのは同時に走らせる設計の変更になるため（RF-3 のシートの「キャンセル」の節で範囲の外とした）。`tools.cancel` は今も `cancel_las_conversion` に届く
+
+## 改訂（PF-1b、2026-12-05）: 「依存するコードの確認」の行番号だけを直した
+
+PF-1b で `DataSource.ts` に下見の型と `onPreview` を、`tauri.ts` に下見の配線（`onConversionPreview`・`watchPreviews`・`fetchPcvNode`）を足したので、表の 6 行の行番号が 22〜59 行ずれ、`npm run check:docs` が「宣言が無い」で落ちた。
+行番号だけを今の宣言の行（`PointCloudToolBackend` 92、`tools` 111、`TAURI_TOOLS` 576、`TauriSource` 284、`exportRasterGeoTiffTo` 557、`withToolProgress` 361）に直した。前提の文は変えていない（ツールの口と `TauriSource` の中身は PF-1b で変えていない）
