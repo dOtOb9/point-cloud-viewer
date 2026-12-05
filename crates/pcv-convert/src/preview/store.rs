@@ -40,6 +40,7 @@ pub struct PreviewReplacement {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreviewUpdate {
+    pub source: PreviewSource,
     pub nodes: Vec<PreviewNode>,
     pub replacements: Vec<PreviewReplacement>,
 }
@@ -316,6 +317,7 @@ impl PreviewStore {
             });
         }
         Some(PreviewUpdate {
+            source: self.source,
             nodes: self.published_nodes(),
             replacements,
         })

@@ -163,3 +163,35 @@ fn the_store_stays_readable_after_the_channel_is_closed() {
     assert!(channel.read_node("cell-0-0@g1").is_ok());
     assert_eq!(channel.add(&points_in_cell(10_000, 5, 1)), None);
 }
+
+#[test]
+fn discarding_frees_the_store_and_stops_the_publisher_without_sending() {
+    let channel = PreviewChannel::new(not_cancelled());
+    channel.start(store());
+    channel.add(&points_in_cell(0, 5, 0));
+    channel.discard();
+    let (publisher, updates) = spawn_publisher(&channel, Duration::from_millis(50));
+    publisher.join().expect("publisher stops on its own");
+
+    assert!(updates.try_iter().next().is_none());
+    assert_eq!(channel.stored_points(), 0);
+    assert_eq!(
+        channel.read_node("cell-0-0@g1"),
+        Err(PreviewReadError::Gone)
+    );
+    assert_eq!(channel.add(&points_in_cell(10_000, 5, 1)), None);
+}
+
+#[test]
+fn every_update_carries_the_source_it_was_made_from() {
+    let channel = PreviewChannel::new(not_cancelled());
+    let store = store();
+    let source = *store.source();
+    channel.start(store);
+    channel.add(&points_in_cell(0, 5, 0));
+    let (publisher, updates) = spawn_publisher(&channel, Duration::from_millis(50));
+    let first = updates.recv_timeout(WAIT_LIMIT).expect("update");
+    channel.close();
+    publisher.join().expect("publisher");
+    assert_eq!(first.update.source, source);
+}

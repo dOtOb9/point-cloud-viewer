@@ -71,6 +71,14 @@ impl PreviewChannel {
         self.wake.notify_all();
     }
 
+    pub fn discard(&self) {
+        if let Some(mut slot) = self.lock() {
+            slot.closed = true;
+            slot.store = None;
+        }
+        self.wake.notify_all();
+    }
+
     pub fn stored_points(&self) -> u64 {
         self.lock()
             .and_then(|slot| slot.store.as_ref().map(PreviewStore::stored_points))
