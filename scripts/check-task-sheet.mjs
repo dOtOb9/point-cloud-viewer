@@ -137,14 +137,10 @@ export function findUnqualifiedScreenClaims(baseText, headText) {
 }
 
 function sheetsChangedSince(baseRef, headRef) {
-  try {
-    return gitQuiet(["diff", "--name-only", baseRef, ...(headRef ? [headRef] : []), "--", "TaskSheets"])
-      .split("\n")
-      .map((f) => f.trim())
-      .filter((f) => f.endsWith(".md"));
-  } catch {
-    return [];
-  }
+  return gitQuiet(["diff", "--name-only", baseRef, ...(headRef ? [headRef] : []), "--", "TaskSheets"])
+    .split("\n")
+    .map((f) => f.trim())
+    .filter((f) => f.endsWith(".md"));
 }
 
 function git(args) {
