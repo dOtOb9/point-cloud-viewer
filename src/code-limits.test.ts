@@ -4,7 +4,7 @@ const LIMIT = 800;
 
 const BASELINE: Record<string, number> = {
   "src/datasource/copc.worker.ts": 1376,
-  "src/renderer/point-cloud-renderer.ts": 840,
+  "src/renderer/point-cloud-renderer.ts": 835,
 };
 
 const RAW = import.meta.glob(["./**/*.{ts,tsx}", "!./wasm/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;

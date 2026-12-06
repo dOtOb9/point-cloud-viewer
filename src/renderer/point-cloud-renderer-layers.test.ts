@@ -314,3 +314,58 @@ describe("PointCloudRenderer.getLayerStats", () => {
     expect(renderer.getLayerStats("a")).toBeNull();
   });
 });
+
+describe("PointCloudRenderer.addLayer camera", () => {
+  function addFarLayer(renderer: Renderer, id: string, camera: "fitNodes" | "keep"): void {
+    renderer.addLayer(id, {
+      hierarchy: [cell("0-0-0-0", undefined, 100, 140)],
+      readNode: new ControlledReader().readNode,
+      boundsMin: [100, 100, 100],
+      boundsMax: [140, 140, 140],
+      colorMode: "intensity",
+      visible: true,
+      camera,
+    });
+  }
+
+  it("keeps the camera and the focused layer, even after the frames run, when asked to keep it", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("0-0-0-0")], new ControlledReader());
+    for (let i = 0; i < 5; i++) renderFrame(renderer);
+    const eyeBefore = renderer["camera"].eye();
+
+    addFarLayer(renderer, "b", "keep");
+    for (let i = 0; i < 30; i++) renderFrame(renderer);
+
+    expect(renderer["camera"].eye()).toEqual(eyeBefore);
+    expect(renderer["focusedLayerId"]).toBe("a");
+  });
+
+  it("moves to the new layer by default", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("0-0-0-0")], new ControlledReader());
+    for (let i = 0; i < 5; i++) renderFrame(renderer);
+    const eyeBefore = renderer["camera"].eye();
+
+    addFarLayer(renderer, "b", "fitNodes");
+    for (let i = 0; i < 30; i++) renderFrame(renderer);
+
+    expect(renderer["camera"].eye()).not.toEqual(eyeBefore);
+    expect(renderer["focusedLayerId"]).toBe("b");
+  });
+
+  it("aims at the input bounds, not at the few nodes there are yet, when asked to fit the input bounds", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    renderer.addLayer("p", {
+      hierarchy: [cell("cell-0-0@g1", "cell-0-0", 0, 1)],
+      readNode: new ControlledReader().readNode,
+      boundsMin: [0, 0, 0],
+      boundsMax: [100, 100, 100],
+      colorMode: "rgb",
+      visible: true,
+      camera: "fitInputBounds",
+    });
+
+    expect([...renderer["camera"].target]).toEqual([50, 50, 50]);
+  });
+});

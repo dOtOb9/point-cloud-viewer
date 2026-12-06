@@ -48,7 +48,7 @@ import { DEFAULT_BACKGROUND_MODE, type BackgroundMode } from "./sky";
 import { DEFAULT_GRID_ENABLED, gridFadeDistance, niceGridCellSize } from "./ground-grid";
 import { DEFAULT_EDL_RADIUS_PX, DEFAULT_EDL_STRENGTH } from "./edl";
 import { GpuResources, type DrawFrameOptions, type NodePointStyle } from "./gpu-resources";
-import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, sanitizePointSize } from "./layer-focus";
+import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import { extendRange, type ColorMode, type ValueRange } from "./colormap";
 import { elevationRangeFromCloudBounds, mergeSceneBounds, type SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
@@ -56,8 +56,10 @@ import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
 import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
 import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
 import { layerNodesOf, replaceLayerNodes, stillCached, storeLoadedNode, type LayerNodes, type NodeReplacement } from "./layer-nodes";
+import type { LayerInput } from "./layer-input";
 
 export type { LayerStats, RenderStats } from "./render-stats";
+export type { LayerInput } from "./layer-input";
 
 const AUTO_POINT_BUDGET_MIN = 200_000;
 
@@ -65,17 +67,6 @@ const AUTO_POINT_BUDGET_FRAME_HISTORY = 20;
 const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
 const STATS_INTERVAL_MS = 500;
 const AUTO_POINT_BUDGET_INTERVAL_MS = STATS_INTERVAL_MS;
-
-export interface LayerInput {
-  hierarchy: HierarchyNodeInfo[];
-  readNode: (key: string) => Promise<ArrayBuffer>;
-  boundsMin: readonly [number, number, number];
-  boundsMax: readonly [number, number, number];
-  colorMode: ColorMode;
-  visible: boolean;
-  pointShape?: PointShape;
-  pointSizePx?: number;
-}
 
 interface Layer extends LayerNodes {
   id: string;
@@ -285,7 +276,8 @@ export class PointCloudRenderer {
     this.layers.set(layerId, layer);
     this.layersBySerial.set(serial, layer);
 
-    if (layer.visible) this.moveCameraToLayer(layer, !hadVisibleLayer);
+    const focus = newLayerFocusBounds(input.camera ?? "fitNodes", layer.sceneBounds, layer.boundsMin, layer.boundsMax);
+    if (layer.visible && focus) this.moveCameraTo(layer.id, focus, !hadVisibleLayer);
   }
 
   replaceLayerHierarchy(layerId: string, hierarchy: LayerHierarchyNode[], replacements: readonly NodeReplacement[]): void {
@@ -366,8 +358,11 @@ export class PointCloudRenderer {
   }
 
   private moveCameraToLayer(layer: Layer, immediate: boolean, orientation?: { yaw: number; pitch: number }): void {
-    const bounds = layerFocusBounds(layer.sceneBounds, layer.boundsMin, layer.boundsMax);
-    this.focusedLayerId = layer.id;
+    this.moveCameraTo(layer.id, layerFocusBounds(layer.sceneBounds, layer.boundsMin, layer.boundsMax), immediate, orientation);
+  }
+
+  private moveCameraTo(layerId: string, bounds: SceneBounds, immediate: boolean, orientation?: { yaw: number; pitch: number }): void {
+    this.focusedLayerId = layerId;
     this.camera.setSceneScale(bounds.diagonal);
     this.applyGridBounds(bounds);
     const goal = this.focusGoal(bounds, orientation);

@@ -1,4 +1,5 @@
 import type { SceneBounds } from "./scene-bounds";
+import type { NewLayerCamera } from "./layer-input";
 
 export function layerFocusBounds(
   sceneBounds: SceneBounds | null,
@@ -11,6 +12,22 @@ export function layerFocusBounds(
   const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const diagonal = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 100;
   return { min, max, center, diagonal };
+}
+
+export function newLayerFocusBounds(
+  camera: NewLayerCamera,
+  sceneBounds: SceneBounds | null,
+  boundsMin: readonly [number, number, number],
+  boundsMax: readonly [number, number, number],
+): SceneBounds | null {
+  switch (camera) {
+    case "fitNodes":
+      return layerFocusBounds(sceneBounds, boundsMin, boundsMax);
+    case "fitInputBounds":
+      return layerFocusBounds(null, boundsMin, boundsMax);
+    case "keep":
+      return null;
+  }
 }
 
 export interface FocusGoal {

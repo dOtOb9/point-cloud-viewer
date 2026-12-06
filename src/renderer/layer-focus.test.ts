@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { focusGoalFor, layerFocusBounds, sanitizePointSize } from "./layer-focus";
+import { focusGoalFor, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import type { SceneBounds } from "./scene-bounds";
 
 describe("layerFocusBounds", () => {
@@ -43,5 +43,23 @@ describe("focusGoalFor", () => {
   it("向きを指定したときだけ yaw/pitch が入る", () => {
     expect("yaw" in focusGoalFor(b)).toBe(false);
     expect(focusGoalFor(b, { yaw: 0, pitch: 0.3 })).toMatchObject({ yaw: 0, pitch: 0.3 });
+  });
+});
+
+describe("newLayerFocusBounds", () => {
+  const nodes: SceneBounds = { min: [2, 2, 2], max: [4, 4, 4], center: [3, 3, 3], diagonal: Math.sqrt(12) };
+
+  it("fits the nodes when asked to, as addLayer always did", () => {
+    expect(newLayerFocusBounds("fitNodes", nodes, [0, 0, 0], [10, 10, 10])).toBe(nodes);
+  });
+
+  it("fits the input bounds even when the nodes cover only a part of them", () => {
+    const b = newLayerFocusBounds("fitInputBounds", nodes, [0, 0, 0], [10, 0, 0]);
+    expect(b?.center).toEqual([5, 0, 0]);
+    expect(b?.diagonal).toBe(10);
+  });
+
+  it("gives no bounds when the camera is to be kept", () => {
+    expect(newLayerFocusBounds("keep", nodes, [0, 0, 0], [10, 10, 10])).toBeNull();
   });
 });
