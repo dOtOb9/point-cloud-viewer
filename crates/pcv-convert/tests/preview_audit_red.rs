@@ -3,7 +3,6 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pcv_convert::preview::channel::PREVIEW_PUBLISH_INTERVAL;
 use pcv_convert::preview::store::{sample_level, PREVIEW_GRID_SIDE};
 use pcv_convert::preview::{
     PreviewChannel, PreviewPoint, PreviewSource, PreviewStore, PreviewUpdate,
@@ -12,6 +11,8 @@ use pcv_convert::preview::{
 const SIDE: f64 = 160.0;
 const CELL: f64 = SIDE / PREVIEW_GRID_SIDE as f64;
 const WAIT_LIMIT: Duration = Duration::from_secs(5);
+const LONG_PUBLISH_INTERVAL: Duration = Duration::from_secs(30);
+const CLOSE_TIME_LIMIT: Duration = Duration::from_secs(5);
 
 fn store(cap: u64) -> PreviewStore {
     PreviewStore::new(
@@ -52,7 +53,7 @@ fn spawn_publisher(
     let (sender, receiver) = mpsc::channel();
     let channel = channel.clone();
     let handle = std::thread::spawn(move || {
-        channel.run_publisher(PREVIEW_PUBLISH_INTERVAL, |update| {
+        channel.run_publisher(LONG_PUBLISH_INTERVAL, |update| {
             let _ = sender.send(update);
         });
     });
@@ -74,7 +75,7 @@ fn closing_right_after_an_update_does_not_hold_the_conversion_for_the_publish_in
     let held = closing.elapsed();
 
     assert!(
-        held < Duration::from_millis(100),
+        held < CLOSE_TIME_LIMIT,
         "closing held the caller for {held:?}"
     );
 }

@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use pcv_convert::preview::channel::PREVIEW_PUBLISH_INTERVAL;
 use pcv_convert::preview::store::parse_generation_key;
@@ -175,8 +176,18 @@ impl PreviewSession {
         cancel: Arc<AtomicBool>,
         emit: impl FnMut(PreviewEvent) + Send + 'static,
     ) -> Result<PreviewSession, String> {
+        Self::start_with_interval(state, conversion_id, cancel, PREVIEW_PUBLISH_INTERVAL, emit)
+    }
+
+    pub fn start_with_interval(
+        state: &PreviewState,
+        conversion_id: u64,
+        cancel: Arc<AtomicBool>,
+        publish_interval: Duration,
+        emit: impl FnMut(PreviewEvent) + Send + 'static,
+    ) -> Result<PreviewSession, String> {
         let channel = PreviewChannel::new(cancel);
-        let publisher = spawn_publisher(channel.clone(), conversion_id, emit)?;
+        let publisher = spawn_publisher(channel.clone(), conversion_id, publish_interval, emit)?;
         if let Err(e) = state.register(conversion_id, channel.clone()) {
             channel.close();
             return Err(e);
@@ -222,12 +233,13 @@ impl Drop for PreviewSession {
 fn spawn_publisher(
     channel: Arc<PreviewChannel>,
     conversion_id: u64,
+    publish_interval: Duration,
     mut emit: impl FnMut(PreviewEvent) + Send + 'static,
 ) -> Result<JoinHandle<()>, String> {
     std::thread::Builder::new()
         .name(format!("preview-publisher-{conversion_id}"))
         .spawn(move || {
-            channel.run_publisher(PREVIEW_PUBLISH_INTERVAL, |update| {
+            channel.run_publisher(publish_interval, |update| {
                 emit(preview_event(conversion_id, update));
             });
         })
@@ -277,7 +289,8 @@ mod tests {
     use std::time::Duration;
 
     const WAIT_LIMIT: Duration = Duration::from_secs(5);
-    const FINISH_TIME_LIMIT: Duration = Duration::from_millis(100);
+    const LONG_PUBLISH_INTERVAL: Duration = Duration::from_secs(30);
+    const FINISH_TIME_LIMIT: Duration = Duration::from_secs(5);
 
     fn source() -> PreviewSource {
         PreviewSource {
@@ -329,10 +342,25 @@ mod tests {
         conversion_id: u64,
         cancel: Arc<AtomicBool>,
     ) -> (PreviewSession, mpsc::Receiver<PreviewEvent>) {
+        session_with_points_sent_every(state, conversion_id, cancel, PREVIEW_PUBLISH_INTERVAL)
+    }
+
+    fn session_with_points_sent_every(
+        state: &PreviewState,
+        conversion_id: u64,
+        cancel: Arc<AtomicBool>,
+        publish_interval: Duration,
+    ) -> (PreviewSession, mpsc::Receiver<PreviewEvent>) {
         let (sender, receiver) = mpsc::channel();
-        let session = PreviewSession::start(state, conversion_id, cancel, move |event| {
-            let _ = sender.send(event);
-        })
+        let session = PreviewSession::start_with_interval(
+            state,
+            conversion_id,
+            cancel,
+            publish_interval,
+            move |event| {
+                let _ = sender.send(event);
+            },
+        )
         .expect("start");
         let mut feed = session.feed();
         feed.begin(&source());
@@ -434,7 +462,8 @@ mod tests {
     #[test]
     fn finishing_right_after_an_update_sends_the_last_changes_without_waiting_for_the_interval() {
         let state = PreviewState::default();
-        let (session, events) = session_with_points(&state, 1, not_cancelled());
+        let (session, events) =
+            session_with_points_sent_every(&state, 1, not_cancelled(), LONG_PUBLISH_INTERVAL);
         events.recv_timeout(WAIT_LIMIT).expect("first event");
         let mut feed = session.feed();
         feed.begin(&source());
