@@ -3,7 +3,7 @@ import type { MeasureKind } from "../../../state/measure";
 import type { MeasureToolState } from "../../../state/useMeasureTool";
 import type { CopcViewerState } from "../../../state/useCopcViewer";
 import { ToolbarButton } from "../ToolbarButton";
-import { hasPointCloud } from "../toolbar-state";
+import { hasPointCloud, isPreviewSelected, PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar-state";
 
 const MEASURE_BUTTONS: Record<MeasureKind, { icon: LucideIcon; label: string; title: string }> = {
   distance: { icon: Ruler, label: "距離", title: "2点をクリックして距離を測る（結果は計測レイヤーになる）" },
@@ -20,13 +20,14 @@ interface Props {
 export function MeasureButton({ kind, viewer, measure }: Props) {
   const { icon, label, title } = MEASURE_BUTTONS[kind];
   const active = measure.mode === kind;
+  const blockedByPreview = !active && isPreviewSelected(viewer);
   return (
     <ToolbarButton
       icon={icon}
       label={label}
-      title={title}
+      title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : title}
       active={active}
-      disabled={!hasPointCloud(viewer) && !active}
+      disabled={!active && (!hasPointCloud(viewer) || blockedByPreview)}
       onClick={() => measure.toggle(kind)}
     />
   );

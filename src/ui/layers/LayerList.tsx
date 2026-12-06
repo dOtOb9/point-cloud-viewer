@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CopcViewerState } from "../../state/useCopcViewer";
 import { isFileOpenBusy } from "../../state/viewer-status";
+import { isProvisionalLayer } from "../../state/layers";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
 const LONG_PRESS_MS = 500;
@@ -87,6 +88,15 @@ export function LayerList({ viewer }: { viewer: CopcViewerState }) {
               <span className={`min-w-0 flex-1 truncate ${layer.visible ? "" : "opacity-50"}`} title={layer.name}>
                 {layer.name}
               </span>
+              {isProvisionalLayer(layer) && (
+                <span
+                  data-testid="layer-preview-badge"
+                  title="変換中の下見（点の一部）。変換が終わると置き換わる"
+                  className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-on-secondary"
+                >
+                  下見
+                </span>
+              )}
             </li>
           );
         })}

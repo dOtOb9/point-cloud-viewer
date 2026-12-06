@@ -34,6 +34,11 @@ export function LayerInfoSection({ viewer }: { viewer: CopcViewerState }) {
             <span className="opacity-60">ファイル名: </span>
             {layer?.name ?? "（未選択）"}
           </p>
+          {layer?.provisional && (
+            <p className="text-secondary" data-testid="layer-preview-note">
+              変換中の下見（点の一部）です。変換が終わると置き換わります
+            </p>
+          )}
           <p>
             <span className="opacity-60">点数: </span>
             {cloudInfo ? cloudInfo.pointCount.toLocaleString() : "―"}

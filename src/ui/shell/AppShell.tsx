@@ -35,6 +35,8 @@ import { UpdateNotice } from "../status/UpdateNotice";
 import { builtinPlugins } from "../../plugins/builtin";
 import { usePluginHost } from "../plugins/usePluginHost";
 import { PluginDialogs } from "../plugins/PluginDialogs";
+import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
+import { isProvisionalLayer } from "../../state/layers";
 
 function layerPanelStartsOpen(): boolean {
   return !(typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches);
@@ -68,10 +70,12 @@ export function AppShell() {
   const [errorDialogMode, setErrorDialogMode] = useState<"current" | "history" | null>(null);
 
   const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
-  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError });
-  if (prev.statusKind !== viewer.status.kind || prev.errorCount !== viewer.gpuErrors.length || prev.error !== viewerError) {
-    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError });
-    if (viewer.status.kind === "converting" && prev.statusKind !== "converting") setConversionDialogOpen(true);
+  const previewShown = viewer.layers.some(isProvisionalLayer);
+  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, previewShown });
+  if (prev.statusKind !== viewer.status.kind || prev.errorCount !== viewer.gpuErrors.length || prev.error !== viewerError || prev.previewShown !== previewShown) {
+    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, previewShown });
+    if (viewer.status.kind === "converting" && prev.statusKind !== "converting" && !previewShown) setConversionDialogOpen(true);
+    if (previewShown && !prev.previewShown) setConversionDialogOpen(false);
     if (viewer.gpuErrors.length > prev.errorCount || (viewerError !== null && viewerError !== prev.error)) {
       setErrorDialogMode("current");
     }
@@ -156,6 +160,7 @@ export function AppShell() {
       <PluginDialogs host={pluginHost} />
 
       <ConversionDialog viewer={viewer} open={conversionDialogVisible} onClose={() => setConversionDialogOpen(false)} />
+      <PreviewRemovalDialog preview={viewer.preview} />
 
       <UpdateNotice update={update} glassEnabled={glassEnabled} />
 

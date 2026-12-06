@@ -2,7 +2,7 @@ import { Slice } from "lucide-react";
 import type { CopcViewerState } from "../../../state/useCopcViewer";
 import type { LayerToolState } from "../../../state/useLayerTool";
 import { ToolbarButton } from "../ToolbarButton";
-import { hasPointCloud, isToolRunning } from "../toolbar-state";
+import { hasPointCloud, isPreviewSelected, isToolRunning, PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar-state";
 
 interface Props {
   viewer: CopcViewerState;
@@ -11,13 +11,14 @@ interface Props {
 
 export function SectionButton({ viewer, layerTool }: Props) {
   const active = layerTool.mode === "section";
+  const blockedByPreview = !active && isPreviewSelected(viewer);
   return (
     <ToolbarButton
       icon={Slice}
       label="断面"
-      title="点群の上の2点をクリックして線を引き、その線に沿った板の中の点を新しいレイヤーにする"
+      title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : "点群の上の2点をクリックして線を引き、その線に沿った板の中の点を新しいレイヤーにする"}
       active={active}
-      disabled={(!hasPointCloud(viewer) && !active) || isToolRunning(viewer)}
+      disabled={(!active && (!hasPointCloud(viewer) || blockedByPreview)) || isToolRunning(viewer)}
       onClick={() => layerTool.toggle("section")}
     />
   );
