@@ -1,4 +1,5 @@
 import type { OpenFilesContext } from "../app/open-files";
+import type { PreviewProgram } from "../app/preview-layer-effects";
 import type { ViewContext } from "../app/view";
 import type { ConversionProgress } from "../datasource/conversion-dto";
 import type { ViewerStatus } from "./viewer-status";
@@ -63,6 +64,7 @@ export type CopcViewerState = Pick<
     status: ViewerStatus;
     viewContext: ViewContext;
     fileOpenContext: OpenFilesContext;
+    preview: PreviewProgram;
     conversionProgress: ConversionProgress | null;
     convertingFileName: string | null;
     copyConversionBreakdownText: () => Promise<boolean>;

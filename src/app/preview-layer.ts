@@ -1,0 +1,149 @@
+import type { ConversionPreview } from "../datasource/DataSource";
+import type { LayerStats } from "../renderer/render-stats";
+import type { Effect } from "./tea";
+
+export type PreviewPhase = "converting" | "converted" | "switching" | "stopped";
+
+export interface PreviewRun {
+  readonly conversionId: number;
+  readonly layerId: string;
+  readonly phase: PreviewPhase;
+  readonly copcLayerId: string | null;
+  readonly preview: ConversionPreview;
+}
+
+export interface PreviewModel {
+  readonly runs: readonly PreviewRun[];
+  readonly abandonedConversionId: number | null;
+  readonly confirmingRemovalOf: string | null;
+}
+
+export type PreviewMsg =
+  | { type: "previewArrived"; preview: ConversionPreview; name: string }
+  | { type: "conversionFinished" }
+  | { type: "conversionFailed" }
+  | { type: "conversionCancelled" }
+  | { type: "copcLayerAdded"; layerId: string }
+  | { type: "copcStatsSampled"; copcLayerId: string; stats: LayerStats | null; pointBudget: number }
+  | { type: "previewRemovalRequested"; layerId: string }
+  | { type: "previewRemovalConfirmed" }
+  | { type: "previewRemovalDismissed" }
+  | { type: "effectFailed"; error: unknown };
+
+export interface PreviewEffects {
+  addPreviewLayer(layerId: string, preview: ConversionPreview, name: string): Effect<PreviewMsg>;
+  replacePreviewHierarchy(layerId: string, preview: ConversionPreview): Effect<PreviewMsg>;
+  removePreviewLayer(layerId: string): Effect<PreviewMsg>;
+  discardPreview(preview: ConversionPreview): Effect<PreviewMsg>;
+  cancelConversion: Effect<PreviewMsg>;
+  reportFailure(error: unknown): Effect<PreviewMsg>;
+}
+
+export type OpenAfterConversion = "drop" | "openKeepingCamera" | "open";
+
+export const INITIAL_PREVIEW_MODEL: PreviewModel = { runs: [], abandonedConversionId: null, confirmingRemovalOf: null };
+
+export function previewLayerIdFor(conversionId: number): string {
+  return `preview-${conversionId}`;
+}
+
+export function copcCoversPreview(stats: LayerStats, pointBudget: number): boolean {
+  const drawsHalfTheBudget = stats.drawnPoints >= pointBudget / 2;
+  const hasNothingLeftToLoad = stats.loadingNodes === 0 && stats.queuedNodes === 0;
+  return drawsHalfTheBudget || hasNothingLeftToLoad;
+}
+
+export function openAfterConversion(model: PreviewModel): OpenAfterConversion {
+  if (model.abandonedConversionId !== null) return "drop";
+  return model.runs.some((run) => run.phase === "converting") ? "openKeepingCamera" : "open";
+}
+
+export function isPreviewLayer(model: PreviewModel, layerId: string): boolean {
+  return model.runs.some((run) => run.layerId === layerId);
+}
+
+type Step = [PreviewModel, Effect<PreviewMsg>[]];
+
+function withRun(model: PreviewModel, run: PreviewRun): PreviewModel {
+  return { ...model, runs: model.runs.map((r) => (r.conversionId === run.conversionId ? run : r)) };
+}
+
+function withoutRun(model: PreviewModel, run: PreviewRun): PreviewModel {
+  const confirmingRemovalOf = model.confirmingRemovalOf === run.layerId ? null : model.confirmingRemovalOf;
+  return { ...model, runs: model.runs.filter((r) => r.conversionId !== run.conversionId), confirmingRemovalOf };
+}
+
+function removeRun(model: PreviewModel, run: PreviewRun, effects: PreviewEffects): Step {
+  return [withoutRun(model, run), [effects.removePreviewLayer(run.layerId), effects.discardPreview(run.preview)]];
+}
+
+function runInPhase(model: PreviewModel, phase: PreviewPhase): PreviewRun | undefined {
+  return model.runs.find((run) => run.phase === phase);
+}
+
+function previewArrived(model: PreviewModel, preview: ConversionPreview, name: string, effects: PreviewEffects): Step {
+  if (preview.conversionId === model.abandonedConversionId) return [model, []];
+  const run = model.runs.find((r) => r.conversionId === preview.conversionId);
+  if (run) return [withRun(model, { ...run, preview }), [effects.replacePreviewHierarchy(run.layerId, preview)]];
+  const layerId = previewLayerIdFor(preview.conversionId);
+  const added: PreviewRun = { conversionId: preview.conversionId, layerId, phase: "converting", copcLayerId: null, preview };
+  return [{ ...model, runs: [...model.runs, added] }, [effects.addPreviewLayer(layerId, preview, name)]];
+}
+
+function conversionEnded(model: PreviewModel, phase: "converted" | "stopped"): Step {
+  const ended = { ...model, abandonedConversionId: null };
+  const converting = runInPhase(model, "converting") ?? (phase === "stopped" ? runInPhase(model, "converted") : undefined);
+  return [converting ? withRun(ended, { ...converting, phase }) : ended, []];
+}
+
+function copcLayerAdded(model: PreviewModel, copcLayerId: string): Step {
+  const converted = runInPhase(model, "converted");
+  if (!converted) return [model, []];
+  return [withRun(model, { ...converted, phase: "switching", copcLayerId }), []];
+}
+
+function copcStatsSampled(model: PreviewModel, msg: Extract<PreviewMsg, { type: "copcStatsSampled" }>, effects: PreviewEffects): Step {
+  const run = model.runs.find((r) => r.phase === "switching" && r.copcLayerId === msg.copcLayerId);
+  if (!run) return [model, []];
+  if (msg.stats !== null && !copcCoversPreview(msg.stats, msg.pointBudget)) return [model, []];
+  return removeRun(model, run, effects);
+}
+
+function previewRemovalRequested(model: PreviewModel, layerId: string, effects: PreviewEffects): Step {
+  const run = model.runs.find((r) => r.layerId === layerId);
+  if (!run) return [model, []];
+  if (run.phase === "converting") return [{ ...model, confirmingRemovalOf: layerId }, []];
+  return removeRun(model, run, effects);
+}
+
+function previewRemovalConfirmed(model: PreviewModel, effects: PreviewEffects): Step {
+  const run = model.runs.find((r) => r.layerId === model.confirmingRemovalOf);
+  if (!run) return [{ ...model, confirmingRemovalOf: null }, []];
+  const [removed, removing] = removeRun(model, run, effects);
+  if (run.phase !== "converting") return [removed, removing];
+  return [{ ...removed, abandonedConversionId: run.conversionId }, [effects.cancelConversion, ...removing]];
+}
+
+export function updatePreview(model: PreviewModel, msg: PreviewMsg, effects: PreviewEffects): Step {
+  switch (msg.type) {
+    case "previewArrived":
+      return previewArrived(model, msg.preview, msg.name, effects);
+    case "conversionFinished":
+      return conversionEnded(model, "converted");
+    case "conversionFailed":
+    case "conversionCancelled":
+      return conversionEnded(model, "stopped");
+    case "copcLayerAdded":
+      return copcLayerAdded(model, msg.layerId);
+    case "copcStatsSampled":
+      return copcStatsSampled(model, msg, effects);
+    case "previewRemovalRequested":
+      return previewRemovalRequested(model, msg.layerId, effects);
+    case "previewRemovalConfirmed":
+      return previewRemovalConfirmed(model, effects);
+    case "previewRemovalDismissed":
+      return [model.confirmingRemovalOf === null ? model : { ...model, confirmingRemovalOf: null }, []];
+    case "effectFailed":
+      return [model, [effects.reportFailure(msg.error)]];
+  }
+}

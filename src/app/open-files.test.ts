@@ -5,6 +5,8 @@ import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
 import { addOpenedLayer, cancelConversion, openFiles, type OpenFilesContext } from "./open-files";
+import { createPreviewProgram, type PreviewProgram } from "./preview-layer-effects";
+import { INITIAL_PREVIEW_MODEL } from "./preview-layer";
 
 vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
 
@@ -41,6 +43,7 @@ interface Harness {
   addLayer: ReturnType<typeof vi.fn>;
   cancel: ReturnType<typeof vi.fn>;
   reportToBackendConsole: ReturnType<typeof vi.fn>;
+  preview: PreviewProgram;
 }
 
 function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)): Harness {
@@ -59,8 +62,16 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
   const cancel = vi.fn();
   const reportToBackendConsole = vi.fn(async () => {});
   const source = { prepareToOpen, open, readNode: vi.fn(), cancelConversion: cancel, reportToBackendConsole } as unknown as DataSource;
-  const renderer = { addLayer } as unknown as PointCloudRenderer;
+  const renderer = { addLayer, removeLayer: vi.fn(), replaceLayerHierarchy: vi.fn() } as unknown as PointCloudRenderer;
   let nextId = 1;
+  const preview = createPreviewProgram({
+    getRenderer: () => renderer,
+    getSource: () => source,
+    addLayerToList: (layer) => layers.push(layer),
+    removeLayer: (id) => layers.splice(layers.findIndex((l) => l.id === id), 1),
+    reportError: (message, src) => errors.push([message, src]),
+    pointShape: "square",
+  });
   const ctx: OpenFilesContext = {
     getSource: () => source,
     getRenderer: () => renderer,
@@ -75,8 +86,9 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
     pointShape: "square",
     refreshOpfsStorageInfo: async () => {},
     openLock: { busy: false },
+    preview,
   };
-  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, reportToBackendConsole };
+  return { ctx, statuses, errors, layers, progresses, fileNames, prepareToOpen, open, addLayer, cancel, reportToBackendConsole, preview };
 }
 
 function fakeFile(name: string): File {
@@ -171,6 +183,16 @@ describe("openFiles", () => {
     }
     expect(revoke).toHaveBeenCalledWith("blob:fake");
     expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "error", message: "Error: open failed" });
+  });
+
+  it("opens a converted file without a preview as before: the camera fits the COPC and no provisional layer appears (PF-1c AC-6)", async () => {
+    const h = makeHarness({ kind: "ready", path: "out.copc.laz", conversion: CONVERSION });
+    await openFiles(h.ctx, [fakeFile("small.las")]);
+    expect(h.addLayer).toHaveBeenCalledTimes(1);
+    expect(h.addLayer.mock.calls[0][1]).toMatchObject({ camera: "fitNodes" });
+    expect(h.layers.map((l) => [l.name, l.provisional])).toEqual([["out.copc.laz", undefined]]);
+    expect(h.preview.getModel()).toEqual(INITIAL_PREVIEW_MODEL);
+    expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "ready" });
   });
 
   it("does nothing for an empty selection", async () => {

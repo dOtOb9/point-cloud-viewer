@@ -6,7 +6,7 @@ import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type FileOpenInputs = Pick<
   OpenFilesContext,
-  "setStatus" | "reportError" | "addLayerToList" | "nextLayerId" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo"
+  "setStatus" | "reportError" | "addLayerToList" | "nextLayerId" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo" | "preview"
 > & {
   rendererRef: RefObject<PointCloudRenderer | null>;
   sourceRef: RefObject<DataSource | null>;
@@ -38,6 +38,7 @@ export function useFileOpen(inputs: FileOpenInputs): FileOpen {
     pointShape: inputs.pointShape,
     refreshOpfsStorageInfo: inputs.refreshOpfsStorageInfo,
     openLock,
+    preview: inputs.preview,
   };
   return { fileOpenContext, conversionProgress, convertingFileName };
 }

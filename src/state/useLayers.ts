@@ -9,6 +9,7 @@ import {
   addLayerToState,
   findLayer,
   isMeasureLayer,
+  isProvisionalLayer,
   makeMeasureLayer,
   removeLayerFromState,
   resolveLayerColorMode,
@@ -39,6 +40,7 @@ export interface Layers {
   extraSelectedIds: string[];
   layersStateRef: RefObject<LayersState>;
   commitLayers: (next: LayersState) => void;
+  addLayerToList: (layer: ViewerLayer) => void;
   nextLayerId: () => string;
   selectLayer: (id: string) => void;
   toggleLayerSelection: (id: string) => void;
@@ -59,6 +61,7 @@ export function useLayers({ rendererRef, sourceRef, setStatus, reportError }: La
     layersStateRef.current = next;
     setLayersState(next);
   }, []);
+  const addLayerToList = useCallback((layer: ViewerLayer) => commitLayers(addLayerToState(layersStateRef.current, layer)), [commitLayers]);
   const [extraSelectedIds, setExtraSelectedIds] = useState<string[]>([]);
   const nextLayerNumberRef = useRef(1);
   const nextLayerId = useCallback(() => `layer-${nextLayerNumberRef.current++}`, []);
@@ -159,7 +162,7 @@ export function useLayers({ rendererRef, sourceRef, setStatus, reportError }: La
       if (next.layers.length === 0) {
         setStatus((prev) => (prev.kind === "ready" ? { kind: "idle" } : prev));
       }
-      if (isMeasureLayer(layer)) return;
+      if (isMeasureLayer(layer) || isProvisionalLayer(layer)) return;
       sourceRef.current?.close(layer.cloudId).catch((e: unknown) => {
         reportError(`ファイルを閉じられませんでした: ${String(e)}`, "node-read");
       });
@@ -188,6 +191,7 @@ export function useLayers({ rendererRef, sourceRef, setStatus, reportError }: La
     extraSelectedIds,
     layersStateRef,
     commitLayers,
+    addLayerToList,
     nextLayerId,
     selectLayer,
     toggleLayerSelection,

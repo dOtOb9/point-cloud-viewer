@@ -7,10 +7,13 @@ import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import type { PointShape } from "../renderer/device-profile";
+import type { NewLayerCamera } from "../renderer/layer-input";
 import { DEFAULT_POINT_SIZE_PX } from "../renderer/layer-focus";
 import { initialColorModeFor, type LayerDownload, type SectionInfo, type ViewerLayer } from "../state/layers";
 import { currentDeviceMeta } from "../state/device-meta";
 import type { ViewerStatus } from "../state/viewer-status";
+import { openAfterConversion } from "./preview-layer";
+import type { PreviewProgram } from "./preview-layer-effects";
 
 export interface ConversionAttachment {
   breakdownText: string;
@@ -31,6 +34,7 @@ export interface OpenFilesContext {
   pointShape: PointShape;
   refreshOpfsStorageInfo: () => Promise<void>;
   openLock: { busy: boolean };
+  preview: PreviewProgram;
 }
 
 export function cancelConversion(ctx: OpenFilesContext): void {
@@ -80,21 +84,30 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
       isMobile: ctx.isMobile,
       onConverting: () => ctx.setStatus({ kind: "converting" }),
       onProgress: ctx.setConversionProgress,
+      onPreview: (preview) => ctx.preview.dispatch({ type: "previewArrived", preview, name: displayName }),
     });
     ctx.setConversionProgress(null);
 
     if (outcome.kind === "failed") {
+      ctx.preview.dispatch({ type: "conversionFailed" });
       failOpen(ctx, outcome.summary, outcome.details);
       void ctx.refreshOpfsStorageInfo();
       return;
     }
     if (outcome.kind === "cancelled") {
-      ctx.setStatus({ kind: "idle" });
-      ctx.reportError("変換をキャンセルしました", "conversion");
+      ctx.preview.dispatch({ type: "conversionCancelled" });
+      reportCancelled(ctx);
       return;
     }
 
     const result = outcome.conversion;
+    const afterConversion = openAfterConversion(ctx.preview.getModel());
+    ctx.preview.dispatch({ type: "conversionFinished" });
+    if (afterConversion === "drop") {
+      if (result?.download) URL.revokeObjectURL(result.download.url);
+      reportCancelled(ctx);
+      return;
+    }
     for (const warning of result?.warnings ?? []) ctx.reportError(warning, "conversion");
     const attachment: ConversionAttachment | null = result && {
       breakdownText: formatConversionBreakdown(result.stageTimings, {
@@ -108,11 +121,13 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
 
     let opened;
     try {
-      opened = await addOpenedLayer(ctx, outcome.path, result?.outputName ?? displayName, attachment);
+      const camera: NewLayerCamera = afterConversion === "openKeepingCamera" ? "keep" : "fitNodes";
+      opened = await addOpenedLayer(ctx, outcome.path, result?.outputName ?? displayName, attachment, undefined, camera);
     } catch (e) {
       if (result?.download) URL.revokeObjectURL(result.download.url);
       throw e;
     }
+    ctx.preview.dispatch({ type: "copcLayerAdded", layerId: opened.layerId });
     ctx.setStatus({ kind: "ready" });
 
     const label = typeof items[0] === "string" && items.length === 1 ? items[0] : displayName;
@@ -121,8 +136,14 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
     await source.reportToBackendConsole(summary);
   } catch (e) {
     ctx.setConversionProgress(null);
+    ctx.preview.dispatch({ type: "conversionFailed" });
     failOpen(ctx, String(e));
   }
+}
+
+function reportCancelled(ctx: OpenFilesContext): void {
+  ctx.setStatus({ kind: "idle" });
+  ctx.reportError("変換をキャンセルしました", "conversion");
 }
 
 export async function addOpenedLayer(
@@ -131,6 +152,7 @@ export async function addOpenedLayer(
   name: string,
   attachment: ConversionAttachment | null,
   section?: SectionInfo,
+  camera: NewLayerCamera = "fitNodes",
 ): Promise<{ layerId: string; pointCount: number; nodeCount: number }> {
   const renderer = ctx.getRenderer();
   const source = ctx.getSource();
@@ -147,6 +169,7 @@ export async function addOpenedLayer(
     visible: true,
     pointShape: ctx.pointShape,
     pointSizePx: DEFAULT_POINT_SIZE_PX,
+    camera,
   });
   ctx.addLayerToList({
     id: layerId,

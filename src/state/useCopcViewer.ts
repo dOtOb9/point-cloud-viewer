@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { addOpenedLayer } from "../app/open-files";
+import { removeLayerOrPreview, samplePreviewSwitch } from "../app/preview-layer-effects";
 import { followSelectedLayer } from "../app/section-view";
 import { createViewContext, syncViewWithLayers, syncViewWithStats } from "../app/view";
 import { isTauriEnvironment } from "../datasource/environment";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import { useDisplaySettings } from "./useDisplaySettings";
-import { addLayerToState, setLayerDtmInList, setLayerSectionLineHistoryInList, setLayerSectionLineInList } from "./layers";
+import { setLayerDtmInList, setLayerSectionLineHistoryInList, setLayerSectionLineInList } from "./layers";
 import { useErrorLog } from "./useErrorLog";
 import { useFileOpen } from "./useFileOpen";
 import { useLayers } from "./useLayers";
 import { useOpfsStorage } from "./useOpfsStorage";
 import { usePointCloudTools } from "./usePointCloudTools";
+import { usePreviewProgram } from "./usePreviewProgram";
 import { useRendererLifecycle } from "./useRendererLifecycle";
 import { useSectionView } from "./useSectionView";
 import { useTempDir } from "./useTempDir";
@@ -31,11 +33,27 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
 
   const errorLog = useErrorLog();
   const display = useDisplaySettings(rendererRef);
+  const layers = useLayers({ rendererRef, sourceRef, setStatus, reportError: errorLog.reportError });
+  const preview = usePreviewProgram({
+    rendererRef,
+    sourceRef,
+    addLayerToList: layers.addLayerToList,
+    removeLayer: layers.removeLayer,
+    reportError: errorLog.reportError,
+    pointShape: display.deviceProfileDefaults.pointShape,
+  });
+  const displayOnStats = display.onStats;
+  const onStats = useCallback(
+    (stats: Parameters<typeof displayOnStats>[0]) => {
+      displayOnStats(stats);
+      samplePreviewSwitch(preview, rendererRef.current);
+    },
+    [displayOnStats, preview],
+  );
   useRendererLifecycle(
     { canvasRef, rendererRef, sourceRef, viewContext },
-    { onStats: display.onStats, reportError: errorLog.reportError, setError: setInitError },
+    { onStats, reportError: errorLog.reportError, setError: setInitError },
   );
-  const layers = useLayers({ rendererRef, sourceRef, setStatus, reportError: errorLog.reportError });
   useEffect(() => syncViewWithLayers(viewContext, layers.layers), [viewContext, layers.layers]);
   useEffect(() => syncViewWithStats(viewContext, display.stats), [viewContext, display.stats]);
   const opfs = useOpfsStorage(errorLog.reportError);
@@ -45,12 +63,13 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     sourceRef,
     setStatus,
     reportError: errorLog.reportError,
-    addLayerToList: (layer) => layers.commitLayers(addLayerToState(layers.layersStateRef.current, layer)),
+    addLayerToList: layers.addLayerToList,
     nextLayerId: layers.nextLayerId,
     tempDir: tempDirSetting.tempDir,
     isMobile: display.deviceProfileDefaults.isMobile,
     pointShape: display.deviceProfileDefaults.pointShape,
     refreshOpfsStorageInfo: opfs.refreshOpfsStorageInfo,
+    preview,
   });
   const selectedBreakdownText = layers.selectedLayer?.conversionBreakdownText ?? null;
   const copyConversionBreakdownText = useCallback(async (): Promise<boolean> => {
@@ -130,7 +149,8 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     toolContext: tools.toolContext,
     sectionView: sectionViewHook.sectionView,
     sectionContext: sectionViewHook.sectionContext,
-    removeLayer: layers.removeLayer,
+    removeLayer: (layerId: string) => removeLayerOrPreview(preview, layers.removeLayer, layerId),
+    preview,
     pickPoint,
     getViewSnapshot,
     addMeasurement: layers.addMeasurement,

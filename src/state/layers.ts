@@ -43,6 +43,7 @@ export interface ViewerLayer {
   measurement?: Measurement;
   section?: SectionInfo;
   dtm?: DtmInfo;
+  provisional?: true;
 }
 
 export interface LayersState {
@@ -121,6 +122,10 @@ export function findLayer(layers: ViewerLayer[], id: string | null): ViewerLayer
 
 export function isMeasureLayer(layer: ViewerLayer): boolean {
   return layer.measurement !== undefined;
+}
+
+export function isProvisionalLayer(layer: ViewerLayer): boolean {
+  return layer.provisional === true;
 }
 
 export function makeMeasureLayer(id: string, name: string, measurement: Measurement, source: ViewerLayer | null): ViewerLayer {
