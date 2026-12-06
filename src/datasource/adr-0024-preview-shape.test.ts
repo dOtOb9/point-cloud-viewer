@@ -32,7 +32,7 @@ function interfaceMembers(lines: string[], name: string): string[] {
   return lines.slice(start + 1, end < 0 ? undefined : end);
 }
 
-const ADR_LINES = codeLines(lastTsBlockMentioning(ADR, "ConversionPreview"));
+const ADR_LINES = codeLines(lastTsBlockMentioning(ADR, "interface ConversionPreview"));
 const SOURCE_LINES = codeLines(RAW["./DataSource.ts"]);
 
 describe("ADR-0024 revision (PF-1b): the preview shape in the ADR is the shape in DataSource.ts", () => {

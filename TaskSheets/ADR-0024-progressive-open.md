@@ -431,3 +431,92 @@ onPreview?: (preview: ConversionPreview) => void;
 - **下見ありの変換時間が「+5% 以内」かは未確認**（監査 R1 F-2）。変換時間の回ごとのぶれ（下見なしだけで 10〜30%）が閾値より大きく、下見あり・なしの中央値の差は、作業役の 2 回で −2.3%・−0.8%、監査役の再計測で +11.4% と、どちらにも出た
 - 代わりに、下見の処理にかかった時間そのものを積算した（`crates/pcv-convert/examples/preview_cost_bench.rs`）: 読み込みのスレッドの `accept`・`end_of_batch` が 0.438〜0.460 秒、送る前の階層づくり（`publish`）が 0.002〜0.003 秒（3 回、P コア固定）。同じ日の下見なしの変換（31.7〜54.5 秒）の 0.8〜1.5% に当たる。読み込みのスレッドで順に足される時間の見積もり（推定）で、変換時間の差を直接測ったものではない
 - 最初の下見の階層ができるまでは 0.233〜0.269 秒（作業役・監査役の計 9 回）で、目安の 0.5 秒以内
+
+## 改訂（PF-1c、2026-12-06）: 下見のレイヤーの状態の遷移・切り替え・カメラ・削除の確認
+
+PF-1c で、デスクトップの単一 LAS/LAZ の下見を仮のレイヤーとして描き、変換が終わったら COPC に切り替えた。本文の「ADR-0022/0023 との整合」の Model・Msg の案と違う所と、決めたことを書く（本文は書き換えない）。
+下の ts のブロックとコードの形は `src/app/adr-0024-preview-layer-shape.test.ts` が突き合わせる。
+
+```ts
+type PreviewPhase = "converting" | "converted" | "switching" | "stopped";
+interface PreviewRun {
+  readonly conversionId: number;
+  readonly layerId: string;
+  readonly phase: PreviewPhase;
+  readonly copcLayerId: string | null;
+  readonly preview: ConversionPreview;
+}
+interface PreviewModel {
+  readonly runs: readonly PreviewRun[];
+  readonly abandonedConversionId: number | null;
+  readonly confirmingRemovalOf: string | null;
+}
+type PreviewMsg =
+  | { type: "previewArrived"; preview: ConversionPreview; name: string }
+  | { type: "conversionFinished" }
+  | { type: "conversionFailed" }
+  | { type: "conversionCancelled" }
+  | { type: "copcLayerAdded"; layerId: string }
+  | { type: "copcStatsSampled"; copcLayerId: string; stats: LayerStats | null; pointBudget: number }
+  | { type: "previewRemovalRequested"; layerId: string }
+  | { type: "previewRemovalConfirmed" }
+  | { type: "previewRemovalDismissed" }
+  | { type: "effectFailed"; error: unknown };
+interface PreviewEffects {
+  addPreviewLayer(layerId: string, preview: ConversionPreview, name: string): Effect<PreviewMsg>;
+  replacePreviewHierarchy(layerId: string, preview: ConversionPreview): Effect<PreviewMsg>;
+  removePreviewLayer(layerId: string): Effect<PreviewMsg>;
+  discardPreview(preview: ConversionPreview): Effect<PreviewMsg>;
+  cancelConversion: Effect<PreviewMsg>;
+  reportFailure(error: unknown): Effect<PreviewMsg>;
+}
+type NewLayerCamera = "fitNodes" | "fitInputBounds" | "keep";
+```
+
+### 置き場所と形
+
+- 遷移は `src/app/preview-layer.ts` の `updatePreview`（純粋な関数。ADR-0022 の update の形で、効果は `PreviewEffects` で受け取る。`src/plugins/view/model.ts` の `updateView` と同じ形）。効果は `src/app/preview-layer-effects.ts` の `createPreviewEffects`、プログラムは `createPreviewProgram`（`src/app/tea.ts` の `createProgram`）。React の側は `src/state/usePreviewProgram.ts` がビューアごとに 1 つ作るだけ
+- **Model は「変換 1 つ」ではなく、下見の一覧（`runs`）にした。** 本文の `{ conversionId, phase, previewPoints, previewLayerId | null }` は変換 1 つ分だった。変換が失敗・中止して残った下見（`stopped`）や、切り替えを待つ下見（`switching`）がある間に、利用者が次のファイルを開けるので、1 つ分では前の下見を見失う
+- `previewPoints` は持たない。点の数は保管庫（Rust）が持ち、TS は送られた階層をそのまま渡すだけのため
+- 本文の `previewStarted`・`previewGrew` は `previewArrived` 1 つにした。最初か以後かは、その変換の ID の下見が `runs` にあるかで `update` が分ける（最初は `addPreviewLayer`、以後は `replacePreviewHierarchy`）。間引き（500 ms）は PF-1b の Rust の送る側で済んでいるので、TS では畳まない
+- 段階: `converting`（変換中）→ `converted`（変換が終わり、COPC を開いている）→ `switching`（COPC のレイヤーを足した。統計を待つ）→ 下見を消して `runs` から外す。失敗・中止・COPC を開けなかったときは `stopped`（下見を残す）
+- 下見のレイヤーの ID は `preview-<変換の ID>`（`previewLayerIdFor`）。`update` を純粋に保つため、`nextLayerId` の通し番号を使わない。開いたファイルの `layer-N` と重ならない
+- 一覧の欄は `ViewerLayer.provisional?: true`（本文の `provisional: true`）。`cloudId` は -1、`sourcePath` は無い（`toolSourceLayers` が元にしない）。消すときにファイルを閉じない（`useLayers` の `removeLayer`）
+- プラグインへの `finish(finalLayerId)` の通知は作っていない。下見の ID を持つプラグインがまだ無いため（作るのは、プラグインが一覧を読む口を持つとき）
+
+### 変換の終わりと「中止の後の完了」
+
+- `runOpen`（`src/app/open-files.ts`）は、`prepareToOpen` の結果を Msg にして渡す（`ready` → `conversionFinished`、`failed`・例外 → `conversionFailed`、`cancelled` → `conversionCancelled`）
+- COPC を開くかどうかは、`conversionFinished` を送る**前**に純粋な関数 `openAfterConversion(model)` で決める: 利用者が下見を消して中止した変換なら `drop`（開かず、「変換をキャンセルしました」と出す）、変換中の下見があれば `openKeepingCamera`、無ければ `open`（今までと同じ）。本文の「その ID の下見が一覧に無ければ COPC を足さない」をそのまま書くと、下見の届かない小さな入力（100 万点以下）でも COPC を足さなくなるため、「利用者が消して中止した」を `abandonedConversionId` で覚える形にした
+- COPC を開いた後に `copcLayerAdded`、開けなかったら `conversionFailed`（下見は `stopped` で残る）
+- 中止の後に同じ変換の下見がもう 1 回届いても、`abandonedConversionId` と同じ ID なら捨てる（消した下見が戻らない）
+
+### 切り替え（本文の条件の細部）
+
+- 条件は本文どおり、COPC のレイヤーの `drawnPoints ≥ 今の点予算 / 2`、または `loadingNodes == 0 && queuedNodes == 0`（`copcCoversPreview`）。COPC のレイヤーの統計が `null`（利用者が COPC のレイヤーを消した）でも下見を消す
+- **統計は、描いたフレームの中で取る。** レンダラの `onStatsUpdate` の呼び出し（`renderOnce` の最後。その前に同じフレームの選択と `loader.setWanted` が済んでいる）の中で `samplePreviewSwitch` が `getLayerStats`・`getPointBudget` を読む。React の再描画の後に読むと、子のノードの読み込みが終わった直後で次のフレームがまだ子を要求していない間（読み込み中も待ちも 0）に当たり、粗いまま切り替えうる（推定）。フレームの中なら、待ちが 0 なのは「この視点で読むものが無い」ときだけになる
+- 足した直後でまだフレームを描いていない COPC のレイヤーは、統計を取らない（統計はフレームの中でしか出ない）
+
+### カメラ
+
+- `LayerInput.camera`（`NewLayerCamera`。既定は `fitNodes` で、今までの `addLayer` と同じ）を足した。選ぶのは純粋な関数 `newLayerFocusBounds`（`src/renderer/layer-focus.ts`）
+- 最初の下見は `fitInputBounds`（ヘッダーの範囲。最初の下見のセルは入力の一部しか覆わないことがあるため）、COPC は下見があれば `keep`。以後の差し替え（`replaceLayerHierarchy`）はカメラを動かさない（PF-1a）
+- 往復のテスト: `src/app/preview-layer-effects.test.ts` の "aims at the input bounds at the first preview, then keeps the camera through many replacements, the COPC and the switch"（GPU をモックした本物のレンダラで、24 回の差し替え・COPC を足す・切り替えの後に、フレームを進めてから目の位置と注視点が変わらないことを確かめる）。実 GPU での見た目は未確認
+
+### 利用者が下見を消すとき
+
+- 削除（ボタン・Delete キー・右クリックのメニュー）は `removeLayerOrPreview` が振り分ける。下見のレイヤーなら `previewRemovalRequested`、それ以外は今までどおり消す
+- 変換中（`converting`）の下見なら、`confirmingRemovalOf` に入れて確認のダイアログ（`src/ui/layers/PreviewRemovalDialog.tsx`。題は「変換も中止します」、ボタンは「キャンセル」と「中止して削除」）を出す。確かめたら、変換の中止・レイヤーを消す・`discard` の順に効果を出す。変換が終わった後の下見（`converted`・`switching`・`stopped`）は、確認なしで消して `discard` する（止める変換が無いため）
+- 確認を出している間に変換が終わったら、確かめても中止しない
+
+### 画面の細部
+
+- 最初の下見が一覧に出たら、変換の進み具合のダイアログ（中央。下見を覆う）を閉じる。ステータスバーから開き直せる（`AppShell`）
+- 失敗・中止で残った下見には、本文の「下見のみ・変換は失敗」の文は出していない。一覧の「下見」の印と、既存のエラーの表示（ADR-0011）で表す
+- レイヤーを元にするツールのグレーアウトは `toolbar-state.ts` の `isPreviewSelected` と `PREVIEW_BLOCKS_TOOL_TITLE`（「変換が終わるまで使えません」）。本文の「土量」のツールは今のリボンに無い。合成は、選んだレイヤーのどれかが下見なら押せない
+
+### 構成の負債（PF-1b の F-4）の計測と判断
+
+- `crates/pcv-convert/examples/preview_read_lock_bench.rs` で `beer.laz` を測った（3 回ずつ、P コア固定）。数値とコマンドはタスクシート `PF-1c-desktop-preview-layer.md` の記録にある
+- いちばん点の多いセル（143,601 点）の読み出しは、中央値 0.494〜0.892 ms、最大 0.552〜1.546 ms。全セルの読み出しの最大は 1.819〜15.284 ms（15 ms は 1 回だけ）。点を入れる呼び出しが読み出しを待った回は 3 回とも 0
+- 1 回 50 ms を大きく下回るので、**1 セルの点数の上限と、錠の外で写す直しは、今は入れない**（PF-1c の判断）。外れ値で 1 セルに点が集まる入力（範囲が広がる LAS）は測っていない（未確認）。cap が 400 万点なので、1 セルの最大も 400 万点（約 80 MB の写し）で、そのときの時間は推定で数十 ms になりうる。PF-1e で cap を空きメモリから決めるときに、もう一度測る
