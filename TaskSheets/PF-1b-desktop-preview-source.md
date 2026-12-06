@@ -264,6 +264,7 @@ last points       : 2088980
 
 #### 確かめていないこと
 
+- 下見の private メモリのピークの増分。`run-native.ps1` の `peak_private_mib` は回ごとのぶれ（下見なしだけで 150 MiB 幅）が大きく、増分を言えなかった。未測定（見込みは 2,088,980 点 × 21 B ≈ 42 MiB。推定）
 - Tauri のアプリそのもので、イベントが TS に届き、`pcv://preview/…` が読めること（Rust の単体テストと、偽の `listen`・`fetch` の TS のテストだけ。画面の側が `onPreview` を渡すのは PF-1c なので、今のアプリでは誰も聞かない）。未確認
 - 下見を画面に描いたときの見た目・fps（PF-1c）。未確認
 - 下見の色の深さ（8 bit／16 bit）を最初のバッチで決めるので、COPC（根のノードで決める）と判定が分かれる入力がありうる。そういう入力は試していない。未確認
@@ -352,3 +353,14 @@ stored points     : 2088980
 - `b437ad3` 🐛 fix: 下見を作らなかった変換や、送るスレッドを起こせなかった変換が、前の下見を押し出さないようにする（F-8）
 - `dfbc0c4` ✅ test: 口の有無で COPC が同じことを、色の無い LAS と LAZ でも確かめる（F-6）
 - ADR-0025 の行番号（F-7）、`preview_cost_bench`（F-2）、ADR-0024 の改訂の直し（F-1〜F-4・F-8）、この記録
+
+### 実装の記録 R3（作業役、2026-12-06。PR・CI の監査 R1 への対応）
+
+- F-1 [should] 直した: 時間に頼るテストが、負荷のある機械で落ちた（監査役が別の cargo test を同時に走らせると 20 回中 16 回落ちた。送るスレッドが起きるまでの遅れを 100 ms の壁時計で測っていたため）。
+  - `PreviewSession::start_with_interval` を足し、送る間隔を渡せるようにした（`start` は `PREVIEW_PUBLISH_INTERVAL` で呼ぶだけ。`PreviewChannel::run_publisher` は前から間隔を受ける）
+  - `src-tauri/src/conversion_preview.rs` の `finishing_right_after_an_update_sends_the_last_changes_without_waiting_for_the_interval` は、間隔 30 秒、上限 5 秒にした
+  - 監査役の赤のテスト `preview_audit_red.rs` の `closing_right_after_an_update_does_not_hold_the_conversion_for_the_publish_interval` も、間隔 30 秒、上限 5 秒にした（中身の意味「close の後に間隔を待たない」は変えず、測り方だけを変えた。`every_key_of_the_last_update_sent_before_a_cancel_stays_readable` も同じ送るスレッドを使うので間隔 30 秒になるが、確かめる中身は変わらない）
+  - `next_publisher_step` の close の枝を一時的に消すと、2 件とも落ちることを確かめた（`finishing held the conversion for 29.9131538s`・`closing held the caller for 30.0162643s`。戻した）
+  - 負荷の下で: `streaming_conversion` のテストの実行ファイル（`--test-threads=8`）を裏で繰り返し走らせながら、2 件をそれぞれ 10 回ずつ走らせ、`passed 20 failed 0` だった（裏の負荷は 20 回の間ずっと動いていた）
+- nit F-2: 「確かめていないこと」に、下見の private メモリのピークの増分が未測定（見込み約 42 MiB）であることを足した（計測の節には書いてあったが、この一覧には無かった）
+- nit F-3: メインが監査の記録に書くので、作業役は書いていない
