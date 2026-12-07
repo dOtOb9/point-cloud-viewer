@@ -364,6 +364,23 @@ describe("PointCloudRenderer.addLayer camera", () => {
     expect(renderer["focusedLayerId"]).toBe("b");
   });
 
+  it("moves to the input bounds of a layer that has no nodes yet when asked to focus it", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("0-0-0-0")], new ControlledReader());
+    renderer.addLayer("empty", {
+      hierarchy: [],
+      readNode: new ControlledReader().readNode,
+      boundsMin: [200, 200, 200],
+      boundsMax: [220, 220, 220],
+      colorMode: "intensity",
+      visible: true,
+      camera: "keep",
+    });
+    renderer.focusLayer("empty");
+    for (let i = 0; i < 60; i++) renderFrame(renderer);
+    expect([...renderer["camera"].target]).toEqual([210, 210, 210]);
+  });
+
   it("aims at the input bounds, not at the few nodes there are yet, when asked to fit the input bounds", () => {
     const renderer = new PointCloudRenderer(fakeCanvas());
     renderer.addLayer("p", {
