@@ -354,6 +354,16 @@ describe("PointCloudRenderer.addLayer camera", () => {
     expect(renderer["focusedLayerId"]).toBe("b");
   });
 
+  it("moves to a layer when asked to focus it", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("0-0-0-0")], new ControlledReader());
+    addFarLayer(renderer, "b", "keep");
+    renderer.focusLayer("b");
+    for (let i = 0; i < 60; i++) renderFrame(renderer);
+    expect([...renderer["camera"].target]).toEqual([120, 120, 120]);
+    expect(renderer["focusedLayerId"]).toBe("b");
+  });
+
   it("aims at the input bounds, not at the few nodes there are yet, when asked to fit the input bounds", () => {
     const renderer = new PointCloudRenderer(fakeCanvas());
     renderer.addLayer("p", {

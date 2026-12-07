@@ -259,6 +259,22 @@ describe("updatePreview: removing the preview (PF-1c AC-5)", () => {
   });
 });
 
+describe("updatePreview leaves the model as it is for messages that do not apply", () => {
+  it("ignores a COPC layer added while the preview is still converting", () => {
+    const [converting] = run([arrived(preview(7))]);
+    const [model, labels] = step(converting, { type: "copcLayerAdded", layerId: "layer-3" });
+    expect(model).toBe(converting);
+    expect(labels).toEqual([]);
+  });
+
+  it("ignores a removal request for a layer that is not a preview", () => {
+    const [converting] = run([arrived(preview(7))]);
+    const [model, labels] = step(converting, { type: "previewRemovalRequested", layerId: "layer-1" });
+    expect(model).toBe(converting);
+    expect(labels).toEqual([]);
+  });
+});
+
 describe("previewLayerIdFor", () => {
   it("names the layer after the conversion, apart from the layer-N ids of opened files", () => {
     expect(previewLayerIdFor(12)).toBe("preview-12");

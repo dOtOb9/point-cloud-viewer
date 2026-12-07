@@ -298,6 +298,83 @@ describe("removing the preview through the open flow (PF-1c AC-5)", () => {
   });
 });
 
+describe("how the open flow ends a preview (PF-1c AC-1)", () => {
+  async function openWithPreviewThen(end: (h: Harness) => void): Promise<Harness> {
+    const h = makeHarness();
+    const opening = openFiles(h.ctx, ["C:/data/beer.laz"]);
+    await flushMicrotasks();
+    h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
+    end(h);
+    await opening;
+    return h;
+  }
+
+  it.each([
+    ["fails", (h: Harness) => h.finish({ kind: "failed", summary: "s", details: "d" })],
+    ["is cancelled from the progress dialog", (h: Harness) => h.finish({ kind: "cancelled" })],
+  ] as [string, (h: Harness) => void][])("stops the preview when the conversion %s, so removing it needs no confirmation", async (_name, end) => {
+    const h = await openWithPreviewThen(end);
+    expect(h.ctx.preview.getModel().runs.map((r) => r.phase)).toEqual(["stopped"]);
+    removeLayerOrPreview(h.ctx.preview, vi.fn(), "preview-4");
+    expect(h.ctx.preview.getModel().confirmingRemovalOf).toBeNull();
+    expect(h.layers).toEqual([]);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it("stops the preview when opening the converted COPC throws", async () => {
+    const h = makeHarness();
+    (h.ctx.getSource() as unknown as { open: Mock }).open.mockRejectedValueOnce(new Error("open failed"));
+    const opening = openFiles(h.ctx, ["C:/data/beer.laz"]);
+    await flushMicrotasks();
+    h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
+    h.finish({ kind: "ready", path: "C:/tmp/beer.copc.laz", conversion: null });
+    await opening;
+    expect(h.ctx.preview.getModel().runs.map((r) => r.phase)).toEqual(["stopped"]);
+    expect(h.layers.map((l) => l.id)).toEqual(["preview-4"]);
+  });
+
+  it("revokes the download of a conversion it drops after the user removed the preview", async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    try {
+      await openWithPreviewThen((h) => {
+        removeLayerOrPreview(h.ctx.preview, vi.fn(), "preview-4");
+        h.ctx.preview.dispatch({ type: "previewRemovalConfirmed" });
+        h.finish({
+          kind: "ready",
+          path: "beer.copc.laz",
+          conversion: { outputName: "beer.copc.laz", platform: "web", sourceFormat: "laz", stageTimings: {} as never, warnings: [], download: { url: "blob:x", fileName: "beer.copc.laz" } },
+        });
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+
+  it("hands the later previews to the renderer as a replaced hierarchy of the same layer", async () => {
+    const h = makeHarness();
+    const opening = openFiles(h.ctx, ["C:/data/beer.laz"]);
+    await flushMicrotasks();
+    h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
+    h.options().onPreview?.(previewOf(4, 2, 5, h.discard));
+    expect([...(h.renderer["layers"].get("preview-4")?.hierarchyByKey.keys() ?? [])]).toContain("cell-4-0@g2");
+    h.finish({ kind: "cancelled" });
+    await opening;
+  });
+});
+
+describe("samplePreviewSwitch", () => {
+  it("does nothing without a renderer", () => {
+    const h = makeHarness();
+    h.ctx.preview.dispatch({ type: "previewArrived", preview: previewOf(4, 1, 1, h.discard), name: "a.las" });
+    h.ctx.preview.dispatch({ type: "conversionFinished" });
+    h.ctx.preview.dispatch({ type: "copcLayerAdded", layerId: "layer-9" });
+    expect(() => samplePreviewSwitch(h.ctx.preview, null)).not.toThrow();
+    expect(h.ctx.preview.getModel().runs).toHaveLength(1);
+  });
+});
+
 describe("failures of the preview effects", () => {
   it("shows a failed discard in the error log", async () => {
     const h = makeHarness();

@@ -53,6 +53,10 @@ describe("newLayerFocusBounds", () => {
     expect(newLayerFocusBounds("fitNodes", nodes, [0, 0, 0], [10, 10, 10])).toBe(nodes);
   });
 
+  it("falls back to the input bounds when fitting nodes that are not there yet", () => {
+    expect(newLayerFocusBounds("fitNodes", null, [0, 0, 0], [4, 0, 0])?.center).toEqual([2, 0, 0]);
+  });
+
   it("fits the input bounds even when the nodes cover only a part of them", () => {
     const b = newLayerFocusBounds("fitInputBounds", nodes, [0, 0, 0], [10, 0, 0]);
     expect(b?.center).toEqual([5, 0, 0]);
