@@ -482,7 +482,22 @@ type NewLayerCamera = "fitNodes" | "fitInputBounds" | "keep";
 - `previewPoints` は持たない。点の数は保管庫（Rust）が持ち、TS は送られた階層をそのまま渡すだけのため
 - 本文の `previewStarted`・`previewGrew` は `previewArrived` 1 つにした。最初か以後かは、その変換の ID の下見が `runs` にあるかで `update` が分ける（最初は `addPreviewLayer`、以後は `replacePreviewHierarchy`）。間引き（500 ms）は PF-1b の Rust の送る側で済んでいるので、TS では畳まない
 - 段階: `converting`（変換中）→ `converted`（変換が終わり、COPC を開いている）→ `switching`（COPC のレイヤーを足した。統計を待つ）→ 下見を消して `runs` から外す。失敗・中止・COPC を開けなかったときは `stopped`（下見を残す）
-- **残す `stopped` の下見は 1 つまで**（PF-1c の監査 R1 F-2）。新しい変換の最初の下見が届いたとき、`stopped` の下見が `MAX_STOPPED_PREVIEWS_KEPT`（1）より多ければ、古いものからレイヤーを消して `discard` する。Rust が新しい変換を始めるときに、終わった下見の保管庫を新しい 1 つ（`MAX_ENDED_PREVIEWS_HELD`）まで減らすのと数をそろえるため（TS が残すと、読めないノードの要求が続き、点が欠けたままになる）。下見の届かない変換（100 万点以下）の後は減らさない（その変換は `update` に届かない）。`switching` の下見は数えない
+- **残す終わった下見は 1 つまで**（PF-1c の監査 R1 F-2、R2 F-2）。
+  - Rust の規則（`src-tauri/src/conversion_preview.rs` の `PreviewState::register` を読んで確かめた）:
+    - 呼ぶのは、単一の LAS/LAZ の変換を始めるとき。大きさは問わない（`conversion.rs` の `start_preview_session`）
+    - そのとき、終わっていて保管庫を持つ下見を数え、`MAX_ENDED_PREVIEWS_HELD`（1）を超える分を古い順（登録の順）に捨てる。段階は区別しない
+    - 終わっていて保管庫を持たない下見は、全部捨てる
+  - TS の規則:
+    - 変換が始まったとき（`runOpen` の `onConverting` が送る `conversionStarted`）に、`converting` でない下見（`stopped`・`converted`・`switching`）を、古い順に新しい 1 つ（`MAX_ENDED_PREVIEWS_KEPT`）まで残して、残りを消して `discard` する。`switching` の下見を消しても、COPC のレイヤーは残る
+    - **いちばん新しく終わった変換が下見を出さなかったら、1 つも残さない**（`newestEndedConversionHadNoPreview`）。大きな入力でも、最初の下見が届く前に終わる（中止・失敗）と、デスクトップには TS の知らない保管庫が残る。そのとき Rust はそれを「新しい 1 つ」として残し、TS が見せている下見の方を捨てうる。100 万点以下の変換（保管庫が無い）とは TS から区別できないので、捨てる側に倒した
+  - 食い違いの向き:
+    - TS は、デスクトップより多くを捨てることがある。対象は、次の 2 つの下見
+      - 100 万点以下の変換の後に残っていた下見
+      - LAS/LAZ でない変換・複数の LAS の変換（`register` を呼ばない）の後に残っていた下見
+    - 捨てると `discard` がデスクトップの保管庫も返す。デスクトップが捨てたのに TS が残す向き（読めないノードの要求が続き、点が欠けたままになる）は、起きない
+  - テスト:
+    - `src/app/preview-layer-sequences.test.ts` が、上の Rust の規則をまねた保管庫の一覧を持ち、1 手ごとに「一覧に出ている下見には、どれも保管庫がある」を確かめる
+    - `src/app/preview-layer-audit-r2.test.ts` は監査役の赤のテスト
 - 下見のレイヤーの ID は `preview-<変換の ID>`（`previewLayerIdFor`）。`update` を純粋に保つため、`nextLayerId` の通し番号を使わない。開いたファイルの `layer-N` と重ならない
 - 一覧の欄は `ViewerLayer.provisional?: true`（本文の `provisional: true`）。`cloudId` は -1、`sourcePath` は無い（`toolSourceLayers` が元にしない）。消すときにファイルを閉じない（`useLayers` の `removeLayer`）
 - プラグインへの `finish(finalLayerId)` の通知は作っていない。下見の ID を持つプラグインがまだ無いため（作るのは、プラグインが一覧を読む口を持つとき）

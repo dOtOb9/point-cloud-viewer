@@ -227,7 +227,7 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
   - Rust の `MAX_ENDED_PREVIEWS_HELD`（1）と数をそろえた
   - テスト: `preview-layer.test.ts` の "updatePreview keeps as many stopped previews as the desktop keeps stores (PF-1c audit R1 F-2)"。2 つの止まった下見のうち古い方を消すこと、`switching` の下見は数えないことを見る
   - 種から決まる並びのテスト（`preview-layer-sequences.test.ts`）も、この変更の後に通る（discard は 1 回だけ、消した後だけ）
-  - 残る穴: 下見の届かない変換（100 万点以下）の後は減らさない。その変換は `update` に届かないため。Rust はそのとき「保管庫を持たない終わった下見」を捨てるだけで、保管庫を持つ下見は減らさないので、食い違いは起きない見込み（推定。PF-1b の改訂「保管庫を捨てる時期」の 2）
+  - 残る穴（R3 で誤りと分かった。下の「実装の記録 R3」）: R2 では「下見の届かない変換の後も食い違いは起きない見込み」と書いた。これはコードと合わなかった。Rust の `register` は、下見の届かない単一の LAS/LAZ の変換でも呼ばれ、保管庫を持つ終わった下見を減らすため
 - **F-3 [should] 直さない**（メインの決定）。ADR-0024 の改訂（PF-1c）の「切り替え」に、前提（下見の点数が B/2 以下）と例外を書いた。例外は、点予算 B が cap の 2 倍の 800 万点より小さいと、まばらな COPC に切り替わりうること（推定）。PF-1e の確認事項にした
 - **F-4 [should] 一部を直した**（`223ae54`）。
   - 直したこと: `useLayers.ts` の「消すときにファイルを閉じるか」を、`src/state/layers.ts` の `layerHoldsOpenFile` に出した。`layers.test.ts` の "layerHoldsOpenFile (PF-1c)" で、開いた点群・計測・下見を確かめる
@@ -265,3 +265,45 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
 - 配線そのものは、上の F-4 の「構成の負債」に入れる
   - `AppShell.tsx:73・75・83・84・85`（ダイアログの開閉を結果のとおりにする配線）
   - `useLayers.ts:165`（`layerHoldsOpenFile` を呼ぶ行）
+
+### 実装の記録 R3（作業役、2026-12-08。監査 R2 の指摘への対応）
+
+- **F-2 [must] 直した**（`9aac935`）。
+  - Rust の規則（`PreviewState::register`）を、`src-tauri/src/conversion_preview.rs:93` と `src-tauri/src/conversion.rs:611` を開いて確かめた:
+    - 単一の LAS/LAZ の変換を始めるたびに、大きさを問わず呼ばれる
+    - 終わっていて保管庫を持つ下見を、段階を問わず古い順に、新しい 1 つまで減らす
+    - LAS/LAZ でない変換と、複数の LAS の変換では呼ばれない
+  - 直し:
+    - `runOpen` の `onConverting` で、新しい Msg の `conversionStarted` を送る
+    - `update` は、`converting` でない下見を古い順に新しい 1 つまで残し、残りを `removeRun`（レイヤーを消して `discard`）する
+    - R2 の「新しい下見が届いたとき」に減らす形は、やめた
+  - 監査の案に足したこと: いちばん新しく終わった変換が下見を出さなかったら、1 つも残さない（`newestEndedConversionHadNoPreview`）
+    - 見つけたきっかけ: デスクトップの規則をまねた並びのテストが、seed 14 で落ちた
+    - 何が起きるか: 大きな入力でも、最初の下見が届く前に中止・失敗すると、デスクトップには TS の知らない保管庫が残る。Rust はそれを「新しい 1 つ」として残し、TS が見せている下見の方を捨てる
+    - なぜ捨てる側に倒したか: 100 万点以下の変換とは TS から区別できないため
+    - 何が起きなくなるか: TS が捨てすぎるだけで、デスクトップが捨てたのに TS が残す向きは起きない
+    - 代わりに起きること: 100 万点以下の変換・LAS/LAZ でない変換・複数の LAS の変換の後に次の変換を始めると、その前から残っていた下見も消える。下見は失われるが、変換した COPC が無いという状態は前と同じ
+  - テスト:
+    - 監査役の赤のテスト `src/app/preview-layer-audit-r2.test.ts`
+      - Msg に合わせて、変換の始まりごとに `conversionStarted` を挟んだ
+      - 意味（3 つ目の変換が始まったら、`switching` の後ろにある古い `stopped` を残さない）は変えていない。挟まないと、減らす時機が来ない
+    - `preview-layer.test.ts` の "updatePreview keeps as many ended previews as the desktop keeps stores (PF-1c audit R1 F-2, R2 F-2)"（6 件）。見る場合:
+      - 監査の壊れ方 a（`stopped` が先で `switching` が後）
+      - 監査の壊れ方 b（`stopped` が 2 つあり、下見の届かない変換が始まる）
+      - 下見を出さなかった変換が最も新しいとき
+      - 動いている変換の下見は消さないこと
+    - `preview-layer-effects.test.ts` の "tells the preview program when a conversion starts, …"（`onConverting` の配線）
+    - `preview-layer-sequences.test.ts`
+      - Rust の `register` の規則をまねた保管庫の一覧を持つ。入力の 7 割は下見を出し、3 割は出さない
+      - 1 手ごとに「一覧に出ている下見には、どれも保管庫がある」を確かめる
+      - デスクトップが捨てた回が 50 回以上あることも確かめる
+    - 元に戻すと落ちることを確かめた（どちらも戻した）:
+      - `conversionStarted` で何もしない形 → 赤のテストと並びのテスト（seed 14）が落ちた
+      - 「下見を出さなかったら 0」を外す形 → 並びのテストが落ちた
+  - `preview-layer-effects.test.ts` の道具 `options()` は、最初の `prepareToOpen` の呼び出しを読んでいた。最新の呼び出しを読むように直した（3 回開くテストのため）
+  - ADR-0024 の改訂（PF-1c）の該当の項を書き直した。PreviewModel・PreviewMsg の ts のブロックにも `newestEndedConversionHadNoPreview` と `conversionStarted` を足した。`adr-0024-preview-layer-shape.test.ts` がコードと突き合わせる
+  - R2 の記録の「残る穴」の推定は誤りだったので、その行に R3 を指す一文を足した
+
+#### 実行したコマンド（R3）
+
+- `npm run check:all`・`node scripts/check-task-sheet.mjs 543f862`・`node scripts/check-adr.mjs --base origin/main`・`wiring-mutations`: 結果は下に書く
