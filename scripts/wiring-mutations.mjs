@@ -42,6 +42,34 @@ export function mutationsOfLine(line) {
   return mutations;
 }
 
+const BRANCH_KEYWORD = /(^|[^\w$])(if|while|switch|case)\b/;
+const COMPARISON = /\s(===|!==|==|!=|<=|>=|<|>)\s/;
+const LOGICAL = /&&|\|\|/;
+const TERNARY = /\s\?\s[^:]*\s:\s/;
+
+export function looksLikeDecision(line) {
+  return BRANCH_KEYWORD.test(line) || COMPARISON.test(line) || LOGICAL.test(line) || TERNARY.test(line);
+}
+
+export const DECISION_MARK = "[decision?]";
+
+export function describeSurvivor(survivor) {
+  const text = `${survivor.file}:${survivor.line} ${survivor.kind}: ${survivor.original}`;
+  return looksLikeDecision(survivor.original) ? `${DECISION_MARK} ${text}` : text;
+}
+
+export function survivorSummary(tried, survivors) {
+  const decisions = survivors.filter((s) => looksLikeDecision(s.original)).length;
+  const lines = [`${tried} mutations, ${survivors.length} survived`];
+  if (decisions > 0) {
+    lines.push(
+      `${decisions} of them hold a decision (a condition, a comparison or a branch), marked ${DECISION_MARK}: do not call them wiring; move the decision into a pure function with a test`,
+    );
+  }
+  for (const s of survivors) lines.push(`  ${describeSurvivor(s)}`);
+  return lines;
+}
+
 export function mutationsOfFile(text, lineNumbers) {
   const lines = text.split("\n");
   const out = [];
@@ -134,7 +162,8 @@ mutations one at a time: deletes the statement, and replaces a call that wraps i
 (exit 1 if any). Declarations (types, interfaces, imports, method headers), declarations of variables and lines of
 closing brackets only are not mutated.
 A surviving mutation is a wire no test goes through; add a test that fails with it, or write in the task sheet
-why the mutation does not change the behavior.
+why the mutation does not change the behavior. A survivor whose line holds a condition, a comparison or a branch is
+marked [decision?]: that is a decision, not wiring; move it into a pure function with a test.
 The mutations are made in a scratch copy, never in your working tree: a plain folder under <dir>
 (default: the temp folder's pcv-wiring-mutations) with the tracked and untracked, not ignored files of the working
 tree copied in and node_modules linked as a junction. It is not a git worktree. The copy holds ${OWNER_FILE}
@@ -254,15 +283,15 @@ function mutateInScratchCopy(repoRoot, scratch, baseRef, files, command) {
       const caught = !runTests(scratch, command);
       writeFileSync(target, original);
       console.log(`${caught ? "caught  " : "SURVIVED"} ${file}:${m.line} ${m.kind}: ${m.original}`);
-      if (!caught) survivors.push(`${file}:${m.line} ${m.kind}: ${m.original}`);
+      if (!caught) survivors.push({ file, line: m.line, kind: m.kind, original: m.original });
     }
   }
   if (!runTests(scratch, command)) {
     console.error(`\nthe tests fail without mutations after the run; the ${tried} results are not trusted`);
     return 2;
   }
-  console.log(`\n${tried} mutations, ${survivors.length} survived`);
-  for (const s of survivors) console.log(`  ${s}`);
+  console.log("");
+  for (const line of survivorSummary(tried, survivors)) console.log(line);
   return survivors.length > 0 ? 1 : 0;
 }
 

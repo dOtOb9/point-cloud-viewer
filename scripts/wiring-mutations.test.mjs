@@ -7,6 +7,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   addedLineNumbers,
+  DECISION_MARK,
+  describeSurvivor,
+  looksLikeDecision,
+  survivorSummary,
   isProcessAlive,
   mutationsOfFile,
   mutationsOfLine,
@@ -18,6 +22,55 @@ import {
 } from "./wiring-mutations.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./wiring-mutations.mjs", import.meta.url));
+
+describe("wiring-mutations marks the survivors that hold a decision (PF-1c audit R1 F-1, F-4)", () => {
+  const decisions = [
+    `    if (viewer.status.kind === "converting" && prev.statusKind !== "converting" && !previewShown) setConversionDialogOpen(true);`,
+    "    if (previewShown && !prev.previewShown) setConversionDialogOpen(false);",
+    "      if (isMeasureLayer(layer) || isProvisionalLayer(layer)) return;",
+    "      if (run.phase !== \"switching\" || run.copcLayerId === null) continue;",
+    "    const camera = afterConversion === \"openKeepingCamera\" ? \"keep\" : \"fitNodes\";",
+    "    while (queue.length > 0) step(queue.shift());",
+  ];
+  const wiring = [
+    "      samplePreviewSwitch(preview, rendererRef.current);",
+    "    removeLayer: (layerId: string) => removeLayerOrPreview(preview, layers.removeLayer, layerId),",
+    "  const layers = useLayers({ rendererRef, sourceRef, setStatus, reportError: errorLog.reportError });",
+    "  const [status, setStatus] = useState<ViewerStatus>({ kind: \"idle\" });",
+    "    ctx.preview.dispatch({ type: \"conversionFailed\" });",
+  ];
+
+  it.each(decisions)("sees a decision in %s", (line) => {
+    expect(looksLikeDecision(line)).toBe(true);
+  });
+
+  it.each(wiring)("does not see a decision in the plain wiring %s", (line) => {
+    expect(looksLikeDecision(line)).toBe(false);
+  });
+
+  it("marks the AppShell line of PF-1c R1 that was called wiring, and tells to move it into a pure function", () => {
+    const survivors = [
+      { file: "src/ui/shell/AppShell.tsx", line: 78, kind: "delete the statement", original: decisions[1].trim() },
+      { file: "src/state/useCopcViewer.ts", line: 49, kind: "delete the statement", original: wiring[0].trim() },
+    ];
+
+    const lines = survivorSummary(94, survivors);
+
+    expect(lines[0]).toBe("94 mutations, 2 survived");
+    expect(lines[1]).toContain("1 of them hold a decision");
+    expect(lines[1]).toContain("pure function");
+    expect(lines).toContain(`  ${DECISION_MARK} src/ui/shell/AppShell.tsx:78 delete the statement: ${decisions[1].trim()}`);
+    expect(lines).toContain(`  src/state/useCopcViewer.ts:49 delete the statement: ${wiring[0].trim()}`);
+  });
+
+  it("adds no decision line when no survivor holds one", () => {
+    expect(survivorSummary(3, [{ file: "a.ts", line: 1, kind: "delete the statement", original: "f(x);" }])).toEqual([
+      "3 mutations, 1 survived",
+      "  a.ts:1 delete the statement: f(x);",
+    ]);
+    expect(describeSurvivor({ file: "a.ts", line: 1, kind: "k", original: "f(x);" })).toBe("a.ts:1 k: f(x);");
+  });
+});
 
 describe("wiring-mutations", () => {
   it("finds the lines a unified diff adds, by their number in the new file", () => {
