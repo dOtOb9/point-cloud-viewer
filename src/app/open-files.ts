@@ -82,7 +82,10 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
     const outcome = await source.prepareToOpen(items, {
       tempDir: ctx.tempDir,
       isMobile: ctx.isMobile,
-      onConverting: () => ctx.setStatus({ kind: "converting" }),
+      onConverting: () => {
+        ctx.preview.dispatch({ type: "conversionStarted" });
+        ctx.setStatus({ kind: "converting" });
+      },
       onProgress: ctx.setConversionProgress,
       onPreview: (preview) => ctx.preview.dispatch({ type: "previewArrived", preview, name: displayName }),
     });

@@ -22,7 +22,32 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+interface DesktopStore {
+  conversionId: number;
+  ended: boolean;
+  holdsStore: boolean;
+}
+
+const MAX_ENDED_PREVIEWS_HELD_ON_THE_DESKTOP = 1;
+
+function registerLikeTheDesktop(stores: DesktopStore[], conversionId: number, holdsStore: boolean): { kept: DesktopStore[]; dropped: number } {
+  const endedWithPoints = stores.filter((s) => s.ended && s.holdsStore).length;
+  let toDrop = Math.max(0, endedWithPoints - MAX_ENDED_PREVIEWS_HELD_ON_THE_DESKTOP);
+  const dropped = toDrop;
+  const kept = stores.filter((store) => {
+    if (!store.ended) return true;
+    if (!store.holdsStore) return false;
+    if (toDrop > 0) {
+      toDrop--;
+      return false;
+    }
+    return true;
+  });
+  return { kept: [...kept, { conversionId, ended: false, holdsStore }], dropped };
+}
+
 interface World {
+  stores: DesktopStore[];
   shown: Set<string>;
   discards: Map<number, number>;
   cancels: number;
@@ -61,6 +86,7 @@ function worldEffects(world: World): PreviewEffects {
     },
     discardPreview: (preview) => () => {
       world.discards.set(preview.conversionId, (world.discards.get(preview.conversionId) ?? 0) + 1);
+      world.stores = world.stores.filter((store) => store.conversionId !== preview.conversionId);
     },
     cancelConversion: () => {
       world.cancels++;
@@ -71,6 +97,7 @@ function worldEffects(world: World): PreviewEffects {
 
 interface Open {
   conversionId: number;
+  sendsPreviews: boolean;
 }
 
 interface Counts {
@@ -78,14 +105,19 @@ interface Counts {
   droppedFinishes: number;
   switched: number;
   lateTails: number;
+  desktopDrops: number;
 }
 
 function runSequence(seed: number, steps: number, counts: Counts): void {
   const random = mulberry32(seed);
-  const world: World = { shown: new Set(), discards: new Map(), cancels: 0, replacedWithAnotherId: 0 };
+  const world: World = { stores: [], shown: new Set(), discards: new Map(), cancels: 0, replacedWithAnotherId: 0 };
   const effects = worldEffects(world);
   let model: PreviewModel = INITIAL_PREVIEW_MODEL;
   let open: Open | null = null;
+  const endOpen = () => {
+    for (const store of world.stores) if (store.conversionId === open?.conversionId) store.ended = true;
+    open = null;
+  };
   let nextConversionId = 1;
   let nextCopc = 1;
   const history: string[] = [];
@@ -106,10 +138,16 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
 
     switch (op) {
       case "start":
-        if (open === null) open = { conversionId: nextConversionId++ };
+        if (open === null) {
+          open = { conversionId: nextConversionId++, sendsPreviews: random() < 0.7 };
+          const registered = registerLikeTheDesktop(world.stores, open.conversionId, open.sendsPreviews);
+          world.stores = registered.kept;
+          counts.desktopDrops += registered.dropped;
+          dispatch({ type: "conversionStarted" });
+        }
         break;
       case "preview":
-        if (open) {
+        if (open?.sendsPreviews) {
           if (model.abandonedConversionId === open.conversionId) counts.lateTails++;
           dispatch({ type: "previewArrived", preview: fakePreview(open.conversionId, 1 + Math.floor(random() * 4)), name: "a.las" });
         }
@@ -123,14 +161,14 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
           if (decision === "drop") counts.droppedFinishes++;
           else if (op === "openFails") dispatch({ type: "conversionFailed" });
           else dispatch({ type: "copcLayerAdded", layerId: `copc-${nextCopc++}` });
-          open = null;
+          endOpen();
         }
         break;
       case "fail":
       case "cancel":
         if (open) {
           dispatch({ type: op === "fail" ? "conversionFailed" : "conversionCancelled" });
-          open = null;
+          endOpen();
         }
         break;
       case "sampleCovering":
@@ -170,6 +208,10 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
     }
     if (abandonedBefore !== null && open === null) expect(model.abandonedConversionId, where).toBeNull();
 
+    for (const r of model.runs) {
+      const hasStore = world.stores.some((store) => store.conversionId === r.conversionId && store.holdsStore);
+      expect(hasStore, `${where}: preview ${r.conversionId} is shown but the desktop holds no store for it`).toBe(true);
+    }
     const runIds = new Set(model.runs.map((r) => r.layerId));
     expect([...world.shown].sort(), `${where}: shown layers and runs differ`).toEqual([...runIds].sort());
     for (const r of model.runs) {
@@ -186,11 +228,12 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
 
 describe("updatePreview over seeded sequences of opens, previews, ends, samples and removals (PF-1c AC-1, AC-5)", () => {
   it("keeps the shown preview layers equal to the runs, discards each preview once and only after it is gone, and cancels only while converting", () => {
-    const counts: Counts = { confirmedWhileConverting: 0, droppedFinishes: 0, switched: 0, lateTails: 0 };
+    const counts: Counts = { confirmedWhileConverting: 0, droppedFinishes: 0, switched: 0, lateTails: 0, desktopDrops: 0 };
     for (let seed = 1; seed <= 1000; seed++) runSequence(seed, 60, counts);
     expect(counts.confirmedWhileConverting).toBeGreaterThan(50);
     expect(counts.droppedFinishes).toBeGreaterThan(20);
     expect(counts.switched).toBeGreaterThan(50);
     expect(counts.lateTails).toBeGreaterThan(20);
+    expect(counts.desktopDrops).toBeGreaterThan(50);
   });
 });

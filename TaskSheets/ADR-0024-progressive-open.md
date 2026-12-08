@@ -450,8 +450,10 @@ interface PreviewModel {
   readonly runs: readonly PreviewRun[];
   readonly abandonedConversionId: number | null;
   readonly confirmingRemovalOf: string | null;
+  readonly newestEndedConversionHadNoPreview: boolean;
 }
 type PreviewMsg =
+  | { type: "conversionStarted" }
   | { type: "previewArrived"; preview: ConversionPreview; name: string }
   | { type: "conversionFinished" }
   | { type: "conversionFailed" }

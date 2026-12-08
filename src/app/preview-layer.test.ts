@@ -142,7 +142,7 @@ describe("updatePreview: the preview layer while converting (PF-1c AC-1)", () =>
     expect(openAfterConversion(INITIAL_PREVIEW_MODEL)).toBe("open");
     const [model, labels] = run([{ type: "conversionFinished" }, { type: "copcLayerAdded", layerId: "layer-1" }]);
     expect(labels).toEqual([]);
-    expect(model).toEqual(INITIAL_PREVIEW_MODEL);
+    expect(model).toEqual({ ...INITIAL_PREVIEW_MODEL, newestEndedConversionHadNoPreview: true });
   });
 
   it("reports a failed effect, and only reports it", () => {
@@ -216,7 +216,7 @@ describe("updatePreview: removing the preview (PF-1c AC-5)", () => {
   it("cancels the conversion, removes the layer and discards the preview when confirmed", () => {
     const [model, labels] = run([{ type: "previewRemovalRequested", layerId: "preview-7" }, { type: "previewRemovalConfirmed" }], converting);
     expect(labels).toEqual(["cancel", "remove preview-7", "discard 7"]);
-    expect(model).toEqual({ runs: [], abandonedConversionId: 7, confirmingRemovalOf: null });
+    expect(model).toEqual({ runs: [], abandonedConversionId: 7, confirmingRemovalOf: null, newestEndedConversionHadNoPreview: false });
   });
 
   it("does nothing when the user dismisses the confirmation", () => {
@@ -277,31 +277,58 @@ describe("updatePreview leaves the model as it is for messages that do not apply
   });
 });
 
-describe("updatePreview keeps as many stopped previews as the desktop keeps stores (PF-1c audit R1 F-2)", () => {
-  it("removes and discards the older stopped previews when a new conversion sends its first preview", () => {
-    const [twoStopped] = run([
-      arrived(preview(1)),
-      { type: "conversionFailed" },
-      arrived(preview(2)),
-      { type: "conversionCancelled" },
-    ]);
-    expect(twoStopped.runs.map((r) => [r.conversionId, r.phase])).toEqual([[1, "stopped"], [2, "stopped"]]);
-    const [model, labels] = step(twoStopped, arrived(preview(3)));
-    expect(labels).toEqual(["remove preview-1", "discard 1", "add preview-3 beer.laz 1"]);
-    expect(model.runs.map((r) => [r.conversionId, r.phase])).toEqual([[2, "stopped"], [3, "converting"]]);
+describe("updatePreview keeps as many ended previews as the desktop keeps stores (PF-1c audit R1 F-2, R2 F-2)", () => {
+  const started: PreviewMsg = { type: "conversionStarted" };
+
+  it("removes and discards the older of two stopped previews when the next conversion starts, before any preview of it", () => {
+    const [twoStopped] = run([started, arrived(preview(1)), { type: "conversionFailed" }, started, arrived(preview(2)), { type: "conversionCancelled" }]);
+    const [model, labels] = step(twoStopped, started);
+    expect(labels).toEqual(["remove preview-1", "discard 1"]);
+    expect(model.runs.map((r) => [r.conversionId, r.phase])).toEqual([[2, "stopped"]]);
   });
 
-  it("keeps a single stopped preview and a switching one when a new conversion starts", () => {
+  it("removes them even when the conversion that starts is too small to send a preview", () => {
+    const [twoStopped] = run([started, arrived(preview(1)), { type: "conversionCancelled" }, started, arrived(preview(2)), { type: "conversionCancelled" }]);
+    const [model] = run([started, { type: "conversionFinished" }, { type: "copcLayerAdded", layerId: "layer-1" }], twoStopped);
+    expect(model.runs.map((r) => r.conversionId)).toEqual([2]);
+  });
+
+  it("counts a preview that waits to switch, as the desktop does, and keeps only the newest ended one", () => {
     const [before] = run([
+      started,
       arrived(preview(1)),
+      { type: "conversionFailed" },
+      started,
+      arrived(preview(2)),
       { type: "conversionFinished" },
       { type: "copcLayerAdded", layerId: "layer-1" },
-      arrived(preview(2)),
-      { type: "conversionFailed" },
     ]);
-    const [model, labels] = step(before, arrived(preview(3)));
-    expect(labels).toEqual(["add preview-3 beer.laz 1"]);
-    expect(model.runs.map((r) => r.phase)).toEqual(["switching", "stopped", "converting"]);
+    const [model, labels] = step(before, started);
+    expect(labels).toEqual(["remove preview-1", "discard 1"]);
+    expect(model.runs.map((r) => [r.conversionId, r.phase])).toEqual([[2, "switching"]]);
+  });
+
+  it("keeps no ended preview when the newest ended conversion sent none, since the desktop may hold that one store instead (PF-1c audit R2 F-2)", () => {
+    const [before] = run([started, arrived(preview(1)), { type: "conversionFailed" }, started, { type: "conversionCancelled" }]);
+    expect(before.newestEndedConversionHadNoPreview).toBe(true);
+    const [model, labels] = step(before, started);
+    expect(labels).toEqual(["remove preview-1", "discard 1"]);
+    expect(model.runs).toEqual([]);
+  });
+
+  it("keeps the newest ended preview again once a later conversion sends a preview", () => {
+    const [before] = run([started, { type: "conversionCancelled" }, started, arrived(preview(2)), { type: "conversionFailed" }]);
+    expect(before.newestEndedConversionHadNoPreview).toBe(false);
+    const [model, labels] = step(before, started);
+    expect(labels).toEqual([]);
+    expect(model.runs.map((r) => r.conversionId)).toEqual([2]);
+  });
+
+  it("keeps the preview of the conversion that is still running", () => {
+    const [converting] = run([started, arrived(preview(1))]);
+    const [model, labels] = step(converting, started);
+    expect(labels).toEqual([]);
+    expect(model).toBe(converting);
   });
 });
 

@@ -191,7 +191,7 @@ describe("openFiles", () => {
     expect(h.addLayer).toHaveBeenCalledTimes(1);
     expect(h.addLayer.mock.calls[0][1]).toMatchObject({ camera: "fitNodes" });
     expect(h.layers.map((l) => [l.name, l.provisional])).toEqual([["out.copc.laz", undefined]]);
-    expect(h.preview.getModel()).toEqual(INITIAL_PREVIEW_MODEL);
+    expect(h.preview.getModel()).toEqual({ ...INITIAL_PREVIEW_MODEL, newestEndedConversionHadNoPreview: true });
     expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "ready" });
   });
 

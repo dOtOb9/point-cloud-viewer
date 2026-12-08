@@ -170,7 +170,7 @@ function makeHarness(): Harness {
     cancel,
     discard,
     ctx,
-    options: () => prepareToOpen.mock.calls[0][1],
+    options: () => prepareToOpen.mock.calls[prepareToOpen.mock.calls.length - 1][1],
     finish: (outcome) => finish(outcome),
   };
 }
@@ -361,6 +361,33 @@ describe("how the open flow ends a preview (PF-1c AC-1)", () => {
     expect([...(h.renderer["layers"].get("preview-4")?.hierarchyByKey.keys() ?? [])]).toContain("cell-4-0@g2");
     h.finish({ kind: "cancelled" });
     await opening;
+  });
+});
+
+describe("the start of a conversion in the open flow (PF-1c audit R2 F-2)", () => {
+  it("tells the preview program when a conversion starts, so an ended preview the desktop let go is removed", async () => {
+    const h = makeHarness();
+    const first = openFiles(h.ctx, ["C:/data/a.laz"]);
+    await flushMicrotasks();
+    h.options().onConverting?.();
+    h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
+    h.finish({ kind: "failed", summary: "s", details: "d" });
+    await first;
+
+    const second = openFiles(h.ctx, ["C:/data/b.laz"]);
+    await flushMicrotasks();
+    h.options().onConverting?.();
+    h.finish({ kind: "cancelled" });
+    await second;
+    expect(h.layers.map((l) => l.id)).toEqual(["preview-4"]);
+
+    const third = openFiles(h.ctx, ["C:/data/c.laz"]);
+    await flushMicrotasks();
+    h.options().onConverting?.();
+    expect(h.layers).toEqual([]);
+    expect(h.discard).toHaveBeenCalledTimes(1);
+    h.finish({ kind: "cancelled" });
+    await third;
   });
 });
 
