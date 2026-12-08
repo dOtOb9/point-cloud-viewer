@@ -1,4 +1,5 @@
 mod color_depth;
+pub mod conversion_preview;
 mod copc;
 pub mod crs;
 pub mod csf;

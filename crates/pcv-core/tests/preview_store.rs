@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use pcv_convert::preview::store::{
+use pcv_core::conversion_preview::{
     initial_coarseness, parse_generation_key, sample_level, MAX_TOTAL_POINTS_WITHOUT_PREVIEW,
     PREVIEW_GRID_SIDE,
 };
-use pcv_convert::preview::{
+use pcv_core::conversion_preview::{
     PreviewPoint, PreviewReadError, PreviewReplacement, PreviewSource, PreviewStore,
 };
 use pcv_core::{encode_node, NodePoint, HEADER_BYTES, POINT_STRIDE};

@@ -61,13 +61,7 @@ impl PreviewSink for PreviewFeed {
         if sample_level(index) < coarseness {
             return;
         }
-        self.pending.push(PreviewPoint {
-            index,
-            position: [point.x, point.y, point.z],
-            rgb: [point.red, point.green, point.blue],
-            intensity: point.intensity,
-            classification: point.classification,
-        });
+        self.pending.push(PreviewPoint::of_record(index, point));
         if self.pending.len() >= PREVIEW_PENDING_LIMIT {
             self.flush();
         }

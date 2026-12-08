@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use pcv_convert::preview::store::{sample_level, PREVIEW_GRID_SIDE};
-use pcv_convert::preview::{PreviewPoint, PreviewSource, PreviewStore};
+use pcv_core::conversion_preview::{sample_level, PREVIEW_GRID_SIDE};
+use pcv_core::conversion_preview::{PreviewPoint, PreviewSource, PreviewStore};
 
 const SIDE: f64 = 160.0;
 const CELL: f64 = SIDE / PREVIEW_GRID_SIDE as f64;
