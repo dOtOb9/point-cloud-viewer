@@ -69,6 +69,7 @@ export interface PrepareOptions {
   onConverting?: () => void;
   onProgress?: (progress: ConversionProgress) => void;
   onPreview?: (preview: ConversionPreview) => void;
+  previewPointCap?: number;
 }
 
 export interface ConversionResult {

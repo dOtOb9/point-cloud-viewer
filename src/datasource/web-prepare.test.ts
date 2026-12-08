@@ -24,7 +24,9 @@ vi.mock("./point-count-estimate", () => ({
   estimatePointCountForE57File: vi.fn(async () => 1000),
 }));
 
-import { WebSource, type WorkerLike } from "./web";
+import { WebSource, webPreviewRequestOf, type WorkerLike } from "./web";
+import type { ConversionPreview } from "./DataSource";
+import { StaleNodeRequestError } from "./stale-node-error";
 import type { ConvertDoneResponse, WorkerRequest, WorkerResponse } from "./web-protocol";
 import type { ConversionStageBreakdownDto } from "./conversion-dto";
 
@@ -324,5 +326,106 @@ describe("WebSource.prepareToOpen", () => {
     expect(outcome.kind).toBe("failed");
     if (outcome.kind !== "failed") return;
     expect(outcome.details).toContain("デスクトップ版でまとめてCOPC");
+  });
+});
+
+function previewResponse(conversionId: number, key: string): WorkerResponse {
+  return {
+    type: "convert-preview",
+    id: conversionId,
+    preview: {
+      conversion_id: conversionId,
+      total_points: 2_000_000,
+      has_color: true,
+      bounds_min: [0, 0, 0],
+      bounds_max: [10, 10, 1],
+      nodes: [{ key, position_key: "cell-0-0", point_count: 5, bounds_min: [0, 0, 0], bounds_max: [1, 1, 1] }],
+      replacements: [{ old_key: "cell-0-0@g1", new_key: key }],
+    },
+  };
+}
+
+describe("WebSource.prepareToOpen: the preview of a single LAS/LAZ (PF-1d AC-4)", () => {
+  it("asks the worker for a preview with the cap, and hands each preview to onPreview with the conversion's id", async () => {
+    opfsMock.getConvertedFile.mockResolvedValue(new File([new Uint8Array(4)], "hash.copc.laz"));
+    const { source, worker } = makeSource();
+    const onPreview = vi.fn<(preview: ConversionPreview) => void>();
+    const promise = source.prepareToOpen([new File([new Uint8Array(4)], "a.laz")], { ...options, onPreview, previewPointCap: 838_860 });
+    const id = await waitForRequest(worker);
+    const start = worker.sent[0];
+    if (start.type !== "convertStart") throw new Error(start.type);
+    expect(start.previewPointCap).toBe(838_860);
+
+    worker.respond(previewResponse(id, "cell-0-0@g2"));
+    worker.respond(previewResponse(id + 100, "cell-0-0@g9"));
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    const preview = onPreview.mock.calls[0][0];
+    expect(preview).toMatchObject({
+      conversionId: id,
+      totalPoints: 2_000_000,
+      hasColor: true,
+      nodes: [{ key: "cell-0-0@g2", positionKey: "cell-0-0", pointCount: 5 }],
+      replacements: [{ oldKey: "cell-0-0@g1", newKey: "cell-0-0@g2" }],
+    });
+
+    worker.respond(doneResponse(id));
+    expect((await promise).kind).toBe("ready");
+  });
+
+  it("asks for no preview when nobody listens, or no cap was given", async () => {
+    for (const extra of [{ previewPointCap: 4_000_000 }, { onPreview: () => {} }]) {
+      const { source, worker } = makeSource();
+      void source.prepareToOpen([new File([new Uint8Array(4)], "a.las")], { ...options, ...extra });
+      await waitForRequest(worker);
+      const start = worker.sent[0];
+      if (start.type !== "convertStart") throw new Error(start.type);
+      expect(start.previewPointCap).toBeNull();
+    }
+  });
+
+  it("reads a preview node and discards the preview through the worker, by the conversion's id", async () => {
+    const { source, worker } = makeSource();
+    const onPreview = vi.fn<(preview: ConversionPreview) => void>();
+    void source.prepareToOpen([new File([new Uint8Array(4)], "a.las")], { ...options, onPreview, previewPointCap: 4_000_000 });
+    const id = await waitForRequest(worker);
+    worker.respond(previewResponse(id, "cell-0-0@g2"));
+    const preview = onPreview.mock.calls[0][0];
+
+    const read = preview.readNode("cell-0-0@g2");
+    const readRequest = worker.sent[1];
+    expect(readRequest).toMatchObject({ type: "previewReadNode", conversionId: id, key: "cell-0-0@g2" });
+    const buffer = new Uint8Array([1, 2, 3]).buffer;
+    worker.respond({ type: "preview-node", id: readRequest.id, buffer });
+    expect(await read).toBe(buffer);
+
+    const stale = preview.readNode("cell-0-0@g1");
+    worker.respond({ type: "readNode-stale", id: worker.sent[2].id });
+    await expect(stale).rejects.toBeInstanceOf(StaleNodeRequestError);
+
+    const discarded = preview.discard();
+    expect(worker.sent[3]).toMatchObject({ type: "previewDiscard", conversionId: id });
+    worker.respond({ type: "preview-discarded", id: worker.sent[3].id });
+    await expect(discarded).resolves.toBeUndefined();
+  });
+
+  it("does not ask for a preview of several files or of PLY/PCD/E57", async () => {
+    const onPreview = vi.fn();
+    for (const files of [[new File([new Uint8Array(4)], "a.las"), new File([new Uint8Array(4)], "b.las")], [new File([new Uint8Array(4)], "a.ply")]]) {
+      const { source, worker } = makeSource();
+      void source.prepareToOpen(files, { ...options, onPreview, previewPointCap: 4_000_000 });
+      await waitForRequest(worker);
+      expect(worker.sent[0].type).not.toBe("convertStart");
+      expect(JSON.stringify(worker.sent[0])).not.toContain("previewPointCap");
+    }
+  });
+});
+
+describe("webPreviewRequestOf", () => {
+  it("is null unless both a listener and a cap are given", () => {
+    const onPreview = () => {};
+    expect(webPreviewRequestOf(options)).toBeNull();
+    expect(webPreviewRequestOf({ ...options, onPreview })).toBeNull();
+    expect(webPreviewRequestOf({ ...options, previewPointCap: 1 })).toBeNull();
+    expect(webPreviewRequestOf({ ...options, onPreview, previewPointCap: 0 })).toEqual({ pointCap: 0, onPreview });
   });
 });

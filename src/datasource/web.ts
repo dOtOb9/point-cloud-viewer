@@ -1,4 +1,5 @@
-import type { DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { ConversionPreview, DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
+import { toConversionPreview, type PreviewAccess } from "./conversion-preview";
 import { isCopcFile } from "./copc-header";
 import { extensionOfFileName } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
@@ -23,6 +24,7 @@ import {
   buildConvertCancelRequest,
   buildConvertMultiStartRequest,
   buildConvertStartRequest,
+  DEFAULT_MAX_POINTS_PER_NODE,
   buildExtractStartRequest,
   buildFilterStartRequest,
   buildDtmStartRequest,
@@ -34,6 +36,8 @@ import {
   buildToolMergeStartRequest,
   buildOpenFileRequest,
   buildOpenUrlRequest,
+  buildPreviewDiscardRequest,
+  buildPreviewReadNodeRequest,
   buildPointFileConvertStartRequest,
   buildReadNodeRequest,
   buildSectionLineStartRequest,
@@ -142,6 +146,16 @@ function createRealWorker(): WorkerLike {
 
 type ProgressCallback = (progress: ConversionProgress) => void;
 
+export interface WebPreviewRequest {
+  pointCap: number;
+  onPreview: (preview: ConversionPreview) => void;
+}
+
+export function webPreviewRequestOf(options: PrepareOptions): WebPreviewRequest | null {
+  if (!options.onPreview || options.previewPointCap === undefined) return null;
+  return { pointCap: options.previewPointCap, onPreview: options.onPreview };
+}
+
 type ConvertEnd =
   | {
       kind: "done";
@@ -172,8 +186,12 @@ export class WebSource implements DataSource {
 
   private readonly convertPending = new Map<
     number,
-    { resolve: (end: ConvertEnd) => void; onProgress: ProgressCallback }
+    { resolve: (end: ConvertEnd) => void; onProgress: ProgressCallback; onPreview?: (preview: ConversionPreview) => void }
   >();
+  private readonly previewAccess: PreviewAccess = {
+    readNode: (conversionId, key) => this.readPreviewNode(conversionId, key),
+    discard: (conversionId) => this.discardPreview(conversionId),
+  };
   private activeConvertId: number | null = null;
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
@@ -210,7 +228,7 @@ export class WebSource implements DataSource {
       ? await this.startPointFileConversion(files, options.isMobile, onProgress)
       : isMulti
         ? await this.startMultiConversion(files, options.isMobile, onProgress)
-        : await this.startConversion(first, options.isMobile, onProgress);
+        : await this.startConversion(first, options.isMobile, onProgress, webPreviewRequestOf(options));
     if (started.kind !== "converting") return toPrepareOutcome(started, isMulti);
 
     options.onConverting?.();
@@ -278,6 +296,22 @@ export class WebSource implements DataSource {
     return response.buffer;
   }
 
+  private async readPreviewNode(conversionId: number, key: string): Promise<ArrayBuffer> {
+    const response = await this.send(buildPreviewReadNodeRequest(this.nextRequestId++, conversionId, key));
+    if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
+    if (response.type !== "preview-node") {
+      throw new Error(`readPreviewNode()に対して予期しない応答: ${response.type}`);
+    }
+    return response.buffer;
+  }
+
+  private async discardPreview(conversionId: number): Promise<void> {
+    const response = await this.send(buildPreviewDiscardRequest(this.nextRequestId++, conversionId));
+    if (response.type !== "preview-discarded") {
+      throw new Error(`discardPreview()に対して予期しない応答: ${response.type}`);
+    }
+  }
+
   async readSectionProfile(cloudId: number, line: SectionLineInput, cap: number): Promise<SectionPoints> {
     const response = await this.send(buildSectionProfileRequest(this.nextRequestId++, cloudId, line, cap));
     if (response.type !== "section-profile-result") {
@@ -327,7 +361,12 @@ export class WebSource implements DataSource {
     return this.lastBytesRead;
   }
 
-  async startConversion(file: File, isMobile: boolean, onProgress: ProgressCallback): Promise<WebStart> {
+  async startConversion(
+    file: File,
+    isMobile: boolean,
+    onProgress: ProgressCallback,
+    preview: WebPreviewRequest | null = null,
+  ): Promise<WebStart> {
     const fingerprint = { name: file.name, size: file.size, lastModified: file.lastModified };
 
     const cached = await opfs.findCachedOutput(fingerprint);
@@ -344,7 +383,8 @@ export class WebSource implements DataSource {
     if (insufficient) return insufficient;
 
     const id = this.nextRequestId++;
-    return this.beginConversion(id, buildConvertStartRequest(id, file, isMobile), onProgress);
+    const request = buildConvertStartRequest(id, file, isMobile, DEFAULT_MAX_POINTS_PER_NODE, preview?.pointCap ?? null);
+    return this.beginConversion(id, request, onProgress, preview?.onPreview);
   }
 
   async startPointFileConversion(files: File[], isMobile: boolean, onProgress: ProgressCallback): Promise<WebStart> {
@@ -407,9 +447,14 @@ export class WebSource implements DataSource {
     return this.beginConversion(id, buildConvertMultiStartRequest(id, files, isMobile), onProgress);
   }
 
-  private beginConversion(id: number, request: WorkerRequest, onProgress: ProgressCallback): ConversionStarted {
+  private beginConversion(
+    id: number,
+    request: WorkerRequest,
+    onProgress: ProgressCallback,
+    onPreview?: (preview: ConversionPreview) => void,
+  ): ConversionStarted {
     const end = new Promise<ConvertEnd>((resolve) => {
-      this.convertPending.set(id, { resolve, onProgress });
+      this.convertPending.set(id, { resolve, onProgress, onPreview });
     });
     this.activeConvertId = id;
     this.worker.postMessage(request);
@@ -621,6 +666,10 @@ export class WebSource implements DataSource {
   }
 
   private handleResponse(response: WorkerResponse): void {
+    if (response.type === "convert-preview") {
+      this.convertPending.get(response.id)?.onPreview?.(toConversionPreview(response.preview, this.previewAccess));
+      return;
+    }
     if (response.type === "convert-progress") {
       this.convertPending.get(response.id)?.onProgress(toConversionProgress(response.progress));
       return;
