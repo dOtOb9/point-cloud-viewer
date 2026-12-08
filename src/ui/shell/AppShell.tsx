@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { openFiles } from "../../app/open-files";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useTheme } from "../../state/useTheme";
@@ -36,7 +36,7 @@ import { builtinPlugins } from "../../plugins/builtin";
 import { usePluginHost } from "../plugins/usePluginHost";
 import { PluginDialogs } from "../plugins/PluginDialogs";
 import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
-import { isProvisionalLayer } from "../../state/layers";
+import { conversionDialogChange, hasConvertingPreview } from "../../app/preview-layer";
 
 function layerPanelStartsOpen(): boolean {
   return !(typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches);
@@ -70,12 +70,19 @@ export function AppShell() {
   const [errorDialogMode, setErrorDialogMode] = useState<"current" | "history" | null>(null);
 
   const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
-  const previewShown = viewer.layers.some(isProvisionalLayer);
-  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, previewShown });
-  if (prev.statusKind !== viewer.status.kind || prev.errorCount !== viewer.gpuErrors.length || prev.error !== viewerError || prev.previewShown !== previewShown) {
-    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, previewShown });
-    if (viewer.status.kind === "converting" && prev.statusKind !== "converting" && !previewShown) setConversionDialogOpen(true);
-    if (previewShown && !prev.previewShown) setConversionDialogOpen(false);
+  const previewModel = useSyncExternalStore(viewer.preview.subscribe, viewer.preview.getModel);
+  const dialogView = { converting: viewer.status.kind === "converting", convertingPreviewShown: hasConvertingPreview(previewModel) };
+  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, dialogView });
+  if (
+    prev.statusKind !== viewer.status.kind ||
+    prev.errorCount !== viewer.gpuErrors.length ||
+    prev.error !== viewerError ||
+    prev.dialogView.converting !== dialogView.converting ||
+    prev.dialogView.convertingPreviewShown !== dialogView.convertingPreviewShown
+  ) {
+    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, dialogView });
+    const change = conversionDialogChange(prev.dialogView, dialogView);
+    if (change !== "keep") setConversionDialogOpen(change === "open");
     if (viewer.gpuErrors.length > prev.errorCount || (viewerError !== null && viewerError !== prev.error)) {
       setErrorDialogMode("current");
     }

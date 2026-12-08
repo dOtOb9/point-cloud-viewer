@@ -55,7 +55,24 @@ export function copcCoversPreview(stats: LayerStats, pointBudget: number): boole
 
 export function openAfterConversion(model: PreviewModel): OpenAfterConversion {
   if (model.abandonedConversionId !== null) return "drop";
-  return model.runs.some((run) => run.phase === "converting") ? "openKeepingCamera" : "open";
+  return hasConvertingPreview(model) ? "openKeepingCamera" : "open";
+}
+
+export function hasConvertingPreview(model: PreviewModel): boolean {
+  return model.runs.some((run) => run.phase === "converting");
+}
+
+export interface ConversionDialogView {
+  readonly converting: boolean;
+  readonly convertingPreviewShown: boolean;
+}
+
+export type ConversionDialogChange = "open" | "close" | "keep";
+
+export function conversionDialogChange(prev: ConversionDialogView, next: ConversionDialogView): ConversionDialogChange {
+  if (next.convertingPreviewShown && !prev.convertingPreviewShown) return "close";
+  if (next.converting && !prev.converting && !next.convertingPreviewShown) return "open";
+  return "keep";
 }
 
 export function isPreviewLayer(model: PreviewModel, layerId: string): boolean {

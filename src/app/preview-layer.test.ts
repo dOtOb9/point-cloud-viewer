@@ -4,6 +4,8 @@ import type { LayerStats } from "../renderer/render-stats";
 import type { Effect } from "./tea";
 import {
   INITIAL_PREVIEW_MODEL,
+  conversionDialogChange,
+  hasConvertingPreview,
   copcCoversPreview,
   isPreviewLayer,
   openAfterConversion,
@@ -272,6 +274,42 @@ describe("updatePreview leaves the model as it is for messages that do not apply
     const [model, labels] = step(converting, { type: "previewRemovalRequested", layerId: "layer-1" });
     expect(model).toBe(converting);
     expect(labels).toEqual([]);
+  });
+});
+
+describe("conversionDialogChange (PF-1c audit R1 F-1)", () => {
+  const idle = { converting: false, convertingPreviewShown: false };
+  const converting = { converting: true, convertingPreviewShown: false };
+  const previewing = { converting: true, convertingPreviewShown: true };
+
+  it("opens the progress dialog when a conversion starts", () => {
+    expect(conversionDialogChange(idle, converting)).toBe("open");
+  });
+
+  it("closes it when the preview of the running conversion appears", () => {
+    expect(conversionDialogChange(converting, previewing)).toBe("close");
+  });
+
+  it("does not open it when the preview came before the status turned to converting", () => {
+    expect(conversionDialogChange({ converting: false, convertingPreviewShown: true }, previewing)).toBe("keep");
+  });
+
+  it("leaves it as it is while nothing changes, and when the conversion ends", () => {
+    expect(conversionDialogChange(previewing, previewing)).toBe("keep");
+    expect(conversionDialogChange(previewing, idle)).toBe("keep");
+  });
+
+  it("opens it for the next conversion even though a stopped preview of an earlier one is still in the list", () => {
+    const [left] = run([arrived(preview(1)), { type: "conversionFailed" }]);
+    expect(left.runs.map((r) => r.phase)).toEqual(["stopped"]);
+    const before = { converting: false, convertingPreviewShown: hasConvertingPreview(left) };
+    const after = { converting: true, convertingPreviewShown: hasConvertingPreview(left) };
+    expect(conversionDialogChange(before, after)).toBe("open");
+  });
+
+  it("opens it for the next conversion while an earlier preview still waits to switch to its COPC", () => {
+    const [switching] = run([arrived(preview(1)), { type: "conversionFinished" }, { type: "copcLayerAdded", layerId: "layer-1" }]);
+    expect(conversionDialogChange({ converting: false, convertingPreviewShown: hasConvertingPreview(switching) }, { converting: true, convertingPreviewShown: hasConvertingPreview(switching) })).toBe("open");
   });
 });
 
