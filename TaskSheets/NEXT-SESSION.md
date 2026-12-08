@@ -1,4 +1,4 @@
-# 次のセッション用のプロンプト（2026-11-28 に前のセッションが書いた）
+# 次のセッション用のプロンプト（2026-12-08 に前のセッションが書いた）
 
 下の「プロンプト」をそのまま新しいセッションに貼る。前のセッションのサブエージェントには続きを頼めないので、必要な文脈はこのファイル・タスクシート・PLAN に置いてある。
 
@@ -14,66 +14,59 @@
 1. `CLAUDE.md`（全エージェント共通の決まり。正本。**コードにコメントを書かない**。画面に出る文は日本語）
 2. `AGENTS.md`（作業役／監査役のループ、承認の後の再発防止策、push・CI・PR、差し戻しの上限とエスカレーション。作業役の決まりに CM・PL-0 で足した行がある）
 3. `TaskSheets/PLAN-2026-11.md`（順番と状態、所有者の決定、「CM で見つかった後のタスク」F2〜F12、判定の記録）
-4. `TaskSheets/RECURRENCE.md`（再発防止の台帳。PL-1・CM-F2 の節が新しい）
-5. `TaskSheets/PL-1-view-plugin.md`・`TaskSheets/CM-F2-wasm-paths-and-cache-lock.md`（いちばん新しいタスク。監査の記録の「残件」に後のタスクへの申し送りがある）
+4. `TaskSheets/RECURRENCE.md`（再発防止の台帳。PF-1a・PF-1b・PF-1c・RF-2・RF-3 の節が新しい）
+5. `TaskSheets/PF-1c-desktop-preview-layer.md`・`TaskSheets/PF-1b-desktop-preview-source.md`・`TaskSheets/ADR-0024-progressive-open.md`（いちばん新しいタスクと、その設計。ADR-0024 は末尾の改訂（PF-1a〜PF-1c）が今の形）
 6. ADR-0021（React は表示だけ・状態は小さなストア）、ADR-0022（TEA）、ADR-0023（プラグイン）。**0022・0023 は末尾の「改訂（PL-0）」「改訂（PL-1）」が今の API の形**。ADR-0024（初回の読み込み、提案）
 7. `TaskSheets/REVIEW-architecture-2026-11.md`（構成のレビュー、RF-0〜RF-16）
 8. GitHub の PR・Issue に所有者のコメントがあれば、それを最初に読む（`gh pr list --state all`、`gh issue list`）。`gh run list --branch main --limit 3` で main の CI・Pages が緑かも確かめる
 
-### いまの状態（2026-11-28、main `bb819e4`）
+### いまの状態（2026-12-08、main `72956c0`）
 
-- **PL-1 完了**（`TaskSheets/PL-1-view-plugin.md`）: 視点は組み込みプラグイン `pcv.view`（`src/plugins/view/`）。
-  - ホストの口は `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`（ADR-0023 の改訂（PL-1）の「口の一覧:」）
-  - リボンとショートカットに `enabled`（`setEnabled`）、ダイアログに幅・フッター・`onClose` がある
-  - 購読はホストがプラグインごとに覚え、プラグインが終わると外す（`src/core/plugin-host-lifecycle.test.ts` が、subscribe を持つ口を全部数えて確かめる）
-  - 投影の正本はビューアごとの `ViewContext.state`（`useCopcViewer` が `createViewContext` で作る）。Model はその写し
-  - TEA の update が投げたら、その Msg を捨てて報告し、残りの Msg を続ける
-  - `APP_SHORTCUT_KEYS` は Delete・Enter・Escape・Tab だけ
-- **CM-F2 完了**（`TaskSheets/CM-F2-wasm-paths-and-cache-lock.md`）:
-  - `npm run build:wasm` は `scripts/build-wasm.mjs`。作業フォルダ・`CARGO_HOME`・sysroot を `--remap-path-prefix` で付け替える
-  - `npm run check:wasm-paths` が、check:all・ci.yml・pages.yml でコミットした wasm と Pages の wasm を見る
-  - 「作業フォルダが違っても同じ wasm」はメインの決定で外した（ADR-0012 を覆さない側）
-  - 変換済みキャッシュの削除も変換のロックの中（`src/app/storage-cleanup.ts`）
-  - 保存領域の失敗は「保存領域のエラー」の見出しで出る
-- **利用者名と IP を伏せた**（所有者の指示 2026-11-28、main `bb819e4`）:
-  - TaskSheets に書いた所有者の利用者名は `<利用者名>`、家の LAN の IP は `<ThinkBook の IP>`・`<開発機の IP>` にした
-  - `scripts/igpu-bench/collect.sh` は接続先を `PCV_BENCH_SSH_TARGET` から読む
-  - git の過去の版とコミットメッセージには残っている（履歴は書き換えない）
-  - **これから文書に一時フォルダのパスを書くときは、`C:\Users\<利用者名>\…` と伏せて書く**
-- ブランチは `main` と `spike/m4-6` だけ（マージ済みのものは所有者の許可で消した）。worktree も無い
-- **所有者の確認待ち（画面・実機。どれも未確認）**:
-  - PL-1: `npm run dev` で sofi か autzen を開き、次のことを確かめる
-    - リボンの「視点」・ダイアログの全ボタン・投影の切り替え・F・1〜7 のキー・ステータスバーの文が前と同じに動くこと
-    - 点群を閉じるとボタンがグレーアウトし、キーが効かないこと
-    - Tauri・Android でも同じこと
-  - CM-F2: Web 版で大きな LAS の変換を始め、別のタブで 設定 → 保存領域 → 変換済みの「すべて消す」を押し、次のことを確かめる
-    - 消せない旨が出ること
-    - 変換が最後まで終わること
-    - 終わってから押すと消えること
-  - CM-F2: `PCV_BENCH_SSH_TARGET=<利用者名>@<ThinkBook の IP> sh scripts/igpu-bench/collect.sh <保存先>` で ThinkBook から回収できること（書き換えた後は未実行）
-  - CM-F1: 同じ手順で、一時ファイルの「すべて消す」
-  - 前からの残り:
-    - GPU の描画（空・グリッド・EDL・着色の4モード・点の形・計測のピック）
-    - 開発モードの `pcv://`（`npm run tauri dev` で "Failed to fetch" が出ない）
-    - Android のビルド
-    - 平行投影での計測値の一致、EDL の強さ、Y-up のデータでの北、実機のタッチ（`TaskSheets/TP-trendpoint-parity.md`）
+- 2026-11-28 から後に main に入ったもの（どれもループ・再発防止・PR・CI の監査を通った。詳しくは各シートの「監査の記録」と PLAN の記録の表）
+  - **CM-F14**: 視点のボタンの E2E（`e2e/web-view-button.spec.ts`）と、F12・F6・F5 の後始末
+  - **RF-2**: ツールを `DataSource.tools`（ADR-0025）に入れ、`src/app` からプラットフォームの分岐を無くした。`src/app` は `src/datasource/tauri.ts`・`web.ts` を import しない（規約5）
+  - **RF-3**: デスクトップのツールの進捗を、専用の `tool-progress` イベントにした
+  - **PF-1a**: レンダラに `replaceLayerHierarchy`・`getLayerStats` を足した（ADR-0024 は所有者が 2026-12-03 に承認）
+  - **PF-1b**: デスクトップの単一 LAS/LAZ の変換から下見を取り出し、`DataSource` の `onPreview` まで渡す
+    - `pcv://preview/<ID>/<キー>` とイベント `conversion-preview` を使う
+    - AC-6 の「変換時間 +5% 以内」は確かめられなかった。所有者が 2026-12-06 に、積算の見積もり（0.8〜1.5%、推定）で良しとした
+  - **PF-1c**: デスクトップで、変換中の下見を仮のレイヤーとして描き、COPC が十分に描けたら切り替える
+    - 下見の間は、レイヤーのツールをグレーアウトする
+    - 下見を消すときは、確認してから変換を中止する
+- 再発防止で増えた道具（使い方は AGENTS.md）
+  - `scripts/wiring-mutations.mjs`: 足した配線を1行ずつ壊し、どのテストも落ちない行を出す。判定を含む行には `[decision?]` の印を付ける
+    - 手で `run_in_background` で走らせる（1回 3 分ほど）
+    - 変異は一時フォルダの写しの中でかける
+  - `scripts/bench/compare-runs.mjs`: 計測の回のぶれが閾値を超えたら `undecidable` を出す
+  - `check-task-sheet.mjs` に2つの検査を足した
+    - テストだけを根拠に「描かれた」と書いた行で落ちる
+    - メインが AC を直した後、作業役が記録を見直さないと落ちる
+- **所有者の確認待ち（画面・実機。どれも未確認）**
+  - PF-1c: `npm run tauri dev` で `beer.laz` を開いて、次を見る（`TaskSheets/PF-1c-desktop-preview-layer.md` の確認手順 1〜10）
+    - 下見が出て、細かくなる
+    - 途切れずに COPC に切り替わる
+    - 点滅しない
+    - グレーアウトと確認のダイアログ
+    - fps
+  - RF-2・RF-3: デスクトップのツール（抽出・間引き・DTM・GeoTIFF・断面線の保存）が動くこと。保存先のダイアログで取り消したら何も起きないこと。ツールの進捗がツールのダイアログにだけ出ること
+  - PL-1: 視点のボタン・F・1〜7 のキー・ステータスバーの文が、前と同じに動くこと
+  - CM-F2: Web 版で変換している間に、別のタブで保存領域の「すべて消す」を押すと、消せない旨が出ること
+  - 回収のスクリプト: `PCV_BENCH_SSH_TARGET=<利用者名>@<ThinkBook の IP> sh scripts/igpu-bench/collect.sh <保存先>` で回収できること
+  - 前からの残り: GPU の描画、`pcv://`、Android のビルド、実機のタッチ
 
 ### 次にやること（`PLAN-2026-11.md` の順）
 
-1. **RF-2・RF-3**: ツールを `DataSource` に入れ、`src/app` の `instanceof WebSource` の分岐を 0 にする。デスクトップのツールの進捗はイベントにする。
-   受け入れ基準はまだ無い → メインが `TaskSheets/RF-2-*.md` に書いてから作業役を起こす（`TaskSheets/REVIEW-architecture-2026-11.md` の RF-2・RF-3）
-2. **CM-F の残り**（RF-2 と並行してよい。触るファイルが重ならないもの）: PLAN の「CM で見つかった後のタスク」のうち、次のもの
-   - F14: e2e の開くテストに「`view-button` が押せるようになり、押すとダイアログが出る」を足す
-   - F12: PL-0 の nit
-   - F5: 古い文書
-   - F6: `COPC_FORMATS_WITH_RGB`
-   - F3・F7: 色の表・断面の軸を、両言語で一致させるテスト
-   - F4: `layer-rules.test.ts` の時間切れ
-   - F8
-   - F13（視点の名前と型の二重持ち）は PL-3 以降で、レイヤーの文脈を分けるときに一緒に片付ける
-3. **PF-1**: 単一の LAS/LAZ で、変換を待たずに下見の点を描く（ADR-0024 の「PF-1 の受け入れ基準の案」）。最初に、レンダラの暗黙の約束（ノードの `key` の役割など）を ADR に書く
-4. **PL-2**（TP-2 表示範囲・TP-3 土量をプラグインとして）。前提は PL-1・RF-2。要る口（`layers` の一覧・選択、`view` の表示範囲など）は、ADR-0023 の改訂に「口の一覧:」の行と一緒に足す
-5. 以降は PLAN の表のとおり
+1. **PF-1d**: Web の単一 LAS/LAZ の下見
+   - Worker の変換の読み込みの出口から下見を取り、`WebSource` の `onPreview` に渡す
+   - ADR-0024 の Web の決まり: 保管庫は wasm のヒープの外に置き、cap は `min(400 万点, pointBudgetMax/2)`
+   - 受け入れ基準はまだ無い。メインが `TaskSheets/PF-1d-*.md` に書いてから作業役を起こす
+2. **PF-1e**: 空きメモリから下見の cap を決め、メモリが足りなくなったら手放す（ADR-0024 の「メモリ」）
+   - PF-1c の F-3（cap ≤ 点予算/2）を確かめる
+3. **小さな後始末**（PLAN の「CM で見つかった後のタスク」）。次の2つが、ループの邪魔になっている
+   - F4: ESLint を起こすテストが、負荷の下で時間切れになる。PF-1a・PF-1c-RP で2回起きた
+   - F18: ブランチの CI では、ADR の行番号のずれが捕まらない
+   - そのほか: F17（ツールの実行中に開くと変換が始まる。推定）、F19（フックの要の配線にテストが無い）、F15（`web.ts` の行数）、F20
+4. **PF-2**（複数 LAS の下見）、**PL-2**（表示範囲・土量のプラグイン）、以降は PLAN の表のとおり
 
 ### 守ること（要点。詳細は AGENTS.md・CLAUDE.md）
 
@@ -89,4 +82,7 @@
 - 通知音: エージェントが動いている間は `~/.claude/busy/c--workspace/<作業名>-<セッションIDの先頭8文字>` を置き、全部終わったら自分の目印を消す
 - 付け替えたブランチを同じ名前で上書きする push（force push）は、権限の確認で止められる。付け替えた版は `<ID>-rebased` のように新しい名前で push し、その CI が緑なら main を早送りで進める（2026-11-28）
 - PL-2 までの例外では PR を作らないが、`pages.yml` は main への push と PR でしか走らない。Pages の build を変えるタスクは、マージの前に Draft PR を開いて Pages の build を走らせ、マージした後に閉じる（CM-F2 の PR #1）
+- 所有者への報告は短く: 作業役・監査役の報告を受け取るたびに要約し直さない。知らせるのは、所有者の判断が要るとき・APPROVE と差し戻し・マージ・CI の失敗だけで、1〜3 行（所有者の指示 2026-12-05）
+- マージ済みのブランチは、`git merge-base --is-ancestor` で main に入ったことを確かめてから、聞かずに消してよい（所有者の許可 2026-12-03）。空の作業フォルダは、中身が 0 件なことを確かめて PowerShell の `Remove-Item` で消す
+- 5 時間・週の利用上限にたびたび当たる。同時に動かすエージェントは 1 つにしている。止まったら、上限が戻ってから SendMessage で続きを頼む
 - 切りの良いところで、このファイル（`TaskSheets/NEXT-SESSION.md`）を書き直して止まる
