@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConversionPreview } from "../datasource/DataSource";
+import { createWorkerPreviews, type PreviewStoreHandle } from "../datasource/worker-preview";
 import type { Effect } from "./tea";
 import {
   INITIAL_PREVIEW_MODEL,
@@ -46,8 +47,57 @@ function registerLikeTheDesktop(stores: DesktopStore[], conversionId: number, ho
   return { kept: [...kept, { conversionId, ended: false, holdsStore }], dropped };
 }
 
+interface StoreKeeper {
+  register(conversionId: number, holdsStore: boolean): number;
+  markEnded(conversionId: number): void;
+  discard(conversionId: number): void;
+  holdsStoreFor(conversionId: number): boolean;
+}
+
+function desktopKeeper(): StoreKeeper {
+  let stores: DesktopStore[] = [];
+  return {
+    register(conversionId, holdsStore) {
+      const registered = registerLikeTheDesktop(stores, conversionId, holdsStore);
+      stores = registered.kept;
+      return registered.dropped;
+    },
+    markEnded(conversionId) {
+      for (const store of stores) if (store.conversionId === conversionId) store.ended = true;
+    },
+    discard(conversionId) {
+      stores = stores.filter((store) => store.conversionId !== conversionId);
+    },
+    holdsStoreFor: (conversionId) => stores.some((store) => store.conversionId === conversionId && store.holdsStore),
+  };
+}
+
+function webWorkerKeeper(): StoreKeeper {
+  const previews = createWorkerPreviews();
+  let freed = 0;
+  const fakeStore = (): PreviewStoreHandle => ({
+    publish: () => null,
+    readNode: () => new Uint8Array(1),
+    free: () => {
+      freed++;
+    },
+  });
+  return {
+    register(conversionId, holdsStore) {
+      const before = freed;
+      previews.register(conversionId, holdsStore ? fakeStore() : null);
+      return freed - before;
+    },
+    markEnded: (conversionId) => previews.markEnded(conversionId),
+    discard: (conversionId) => {
+      previews.discard(conversionId);
+    },
+    holdsStoreFor: (conversionId) => previews.readNode(conversionId, "cell-0-0@g1") !== undefined,
+  };
+}
+
 interface World {
-  stores: DesktopStore[];
+  keeper: StoreKeeper;
   shown: Set<string>;
   discards: Map<number, number>;
   cancels: number;
@@ -86,7 +136,7 @@ function worldEffects(world: World): PreviewEffects {
     },
     discardPreview: (preview) => () => {
       world.discards.set(preview.conversionId, (world.discards.get(preview.conversionId) ?? 0) + 1);
-      world.stores = world.stores.filter((store) => store.conversionId !== preview.conversionId);
+      world.keeper.discard(preview.conversionId);
     },
     cancelConversion: () => {
       world.cancels++;
@@ -108,14 +158,14 @@ interface Counts {
   desktopDrops: number;
 }
 
-function runSequence(seed: number, steps: number, counts: Counts): void {
+function runSequence(seed: number, steps: number, counts: Counts, keeper: StoreKeeper): void {
   const random = mulberry32(seed);
-  const world: World = { stores: [], shown: new Set(), discards: new Map(), cancels: 0, replacedWithAnotherId: 0 };
+  const world: World = { keeper, shown: new Set(), discards: new Map(), cancels: 0, replacedWithAnotherId: 0 };
   const effects = worldEffects(world);
   let model: PreviewModel = INITIAL_PREVIEW_MODEL;
   let open: Open | null = null;
   const endOpen = () => {
-    for (const store of world.stores) if (store.conversionId === open?.conversionId) store.ended = true;
+    if (open) world.keeper.markEnded(open.conversionId);
     open = null;
   };
   let nextConversionId = 1;
@@ -140,9 +190,7 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
       case "start":
         if (open === null) {
           open = { conversionId: nextConversionId++, sendsPreviews: random() < 0.7 };
-          const registered = registerLikeTheDesktop(world.stores, open.conversionId, open.sendsPreviews);
-          world.stores = registered.kept;
-          counts.desktopDrops += registered.dropped;
+          counts.desktopDrops += world.keeper.register(open.conversionId, open.sendsPreviews);
           dispatch({ type: "conversionStarted" });
         }
         break;
@@ -209,8 +257,7 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
     if (abandonedBefore !== null && open === null) expect(model.abandonedConversionId, where).toBeNull();
 
     for (const r of model.runs) {
-      const hasStore = world.stores.some((store) => store.conversionId === r.conversionId && store.holdsStore);
-      expect(hasStore, `${where}: preview ${r.conversionId} is shown but the desktop holds no store for it`).toBe(true);
+      expect(world.keeper.holdsStoreFor(r.conversionId), `${where}: preview ${r.conversionId} is shown but the backend holds no store for it`).toBe(true);
     }
     const runIds = new Set(model.runs.map((r) => r.layerId));
     expect([...world.shown].sort(), `${where}: shown layers and runs differ`).toEqual([...runIds].sort());
@@ -229,11 +276,19 @@ function runSequence(seed: number, steps: number, counts: Counts): void {
 describe("updatePreview over seeded sequences of opens, previews, ends, samples and removals (PF-1c AC-1, AC-5)", () => {
   it("keeps the shown preview layers equal to the runs, discards each preview once and only after it is gone, and cancels only while converting", () => {
     const counts: Counts = { confirmedWhileConverting: 0, droppedFinishes: 0, switched: 0, lateTails: 0, desktopDrops: 0 };
-    for (let seed = 1; seed <= 1000; seed++) runSequence(seed, 60, counts);
+    for (let seed = 1; seed <= 1000; seed++) runSequence(seed, 60, counts, desktopKeeper());
     expect(counts.confirmedWhileConverting).toBeGreaterThan(50);
     expect(counts.droppedFinishes).toBeGreaterThan(20);
     expect(counts.switched).toBeGreaterThan(50);
     expect(counts.lateTails).toBeGreaterThan(20);
+    expect(counts.desktopDrops).toBeGreaterThan(50);
+  });
+
+  it("also holds with the Web worker's real store keeper (createWorkerPreviews), which frees stores by the same rule (PF-1d AC-4)", () => {
+    const counts: Counts = { confirmedWhileConverting: 0, droppedFinishes: 0, switched: 0, lateTails: 0, desktopDrops: 0 };
+    for (let seed = 1; seed <= 1000; seed++) runSequence(seed, 60, counts, webWorkerKeeper());
+    expect(counts.confirmedWhileConverting).toBeGreaterThan(50);
+    expect(counts.switched).toBeGreaterThan(50);
     expect(counts.desktopDrops).toBeGreaterThan(50);
   });
 });

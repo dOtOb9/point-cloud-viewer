@@ -6,6 +6,7 @@ import type { DtmRequest } from "./dtm";
 import type { RasterExportRequest, RasterPreviewInfo, RasterRequest } from "./raster";
 import type { SectionLineInput } from "./section-profile";
 import type { SectionLineRequest } from "./section-line";
+import type { ConversionPreviewDto } from "./conversion-preview";
 
 export type OpenSource = { kind: "file"; file: File } | { kind: "url"; url: string };
 
@@ -28,6 +29,7 @@ export interface ConvertStartRequest {
   file: File;
   maxPointsPerNode: number;
   isMobile: boolean;
+  previewPointCap: number | null;
 }
 
 export interface ConvertMultiStartRequest {
@@ -84,7 +86,32 @@ export function buildSectionProfileRequest(
   return { type: "sectionProfile", id, cloudId, line, cap };
 }
 
+export interface PreviewReadNodeRequest {
+  type: "previewReadNode";
+  id: number;
+  conversionId: number;
+  key: string;
+}
+
+export interface PreviewDiscardRequest {
+  type: "previewDiscard";
+  id: number;
+  conversionId: number;
+}
+
+export type PreviewRequest = PreviewReadNodeRequest | PreviewDiscardRequest;
+
+export function buildPreviewReadNodeRequest(id: number, conversionId: number, key: string): PreviewReadNodeRequest {
+  return { type: "previewReadNode", id, conversionId, key };
+}
+
+export function buildPreviewDiscardRequest(id: number, conversionId: number): PreviewDiscardRequest {
+  return { type: "previewDiscard", id, conversionId };
+}
+
 export type WorkerRequest =
+  | PreviewReadNodeRequest
+  | PreviewDiscardRequest
   | SectionProfileRequest
   | SectionLineStartRequest
   | RasterStartRequest
@@ -133,6 +160,23 @@ export interface ReadNodeStaleResponse {
   id: number;
 }
 
+export interface ConvertPreviewResponse {
+  type: "convert-preview";
+  id: number;
+  preview: ConversionPreviewDto;
+}
+
+export interface PreviewNodeResponse {
+  type: "preview-node";
+  id: number;
+  buffer: ArrayBuffer;
+}
+
+export interface PreviewDiscardedResponse {
+  type: "preview-discarded";
+  id: number;
+}
+
 export interface ErrorResponse {
   type: "error";
   id: number;
@@ -164,6 +208,9 @@ export interface ConvertFailedResponse {
 }
 
 export type WorkerResponse =
+  | ConvertPreviewResponse
+  | PreviewNodeResponse
+  | PreviewDiscardedResponse
   | SectionProfileResponse
   | SectionLineProgressResponse
   | SectionLineDoneResponse
@@ -219,8 +266,9 @@ export function buildConvertStartRequest(
   file: File,
   isMobile: boolean,
   maxPointsPerNode: number = DEFAULT_MAX_POINTS_PER_NODE,
+  previewPointCap: number | null = null,
 ): ConvertStartRequest {
-  return { type: "convertStart", id, file, maxPointsPerNode, isMobile };
+  return { type: "convertStart", id, file, maxPointsPerNode, isMobile, previewPointCap };
 }
 
 export function buildConvertCancelRequest(id: number): ConvertCancelRequest {

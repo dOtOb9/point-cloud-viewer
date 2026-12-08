@@ -80,7 +80,13 @@ describe("buildConvertStartRequest / buildConvertCancelRequest", () => {
       file,
       maxPointsPerNode: DEFAULT_MAX_POINTS_PER_NODE,
       isMobile: false,
+      previewPointCap: null,
     });
+  });
+
+  it("carries the preview point cap the worker builds the preview with", () => {
+    const file = new File([new Uint8Array([1])], "raw.las");
+    expect(buildConvertStartRequest(14, file, false, DEFAULT_MAX_POINTS_PER_NODE, 840_000).previewPointCap).toBe(840_000);
   });
 
   it("maxPointsPerNodeを明示的に指定できる", () => {

@@ -27,8 +27,12 @@ import type { PointRange } from "./decompress-partition";
 import type { DecompressRequest, DecompressResponse } from "./laz-decompress.worker";
 import * as opfs from "./opfs";
 import { DEFAULT_MAX_POINTS_PER_NODE } from "./web-protocol";
+import { translateForTool } from "./worker-tool-messages";
+import { answerPreviewRequest, createWorkerPreviews, flushAfterFailure, NO_PREVIEW_PUBLISHER, startConversionPreview } from "./worker-preview";
+import type { ConversionPreviewDto } from "./conversion-preview";
 import type {
   ConvertMultiStartRequest,
+  ConvertStartRequest,
   ExtractStartRequest,
   FilterStartRequest,
   DtmStartRequest,
@@ -54,52 +58,19 @@ const rawScope = self as unknown as WorkerScope;
 
 const toolRequestIds = new Set<number>();
 
-function translateForTool(message: WorkerResponse): WorkerResponse | null {
-  if (!("id" in message) || !toolRequestIds.has(message.id)) return message;
-  switch (message.type) {
-    case "convert-progress":
-      return message.progress.phase === "reading"
-        ? {
-            type: "tool-progress",
-            id: message.id,
-            pointsRead: message.progress.points_read,
-            totalPoints: message.progress.total_points,
-          }
-        : null;
-    case "convert-done":
-      toolRequestIds.delete(message.id);
-      return {
-        type: "tool-done",
-        id: message.id,
-        outputName: message.outputName,
-        pointCount: message.pointCount,
-        warnings: message.warnings ?? [],
-      };
-    case "convert-failed":
-      toolRequestIds.delete(message.id);
-      return {
-        type: "tool-failed",
-        id: message.id,
-        message: message.message,
-        cancelled: message.cancelled,
-      };
-    default:
-      return message;
-  }
-}
-
 const scope = {
   set onmessage(handler: WorkerScope["onmessage"]) {
     rawScope.onmessage = handler;
   },
   postMessage(message: WorkerResponse, transfer?: Transferable[]): void {
-    const translated = translateForTool(message);
+    const translated = translateForTool(message, toolRequestIds);
     if (translated) rawScope.postMessage(translated, transfer);
   },
 };
 
 let wasmReady: Promise<void> | null = null;
 const openFiles = new Map<number, WasmCopcFile>();
+const previews = createWorkerPreviews();
 
 let openGeneration = 0;
 
@@ -142,6 +113,12 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
       case "readNode":
         handleReadNode(request.id, request.key, request.generation);
         return;
+      case "previewReadNode":
+      case "previewDiscard": {
+        const { response, transfer } = answerPreviewRequest(previews, request);
+        scope.postMessage(response, transfer);
+        return;
+      }
       case "close":
         handleClose(request.id, request.cloudId);
         return;
@@ -152,7 +129,7 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
         handleSectionProfile(request);
         return;
       case "convertStart":
-        await handleConvertStart(request.id, request.file, request.maxPointsPerNode, request.isMobile);
+        await handleConvertStart(request);
         return;
       case "convertMultiStart":
         await handleConvertMultiStart(request);
@@ -476,16 +453,10 @@ function reportPreparing(id: number, preparing: PreparingStepDto): void {
   });
 }
 
-async function handleConvertStart(
-  id: number,
-  file: File,
-  maxPointsPerNode: number,
-  isMobile: boolean,
-): Promise<void> {
+async function handleConvertStart(request: ConvertStartRequest): Promise<void> {
+  const { id } = request;
   reportPreparing(id, { step: "acquiring_lock" });
-  const outcome = await opfs.withConversionLock(navigator.locks, () =>
-    runConversion(id, file, maxPointsPerNode, isMobile),
-  );
+  const outcome = await opfs.withConversionLock(navigator.locks, () => runConversion(request));
   if (outcome.kind === "busy") {
     scope.postMessage({
       type: "convert-failed",
@@ -496,12 +467,8 @@ async function handleConvertStart(
   }
 }
 
-async function runConversion(
-  id: number,
-  file: File,
-  maxPointsPerNode: number,
-  isMobile: boolean,
-): Promise<void> {
+async function runConversion(request: ConvertStartRequest): Promise<void> {
+  const { id, file, maxPointsPerNode, isMobile, previewPointCap } = request;
   activeConvertId = id;
   convertCancelRequested = false;
 
@@ -515,6 +482,7 @@ async function runConversion(
   let outputHandle: FileSystemSyncAccessHandle | null = null;
   let converter: WasmConverter | null = null;
   let succeeded = false;
+  let preview = NO_PREVIEW_PUBLISHER;
 
   try {
     reportPreparing(id, { step: "cleaning_stale_scratch" });
@@ -532,6 +500,8 @@ async function runConversion(
     reportPreparing(id, { step: "reading_header" });
     converter = new WasmConverter(file, scratchHandles, outputHandle, outputName, maxPointsPerNode);
 
+    const sendPreview = (dto: ConversionPreviewDto) => scope.postMessage({ type: "convert-preview", id, preview: dto });
+    preview = startConversionPreview(previews, converter, id, previewPointCap, sendPreview, () => performance.now());
     const totalPoints = converter.totalPoints();
     const workerCount = decompressWorkerCountFor(totalPoints, {
       hardwareConcurrency:
@@ -539,6 +509,7 @@ async function runConversion(
       isMobile,
     });
     const reportReadingProgress = (pointsRead: number) => {
+      preview.afterBatch();
       scope.postMessage({
         type: "convert-progress",
         id,
@@ -579,6 +550,7 @@ async function runConversion(
       scope.postMessage({ type: "convert-failed", id, message: "キャンセルされました", cancelled: true });
       return;
     }
+    preview.flush();
 
     scope.postMessage({
       type: "convert-progress",
@@ -609,6 +581,7 @@ async function runConversion(
       warnings: finishResult.warnings ?? [],
     });
   } catch (err) {
+    flushAfterFailure(preview);
     scope.postMessage({
       type: "convert-failed",
       id,
@@ -616,6 +589,7 @@ async function runConversion(
       cancelled: false,
     });
   } finally {
+    previews.markEnded(id);
     converter?.free();
     opfs.closeHandles(scratchHandles);
     if (outputHandle) opfs.closeHandles([outputHandle]);
