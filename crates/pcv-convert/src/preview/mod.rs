@@ -7,8 +7,8 @@ use copc_core::LasPointRecord;
 pub use channel::PreviewChannel;
 pub use feed::PreviewFeed;
 pub use store::{
-    PreviewNode, PreviewPoint, PreviewReadError, PreviewReplacement, PreviewSource, PreviewStore,
-    PreviewUpdate,
+    preview_source_of_las_header, PreviewNode, PreviewPoint, PreviewReadError, PreviewReplacement,
+    PreviewSource, PreviewStore, PreviewUpdate,
 };
 
 pub const DESKTOP_PREVIEW_POINT_CAP: u64 = 4_000_000;
@@ -42,15 +42,5 @@ impl<S: PreviewSink> PreviewSink for Option<S> {
         if let Some(sink) = self {
             sink.end_of_batch();
         }
-    }
-}
-
-pub fn preview_source_of_las_header(header: &las::Header) -> PreviewSource {
-    let bounds = header.bounds();
-    PreviewSource {
-        bounds_min: [bounds.min.x, bounds.min.y, bounds.min.z],
-        bounds_max: [bounds.max.x, bounds.max.y, bounds.max.z],
-        total_points: header.number_of_points(),
-        has_color: header.point_format().has_color,
     }
 }
