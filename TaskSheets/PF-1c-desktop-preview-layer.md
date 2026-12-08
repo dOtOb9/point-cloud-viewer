@@ -318,3 +318,14 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
     - その後に、`preview-layer-effects.test.ts` の "tells the preview program and the status when a conversion starts, …" に状態の確かめを足した
     - この行を消すとそのテストが落ちることを確かめた（戻した）
     - 変異のスクリプトはもう一度は走らせていない
+
+### 再発防止の記録（作業役、2026-12-08。PF-1c-RP R1）
+
+- 全ラウンドの must・should の根本原因と仕組みは、`TaskSheets/RECURRENCE.md` の「## PF-1c」の節に書いた
+  - 仕組み: `scripts/wiring-mutations.mjs` の `[decision?]` の印、AGENTS.md の 3 項
+- R3 の監査の nit（自動で消える古い下見について、何も知らせない）は、直さない
+  - 消えるのは、変換が終わらなかった下見（失敗・中止）と、切り替えを待つ下見だけ
+  - 前者は、エラー・中止の表示を一度出している
+  - 後者は COPC が残るので、点群は消えない
+  - どちらも、利用者が新しい変換を始めた結果として消える
+  - 一時の案内を足すなら、「いつ消えるか」の決まり（AGENTS.md）に沿って、消える時ごとのテストが要る。PF-1c の範囲を広げないため、見送った
