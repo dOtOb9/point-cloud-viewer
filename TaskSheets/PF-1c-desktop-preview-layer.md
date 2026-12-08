@@ -247,3 +247,21 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
   - vitest（140 files、1891 passed・40 skipped）
   - cargo fmt (workspace)・cargo clippy (workspace)・cargo fmt (vendor/copc-writer)
 - `node scripts/check-task-sheet.mjs 543f862`・`node scripts/check-adr.mjs --base origin/main`: 作業報告に出力を貼る
+
+#### 配線の変異（R2）
+
+- `node scripts/wiring-mutations.mjs 543f862 <R1 と同じ 23 ファイル> --tests src/app src/renderer src/ui src/state`（`223ae54` の後、`check:all` の後に単独で）の最後の行:
+
+```
+94 mutations, 20 survived
+```
+
+- R1 の 2 回目で残った `point-cloud-renderer.ts:361` は、今回は捕まった（`a2cd087` のテスト）
+- 残った 20 の内訳:
+  - 型の行（6）: `preview-layer-effects.ts:13〜17`、`useLayers.ts:43`
+  - 同じ振る舞いの `continue`（1）: `preview-layer-effects.ts:94`
+  - フックと `AppShell` の配線（13）: `useCopcViewer.ts:36・48・49（2）・152`、`useLayers.ts:64・165`、`AppShell.tsx:73・75・83（2）・84・85`
+- 理由は R1 の「配線の変異」と同じ。判定は `src/app`・`src/state/layers.ts` の関数（`conversionDialogChange`・`layerHoldsOpenFile`・`samplePreviewSwitch`・`removeLayerOrPreview`）に出してテストした
+- 配線そのものは、上の F-4 の「構成の負債」に入れる
+  - `AppShell.tsx:73・75・83・84・85`（ダイアログの開閉を結果のとおりにする配線）
+  - `useLayers.ts:165`（`layerHoldsOpenFile` を呼ぶ行）
