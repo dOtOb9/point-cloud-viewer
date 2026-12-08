@@ -165,7 +165,7 @@ $p.ProcessorAffinity = 0xFFF; $p.WaitForExit()
 | without 2 | — | — | — | — | 1.393 / 2.920 | — | — |
 | without 3 | — | — | — | — | 1.358 / 2.132 | — | — |
 
-- 読み取れること: いちばん点の多いセル（cap 400 万点のうち 14.4 万点）を読むのは最大 1.5 ms。全部の読み出しの最大 15.3 ms は 3 回のうち 1 回だけで、ほかは 2 ms 前後。点を入れる側が読み出しを待った回は、3 回とも 0。目安の 50 ms を下回るので、**1 セルの上限と、錠の外で写す直しは入れない**（ADR-0024 の改訂（PF-1c）に書いた）
+- 読み取れること: いちばん点の多いセル（cap 400 万点のうち 14.4 万点）を読むのは最大 1.5 ms。全部の読み出しの最大 15.3 ms は 3 回のうち 1 回だけで、ほかは 2 ms 前後。点を入れる側の 1 回の待ちは、長くても読み出し 1 回分（観測の最大 15 ms）（R2 で書き直した。前は「待った回は 3 回とも 0」と書いたが、読み出しの回数が少なく、重ならないことの根拠にならないため）。目安の 50 ms を下回るので、**1 セルの上限と、錠の外で写す直しは入れない**（ADR-0024 の改訂（PF-1c）に書いた）
 - 測っていないこと: 外れ値でヘッダーの範囲が広がり、点が 1 セルに集まる入力（未確認。cap が 400 万点なので、1 セルの最大は 400 万点。写すのは約 80 MB で、数十 ms になりうる（推定））。読み出しの頻度は、送った階層ごとに全部のセルを 1 回ずつ読む形で、実際のレンダラ（見えるセルだけ・同時に読む数の上限あり）より多い側
 - `wall` は 4.0〜4.4 秒で、BENCH の変換（約 30 秒）より短い。この道具は COPC を書かず、点を読んで下見に入れるだけのため
 
@@ -211,4 +211,39 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
 - `npm run check:all`（`a2cd087` の後。記録だけを足した作業ツリー）: typecheck・lint・check:circular・check:docs・check:comments・check:wasm-paths・vitest（140 files、1882 passed・40 skipped）・cargo fmt (workspace)・cargo clippy (workspace)・cargo fmt (vendor/copc-writer) が全部 OK
 - `cargo test -p pcv-convert --release`: 169 passed、0 failed（example を足したため）
 - `PCV_E2E_PORT=4391 npx playwright test`: 7 passed
+- `node scripts/check-task-sheet.mjs 543f862`・`node scripts/check-adr.mjs --base origin/main`: 作業報告に出力を貼る
+
+### 実装の記録 R2（作業役、2026-12-08。監査 R1 の指摘への対応）
+
+- **F-1 [must] 直した**（`60454e8`）。進み具合のダイアログを開く・閉じる判定を、`src/app/preview-layer.ts` の純粋な関数 `conversionDialogChange(prev, next)` に出した。
+  - 入力は、変換中かどうかと、変換中の下見（`hasConvertingPreview`。`converting` の下見だけ）があるか。止まって残った下見（`stopped`）と、切り替えを待つ下見（`switching`）は数えない。`AppShell` は結果のとおりに開く・閉じるだけにした
+  - テスト（`preview-layer.test.ts` の "conversionDialogChange (PF-1c audit R1 F-1)"）:
+    - 変換が始まったら開く
+    - 今の変換の下見が出たら閉じる
+    - 止まった下見が一覧に残っていても、次の変換では開く
+    - 切り替えを待つ下見があっても、次の変換では開く
+  - ちらつき: 最初の下見は約 0.25 秒で届くので、ダイアログは一瞬出て閉じる。メインの決定で許した（開くのを遅らせると、小さな入力で中止のボタンが出るのも遅れるため）。ADR-0024 の改訂（PF-1c）の「画面の細部」にも書いた
+- **F-2 [should] 直した**（`fdb053d`）。新しい変換の最初の下見が届いたとき、`stopped` の下見が `MAX_STOPPED_PREVIEWS_KEPT`（1）より多ければ、古いものから消して `discard` する。
+  - Rust の `MAX_ENDED_PREVIEWS_HELD`（1）と数をそろえた
+  - テスト: `preview-layer.test.ts` の "updatePreview keeps as many stopped previews as the desktop keeps stores (PF-1c audit R1 F-2)"。2 つの止まった下見のうち古い方を消すこと、`switching` の下見は数えないことを見る
+  - 種から決まる並びのテスト（`preview-layer-sequences.test.ts`）も、この変更の後に通る（discard は 1 回だけ、消した後だけ）
+  - 残る穴: 下見の届かない変換（100 万点以下）の後は減らさない。その変換は `update` に届かないため。Rust はそのとき「保管庫を持たない終わった下見」を捨てるだけで、保管庫を持つ下見は減らさないので、食い違いは起きない見込み（推定。PF-1b の改訂「保管庫を捨てる時期」の 2）
+- **F-3 [should] 直さない**（メインの決定）。ADR-0024 の改訂（PF-1c）の「切り替え」に、前提（下見の点数が B/2 以下）と例外を書いた。例外は、点予算 B が cap の 2 倍の 800 万点より小さいと、まばらな COPC に切り替わりうること（推定）。PF-1e の確認事項にした
+- **F-4 [should] 一部を直した**（`223ae54`）。
+  - 直したこと: `useLayers.ts` の「消すときにファイルを閉じるか」を、`src/state/layers.ts` の `layerHoldsOpenFile` に出した。`layers.test.ts` の "layerHoldsOpenFile (PF-1c)" で、開いた点群・計測・下見を確かめる
+  - 直していないこと（メインの決定）: `useCopcViewer.ts:49`（描いたフレームの中で `samplePreviewSwitch` を呼ぶ）と `:152`（削除の振り分け）
+  - **構成の負債（フックの中の要の配線にテストが無い）**:
+    - 上の 2 か所の配線は、外してもどのテストも落ちない
+    - 判定の側（`samplePreviewSwitch`・`removeLayerOrPreview`）は `src/app` でテストしている
+    - フックを描画して配線を確かめる土台が、このリポジトリに無い
+    - PLAN に起こすのはメイン
+- **nit-1 書いた**。下見のレイヤーの「点数」（`info.pointCount`）は、入力の全点数（`totalPoints`）を出している。下見として描く点の数ではない。`nodeCount` は最初の下見のセルの数のままで、差し替えでは直していない。`nodeCount` は `LayerStatsDetails` の「nodes:」に出るので、下見を選ぶと最初のセルの数が出たままになる（`grep nodeCount src/ui` で使い手はこの 1 か所）。記録に書くだけにした
+- **nit-2 直した**。AC-7 の「読み出しを待った回は 0」を、R1 の記録と ADR で書き直した。新しい文は「1 回の待ちは、長くても読み出し 1 回分（観測の最大 15 ms）」。3 回とも重ならなかったことは、重ならないことの根拠にしないと書いた
+
+#### 実行したコマンド（R2）
+
+- `npm run check:all`（`223ae54` の後、単独で）: 全部 OK
+  - typecheck・lint・check:circular・check:docs・check:comments・check:wasm-paths
+  - vitest（140 files、1891 passed・40 skipped）
+  - cargo fmt (workspace)・cargo clippy (workspace)・cargo fmt (vendor/copc-writer)
 - `node scripts/check-task-sheet.mjs 543f862`・`node scripts/check-adr.mjs --base origin/main`: 作業報告に出力を貼る
