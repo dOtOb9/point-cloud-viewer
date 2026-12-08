@@ -306,4 +306,15 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
 
 #### 実行したコマンド（R3）
 
-- `npm run check:all`・`node scripts/check-task-sheet.mjs 543f862`・`node scripts/check-adr.mjs --base origin/main`・`wiring-mutations`: 結果は下に書く
+- `npm run check:all`（`9aac935` と記録の後、単独で）: 全部 OK
+  - typecheck・lint・check:circular・check:docs・check:comments・check:wasm-paths
+  - vitest（141 files、1897 passed・40 skipped）
+  - cargo fmt (workspace)・cargo clippy (workspace)・cargo fmt (vendor/copc-writer)
+- `node scripts/check-task-sheet.mjs 543f862`: `task sheets OK (108 files compared with 543f862)`
+- `node scripts/check-adr.mjs --base origin/main`: `ADRs OK (2 checked)`
+- `wiring-mutations`（R1・R2 と同じ 23 ファイル。`run_in_background` で、`check:all` の後に単独で）の最後の行: `94 mutations, 21 survived`
+  - R2 の 20 は同じもの（型の行 6、同じ振る舞いの `continue` 1、フックと `AppShell` の配線 13。理由は R1・R2 の「配線の変異」）
+  - 新しい 1 つは `open-files.ts:87`（`onConverting` の中の `ctx.setStatus({ kind: "converting" })`）。前は 1 行だった呼び出しを、`conversionStarted` を足すために中かっこの形にしたので、増えた行として変異の対象になった
+    - その後に、`preview-layer-effects.test.ts` の "tells the preview program and the status when a conversion starts, …" に状態の確かめを足した
+    - この行を消すとそのテストが落ちることを確かめた（戻した）
+    - 変異のスクリプトはもう一度は走らせていない
