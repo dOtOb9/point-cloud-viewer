@@ -329,3 +329,37 @@ node scripts/wiring-mutations.mjs 543f862 src/app/open-files.ts src/app/preview-
   - 後者は COPC が残るので、点群は消えない
   - どちらも、利用者が新しい変換を始めた結果として消える
   - 一時の案内を足すなら、「いつ消えるか」の決まり（AGENTS.md）に沿って、消える時ごとのテストが要る。PF-1c の範囲を広げないため、見送った
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| R1 | ループ | CHANGES_REQUESTED | F-1 [must] 進み具合のダイアログの開閉の判定が AppShell にあり、残った下見があると次の変換でダイアログが開かなかった。F-2 [should] Rust が捨てた下見を TS が見せ続けた。F-3 [should] 点予算が小さいとまばらなまま切り替わりうる。F-4 [should] フックの中の判定。nit 2 |
+| R2 | ループ | CHANGES_REQUESTED | F-1 は直った（`conversionDialogChange`）。F-2 [must] 直しの時機（最初の下見）と数え方（`stopped` だけ）が Rust の `register` と合わず、記録の推定もコードと食い違った（監査役の赤のテスト） |
+| R3 | ループ | APPROVE | `conversionStarted` で、終わった下見をデスクトップの保管庫の数（1）まで減らす。最も新しく終わった変換が下見を出さなかったら 0 にする。Rust の規則をまねた並びのテストで確かめる |
+| RP R1 | ループ | APPROVE | `wiring-mutations.mjs` が判定を含む残りに `[decision?]` の印を付ける。AGENTS.md に3つの決まり（判定の残り、層をまたぐ約束は相手のコードを開いて `path:line` を書きまねるテストを置く、ADR の前提を固定値・自動の値で崩す範囲を書く） |
+| PR R1 | PR・CI | APPROVE | CI run 48036233468 は緑（警告・skip は main と同じ。新しいテストは全部走った。1000 通りの並びのテストは CI で 1.1 秒）。Web で下見の道に入らないことを確かめた。nit 3（読み出しの数値の書き方、`removeLayer` が描画ごとに新しい関数になる、COPC を足した後に開く流れが投げると下見を早く捨てる側に倒れる） |
+
+決着（メインが記す）:
+
+- R1 F-1 のちらつき（最初の下見が約 0.25 秒後に届くので、進み具合のダイアログが一瞬出て消える）は許した（メインの決定。開くのを遅らせると小さな入力で中止のボタンが出るのも遅れるため）
+- R1 F-3 は直さず、ADR-0024 の改訂（PF-1c）に前提と例外を書き、PF-1e の確認事項にした（メインの決定）
+- R1 F-4 のフックの要の配線（`useCopcViewer` のフレームの中の `samplePreviewSwitch`・削除の振り分け、AppShell のダイアログの配線）は、PLAN の F19 に起こした
+- 差し戻しは R1・R2 の2回で、上限（3 往復）の内に収まった
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件: AC-1〜AC-9 ✓（根拠は実装の記録 R1〜R3）。AC-8 のデスクトップの見た目は未確認
+- 実装:
+  - `src/app/preview-layer.ts`（`updatePreview`・`copcCoversPreview`・`conversionDialogChange`）、`preview-layer-effects.ts`
+  - Model は下見の一覧（段階は `converting` → `converted` → `switching` → 消す、または失敗・中止で `stopped` を残す）。中止の後の完了は `abandonedConversionId` で捨てる
+  - `LayerInput.camera`（最初の下見で入力の範囲に向け、以後は動かさない）
+  - `ViewerLayer.provisional`、一覧の「下見」の印、レイヤーのツール 10 個のグレーアウト、`PreviewRemovalDialog`
+  - `layerHoldsOpenFile`
+  - `crates/pcv-convert/examples/preview_read_lock_bench.rs`（いちばん点の多いセルの読み出しは最大 1.546 ms、全部の読み出しの最大は 15.3 ms。50 ms の目安を下回るので1セルの上限は入れない）
+- 残件:
+  - 所有者の確認手順（上の 1〜10）: デスクトップで下見が出て細かくなり、途切れずに COPC に切り替わること、点滅しないこと、fps、グレーアウト・確認のダイアログ、渋谷の1枚
+  - PF-1e: cap を空きメモリと点予算から決め、cap ≤ 点予算/2 を確かめる（F-3）。1セルに点が集まる入力の読み出しの時間
+  - 次の候補: `looksLikeDecision` に `??` を足す、Rust と TS の保持の数（`MAX_ENDED_PREVIEWS_HELD` と `MAX_ENDED_PREVIEWS_KEPT`）を突き合わせるテスト、自動で消える古い下見の案内
+  - nit: 下見のレイヤーの「点数」は入力の全点数、`nodeCount` は最初のセルの数のまま
+  - PR 監査の nit: `useCopcViewer.ts:152` の `removeLayer` が描画のたびに新しい関数になり、`LayerActions.tsx` の Delete キーの購読が付け直される（振る舞いは同じ）。COPC を足した後に `runOpen` の後半が投げると `conversionFailed` が届き、その下見は次の変換の始まりに切り替えを待たずに消える（多く捨てる側に倒れるだけ）
