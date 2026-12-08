@@ -277,6 +277,34 @@ describe("updatePreview leaves the model as it is for messages that do not apply
   });
 });
 
+describe("updatePreview keeps as many stopped previews as the desktop keeps stores (PF-1c audit R1 F-2)", () => {
+  it("removes and discards the older stopped previews when a new conversion sends its first preview", () => {
+    const [twoStopped] = run([
+      arrived(preview(1)),
+      { type: "conversionFailed" },
+      arrived(preview(2)),
+      { type: "conversionCancelled" },
+    ]);
+    expect(twoStopped.runs.map((r) => [r.conversionId, r.phase])).toEqual([[1, "stopped"], [2, "stopped"]]);
+    const [model, labels] = step(twoStopped, arrived(preview(3)));
+    expect(labels).toEqual(["remove preview-1", "discard 1", "add preview-3 beer.laz 1"]);
+    expect(model.runs.map((r) => [r.conversionId, r.phase])).toEqual([[2, "stopped"], [3, "converting"]]);
+  });
+
+  it("keeps a single stopped preview and a switching one when a new conversion starts", () => {
+    const [before] = run([
+      arrived(preview(1)),
+      { type: "conversionFinished" },
+      { type: "copcLayerAdded", layerId: "layer-1" },
+      arrived(preview(2)),
+      { type: "conversionFailed" },
+    ]);
+    const [model, labels] = step(before, arrived(preview(3)));
+    expect(labels).toEqual(["add preview-3 beer.laz 1"]);
+    expect(model.runs.map((r) => r.phase)).toEqual(["switching", "stopped", "converting"]);
+  });
+});
+
 describe("conversionDialogChange (PF-1c audit R1 F-1)", () => {
   const idle = { converting: false, convertingPreviewShown: false };
   const converting = { converting: true, convertingPreviewShown: false };

@@ -41,6 +41,8 @@ export interface PreviewEffects {
 
 export type OpenAfterConversion = "drop" | "openKeepingCamera" | "open";
 
+export const MAX_STOPPED_PREVIEWS_KEPT = 1;
+
 export const INITIAL_PREVIEW_MODEL: PreviewModel = { runs: [], abandonedConversionId: null, confirmingRemovalOf: null };
 
 export function previewLayerIdFor(conversionId: number): string {
@@ -102,9 +104,22 @@ function previewArrived(model: PreviewModel, preview: ConversionPreview, name: s
   if (preview.conversionId === model.abandonedConversionId) return [model, []];
   const run = model.runs.find((r) => r.conversionId === preview.conversionId);
   if (run) return [withRun(model, { ...run, preview }), [effects.replacePreviewHierarchy(run.layerId, preview)]];
+  const [kept, removing] = removeStoppedRunsBeyond(MAX_STOPPED_PREVIEWS_KEPT, model, effects);
   const layerId = previewLayerIdFor(preview.conversionId);
   const added: PreviewRun = { conversionId: preview.conversionId, layerId, phase: "converting", copcLayerId: null, preview };
-  return [{ ...model, runs: [...model.runs, added] }, [effects.addPreviewLayer(layerId, preview, name)]];
+  return [{ ...kept, runs: [...kept.runs, added] }, [...removing, effects.addPreviewLayer(layerId, preview, name)]];
+}
+
+function removeStoppedRunsBeyond(limit: number, model: PreviewModel, effects: PreviewEffects): Step {
+  const stopped = model.runs.filter((run) => run.phase === "stopped");
+  let kept = model;
+  const removing: Effect<PreviewMsg>[] = [];
+  for (const run of stopped.slice(0, Math.max(0, stopped.length - limit))) {
+    const [next, effectsOfRun] = removeRun(kept, run, effects);
+    kept = next;
+    removing.push(...effectsOfRun);
+  }
+  return [kept, removing];
 }
 
 function conversionEnded(model: PreviewModel, phase: "converted" | "stopped"): Step {
