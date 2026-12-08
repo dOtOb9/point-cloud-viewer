@@ -2,16 +2,19 @@ use std::io::BufReader;
 use std::path::Path;
 use std::time::Duration;
 
-use copc_core::{deserialize_le, serialize_le, LasPointRecord, NeverCancel, StreamingLayout};
+use copc_core::{serialize_le, LasPointRecord, NeverCancel, StreamingLayout};
 use copc_writer::{write_copc_from_spill_with_fs_and_timings, CopcWriterParams, SpillWriter};
 use js_sys::Array;
+use pcv_core::conversion_preview::preview_source_of_las_header;
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
 use wasm_bindgen::prelude::*;
 use web_sys::{File, FileSystemSyncAccessHandle};
 use web_time::Instant;
 
 use crate::file_reader::FileRangeReader;
+use crate::intake::{deserialize_records, ConversionIntake};
 use crate::opfs::OpfsScratchFs;
+use crate::preview::{start_preview, WasmPreview};
 use crate::stats::BytesReadCounter;
 use crate::write_metadata::copc_write_metadata_from_source_header;
 
@@ -107,16 +110,14 @@ pub fn inspect_las_header_summary(file: File) -> Result<JsValue, JsValue> {
 pub struct WasmConverter {
     reader: las::Reader,
     point_data: las::PointData,
-    spill: Option<SpillWriter>,
+    intake: Option<ConversionIntake>,
     fs: OpfsScratchFs,
     total_points: u64,
-    points_fed: u64,
     output_name: String,
     metadata: copc_writer::CopcWriteMetadata,
     params: CopcWriterParams,
     layout: StreamingLayout,
     source_read_and_decode: Duration,
-    spill_write: Duration,
     file_size_bytes: u64,
     crs: CrsId,
     input_file_count: u64,
@@ -157,16 +158,14 @@ impl WasmConverter {
         Ok(Self {
             reader,
             point_data,
-            spill: Some(spill),
+            intake: Some(ConversionIntake::new(spill)),
             fs,
             total_points,
-            points_fed: 0,
             output_name,
             metadata,
             params: CopcWriterParams::new(max_points_per_node),
             layout,
             source_read_and_decode: Duration::ZERO,
-            spill_write: Duration::ZERO,
             file_size_bytes,
             crs,
             input_file_count: 1,
@@ -225,40 +224,41 @@ impl WasmConverter {
         self.file_size_bytes = total_file_size_bytes as u64;
     }
 
+    #[wasm_bindgen(js_name = startPreview)]
+    pub fn start_preview(
+        &mut self,
+        conversion_id: f64,
+        cap: f64,
+    ) -> Result<Option<WasmPreview>, JsValue> {
+        let intake = self
+            .intake
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("startPreviewはfinishの後には呼べない"))?;
+        let source = preview_source_of_las_header(self.reader.header());
+        Ok(start_preview(intake, source, conversion_id, cap as u64).map(WasmPreview::new))
+    }
+
     #[wasm_bindgen(js_name = pushSerializedRecords)]
     pub fn push_serialized_records(&mut self, bytes: Vec<u8>) -> Result<(), JsValue> {
-        let spill = self
-            .spill
+        let intake = self
+            .intake
             .as_mut()
             .ok_or_else(|| JsValue::from_str("pushSerializedRecordsはfinishの後には呼べない"))?;
 
-        let width = self.layout.record_width();
-        if !bytes.len().is_multiple_of(width) {
-            return Err(JsValue::from_str(&format!(
-                "展開Workerから受け取ったバイト列({} バイト)がrecordWidth({width})の倍数ではない",
-                bytes.len()
-            )));
-        }
         let decode_start = Instant::now();
-        let mut records = Vec::with_capacity(bytes.len() / width);
-        for chunk in bytes.chunks_exact(width) {
-            records.push(deserialize_le(chunk, &self.layout).map_err(to_js_error)?);
-        }
+        let records =
+            deserialize_records(&bytes, &self.layout).map_err(|e| JsValue::from_str(&e))?;
         self.source_read_and_decode += decode_start.elapsed();
 
-        let push_start = Instant::now();
-        for record in &records {
-            spill.push(record).map_err(to_js_error)?;
-            self.points_fed += 1;
-        }
-        self.spill_write += push_start.elapsed();
-        Ok(())
+        intake
+            .push_records(&records)
+            .map_err(|e| JsValue::from_str(&e))
     }
 
     #[wasm_bindgen(js_name = feed)]
     pub fn feed(&mut self, batch_size: u32) -> Result<JsValue, JsValue> {
-        let spill = self
-            .spill
+        let intake = self
+            .intake
             .as_mut()
             .ok_or_else(|| JsValue::from_str("feedはfinishの後には呼べない"))?;
 
@@ -278,15 +278,12 @@ impl WasmConverter {
         };
         self.source_read_and_decode += fetch_start.elapsed();
 
-        let push_start = Instant::now();
-        for record in &records {
-            spill.push(record).map_err(to_js_error)?;
-            self.points_fed += 1;
-        }
-        self.spill_write += push_start.elapsed();
+        intake
+            .push_records(&records)
+            .map_err(|e| JsValue::from_str(&e))?;
 
         let dto = crate::dto::FeedResultDto {
-            points_read: self.points_fed,
+            points_read: intake.points_fed(),
             total_points: self.total_points,
             done: count == 0,
         };
@@ -295,11 +292,13 @@ impl WasmConverter {
 
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(mut self) -> Result<JsValue, JsValue> {
-        let spill = self
-            .spill
+        let intake = self
+            .intake
             .take()
             .ok_or_else(|| JsValue::from_str("finishは既に呼ばれている"))?;
-        let reader = spill.finalize().map_err(to_js_error)?;
+        let points_fed = intake.points_fed();
+        let spill_write = intake.spill_write();
+        let reader = intake.into_spill().finalize().map_err(to_js_error)?;
         let post_timings = write_copc_from_spill_with_fs_and_timings(
             &self.fs,
             Path::new(&self.output_name),
@@ -311,12 +310,12 @@ impl WasmConverter {
         .map_err(to_js_error)?;
 
         let dto = crate::dto::FinishResultDto {
-            point_count: self.points_fed,
+            point_count: points_fed,
             stage_timings: crate::dto::ConversionStageBreakdownDto::new(
                 self.source_read_and_decode,
-                self.spill_write,
+                spill_write,
                 post_timings,
-                self.points_fed,
+                points_fed,
                 self.file_size_bytes,
                 Some(self.fs.io_timings()),
                 Some(self.fs.read_stats()),
