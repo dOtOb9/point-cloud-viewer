@@ -127,6 +127,18 @@ export class WasmConverter {
         wasm.wasmconverter_setDeclaredTotals(this.__wbg_ptr, total_points, total_file_size_bytes);
     }
     /**
+     * @param {number} conversion_id
+     * @param {number} cap
+     * @returns {WasmPreview | undefined}
+     */
+    startPreview(conversion_id, cap) {
+        const ret = wasm.wasmconverter_startPreview(this.__wbg_ptr, conversion_id, cap);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] === 0 ? undefined : WasmPreview.__wrap(ret[0]);
+    }
+    /**
      * @returns {number}
      */
     totalPoints() {
@@ -447,6 +459,64 @@ export class WasmPointFileConverter {
     }
 }
 if (Symbol.dispose) WasmPointFileConverter.prototype[Symbol.dispose] = WasmPointFileConverter.prototype.free;
+
+export class WasmPreview {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmPreview.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmPreviewFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPreviewFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmpreview_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    publish() {
+        const ret = wasm.wasmpreview_publish(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {string} key
+     * @returns {Uint8Array | undefined}
+     */
+    readNode(key) {
+        const ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmpreview_readNode(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        let v2;
+        if (ret[0] !== 0) {
+            v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v2;
+    }
+    /**
+     * @returns {number}
+     */
+    retainedBytes() {
+        const ret = wasm.wasmpreview_retainedBytes(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0];
+    }
+}
+if (Symbol.dispose) WasmPreview.prototype[Symbol.dispose] = WasmPreview.prototype.free;
 
 export class WasmRasterPreview {
     __destroy_into_raw() {
@@ -1123,6 +1193,9 @@ const WasmExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmPointFileConverterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmpointfileconverter_free(ptr, 1));
+const WasmPreviewFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmpreview_free(ptr, 1));
 const WasmRasterPreviewFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmrasterpreview_free(ptr, 1));

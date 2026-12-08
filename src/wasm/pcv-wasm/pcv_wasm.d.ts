@@ -18,6 +18,7 @@ export class WasmConverter {
     pushSerializedRecords(bytes: Uint8Array): void;
     recordWidth(): number;
     setDeclaredTotals(total_points: number, total_file_size_bytes: number): void;
+    startPreview(conversion_id: number, cap: number): WasmPreview | undefined;
     totalPoints(): number;
 }
 
@@ -61,6 +62,15 @@ export class WasmPointFileConverter {
     finish(): any;
     constructor(formats: Array<any>, files: Array<any>, scratch_handles: Array<any>, output_handle: FileSystemSyncAccessHandle, output_name: string, max_points_per_node: number);
     totalPoints(): number;
+}
+
+export class WasmPreview {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    publish(): any;
+    readNode(key: string): Uint8Array | undefined;
+    retainedBytes(): number;
 }
 
 export class WasmRasterPreview {
@@ -118,6 +128,7 @@ export interface InitOutput {
     readonly __wbg_wasmdtm_free: (a: number, b: number) => void;
     readonly __wbg_wasmextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmpointfileconverter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpreview_free: (a: number, b: number) => void;
     readonly __wbg_wasmrasterizer_free: (a: number, b: number) => void;
     readonly __wbg_wasmrasterpreview_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionline_free: (a: number, b: number) => void;
@@ -135,6 +146,7 @@ export interface InitOutput {
     readonly wasmconverter_pushSerializedRecords: (a: number, b: number, c: number) => [number, number];
     readonly wasmconverter_recordWidth: (a: number) => number;
     readonly wasmconverter_setDeclaredTotals: (a: number, b: number, c: number) => void;
+    readonly wasmconverter_startPreview: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmconverter_totalPoints: (a: number) => number;
     readonly wasmcopcfile_bytesRead: (a: number) => number;
     readonly wasmcopcfile_hierarchy: (a: number) => [number, number, number];
@@ -157,6 +169,9 @@ export interface InitOutput {
     readonly wasmpointfileconverter_finish: (a: number) => [number, number, number];
     readonly wasmpointfileconverter_new: (a: any, b: any, c: any, d: any, e: number, f: number, g: number) => [number, number, number];
     readonly wasmpointfileconverter_totalPoints: (a: number) => number;
+    readonly wasmpreview_publish: (a: number) => [number, number, number];
+    readonly wasmpreview_readNode: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly wasmpreview_retainedBytes: (a: number) => [number, number, number];
     readonly wasmrasterizer_feed: (a: number, b: number) => [number, number, number];
     readonly wasmrasterizer_geotiff: (a: number) => [number, number, number, number];
     readonly wasmrasterizer_info: (a: number) => [number, number, number];
