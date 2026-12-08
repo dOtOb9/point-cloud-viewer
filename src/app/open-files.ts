@@ -12,7 +12,7 @@ import { DEFAULT_POINT_SIZE_PX } from "../renderer/layer-focus";
 import { initialColorModeFor, type LayerDownload, type SectionInfo, type ViewerLayer } from "../state/layers";
 import { currentDeviceMeta } from "../state/device-meta";
 import type { ViewerStatus } from "../state/viewer-status";
-import { openAfterConversion } from "./preview-layer";
+import { openAfterConversion, previewPointCapFor } from "./preview-layer";
 import type { PreviewProgram } from "./preview-layer-effects";
 
 export interface ConversionAttachment {
@@ -44,7 +44,8 @@ export function cancelConversion(ctx: OpenFilesContext): void {
 export async function openFiles(ctx: OpenFilesContext, items: string[] | File[]): Promise<void> {
   if (items.length === 0) return;
   const source = ctx.getSource();
-  if (!ctx.getRenderer() || !source) return;
+  const renderer = ctx.getRenderer();
+  if (!renderer || !source) return;
 
   if (ctx.openLock.busy) {
     ctx.reportError(
@@ -55,13 +56,13 @@ export async function openFiles(ctx: OpenFilesContext, items: string[] | File[])
   }
   ctx.openLock.busy = true;
   try {
-    await runOpen(ctx, source, items);
+    await runOpen(ctx, source, items, previewPointCapFor(renderer.getAutoPointBudgetMax()));
   } finally {
     ctx.openLock.busy = false;
   }
 }
 
-async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[] | File[]): Promise<void> {
+async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[] | File[], previewPointCap: number): Promise<void> {
   ctx.setStatus({ kind: "opening" });
   ctx.setConversionProgress(null);
 
@@ -88,6 +89,7 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
       },
       onProgress: ctx.setConversionProgress,
       onPreview: (preview) => ctx.preview.dispatch({ type: "previewArrived", preview, name: displayName }),
+      previewPointCap,
     });
     ctx.setConversionProgress(null);
 

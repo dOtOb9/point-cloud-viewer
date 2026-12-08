@@ -29,6 +29,9 @@ const CONVERSION: ConversionResult = {
   download: { url: "blob:fake", fileName: "out.copc.laz" },
 };
 
+const DESKTOP_POINT_BUDGET_MAX = 26_843_545;
+const MOBILE_POINT_BUDGET_MAX = 1_677_721;
+
 const BUSY_MESSAGE = "ファイルを開いている途中・変換中は、新しいファイルを開けません。終わってからもう一度開いてください";
 
 interface Harness {
@@ -46,7 +49,7 @@ interface Harness {
   preview: PreviewProgram;
 }
 
-function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)): Harness {
+function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>), pointBudgetMax = DESKTOP_POINT_BUDGET_MAX): Harness {
   const statuses: ViewerStatus[] = [];
   const errors: Array<[string, string | undefined]> = [];
   const layers: ViewerLayer[] = [];
@@ -62,7 +65,7 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>)):
   const cancel = vi.fn();
   const reportToBackendConsole = vi.fn(async () => {});
   const source = { prepareToOpen, open, readNode: vi.fn(), cancelConversion: cancel, reportToBackendConsole } as unknown as DataSource;
-  const renderer = { addLayer, removeLayer: vi.fn(), replaceLayerHierarchy: vi.fn() } as unknown as PointCloudRenderer;
+  const renderer = { addLayer, removeLayer: vi.fn(), replaceLayerHierarchy: vi.fn(), getAutoPointBudgetMax: () => pointBudgetMax } as unknown as PointCloudRenderer;
   let nextId = 1;
   const preview = createPreviewProgram({
     getRenderer: () => renderer,
@@ -152,6 +155,18 @@ describe("openFiles", () => {
     await openFiles(h.ctx, [fakeFile("a.las")]);
     expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "idle" });
     expect(h.errors).toEqual([["変換をキャンセルしました", "conversion"]]);
+  });
+
+  it("asks prepareToOpen for a preview of at most 4M points on a desktop browser (PF-1d)", async () => {
+    const h = makeHarness({ kind: "cancelled" });
+    await openFiles(h.ctx, [fakeFile("a.laz")]);
+    expect(h.prepareToOpen.mock.calls[0][1].previewPointCap).toBe(4_000_000);
+  });
+
+  it("asks prepareToOpen for a preview of half the renderer's point budget max when that is smaller (PF-1d)", async () => {
+    const h = makeHarness({ kind: "cancelled" }, MOBILE_POINT_BUDGET_MAX);
+    await openFiles(h.ctx, [fakeFile("a.laz")]);
+    expect(h.prepareToOpen.mock.calls[0][1].previewPointCap).toBe(838_860);
   });
 
   it("passes several files of mixed formats to prepareToOpen (M4-17: no LAS/LAZ-only refusal)", async () => {

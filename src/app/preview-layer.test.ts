@@ -10,6 +10,8 @@ import {
   isPreviewLayer,
   openAfterConversion,
   previewLayerIdFor,
+  previewPointCapFor,
+  WEB_PREVIEW_POINT_CAP,
   updatePreview,
   type PreviewEffects,
   type PreviewModel,
@@ -72,6 +74,18 @@ function stats(drawnPoints: number, loadingNodes: number, queuedNodes: number): 
 }
 
 const arrived = (p: ConversionPreview): PreviewMsg => ({ type: "previewArrived", preview: p, name: "beer.laz" });
+
+describe("previewPointCapFor: the Web preview cap of ADR-0024 (PF-1d AC-3)", () => {
+  it("is 4M points while half the point budget max is larger", () => {
+    expect(previewPointCapFor(26_843_545)).toBe(WEB_PREVIEW_POINT_CAP);
+    expect(previewPointCapFor(8_000_000)).toBe(4_000_000);
+  });
+
+  it("is half the point budget max, rounded down, when that is smaller", () => {
+    expect(previewPointCapFor(1_677_721)).toBe(838_860);
+    expect(previewPointCapFor(0)).toBe(0);
+  });
+});
 
 describe("updatePreview: the preview layer while converting (PF-1c AC-1)", () => {
   it("adds one provisional layer named after the file at the first preview", () => {

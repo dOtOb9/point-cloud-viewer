@@ -45,6 +45,12 @@ export type OpenAfterConversion = "drop" | "openKeepingCamera" | "open";
 
 export const MAX_ENDED_PREVIEWS_KEPT = 1;
 
+export const WEB_PREVIEW_POINT_CAP = 4_000_000;
+
+export function previewPointCapFor(pointBudgetMax: number): number {
+  return Math.min(WEB_PREVIEW_POINT_CAP, Math.floor(pointBudgetMax / 2));
+}
+
 export const INITIAL_PREVIEW_MODEL: PreviewModel = {
   runs: [],
   abandonedConversionId: null,
