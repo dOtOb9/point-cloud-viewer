@@ -365,7 +365,7 @@ describe("how the open flow ends a preview (PF-1c AC-1)", () => {
 });
 
 describe("the start of a conversion in the open flow (PF-1c audit R2 F-2)", () => {
-  it("tells the preview program when a conversion starts, so an ended preview the desktop let go is removed", async () => {
+  it("tells the preview program and the status when a conversion starts, so an ended preview the desktop let go is removed", async () => {
     const h = makeHarness();
     const first = openFiles(h.ctx, ["C:/data/a.laz"]);
     await flushMicrotasks();
@@ -384,6 +384,7 @@ describe("the start of a conversion in the open flow (PF-1c audit R2 F-2)", () =
     const third = openFiles(h.ctx, ["C:/data/c.laz"]);
     await flushMicrotasks();
     h.options().onConverting?.();
+    expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "converting" });
     expect(h.layers).toEqual([]);
     expect(h.discard).toHaveBeenCalledTimes(1);
     h.finish({ kind: "cancelled" });
