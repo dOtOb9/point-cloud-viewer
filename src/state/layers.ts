@@ -128,6 +128,10 @@ export function isProvisionalLayer(layer: ViewerLayer): boolean {
   return layer.provisional === true;
 }
 
+export function layerHoldsOpenFile(layer: ViewerLayer): boolean {
+  return !isMeasureLayer(layer) && !isProvisionalLayer(layer);
+}
+
 export function makeMeasureLayer(id: string, name: string, measurement: Measurement, source: ViewerLayer | null): ViewerLayer {
   const { min, max } = pointsBounds(measurement.points);
   const info: CloudInfo = {

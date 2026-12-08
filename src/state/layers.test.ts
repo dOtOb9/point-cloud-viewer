@@ -6,6 +6,7 @@ import {
   findLayer,
   initialColorModeFor,
   isMeasureLayer,
+  layerHoldsOpenFile,
   makeMeasureLayer,
   removeLayerFromState,
   resolveLayerColorMode,
@@ -67,6 +68,15 @@ describe("計測レイヤー (L2-D)", () => {
     const ml = makeMeasureLayer("m", "距離 1", m, null);
     expect(ml.info.crs.kind).toBe("none");
     expect(setLayerColorModeInList([ml], "m", "intensity")[0].colorMode).toBe("elevation");
+  });
+});
+
+describe("layerHoldsOpenFile (PF-1c)", () => {
+  it("is true for an opened point cloud, and false for a measurement and for a provisional preview, which have no file to close", () => {
+    const m = { kind: "distance" as const, points: [[0, 0, 0], [1, 0, 0]] as [number, number, number][], up: [0, 0, 1] as const };
+    expect(layerHoldsOpenFile(layer("a"))).toBe(true);
+    expect(layerHoldsOpenFile(makeMeasureLayer("m", "距離 1", m, null))).toBe(false);
+    expect(layerHoldsOpenFile({ ...layer("p"), cloudId: -1, provisional: true })).toBe(false);
   });
 });
 

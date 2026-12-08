@@ -9,7 +9,7 @@ import {
   addLayerToState,
   findLayer,
   isMeasureLayer,
-  isProvisionalLayer,
+  layerHoldsOpenFile,
   makeMeasureLayer,
   removeLayerFromState,
   resolveLayerColorMode,
@@ -162,7 +162,7 @@ export function useLayers({ rendererRef, sourceRef, setStatus, reportError }: La
       if (next.layers.length === 0) {
         setStatus((prev) => (prev.kind === "ready" ? { kind: "idle" } : prev));
       }
-      if (isMeasureLayer(layer) || isProvisionalLayer(layer)) return;
+      if (!layerHoldsOpenFile(layer)) return;
       sourceRef.current?.close(layer.cloudId).catch((e: unknown) => {
         reportError(`ファイルを閉じられませんでした: ${String(e)}`, "node-read");
       });
