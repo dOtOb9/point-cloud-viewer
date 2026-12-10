@@ -131,7 +131,7 @@ fn convert(input: &Input, feed: &Feed, preview_cap: Option<u64>) -> Converted {
     let mut after_batch = |batch: usize, preview: &Option<PreviewHandle>| {
         if let Some(preview) = preview {
             peak_retained_bytes = peak_retained_bytes.max(preview.retained_bytes().expect("size"));
-            if batch % PUBLISH_EVERY_BATCHES == 0 {
+            if batch.is_multiple_of(PUBLISH_EVERY_BATCHES) {
                 updates.extend(preview.publish().expect("publish"));
             }
         }

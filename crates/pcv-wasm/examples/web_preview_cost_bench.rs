@@ -91,7 +91,7 @@ fn run(input: &str) -> Result<(), String> {
     let mut publishing = Duration::ZERO;
     let mut updates = 0u32;
     let mut peak_retained_bytes = 0usize;
-    let mut publish = |publishing: &mut Duration| -> Result<bool, String> {
+    let publish = |publishing: &mut Duration| -> Result<bool, String> {
         let publish_started = Instant::now();
         let sent = preview.publish()?.is_some();
         *publishing += publish_started.elapsed();
