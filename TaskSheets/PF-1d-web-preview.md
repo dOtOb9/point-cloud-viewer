@@ -221,3 +221,26 @@ run 3: wall 23.273 / spill push 1.839 / preview intake 0.235 / preview publish 0
 
 4. `npm run dev` ではなく `GITHUB_PAGES_BUILD=true npm run build` と `npx vite preview --port <空き> --strictPort` で開くと、途中でファイルを直しても読み直されない
 5. `cargo test --manifest-path crates/pcv-wasm/Cargo.toml --test preview_conversion` が通ること（CI では走らない）
+
+### 監査の記録
+
+| ラウンド | 監査役 | 判定 | 主な指摘 |
+|---|---|---|---|
+| — | （省いた） | — | 所有者の指示（2026-12-10「トークン消費が激しいので、監査はスキップしてマージしてよいが、慎重に」）で、ループ・再発防止・PR・CI の監査役を起こさなかった |
+| メインの確認 | メイン | マージ | 差分（42 ファイル）を読み、関係ない変更・コードのコメント・デバッグの残り・利用者名・データのファイルが無いことを grep で確かめた。手元で `npm run check:all`（全部 OK）、`cargo test --manifest-path crates/pcv-wasm/Cargo.toml --test preview_conversion`（8 passed。順番に読む道と並べて読む道の両方で COPC がバイト単位で同じ、メモリの上限）、`cargo test -p pcv-core --test preview_store`（13 passed）、`check-task-sheet`・`check-adr --base origin/main`（OK）を走らせた。CI の緑を見てマージした |
+
+PR の本文に当たる内容（PL-2 までの例外なので PR は作らない）:
+
+- 受け入れ条件: AC-1〜AC-9 ✓（根拠は実装の記録 R1）。AC-7 の「変換時間 +5% 以内」は `compare-runs.mjs` が undecidable（未確認。PF-1b と同じく、積算の見積もりで見る）
+- 実装:
+  - 下見の保管庫を `crates/pcv-core/src/conversion_preview.rs` に移し、デスクトップと Web が同じコードを使う
+  - `pcv-wasm` の順番に読む道（`feed`）と並べて読む道（`pushSerializedRecords`）の両方から保管庫に点を入れる（`intake.rs`・`preview.rs`）
+  - Worker が下見を作って送り、`WebSource.prepareToOpen` が `onPreview` を呼ぶ。cap は `previewPointCapFor`（`min(400 万点, pointBudgetMax/2)`）
+  - 保管庫は wasm のヒープの中に置いた（ADR-0024 本文の「外」と違う。理由は ADR の改訂（PF-1d））
+  - F15: `webToolsOf` を `web-tools.ts` に分けた。`copc.worker.ts` は 1376 → 1350 行
+  - 画面: ヘッドレスの Chromium で、`beer.laz` は 0.83 秒で下見の印と点が出て、変換の後に COPC に切り替わった。渋谷の1枚も 375px・1280px で同じ
+- 残件:
+  - 順番に読む道をブラウザで通していない（このマシンでは並べて読む道だった）。モバイル（順番に読む道、cap 約 84 万点）は実機で未確認
+  - Worker の wasm の線形メモリが下見でどれだけ伸びるか（未測定）
+  - 後処理（`finish`）の間は、下見のノードの読み出しが待たされる（デスクトップとの違い）
+  - `crates/pcv-wasm` のテストは CI で走らない（PLAN の F21）
