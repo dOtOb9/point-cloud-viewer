@@ -95,3 +95,129 @@
 ## 記録
 
 （作業役が足す）
+
+### 実装の記録 R1（作業役、2026-12-08〜12-10）
+
+このタスクでは、ループの監査役を起こさない（所有者の決定。メインが差分と CI を確かめる）。そのため、確かめたことと確かめていないことを分けて書く。
+
+#### したこと（コミット順）
+
+| コミット | 中身 |
+|---|---|
+| `5c448f7` | 保管庫（`store.rs`）を `crates/pcv-core/src/conversion_preview.rs` に移した。`pcv-convert` の `preview::store` は出し直すだけ。`PreviewPoint::of_record` を足して `PreviewFeed` も使う。保管庫のテスト 2 本を `crates/pcv-core/tests/` に移し、`use` の行だけを直した（AGENTS.md の参照のパスも直した） |
+| `f35db3a` | `webToolsOf` を `src/datasource/web-tools.ts` に分けた（F15。`web.ts` 745 → 712 行） |
+| `6a7ab4a` | `preview_source_of_las_header` も `pcv-core` に移した |
+| `94abc16` | `pcv-wasm`: `intake.rs`（`ConversionIntake`。spill へ渡した後に保管庫へ渡す。2 つの読み込みの道が通る 1 つの関数 `push_records`）、`preview.rs`（`WasmPreview`・DTO・`start_preview`）、`WasmConverter.startPreview`、ネイティブのテスト `tests/preview_conversion.rs` |
+| `55d5cef` | `npm run build:wasm` で wasm を作り直した |
+| `3086530` | Worker: `worker-preview.ts`（送る時機・保管庫の一覧・読み出しと破棄の答え）、`copc.worker.ts` の配線、`web-protocol.ts` の要求と応答。行数を増やさないため `translateForTool` を `worker-tool-messages.ts` に出した（1376 → 1350 行、`BASELINE` も下げた）。PF-1c の並びのテストを、デスクトップの写しと Worker の本物の保管庫の一覧の両方で回すようにした |
+| `447a3fa` | `WebSource.prepareToOpen` が `onPreview` を呼ぶ。`PrepareOptions.previewPointCap`（Web だけが読む） |
+| `7841ae7` | `src/app`: `previewPointCapFor`（`min(400 万点, pointBudgetMax の 1/2)`）を求めて渡す |
+| `6b7e987` | ADR-0025 の「依存するコードの確認」の 3 行（`webToolsOf` の移動で `check-adr` が落ちた）と改訂 |
+| `1e8b7b4`・`0e97dc9`・`99be330`・`317b8f2` | Worker の配線のテスト（`copc-worker-preview.test.ts`。結合のツールの `tool-done` も）、WebSource の予期しない応答のテスト、`wiring-mutations` で残った変異のテスト（`web-tools-forwarding.test.ts`、`translateForTool` の done、レンダラが無いときの `openFiles`） |
+| `28f1d27`・`6d5fada` | 計測の道具（`scripts/bench/web-preview.mjs`、`crates/pcv-wasm/examples/web_preview_cost_bench.rs`） |
+| この記録のコミット | ADR-0024 の改訂（PF-1d）、ADR と型の突き合わせのテスト `src/datasource/adr-0024-web-preview-shape.test.ts`、この記録 |
+
+#### 受け入れ基準ごとの根拠
+
+- **AC-1**: 保管庫は `crates/pcv-core/src/conversion_preview.rs` の 1 つ。デスクトップは `pcv-convert` の出し直し、Web は `crates/pcv-wasm/src/intake.rs`・`preview.rs` から使う。TS には間引き・世代の決まりが無い（TS は送る時機と保管庫の一覧だけを持つ）。`cargo build -p pcv-core --target wasm32-unknown-unknown` は通った。`crates/pcv-core/tests/preview_store.rs`（13 件）・`preview_store_sequences.rs`（1 件）は `use` の行のほかは同じ中身で通る（`git diff -M 261ea58 -- crates/pcv-core/tests` で確かめられる）
+- **AC-2**: `crates/pcv-wasm/tests/preview_conversion.rs` の `the_copc_is_byte_for_byte_the_same_with_and_without_the_preview_on_the_sequential_path`・`…_on_the_parallel_path`（105 万点の LAS、cap 2 万点で間引きも起こす。並べて読む道は 3 つの範囲の 64Ki 点のバッチを交互に届ける）
+- **AC-3**: 同じファイルの `the_preview_holds_a_bounded_number_of_bytes_however_many_points_come_in`（105 万点・210 万点で、保管庫のバイトの最大が cap × 63 B ＋ 256 × `HEADER_BYTES` 以下）。置き場所（wasm のヒープの中）と理由・見積もりは ADR-0024 の改訂（PF-1d）。cap は `src/app/preview-layer.ts` の `previewPointCapFor`（テスト: `preview-layer.test.ts` の "previewPointCapFor"、`open-files.test.ts` の "asks prepareToOpen for a preview of …"）
+- **AC-4**: 送る時機は `worker-preview.test.ts` の "createPreviewPublisher" の 4 件（最初はすぐ・500 ms は畳む・間には保管庫に問い合わせない・終わりは間隔を待たない（間隔 30 秒で渡して 5 秒以内））。Worker の中の配線は `copc-worker-preview.test.ts`（読み込みの途中で最初の下見・読み終えて残りを送ってから `convert-done`・失敗の前に残りを送る・cap が無ければ作らない・読み出し／古いキー／破棄・終わりの印で古い保管庫を `free`）。WebSource は `web-prepare.test.ts` の "WebSource.prepareToOpen: the preview of a single LAS/LAZ (PF-1d AC-4)"。保管庫を捨てる規則は `src-tauri/src/conversion_preview.rs:93`（`register`）と `:13`（`MAX_ENDED_PREVIEWS_HELD`）を読んで写し、`src/app/preview-layer-sequences.test.ts` の "also holds with the Web worker's real store keeper …"（1,000 通りの並び）で `src/app/preview-layer.ts:46` の `MAX_ENDED_PREVIEWS_KEPT` と食い違わないことを確かめる
+- **AC-5**: Rust は上の 2 本と `both_paths_number_the_points_in_the_order_they_arrive_and_fill_the_same_kind_of_store`。Worker は `copc-worker-preview.test.ts` の "sends previews on the parallel reading path too …"（60 万点、展開用の Worker を偽物にした）
+- **AC-6**: 下の「画面」。`beer.laz` で、変換中に下見が描かれ、COPC に切り替わった
+- **AC-7**: 下の「計測」
+- **AC-8**: ADR-0024 の末尾に「改訂（PF-1d、2026-12-10）」。`npm run check:docs`・`node scripts/check-adr.mjs --base origin/main` は通る（下の「実行したコマンド」）
+- **AC-9**: 下の「実行したコマンド」
+
+#### 元に戻すと落ちるか（確かめた変異）
+
+- Rust（手で入れて、テストを走らせて、戻した）:
+  - `push_records` の中の `offer_to_preview(…)` を消す → `preview_conversion.rs` の 4 件が落ちた（2 つの道の「同じ」と、下見が入力を覆うこと、メモリ、2 つの道の比べ）
+  - 下見があるときだけ spill へ渡す点の `intensity` を変える → 2 つの道の「バイト単位で同じ」の 2 件が落ちた（`preview_conversion.rs:230`・`:246`）
+  - 下見があるときだけ最初の点を spill に渡さない → 4 件が落ちた（点の数の確認で）
+  - `start_preview` に渡す cap を 1,000 倍にする → メモリのテストと 2 つの道の 2 件が落ちた
+- TypeScript: `node scripts/wiring-mutations.mjs 261ea58 src/datasource/copc.worker.ts src/datasource/worker-preview.ts src/datasource/web.ts src/datasource/web-tools.ts src/datasource/worker-tool-messages.ts src/datasource/web-protocol.ts src/datasource/DataSource.ts src/app/open-files.ts src/app/preview-layer.ts --tests src/datasource src/app`
+  - 1 回目（`1e8b7b4` の前、途中で止めた）: `copc.worker.ts` の下見の配線の 10 行が全部残った（Worker を読み込むテストが無かった）→ `copc-worker-preview.test.ts` を足した
+  - 2 回目（`6d5fada` の時点）: `78 mutations, 10 survived`。`translateForTool` の呼び出し、`web-tools.ts` の転送 6 行（`web.ts` から移した行）、`translateForTool` の done の `delete`、`open-files.ts:48` の `if (!renderer || !source) return;`（`[decision?]`。前からある判定の形を変えた行）→ `99be330`・`317b8f2` でテストを足した。`translateForTool` を外すと新しいテストが落ちることは手でも確かめた
+  - 3 回目（`317b8f2` の時点）の最後の行: `78 mutations, 1 survived`。残りは `src/datasource/web.ts:151` の `onPreview: (preview: ConversionPreview) => void;`（`WebPreviewRequest` の型の宣言の 1 行）。実行時の振る舞いは変わらず、消すと `tsc` が `webPreviewRequestOf` の返す値と `preview?.onPreview` で落ちる（vitest は型を見ない）ので、テストは足さない
+
+#### 画面（AC-6。ビルドした Web 版または dev サーバー、ヘッドレスの Chromium、`navigator.gpu` のアダプターあり）
+
+撮った画像は `C:\Users\<利用者名>\AppData\Local\Temp\claude\…\scratchpad\shots-beer\`・`shots-shibuya\` にある（コミットしていない）。
+
+- `beer.laz`・1280px（ビルドした版）: 0.83 秒で一覧に「下見」の印、点が描かれ（`1280-1-first-preview.png`）、変換 42% の画面で点が増えている（`1280-2-growing.png`）。変換中はツール 10 個が「変換が終わるまで使えません」でグレーアウト。38.4 秒で変換の内訳、40.3 秒で下見のレイヤーが消えて COPC だけになった（`1280-5-after.png`。カメラは動いていない）。Console のエラー・panic は無し
+- 渋谷の 1 枚（09LD2626.las、577 万点）・1280px（dev サーバー）: 0.95 秒で印、19.1 秒で内訳、31.5 秒で下見が消えた。COPC と下見が並んでいる途中（`1280-4-converted.png`）と、切り替わった後（`1280-5-after.png`）も見た
+- 渋谷の 1 枚・375px（dev サーバー）: 最初の `convert-preview` まで 0.595 秒、`convert-done` 18.0 秒、印あり、グレーアウト 10 個、切り替えの後に印が消えた。375px ではレイヤーのパネルを開くと点群の大半を覆う（PF-1d の前からの形。`375-1-first-preview.png`）
+- `beer.laz`・375px は撮れていない。使い捨ての文脈では OPFS の容量が足りず、変換が spill の書き込み（`OPFSへの書き込みに失敗しました（…4294967288…）`）で失敗した。永続のプロファイルに変えた後は 1280px だけを撮った（タスクシートの「渋谷の1枚」で 375px を撮った）
+- 失敗した試み（記録として）: dev サーバーで `beer.laz` を変換している途中に、ワークツリーのファイルを直したので、Vite がページを読み直して変換が消えた。以降はビルドした版（`GITHUB_PAGES_BUILD=true npm run build` と `vite preview`）で撮った
+- 375px のエミュレーション（`hasTouch`・`isMobile`）でも、cap は 400 万点だった（ヘッドレスの Chromium の `deviceMemory` でデスクトップの点予算になったため）。**モバイルの cap（約 84 万点）と、モバイルの並べて読む道の数は、ブラウザでは確かめていない**（純粋な関数のテストだけ）
+
+#### 計測（AC-7。P コア固定 `ProcessorAffinity = 0xFFF`）
+
+最初の下見と変換時間（`beer.laz`、ビルドした版、ヘッドレスの Chromium。Node を P コアに固定して起動し、Chromium はそれを受け継ぐ）:
+
+```
+node scripts/bench/web-preview.mjs http://localhost:5390/point-cloud-viewer/ C:/rust/point-cloud-viewer/data/beer.laz 3 <out.json>
+{"mode":"with","first_preview_s":0.608,"first_badge_s":0.827,"done_s":38.828,"failed_s":null,"previews":25,"last_preview_points":2088980,"errors":[]}
+{"mode":"without","first_preview_s":null,"first_badge_s":null,"done_s":38.707,"failed_s":null,"previews":0,"last_preview_points":0,"errors":[]}
+{"mode":"with","first_preview_s":0.64,"first_badge_s":0.835,"done_s":38.655,"failed_s":null,"previews":24,"last_preview_points":2088980,"errors":[]}
+{"mode":"without","first_preview_s":null,"first_badge_s":null,"done_s":38.336,"failed_s":null,"previews":0,"last_preview_points":0,"errors":[]}
+{"mode":"with","first_preview_s":0.631,"first_badge_s":0.828,"done_s":42.205,"failed_s":null,"previews":24,"last_preview_points":2088980,"errors":[]}
+{"mode":"without","first_preview_s":null,"first_badge_s":null,"done_s":40.846,"failed_s":null,"previews":0,"last_preview_points":0,"errors":[]}
+
+node scripts/bench/compare-runs.mjs 38.707,38.336,40.846 38.828,38.655,42.205 5
+verdict: undecidable
+increase of the median: 0.3%
+spread: baseline 6.5%, candidate 9.1%
+undecidable because baseline runs spread 6.5%, more than the 5% being judged
+undecidable because candidate runs spread 9.1%, more than the 5% being judged
+```
+
+- 最初の下見: 0.608〜0.640 秒（目安 2 秒以内）。送った回数 24〜25（約 38 秒で 2 回/秒より少ない）
+- 変換時間の「+5% 以内」は **未確認（ぶれが閾値より大きい）**
+
+下見の処理の積算（ネイティブ。Web の順番に読む道と同じ 64Ki 点のバッチで `ConversionIntake` を通す。spill は捨てる）:
+
+```
+cargo build --release --example web_preview_cost_bench   (crates/pcv-wasm で)
+web_preview_cost_bench.exe C:/rust/point-cloud-viewer/data/beer.laz   (P コア固定で 3 回)
+run 1: wall 23.431 / spill push 1.859 / preview intake 0.235 / preview publish 0.002 / updates 47 / first update after 0.030 / peak retained 60.5 MiB
+run 2: wall 23.704 / spill push 1.856 / preview intake 0.237 / preview publish 0.002 / updates 48 / first update after 0.022 / peak retained 60.5 MiB
+run 3: wall 23.273 / spill push 1.839 / preview intake 0.235 / preview publish 0.002 / updates 47 / first update after 0.029 / peak retained 60.5 MiB
+```
+
+（出力は 1 行ずつの形を 1 行にまとめた。数は出力のまま）
+
+- 下見に渡す時間は spill への書き込みの約 13%、同じ日の Web の変換（約 38〜42 秒）の約 0.6%（ネイティブの値で割った推定。wasm の中の時間は測っていない）
+
+#### 決めたこと（ADR-0024 の改訂に詳しく書いた）
+
+- 保管庫は変換の wasm のヒープの**中**（本文は外）。理由は TS に決まりを写さないため、2 つ目の wasm のインスタンスは大きすぎるため
+- 点の通し番号は届いた順（並べて読む道ではファイルの順ではない）
+- 読み終えたら後処理の前に残りを送る。中止なら送らない、失敗なら送ってから `convert-failed`
+- **後処理の間は Worker がふさがるので、下見のノードの読み出しは後処理が終わるまで待たされる**（デスクトップとの違い。直していない）
+
+#### 採らなかった案
+
+- 間引きを TS で行い、保管庫を JS のヒープに置く: AC-1 に反する
+- 下見の送る時機を Rust（`web_time::Instant`）に置く: `postMessage` は TS にしかできず、時刻を渡す口が増えるだけなので、時機は TS の純粋な関数（`isPreviewPublishDue`）と小さな送り手にした
+- E2E（Playwright）に下見のテストを足す: 下見は 100 万点を超える入力でしか出ない。`scripts/make-test-las.ts` は点の数だけ引数を `Math.min(...)` に渡すので 100 万点では使えず、CI の時間も延びる。代わりに Worker を読み込む vitest と、実データでの撮影にした
+
+#### 構成の負債（直していない）
+
+- `crates/pcv-wasm` のテストは CI で走らない（ルートの `Cargo.toml` の `exclude`、`ci.yml` は `cargo test --workspace` だけ）。AC-2 のテストは手元でしか効かない。CI に `cargo test --manifest-path crates/pcv-wasm/Cargo.toml` を足すのを勧める（`ci.yml` はこのタスクの範囲の外）
+- `crates/pcv-wasm` の `cargo clippy` は、`web_time::Instant::now` をネイティブでは `std::time::Instant::now` として `clippy.toml` の禁止に当てる（前からある `dtm.rs`・`extract.rs` と同じ）。`check:all` の clippy はワークスペースだけを見るので落ちない
+- 後処理の間に下見のノードを読めない（上）
+
+#### 確かめていないこと
+
+- モバイルの実機・モバイルの cap（約 84 万点）でのブラウザの動き
+- **順番に読む道をブラウザで通したこと**。`decompressWorkerCountFor`（`src/datasource/decompress-partition.ts:34`）は 50 万点以上で `hardwareConcurrency` が 2 以上なら並べて読む道を選ぶので、撮影と計測（`beer.laz`・渋谷の 1 枚、このマシンは論理コア 20）は全部、並べて読む道だった（コードから推定。どちらの道を通ったかは記録していない）。順番に読む道は、Rust のテストと `copc-worker-preview.test.ts` だけで確かめた
+- Worker の wasm の線形メモリの増え方（ブラウザで測っていない）
+- 下見ありの変換時間が「+5% 以内」か（undecidable）
+- 実 GPU を画面に出したヘッドありのブラウザでの見た目（ヘッドレスの Chromium で WebGPU のアダプターは取れ、点は描かれた）
+
+#### 所有者の確認手順（足したもの）
+
+4. `npm run dev` ではなく `GITHUB_PAGES_BUILD=true npm run build` と `npx vite preview --port <空き> --strictPort` で開くと、途中でファイルを直しても読み直されない
+5. `cargo test --manifest-path crates/pcv-wasm/Cargo.toml --test preview_conversion` が通ること（CI では走らない）

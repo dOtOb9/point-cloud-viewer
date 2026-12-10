@@ -539,3 +539,107 @@ type NewLayerCamera = "fitNodes" | "fitInputBounds" | "keep";
 - `crates/pcv-convert/examples/preview_read_lock_bench.rs` で `beer.laz` を測った（3 回ずつ、P コア固定）。数値とコマンドはタスクシート `PF-1c-desktop-preview-layer.md` の記録にある
 - いちばん点の多いセル（143,601 点）の読み出しは、中央値 0.494〜0.892 ms、最大 0.552〜1.546 ms。全セルの読み出しの最大は 1.819〜15.284 ms（15 ms は 1 回だけ）。点を入れる呼び出しは、読み出しの間は錠を取れないので、1 回の待ちは長くても読み出し 1 回分（観測の最大 15 ms）。この 3 回では、点を入れる呼び出しが読み出しの最中に始まったことは無かったが、読み出しの回数が少ない（820〜924 回）ので、重ならないことの根拠にはしない
 - 1 回 50 ms を大きく下回るので、**1 セルの点数の上限と、錠の外で写す直しは、今は入れない**（PF-1c の判断）。外れ値で 1 セルに点が集まる入力（範囲が広がる LAS）は測っていない（未確認）。cap が 400 万点なので、1 セルの最大も 400 万点（約 80 MB の写し）で、そのときの時間は推定で数十 ms になりうる。PF-1e で cap を空きメモリから決めるときに、もう一度測る
+
+## 改訂（PF-1d、2026-12-10）: Web の単一 LAS/LAZ の下見・保管庫を pcv-core へ・保管庫は変換の wasm のヒープの中
+
+PF-1d で、Web 版の単一 LAS/LAZ の変換でも下見を描くようにした（画面の側は PF-1c のまま）。本文の Web の節と違う所と、決めたことを書く（本文は書き換えない）。
+下の ts のブロックとコードの形は `src/datasource/adr-0024-web-preview-shape.test.ts` が突き合わせる。
+
+```ts
+interface PreviewReadNodeRequest {
+  type: "previewReadNode";
+  id: number;
+  conversionId: number;
+  key: string;
+}
+interface PreviewDiscardRequest {
+  type: "previewDiscard";
+  id: number;
+  conversionId: number;
+}
+interface ConvertPreviewResponse {
+  type: "convert-preview";
+  id: number;
+  preview: ConversionPreviewDto;
+}
+interface PreviewNodeResponse {
+  type: "preview-node";
+  id: number;
+  buffer: ArrayBuffer;
+}
+interface PreviewDiscardedResponse {
+  type: "preview-discarded";
+  id: number;
+}
+previewPointCap?: number;
+previewPointCap: number | null;
+```
+
+### 保管庫を 1 つに（AC-1）
+
+- 保管庫（`PreviewStore`。16×16 のセル・入れ子の間引き・cap・世代つきのキー・送った世代の写し）を `crates/pcv-convert/src/preview/store.rs` から `crates/pcv-core/src/conversion_preview.rs` に移した。`pcv-convert` の `preview::store` は出し直すだけ。ヘッダーから `PreviewSource` を作る `preview_source_of_las_header` と、点のレコードから下見の点を作る `PreviewPoint::of_record` も `pcv-core` に置いた
+- 保管庫は `Instant::now` などを使わず、依存は `pcv-core` の中だけ。`cargo build -p pcv-core --target wasm32-unknown-unknown` が通る
+- PF-1b の保管庫のテスト（`preview_store.rs`・`preview_store_sequences.rs`）は `crates/pcv-core/tests/` に移し、`use` の行だけを直した
+
+### 変換のどこに足したか（AC-2・AC-5）
+
+- `crates/pcv-wasm/src/intake.rs` の `ConversionIntake::push_records` が、spill へ点を渡した**後**に、同じバッチを保管庫へ渡す（`offer_to_preview`）。順番に読む道（`WasmConverter::feed`）も並べて読む道（`pushSerializedRecords`。展開用の Worker のバイト列を `deserialize_records` で戻す）も、この 1 つの関数を通る
+- 点の通し番号は、0 始まりの「届いた順」。順番に読む道はファイルの順と同じ（デスクトップと同じ）。並べて読む道は展開用の Worker からバッチが届いた順で、ファイルの順ではない。間引きは通し番号のハッシュで決まるので、どちらの順でも点は一様に残る（推定。並べて読む道の見え方は画面で確かめていない）
+- 下見の口があっても COPC がバイト単位で同じことを、105 万点の LAS で 2 つの道ともテストした（`crates/pcv-wasm/tests/preview_conversion.rs`）
+- 下見を求めるのは単一の LAS/LAZ（`convertStart`）だけ。複数ファイル（`convertMultiStart`）と PLY/PCD/E57（`pointFileConvertStart`）は求めない（PF-1 の範囲）
+
+### 保管庫の置き場所: 変換の wasm のヒープの**中**（AC-3。本文の「wasm のヒープの外」と違う）
+
+- 本文は「下見は wasm のヒープの外（Worker の外の JS ヒープ）に置く」だった。PF-1d では、保管庫を変換と同じ Worker の wasm のヒープの中に置いた（`WasmConverter.startPreview` が作り、`Rc<RefCell<PreviewStore>>` を変換と `WasmPreview` が共有する）
+- 外に置かなかった理由:
+  1. AC-1 の「TS に間引きの決まりを写さない」と両立しない。JS のヒープに置くには、間引き・世代・送った世代の写しの決まりを TS に写すことになる
+  2. wasm の決まりのまま外に置くには、同じ Worker の中に pcv-wasm の 2 つ目のインスタンス（別の線形メモリ）を作る必要がある。wasm-bindgen の糊（`pcv_wasm.js`）はモジュールごとに 1 つのインスタンスを持つ作りなので、糊を 2 つ読み込む仕組みが要る（推定。試していない）。下見のためだけの仕組みとしては大きすぎる
+  3. 送ったノードのバイト列をメインスレッドへ全部写して持つ形は、保管庫（wasm）と写し（JS）で同じ点を 2 度持つ
+- 変換のメモリへの影響の見積もり:
+  - 保管庫が抱えるバイトは、cap × 63 B（20 B のレコード＋1 B の段を、`Vec` の伸び・送った世代の写しで最大 3 倍）＋ 256 × `HEADER_BYTES` 以下（`preview_conversion.rs` の `the_preview_holds_a_bounded_number_of_bytes_however_many_points_come_in`。PF-1b の `retained_bytes` の形）
+  - cap 400 万点で最大約 252 MB、モバイル（cap 約 84 万点）で最大約 53 MB。間引きの直後の一瞬を除くと、ほぼ cap × 21 B × (1〜2)、つまり 84〜168 MB（推定）
+  - wasm の線形メモリは縮まないので、一度伸びた分は Worker が終わるまで残る。保管庫を捨てた後の空きは、次の変換が使い回す（増え続けはしない）
+  - 変換の中のメモリ（wasm32 の 4 GiB の上限の内）に対しては、下見の分だけ上限に近づく。実測の値は下の「測ったこと」
+- **前提が崩れる範囲**: 変換が wasm32 の 4 GiB 近くまで使う入力では、下見の分（最大約 252 MB）が先に上限に届かせうる。そのときは「メモリ不足の可能性があります」の失敗になる（推定。そこまで大きな入力は、先に OPFS の quota（実測 10 GiB）で断られる見込み）
+
+### 下見の点数の上限（cap）
+
+- 本文の Web の値 `min(400 万点, pointBudgetMax の 1/2)` のまま。`src/app/preview-layer.ts:50` の `previewPointCapFor` が、開くときのレンダラの `getAutoPointBudgetMax()` から求め、`PrepareOptions.previewPointCap` で渡す。読むのは `WebSource` だけ（デスクトップの cap は Rust の固定値 `DESKTOP_PREVIEW_POINT_CAP` のまま）
+- **前提が崩れる範囲**（PF-1c の監査 R1 F-3 と同じ）: cap ≤ `pointBudgetMax` / 2 は開くときに保つが、切り替えの条件が比べるのは**今の**点予算 B（自動で下がる）。B が 2 × cap より小さくなると（デスクトップのブラウザで B < 800 万点、モバイルでは B が `pointBudgetMax` より少しでも下がると）、「読み込みが尽きた」が先に成り立ち、下見より疎な COPC に切り替わりうる（推定）。PF-1e で cap を決め直すときに一緒に見る
+
+### 送る時機（AC-4）
+
+- Worker の中で送る（`src/datasource/worker-preview.ts` の `createPreviewPublisher`）。読み込みのバッチ（64Ki 点）ごとに `afterBatch` を呼び、最初の変化はすぐ、そのあとは 500 ms（`PREVIEW_PUBLISH_INTERVAL_MS`）より短い間隔では保管庫に問い合わせもしない。間の変化は次の 1 回にまとまる
+- 読み終えたら（`copc.worker.ts` の `preview.flush()`）、間隔を待たずに残りを送ってから後処理（`finish`）に入る。デスクトップは後処理の間も送るスレッドが動くが、Web は Worker が 1 本で、後処理の前に全部の点を読み終えているので、送る中身は同じになる
+- 失敗したら、残りを送ってから `convert-failed` を送る（`flushAfterFailure`。送れなければ Console に出す）。中止なら送らない（デスクトップの `next_publisher_step` と同じ）
+- 最後の下見は `convert-done`・`convert-failed` より先に届く（同じ Worker からの `postMessage` は順番が保たれる）
+
+### ノードの読み出しと、後処理の間の制約
+
+- `ConversionPreview.readNode` は Worker への `previewReadNode`、`discard` は `previewDiscard`。最後に送った世代でないキーは `readNode-stale` を返し、TS は `StaleNodeRequestError` にする（デスクトップの 409 と同じ扱い）
+- **後処理（`converter.finish()`、LOD と圧縮）の間は、Worker が同期の処理でふさがるので、読み出しの要求は後処理が終わるまで待たされる。** その間、すでに読み込んだ下見のノードは描かれたままだが、カメラを動かして新しく要るノードや、最後に送った世代のノードは、後処理が終わるまで出ない（デスクトップとの違い）。直すには、後処理を小分けにして間で読み出しに答えるか、下見を別の Worker に置くことになる。PF-1d では直さない
+- 渋谷の 1 枚（575 万点）では、ファイルを渡してから約 4 秒の画面で進み具合が後処理（割合の無い「変換中…」）に変わっており、`convert-done` は 18.0〜19.1 秒だった（画面の撮影の 2 回から。読み込みと後処理の境の時刻は測っていない。推定）。下見は読み込みの間に届いて描かれた（撮った画面で確かめた）
+
+### 保管庫を捨てる時期（デスクトップとそろえた）
+
+- Worker の `createWorkerPreviews`（`src/datasource/worker-preview.ts:71`）が、変換の ID ごとの保管庫を持つ。規則は `src-tauri/src/conversion_preview.rs:93` の `PreviewState::register` を読んで写した:
+  - 単一の LAS/LAZ の変換を始めるとき（ヘッダーを読んだ後。`startConversionPreview`）に登録する。cap が無い・100 万点以下で保管庫を作らない変換も、保管庫の無いものとして登録する
+  - そのとき、終わっていて保管庫を持つものを数え、`MAX_ENDED_PREVIEWS_HELD`（1。デスクトップの `src-tauri/src/conversion_preview.rs:13` と同じ値）を超える分を古い順に `free` する。終わっていて保管庫を持たないものは全部外す
+  - 変換が終わる・失敗する・中止するときは、終わった印を付けるだけで捨てない（`previews.markEnded`）
+  - TS が `discard` を呼んだら `free` する
+- デスクトップと違う所: 登録がヘッダーを読んだ後になる。ヘッダーが読めずに失敗した変換は登録されないが、デスクトップでも「終わっていて保管庫を持たないもの」は次の登録で外れるので、残る保管庫は同じ
+- TS の側（`src/app/preview-layer.ts:46` の `MAX_ENDED_PREVIEWS_KEPT` = 1）と食い違わないことは、PF-1c の並びのテスト（`src/app/preview-layer-sequences.test.ts`）を、デスクトップの写しと Worker の本物の `createWorkerPreviews` の両方で回して確かめる
+- `WebSource` は Worker を止めない（ページを閉じるまで同じ Worker）ので、保管庫は `discard` か次の変換の登録まで残る
+
+### 構成の負債（このタスクでは直さない）
+
+- `crates/pcv-wasm` はワークスペースの外（ルートの `Cargo.toml` の `exclude`）で、CI（`.github/workflows/ci.yml` の `cargo test --workspace`）は `pcv-wasm` のテストを走らせない。AC-2 の「口あり・口なしで COPC が同じ」のテストは、手元で `cargo test --manifest-path crates/pcv-wasm/Cargo.toml` を走らせたときだけ効く。CI に足すのを勧める（`ci.yml` はこのタスクの範囲の外）
+
+### 測ったこと（AC-7）
+
+（測ったコマンドと出力は、タスクシート `PF-1d-web-preview.md` の記録にある）
+
+- 最初の下見が届くまで（`beer.laz`、6,685 万点。ビルドした Web 版、ヘッドレスの Chromium、実 GPU のアダプター、P コア固定、3 回）: ファイルを渡してから最初の `convert-preview` がメインスレッドに届くまで 0.608〜0.640 秒、一覧に「下見」の印が出るまで 0.827〜0.835 秒。目安の 2 秒以内
+- 下見の処理の積算（ネイティブで、Web の順番に読む道と同じ 64Ki 点のバッチ。`web_preview_cost_bench`、P コア固定、3 回）: 保管庫へ点を渡す時間 0.235〜0.237 秒、送る階層を作る時間 0.002 秒、保管庫の最大 60.5 MiB（下見の点は 208 万点）。同じ回の spill への書き込みは 1.839〜1.859 秒。wasm の中ではネイティブより遅い見込み（推定。wasm の中では測っていない）
+- 変換時間（下見あり・なし、同じ条件で交互に 3 回ずつ）: なし 38.336〜40.846 秒、あり 38.655〜42.205 秒。`compare-runs.mjs` の判定は **undecidable**（中央値の差 +0.3%、回の幅がなし 6.5%・あり 9.1% で閾値 5% より大きい）。「+5% 以内」は**未確認**
+- Worker の線形メモリ（wasm のヒープ）が下見でどれだけ伸びたかは測っていない（ブラウザの外から読めないため。未確認）。上の 60.5 MiB はネイティブの保管庫のバイトで、wasm32 でも同じ `Vec` の容量になる見込み（推定）
