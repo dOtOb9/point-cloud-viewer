@@ -193,7 +193,7 @@ describe("copc.worker: the preview of a single LAS/LAZ conversion (PF-1d AC-4, A
     const messages = await convert(2, 4_000_000);
     const keys = previewKeys(messages);
     const store = world.stores[0];
-    expect(keys.at(-1)).toBe(`cell-0-0@g${store.generation}`);
+    expect(keys[keys.length - 1]).toBe(`cell-0-0@g${store.generation}`);
     expect(store.changed).toBe(false);
     expect(messages.map((m) => m.type).lastIndexOf("convert-preview")).toBeLessThan(indexOfType(messages, "convert-done"));
   });
