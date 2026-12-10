@@ -157,6 +157,14 @@ describe("openFiles", () => {
     expect(h.errors).toEqual([["変換をキャンセルしました", "conversion"]]);
   });
 
+  it("does nothing before the renderer exists, so it never asks for a preview cap it cannot know", async () => {
+    const h = makeHarness({ kind: "cancelled" });
+    const ctx = { ...h.ctx, getRenderer: () => null };
+    await openFiles(ctx, [fakeFile("a.laz")]);
+    expect(h.prepareToOpen).not.toHaveBeenCalled();
+    expect(h.statuses).toEqual([]);
+  });
+
   it("asks prepareToOpen for a preview of at most 4M points on a desktop browser (PF-1d)", async () => {
     const h = makeHarness({ kind: "cancelled" });
     await openFiles(h.ctx, [fakeFile("a.laz")]);
