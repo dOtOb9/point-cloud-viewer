@@ -420,6 +420,23 @@ describe("WebSource.prepareToOpen: the preview of a single LAS/LAZ (PF-1d AC-4)"
   });
 });
 
+describe("WebSource: an unexpected answer to a preview request", () => {
+  it("rejects the node read and the discard instead of resolving with the wrong message", async () => {
+    const { source, worker } = makeSource();
+    const onPreview = vi.fn<(preview: ConversionPreview) => void>();
+    void source.prepareToOpen([new File([new Uint8Array(4)], "a.las")], { ...options, onPreview, previewPointCap: 4_000_000 });
+    const id = await waitForRequest(worker);
+    worker.respond(previewResponse(id, "cell-0-0@g2"));
+    const preview = onPreview.mock.calls[0][0];
+    const read = preview.readNode("cell-0-0@g2");
+    worker.respond({ type: "preview-discarded", id: worker.sent[1].id });
+    await expect(read).rejects.toThrow("readPreviewNode()に対して予期しない応答: preview-discarded");
+    const discarded = preview.discard();
+    worker.respond({ type: "readNode-stale", id: worker.sent[2].id });
+    await expect(discarded).rejects.toThrow("discardPreview()に対して予期しない応答: readNode-stale");
+  });
+});
+
 describe("webPreviewRequestOf", () => {
   it("is null unless both a listener and a cap are given", () => {
     const onPreview = () => {};
