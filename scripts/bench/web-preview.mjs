@@ -1,13 +1,16 @@
 import { createRequire } from "node:module";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("@playwright/test");
 
 const USAGE = `usage: node scripts/bench/web-preview.mjs <url> <file> <runsPerMode> <out.json>
 
 Converts one LAS/LAZ in the Web app (a dev or preview server you started, e.g. npx vite --port <free> --strictPort)
-<runsPerMode> times with the preview and as many times without it, alternating, each in a fresh browser context
-(so the OPFS cache of the previous run is not used). "Without" rewrites the convertStart message to the worker to
+<runsPerMode> times with the preview and as many times without it, alternating, each in a fresh browser profile
+(so the OPFS cache of the previous run is not used; a persistent profile, because an ephemeral context has too small an
+OPFS quota for a large input). "Without" rewrites the convertStart message to the worker to
 previewPointCap: null, so the worker builds no preview store; nothing else changes.
 Records, from the moment the file is handed to the file chooser: the first convert-preview message on the main thread,
 the first "下見" badge in the layer list, and convert-done. Judge the conversion time with
@@ -47,17 +50,18 @@ function instrumentWorkers(withoutPreview) {
   };
 }
 
-const browser = await chromium.launch({
-  channel: "chromium",
-  headless: true,
-  args: ["--enable-unsafe-webgpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],
-});
 const runs = [];
-try {
-  for (let i = 0; i < runsPerMode * 2; i++) {
-    const mode = i % 2 === 0 ? "with" : "without";
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const page = await context.newPage();
+for (let i = 0; i < runsPerMode * 2; i++) {
+  const mode = i % 2 === 0 ? "with" : "without";
+  const profile = mkdtempSync(join(tmpdir(), "pcv-web-preview-bench-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+    args: ["--enable-unsafe-webgpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push("pageerror: " + String(e)));
@@ -88,10 +92,10 @@ try {
     };
     runs.push(run);
     console.log(JSON.stringify(run));
+  } finally {
     await context.close();
+    rmSync(profile, { recursive: true, force: true });
   }
-} finally {
-  await browser.close();
 }
 const doneOf = (mode) => runs.filter((r) => r.mode === mode && r.done_s !== null).map((r) => r.done_s);
 const summary = { file, runsPerMode, runs, with_done_s: doneOf("with"), without_done_s: doneOf("without") };
