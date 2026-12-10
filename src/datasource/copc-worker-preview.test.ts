@@ -74,13 +74,15 @@ class FakeConverter {
   finish() {
     return { point_count: this.fed, stage_timings: {}, warnings: [] };
   }
+  openNextFile(): void {}
+  setDeclaredTotals(): void {}
   free(): void {}
 }
 
 vi.mock("../wasm/pcv-wasm/pcv_wasm.js", () => ({
   default: async () => {},
   init_panic_hook: () => {},
-  inspectLasHeaderSummary: () => ({}),
+  inspectLasHeaderSummary: () => ({ declared_points: 1_000, layout_key: "format 6", crs_label: "Missing", file_size_bytes: 10 }),
   lastAllocationFailureMessage: () => null,
   opfsScratchPoolSize: () => 1,
   WasmConverter: FakeConverter,
@@ -97,6 +99,9 @@ vi.mock("../wasm/pcv-wasm/pcv_wasm.js", () => ({
 vi.mock("./opfs", () => ({
   withConversionLock: async (_locks: unknown, callback: () => Promise<unknown>) => ({ kind: "acquired", result: await callback() }),
   outputFileNameFor: () => "out.copc.laz",
+  outputFileNameForMulti: () => "merged.copc.laz",
+  writeMultiCacheMeta: async () => {},
+  multiDisplayNameFor: (names: string[]) => names.join("+"),
   cleanupStaleScratchDirsWithoutStoppingTheJob: async () => {},
   createScratchPool: async () => ({ dirName: "scratch", handles: [] }),
   createOutputHandle: async () => ({}),
@@ -235,5 +240,15 @@ describe("copc.worker: the preview of a single LAS/LAZ conversion (PF-1d AC-4, A
     await convert(8, 4_000_000);
     await convert(9, 4_000_000);
     expect(world.stores.map((s) => s.freed)).toEqual([1, 0, 0]);
+  });
+
+  it("hands the end of a merge tool to the tool as tool-done, not as convert-done (translateForTool)", async () => {
+    world.totalPoints = 1_000;
+    const from = scope.posted.length;
+    send({ type: "toolMergeStart", id: 90, files: [new File([], "a.copc.laz"), new File([], "b.copc.laz")], isMobile: false, label: "合成" });
+    await vi.waitFor(() => expect(scope.posted.slice(from).some((m) => (m.type === "tool-done" || m.type === "tool-failed" || m.type === "convert-done") && m.id === 90)).toBe(true));
+    const types = scope.posted.slice(from).filter((m) => "id" in m && m.id === 90).map((m) => m.type);
+    expect(types).toContain("tool-done");
+    expect(types).not.toContain("convert-done");
   });
 });
