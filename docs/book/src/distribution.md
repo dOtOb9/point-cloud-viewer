@@ -13,7 +13,7 @@
 ## `ci.yml`
 
 `frontend`（typecheck・lint・check:circular・check:docs・check:comments・check:wasm-paths・test。lint が[規約2・3・5](./conventions.md)の機械検査）・
-`invariants`（[規約1](./conventions.md)の機械検査: `pcv-core` が wasm32 でビルドできる）・`rust`（fmt/clippy/test）・
+`invariants`（[規約1](./conventions.md)の機械検査: `pcv-core` が wasm32 でビルドできる）・`rust`（ワークスペース・`vendor/copc-writer`・`crates/pcv-wasm` の fmt/clippy/test。`copc-writer` は clippy を除く）・
 `e2e`（Playwright で Web 版を実ブラウザで通す。[ADR-0016](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0016-e2e-web-conversion.md)）・
 `build`（`tauri build --no-bundle`、インストーラ生成は含めない）の5ジョブです。
 `build` は `frontend` の完了だけを待ち、ほかのジョブとは並行に走らせることで CI 全体の時間を縮めています。
