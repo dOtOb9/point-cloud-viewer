@@ -11,6 +11,7 @@ export function MergeLayersButton({ viewer }: { viewer: CopcViewerState }) {
     <ToolbarButton
       icon={Layers}
       label="合成"
+      testId="merge-button"
       title={
         previewSelected
           ? PREVIEW_BLOCKS_TOOL_TITLE

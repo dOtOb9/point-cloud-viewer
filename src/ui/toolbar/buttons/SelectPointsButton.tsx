@@ -16,6 +16,7 @@ export function SelectPointsButton({ viewer, layerTool }: Props) {
     <ToolbarButton
       icon={MousePointerClick}
       label="カット"
+      testId="cut-button"
       title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : "画面に多角形を描き、選んだレイヤーの中で多角形に映る点を新しいレイヤーにする（クリックで頂点、ダブルクリックか Enter で閉じる、Esc でやめる）"}
       active={active}
       disabled={(!active && (!hasPointCloud(viewer) || blockedByPreview)) || isToolRunning(viewer)}

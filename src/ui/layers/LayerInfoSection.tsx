@@ -41,7 +41,7 @@ export function LayerInfoSection({ viewer }: { viewer: CopcViewerState }) {
           )}
           <p>
             <span className="opacity-60">点数: </span>
-            {cloudInfo ? cloudInfo.pointCount.toLocaleString() : "―"}
+            <span data-testid="layer-point-count">{cloudInfo ? cloudInfo.pointCount.toLocaleString() : "―"}</span>
           </p>
           <p>
             <span className="opacity-60">CRS: </span>

@@ -16,6 +16,7 @@ export function SectionButton({ viewer, layerTool }: Props) {
     <ToolbarButton
       icon={Slice}
       label="断面"
+      testId="section-button"
       title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : "点群の上の2点をクリックして線を引き、その線に沿った板の中の点を新しいレイヤーにする"}
       active={active}
       disabled={(!active && (!hasPointCloud(viewer) || blockedByPreview)) || isToolRunning(viewer)}

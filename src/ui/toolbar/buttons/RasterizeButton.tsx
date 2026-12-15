@@ -15,6 +15,7 @@ export function RasterizeButton({ viewer, onOpen }: Props) {
     <ToolbarButton
       icon={Grid3x3}
       label="ラスタ化"
+      testId="raster-button"
       title={
         previewSelected
           ? PREVIEW_BLOCKS_TOOL_TITLE
