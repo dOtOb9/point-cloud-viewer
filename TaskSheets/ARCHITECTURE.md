@@ -30,7 +30,7 @@ point-cloud-viewer/
 ├─ e2e/                   Playwright の E2E（Web 版の変換。ADR-0016）
 ├─ scripts/               合成 LAS の生成・診断・計測のスクリプト
 ├─ src/                   フロントエンド (TypeScript)
-│   ├─ datasource/        DataSource 抽象と実装(TauriSource / WebSource)。Web の Worker（copc.worker.ts）もここ
+│   ├─ datasource/        DataSource 抽象と実装(TauriSource / WebSource)。Web の Worker（copc.worker.ts が入口、処理は worker/）もここ
 │   ├─ wasm/pcv-wasm/     wasm-bindgenの生成物(コミット済み。ADR-0012参照)
 │   ├─ renderer/          点群レンダラ (WebGPU。ADR-0002によりWebGL2フォールバックは無し)
 │   │                     → node-selection.ts(描画ノードの判定・純粋関数)/

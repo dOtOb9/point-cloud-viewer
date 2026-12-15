@@ -610,7 +610,7 @@ previewPointCap: number | null;
 ### 送る時機（AC-4）
 
 - Worker の中で送る（`src/datasource/worker-preview.ts` の `createPreviewPublisher`）。読み込みのバッチ（64Ki 点）ごとに `afterBatch` を呼び、最初の変化はすぐ、そのあとは 500 ms（`PREVIEW_PUBLISH_INTERVAL_MS`）より短い間隔では保管庫に問い合わせもしない。間の変化は次の 1 回にまとまる
-- 読み終えたら（`copc.worker.ts` の `preview.flush()`）、間隔を待たずに残りを送ってから後処理（`finish`）に入る。デスクトップは後処理の間も送るスレッドが動くが、Web は Worker が 1 本で、後処理の前に全部の点を読み終えているので、送る中身は同じになる
+- 読み終えたら（`worker/convert-las.ts` の `preview.flush()`）、間隔を待たずに残りを送ってから後処理（`finish`）に入る。デスクトップは後処理の間も送るスレッドが動くが、Web は Worker が 1 本で、後処理の前に全部の点を読み終えているので、送る中身は同じになる
 - 失敗したら、残りを送ってから `convert-failed` を送る（`flushAfterFailure`。送れなければ Console に出す）。中止なら送らない（デスクトップの `next_publisher_step` と同じ）
 - 最後の下見は `convert-done`・`convert-failed` より先に届く（同じ Worker からの `postMessage` は順番が保たれる）
 

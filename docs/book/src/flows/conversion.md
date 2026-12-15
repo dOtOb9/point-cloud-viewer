@@ -19,9 +19,9 @@
 |---|---|
 | デスクトップ・Android の単一ファイル | `src-tauri/src/conversion.rs` の `start_las_conversion`(Tauri コマンド) |
 | デスクトップの複数ファイル(LAS/LAZ を1つにまとめる) | 同 `start_multi_las_conversion` |
-| Web の LAS/LAZ | `src/datasource/web.ts` の `WebSource.startConversion` → `src/datasource/copc.worker.ts` の `handleConvertStart` |
-| Web の複数ファイル(LAS/LAZ だけ) | `WebSource.startMultiConversion` → `copc.worker.ts` の `handleConvertMultiStart` |
-| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | `WebSource.startPointFileConversion` → `copc.worker.ts` の `handlePointFileConvertStart` |
+| Web の LAS/LAZ | `src/datasource/web.ts` の `WebSource.startConversion` → `src/datasource/worker/convert-las.ts` の `handleConvertStart` |
+| Web の複数ファイル(LAS/LAZ だけ) | `WebSource.startMultiConversion` → `worker/convert-las.ts` の `handleConvertMultiStart` |
+| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | `WebSource.startPointFileConversion` → `worker/convert-point-file.ts` の `handlePointFileConvertStart` |
 
 画面側の呼び出し元は `src/app/open-files.ts` の `openFiles` 関数です(`source.prepareToOpen` を呼び、それが中で `startLasConversion`・`startMultiLasConversion`・`startConversion` などを呼ぶ)。
 `prepareToOpen` は**変換が終わってから**結果を返します。進捗・完了・失敗のイベントはその中(`tauri.ts` の `watchConversionEnd`、`web.ts` の `convertPending`)で受け、
@@ -95,7 +95,7 @@ CRS は推測せず「不明」のままです(ADR-0008)。
 Web は1本の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイルを置きます。
 
 1. `src/datasource/web.ts` `WebSource.startConversion` — `opfs.findCachedOutput`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`buildConvertStartRequest` を Worker に `postMessage`。
-2. `copc.worker.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
+2. `worker/convert-las.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
 3. `runConversion` — `opfs.cleanupStaleScratchDirs`(前回の残骸掃除)、`opfs.createScratchPool`(OPFS の一時ファイルを事前に256個開く)、`opfs.createOutputHandle` の後、`new WasmConverter(...)`(`crates/pcv-wasm/src/convert.rs`)。
 4. 読み込み段階。入力が `PARALLEL_MIN_POINTS`(500,000点)以上で、`decompressWorkerCountFor` が2以上を返すとき(モバイルは1)は `runParallelReadPhase`:
    - `src/datasource/laz-decompress.worker.ts` を最大8本起こし、`pointRangesFor` で点の範囲を分担する。各 Worker は `LazRangeDecompressor`(`convert.rs`)で自分の範囲を seek して展開する。

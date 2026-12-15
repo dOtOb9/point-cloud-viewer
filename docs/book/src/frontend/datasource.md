@@ -144,4 +144,4 @@ Android と同じこの自前方式に統一されています（[ADR-0004 の�
 
 - [`src/datasource/DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/DataSource.ts) — すべての実装が従うインターフェース
 - [`src/datasource/tauri.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri.ts) / [`web.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web.ts) — 2つの実装
-- [`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts) — Web 版の読み込み・変換の実体
+- [`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts) — Web 版の Worker の入口。メッセージを振り分けるだけで、処理は `src/datasource/worker/`（`open-read.ts`・`convert-las.ts`・`convert-point-file.ts`・`parallel-read.ts`・`tools.ts`・`section-line.ts`・`raster.ts`）、状態は `worker/state.ts` の `workerState`

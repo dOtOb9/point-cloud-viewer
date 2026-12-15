@@ -45,7 +45,7 @@
    変換が成功したときの警告（CRS が無いファイルを通した、など）は `conversion.warnings` を `reportError(..., "conversion")` に流す（R11 までは捨てていた）。
    Web で変換結果を OPFS から読み戻せなかったときも `failed` になり、エラーログに残る。
    - デスクトップ: Rust の `emit_failed`（`src-tauri/src/conversion.rs`）が `conversion-failed` イベントを送り、`TauriSource.prepareToOpen`（`src/datasource/tauri.ts`、`watchConversionEnd`）が受ける。
-   - Web: Worker が `convert-failed` を送り、`WebSource.handleResponse`（`convertPending` の待ち）が受ける。Worker の `describeConversionFailure`（`src/datasource/copc.worker.ts`）は、
+   - Web: Worker が `convert-failed` を送り、`WebSource.handleResponse`（`convertPending` の待ち）が受ける。Worker の `describeConversionFailure`（`src/datasource/worker/job.ts`）は、
      wasm のトラップなら `alloc_guard` が残した確保失敗の理由か「メモリ不足の可能性」を添える。
 3. 変換の呼び出し自体の例外は `openFiles` の `catch` → `setStatus("error")`・`setError(String(e))`。
 

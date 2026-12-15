@@ -72,7 +72,7 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
    4. `job.finish()` で TIN、続いて GeoTIFF と LandXML をファイルへ書く（`BufWriter`）。
 4. 失敗・キャンセルでは3つの出力を全部消す（`dtm_path`）。
 
-### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/copc.worker.ts`）
+### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/worker/tools.ts`）
 
 1. `src/datasource/web.ts` `WebSource.dtmCopc` → Worker に `dtmStart`。
 2. Worker の `runDtm` — OPFS の一時ファイルと出力を用意し、`new WasmDtm(...)`（ここで `DtmJob::new`。Web の上限。LandXML を作るときはセルの上限が小さい）。

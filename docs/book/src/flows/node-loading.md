@@ -46,11 +46,11 @@
 ### 3-C. Web
 
 1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `buildReadNodeRequest`(`src/datasource/web-protocol.ts`)で `{ type: "readNode", id, key, generation: cloudId }` を作り、Worker に `postMessage`。`id` で応答と対応づける(`send` / `pending` の表)。
-2. `src/datasource/copc.worker.ts` `handleRequest` → `handleReadNode(id, key, generation)` — `openFiles`(`generation` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
+2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, generation)` — `openFiles`(`generation` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
 3. `crates/pcv-wasm/src/lib.rs` `WasmCopcFile::read_node(key)` — 文字列のキーを `NodeKey` にして `pcv_core::CopcFile::read_node`(3-B の step 5 と同じコード)を呼ぶ。入力は `FileRangeReader`(ローカルファイルを `File.slice` + `FileReaderSync` で範囲読み)か `HttpRangeReader`(Range ヘッダーつきの同期 XHR)。
 4. 結果の `Vec<u8>` は wasm-bindgen が既にコピー済みなので、そのまま `postMessage` の transfer で渡す(もう1回コピーしない)。`readNode-result` として戻る。
 
-ファイルを開く側: `WebSource.open(path)`(`classifyOpenPath` でローカルファイルのキー `"file:N"` か URL かを判別。ローカルは `registerFile` で登録済みの `File`)→ `copc.worker.ts` `handleOpen`(`WasmCopcFile.openFile` / `openUrl`、`openGeneration` を進めて `openFiles` に足す)→ `open-result`。`handleClose` は `file.free()` で wasm 側のリーダーを手放す。
+ファイルを開く側: `WebSource.open(path)`(`classifyOpenPath` でローカルファイルのキー `"file:N"` か URL かを判別。ローカルは `registerFile` で登録済みの `File`)→ `worker/open-read.ts` `handleOpen`(`WasmCopcFile.openFile` / `openUrl`、`openGeneration` を進めて `openFiles` に足す)→ `open-result`。`handleClose` は `file.free()` で wasm 側のリーダーを手放す。
 Web の Worker は読み出し用に1本だけで、ノード読み出しは並列にならない(ADR-0012)。
 
 ### 複数ファイルを同時に開く表(cloudId)
@@ -58,7 +58,7 @@ Web の Worker は読み出し用に1本だけで、ノード読み出しは並�
 | 場所 | 表 | キー(= `cloudId`) | 値 |
 |---|---|---|---|
 | Rust(Tauri) | `src-tauri/src/copc_state.rs` の `CopcState.opened`(`HashMap<u64, Arc<CopcPool>>`) | `open_copc` が返す `generation`(`next_generation` を1ずつ進める) | そのファイルのリーダープール |
-| Worker(Web) | `src/datasource/copc.worker.ts` の `openFiles`(`Map<number, WasmCopcFile>`) | `handleOpen` が返す `openGeneration` | そのファイルの `WasmCopcFile` |
+| Worker(Web) | `src/datasource/worker/state.ts` の `workerState.openFiles`(`Map<number, WasmCopcFile>`) | `handleOpen` が返す `openGeneration` | そのファイルの `WasmCopcFile` |
 | フロント(両方) | `src/state/layers.ts` のレイヤー(`cloudId` を持つ)、`point-cloud-renderer.ts` の `layersBySerial` | `cloudId`(DataSource が返す)/ serial(レンダラ内部の通し番号) | レイヤー |
 
 `cloudId` は同じファイルを開き直すたびに新しい値になります(「古い世代を無効化する」目的には、同じファイルかどうかを区別する必要が無いため)。

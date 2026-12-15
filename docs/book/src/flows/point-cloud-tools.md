@@ -54,7 +54,7 @@
 ### 3-C. Web
 
 1. `src/datasource/web.ts` `WebSource.extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`fileForToolInput`)。OPFS が使えるか、空き容量(`checkInsufficientSpace` / `checkInsufficientSpaceMulti`)を確かめ、`buildExtractStartRequest` / `buildToolMergeStartRequest` を Worker に送る。
-2. カット・断面: `src/datasource/copc.worker.ts` `handleExtractStart` → `runExtract`
+2. カット・断面: `src/datasource/worker/tools.ts` `handleExtractStart` → `runExtract`
    1. `opfs.withConversionLock`(変換と同じロック。他のタブで変換中なら失敗)。
    2. 一時ファイルのプールと出力ハンドルを作り、`new WasmExtractor(file, filter, handles, outputHandle, outputName, maxPointsPerNode)`(`crates/pcv-wasm/src/extract.rs`)。
    3. `extractor.feed(CONVERT_BATCH_SIZE)` をバッチごとに呼ぶ(中で `ExtractPoints` から点を取り `SpillWriter::push`)。バッチの間に `yieldToEventLoop` してキャンセルを受け取り、`tool-progress` を返す。
