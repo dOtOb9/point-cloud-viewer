@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 const LIMIT = 800;
 
 const BASELINE: Record<string, number> = {
-  "src/datasource/copc.worker.ts": 1350,
   "src/renderer/point-cloud-renderer.ts": 835,
 };
 
