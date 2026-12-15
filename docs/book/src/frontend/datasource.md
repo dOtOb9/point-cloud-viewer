@@ -103,6 +103,16 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
 変換の読み込み段階だけは、メモリを共有しない LAZ 展開専用 Worker（`laz-decompress.worker.ts`。範囲分割は `decompress-partition.ts`）を複数立てて並列化します（SharedArrayBuffer が使えないため）。
 
+### Worker が止まったとき
+
+Worker の生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。
+
+- **Worker が落ちた**（`onerror`）: 待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
+- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。変換やツールの途中なら、次の変換・ツール・開く操作で作り直し、それまでのノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。ノードの読み出しの途中なら、次の読み出しで作り直します。動いている変換やツールは止めません
+- 作り直した Worker には、開いている点群を同じ `cloudId` で開き直してから、次の要求を送ります
+
+いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-recovery.ts) の `needsFreshWorker` です。
+
 ## `opfs.ts`: Web 版の変換用一時ファイル
 
 [`opfs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/opfs.ts) は OPFS（Origin Private File System）上の一時ファイルプールを TypeScript 側

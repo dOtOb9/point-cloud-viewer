@@ -56,6 +56,7 @@
 | `pcv://` のノード読み出し | `copc_state.rs` の `catch_unwind` → HTTP 500 | 2. の経路で `reportError(..., "node-read")` |
 | 点群ツール（カット・断面・合成）のコマンド | `src-tauri/src/tools.rs` の `run_tool` の `catch_unwind`（`spawn_blocking` の中）。`"内部エラー(panic): ..."` の `Err` にする | `src/app/point-cloud-tools.ts` の `runTool` の `catch` → `reportError(message, "tool")` |
 | Web の Worker（wasm） | `init_panic_hook`（`crates/pcv-wasm/src/lib.rs`。`console.error` に出す）。トラップは Worker の `try/catch` が拾い `error`／`convert-failed` のメッセージに | 3. の経路 |
+| Web の Worker そのもの（スクリプトの読み込みの失敗など） | `RecoveringWorker`（`src/datasource/recovering-worker.ts`）の `onerror` | 待っている処理を全部失敗で終わらせ、それぞれの経路で画面に出す。次の操作で Worker を作り直す |
 | 変換本体（変換スレッド） | `src-tauri/src/conversion.rs` の `spawn_guarded_conversion` → `run_guarded`（`catch_unwind`）。panic は `"内部エラー(panic): ..."` として `emit_failed` へ（F1） | 失敗と同じく `conversion-failed` → `watchConversionEnd` → `prepareToOpen` が `failed` → エラーダイアログ（アプリでの実行は未確認、単体テストのみ） |
 
 ### 5. その他
