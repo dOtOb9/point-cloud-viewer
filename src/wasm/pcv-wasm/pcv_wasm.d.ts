@@ -30,7 +30,6 @@ export class WasmCopcFile {
     hierarchy(): any;
     info(): any;
     static openFile(file: File): WasmCopcFile;
-    static openUrl(url: string): WasmCopcFile;
     readNode(key: string): Uint8Array;
     readSectionProfile(line: any, cap: number): Uint8Array;
     totalSize(): number;
@@ -152,7 +151,6 @@ export interface InitOutput {
     readonly wasmcopcfile_hierarchy: (a: number) => [number, number, number];
     readonly wasmcopcfile_info: (a: number) => [number, number, number];
     readonly wasmcopcfile_openFile: (a: any) => [number, number, number];
-    readonly wasmcopcfile_openUrl: (a: number, b: number) => [number, number, number];
     readonly wasmcopcfile_readNode: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wasmcopcfile_readSectionProfile: (a: number, b: any, c: number) => [number, number, number, number];
     readonly wasmcopcfile_totalSize: (a: number) => number;

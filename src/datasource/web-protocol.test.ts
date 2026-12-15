@@ -12,33 +12,12 @@ import {
   buildRasterPreviewRenderRequest,
   buildRasterStartRequest,
   buildToolMergeStartRequest,
-  buildOpenFileRequest,
-  buildOpenUrlRequest,
+  buildOpenRequest,
   buildPointFileConvertStartRequest,
   buildReadNodeRequest,
-  classifyOpenPath,
   DEFAULT_MAX_POINTS_PER_NODE,
   makeFileKey,
 } from "./web-protocol";
-
-describe("classifyOpenPath", () => {
-  it("makeFileKeyが作るキーをfile種別として分類する", () => {
-    const key = makeFileKey(3);
-    expect(key).toBe("file:3");
-    expect(classifyOpenPath(key)).toEqual({ kind: "file", fileKey: "file:3" });
-  });
-
-  it("http(s)のURLをurl種別として分類する", () => {
-    expect(classifyOpenPath("https://example.com/a.copc.laz")).toEqual({
-      kind: "url",
-      url: "https://example.com/a.copc.laz",
-    });
-    expect(classifyOpenPath("http://example.com/a.copc.laz")).toEqual({
-      kind: "url",
-      url: "http://example.com/a.copc.laz",
-    });
-  });
-});
 
 describe("makeFileKey", () => {
   it("連番ごとに異なるキーを作る(登録したFileの取り違えを防ぐ)", () => {
@@ -48,21 +27,11 @@ describe("makeFileKey", () => {
   });
 });
 
-describe("buildOpenFileRequest / buildOpenUrlRequest / buildReadNodeRequest", () => {
-  it("openリクエスト(file)を組み立てる", () => {
+describe("buildOpenRequest / buildReadNodeRequest", () => {
+  it("openリクエストを組み立てる", () => {
     const file = new File([new Uint8Array([1, 2, 3])], "test.copc.laz");
-    const req = buildOpenFileRequest(7, 3, file);
-    expect(req).toEqual({ type: "open", id: 7, cloudId: 3, source: { kind: "file", file } });
-  });
-
-  it("openリクエスト(url)を組み立てる", () => {
-    const req = buildOpenUrlRequest(8, 4, "https://example.com/x.copc.laz");
-    expect(req).toEqual({
-      type: "open",
-      id: 8,
-      cloudId: 4,
-      source: { kind: "url", url: "https://example.com/x.copc.laz" },
-    });
+    const req = buildOpenRequest(7, 3, file);
+    expect(req).toEqual({ type: "open", id: 7, cloudId: 3, file });
   });
 
   it("readNodeリクエストを組み立てる(世代番号込み。ファイル切り替え時の不具合の修正)", () => {

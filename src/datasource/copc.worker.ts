@@ -41,7 +41,7 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
     await ensureWasmReady();
     switch (request.type) {
       case "open":
-        handleOpen(request.id, request.cloudId, request.source);
+        handleOpen(request.id, request.cloudId, request.file);
         return;
       case "readNode":
         handleReadNode(request.id, request.key, request.generation);

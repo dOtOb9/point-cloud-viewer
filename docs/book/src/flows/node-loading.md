@@ -47,10 +47,10 @@
 
 1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `buildReadNodeRequest`(`src/datasource/web-protocol.ts`)で `{ type: "readNode", id, key, generation: cloudId }` を作り、Worker に `postMessage`。`id` で応答と対応づける(`send` / `pending` の表)。
 2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, generation)` — `openFiles`(`generation` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
-3. `crates/pcv-wasm/src/lib.rs` `WasmCopcFile::read_node(key)` — 文字列のキーを `NodeKey` にして `pcv_core::CopcFile::read_node`(3-B の step 5 と同じコード)を呼ぶ。入力は `FileRangeReader`(ローカルファイルを `File.slice` + `FileReaderSync` で範囲読み)か `HttpRangeReader`(Range ヘッダーつきの同期 XHR)。
+3. `crates/pcv-wasm/src/lib.rs` `WasmCopcFile::read_node(key)` — 文字列のキーを `NodeKey` にして `pcv_core::CopcFile::read_node`(3-B の step 5 と同じコード)を呼ぶ。入力は `FileRangeReader`(ローカルファイルを `File.slice` + `FileReaderSync` で範囲読み)。
 4. 結果の `Vec<u8>` は wasm-bindgen が既にコピー済みなので、そのまま `postMessage` の transfer で渡す(もう1回コピーしない)。`readNode-result` として戻る。
 
-ファイルを開く側: `WebSource.open(path)`(`classifyOpenPath` でローカルファイルのキー `"file:N"` か URL かを判別。ローカルは `registerFile` で登録済みの `File`)→ `worker/open-read.ts` `handleOpen`(`WasmCopcFile.openFile` / `openUrl`、`WebSource` が付けた `cloudId` で `openFiles` に足す)→ `open-result`。`handleClose` は `file.free()` で wasm 側のリーダーを手放す。
+ファイルを開く側: `WebSource.open(path)`(`path` はキー `"file:N"`。`registerFile` で登録済みの `File` を引く)→ `worker/open-read.ts` `handleOpen`(`WasmCopcFile.openFile`、`WebSource` が付けた `cloudId` で `openFiles` に足す)→ `open-result`。`handleClose` は `file.free()` で wasm 側のリーダーを手放す。
 Web の Worker は読み出し用に1本だけで、ノード読み出しは並列にならない(ADR-0012)。
 
 ### 複数ファイルを同時に開く表(cloudId)

@@ -37,7 +37,7 @@ impl<R: Read + Seek + Send> CopcFile<R> {
 `R` がジェネリックになっているのは Web 版対応のためです。既定値 `BufReader<File>`
 のおかげで、デスクトップ・Android（`src-tauri`）のコードは型引数を書かずに
 `CopcFile::open(path)` のまま動きます。Web 版（`crates/pcv-wasm`）はここに
-`FileRangeReader`/`HttpRangeReader` を渡します（[pcv-wasm の章](./pcv-wasm.md)）。
+`FileRangeReader` を渡します（[pcv-wasm の章](./pcv-wasm.md)）。
 
 中身の実体は [ADR-0003](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0003-copc-crate.md) で選定した `copc-core`/`copc-reader` です。
 `CopcFile` はそれをラップしているだけなので、クレートを差し替える場合もこの

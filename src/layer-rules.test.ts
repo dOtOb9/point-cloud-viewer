@@ -394,7 +394,7 @@ describe("RF-2: src/app reaches the platforms only through DataSource", () => {
 
   it.each([
     'import type { DataSource } from "../datasource/DataSource";',
-    'import { buildOpenUrlRequest } from "../datasource/web-protocol";',
+    'import { buildOpenRequest } from "../datasource/web-protocol";',
     'import { buildNodeRequestPath } from "../datasource/tauri-protocol";',
     'import { startDownload } from "../datasource/download";',
     'import { fakeDataSource } from "./fake-data-source";',

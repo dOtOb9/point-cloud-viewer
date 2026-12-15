@@ -5,7 +5,6 @@ mod dto;
 mod e57_import;
 mod extract;
 mod file_reader;
-mod http_reader;
 pub mod intake;
 mod opfs;
 mod pcd_import;
@@ -21,10 +20,7 @@ mod thin_filter;
 mod util;
 mod write_metadata;
 
-use std::io::{Read, Seek};
-
 use file_reader::FileRangeReader;
-use http_reader::HttpRangeReader;
 use stats::BytesReadCounter;
 use wasm_bindgen::prelude::*;
 use web_sys::File;
@@ -48,16 +44,13 @@ pub fn opfs_scratch_pool_size() -> u32 {
     opfs::OPFS_SCRATCH_POOL_SIZE as u32
 }
 
-trait ReadSeek: Read + Seek + Send {}
-impl<T: Read + Seek + Send> ReadSeek for T {}
-
 fn to_js_error<E: std::fmt::Display>(err: E) -> JsValue {
     JsValue::from_str(&err.to_string())
 }
 
 #[wasm_bindgen]
 pub struct WasmCopcFile {
-    inner: pcv_core::CopcFile<Box<dyn ReadSeek>>,
+    inner: pcv_core::CopcFile<FileRangeReader>,
     stats: BytesReadCounter,
     total_size: u64,
 }
@@ -69,22 +62,7 @@ impl WasmCopcFile {
         let stats = BytesReadCounter::new();
         let reader = FileRangeReader::new(file, stats.clone());
         let total_size = reader.total_size();
-        let inner = pcv_core::CopcFile::from_reader(Box::new(reader) as Box<dyn ReadSeek>)
-            .map_err(to_js_error)?;
-        Ok(Self {
-            inner,
-            stats,
-            total_size,
-        })
-    }
-
-    #[wasm_bindgen(js_name = openUrl)]
-    pub fn open_url(url: String) -> Result<WasmCopcFile, JsValue> {
-        let stats = BytesReadCounter::new();
-        let reader = HttpRangeReader::new(url, stats.clone())?;
-        let total_size = reader.total_size();
-        let inner = pcv_core::CopcFile::from_reader(Box::new(reader) as Box<dyn ReadSeek>)
-            .map_err(to_js_error)?;
+        let inner = pcv_core::CopcFile::from_reader(reader).map_err(to_js_error)?;
         Ok(Self {
             inner,
             stats,

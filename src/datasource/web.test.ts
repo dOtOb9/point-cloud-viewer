@@ -34,7 +34,7 @@ describe("WebSource.open", () => {
     const req = worker.sent[0];
     expect(req.type).toBe("open");
     if (req.type !== "open") throw new Error("unreachable");
-    expect(req.source).toEqual({ kind: "file", file });
+    expect(req.file).toBe(file);
 
     worker.respond({
       type: "open-result",
@@ -57,26 +57,6 @@ describe("WebSource.open", () => {
     const opened = await openPromise;
     expect(opened.info.pointCount).toBe(10);
     expect(source.getLastBytesRead()).toBe(128);
-  });
-
-  it("http(s)のURLはそのままopenリクエストのurlになる", async () => {
-    const { source, worker } = makeSource();
-    const openPromise = source.open("https://example.com/a.copc.laz");
-    const req = worker.sent[0];
-    expect(req.type).toBe("open");
-    if (req.type !== "open") throw new Error("unreachable");
-    expect(req.source).toEqual({ kind: "url", url: "https://example.com/a.copc.laz" });
-
-    worker.respond({
-      type: "open-result",
-      id: req.id,
-      ok: true,
-      info: { point_count: 0, min: [0, 0, 0], max: [0, 0, 0], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
-      nodes: [],
-      bytesRead: 0,
-      generation: 1,
-    });
-    await openPromise;
   });
 
   it("未登録のfile:キーを渡すとWorkerに送らずに拒否する", async () => {

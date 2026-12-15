@@ -8,13 +8,11 @@ import type { SectionLineInput } from "./section-profile";
 import type { SectionLineRequest } from "./section-line";
 import type { ConversionPreviewDto } from "./conversion-preview";
 
-export type OpenSource = { kind: "file"; file: File } | { kind: "url"; url: string };
-
 export interface OpenRequest {
   type: "open";
   id: number;
   cloudId: number;
-  source: OpenSource;
+  file: File;
 }
 
 export interface ReadNodeRequest {
@@ -240,12 +238,8 @@ export type WorkerResponse =
   | ConvertDoneResponse
   | ConvertFailedResponse;
 
-export function buildOpenFileRequest(id: number, cloudId: number, file: File): OpenRequest {
-  return { type: "open", id, cloudId, source: { kind: "file", file } };
-}
-
-export function buildOpenUrlRequest(id: number, cloudId: number, url: string): OpenRequest {
-  return { type: "open", id, cloudId, source: { kind: "url", url } };
+export function buildOpenRequest(id: number, cloudId: number, file: File): OpenRequest {
+  return { type: "open", id, cloudId, file };
 }
 
 export function buildCloseRequest(id: number, cloudId: number): CloseRequest {
@@ -254,14 +248,6 @@ export function buildCloseRequest(id: number, cloudId: number): CloseRequest {
 
 export function buildReadNodeRequest(id: number, key: string, generation: number): ReadNodeRequest {
   return { type: "readNode", id, key, generation };
-}
-
-export function classifyOpenPath(path: string): { kind: "file"; fileKey: string } | { kind: "url"; url: string } {
-  const FILE_KEY_PREFIX = "file:";
-  if (path.startsWith(FILE_KEY_PREFIX)) {
-    return { kind: "file", fileKey: path };
-  }
-  return { kind: "url", url: path };
 }
 
 export function makeFileKey(sequence: number): string {

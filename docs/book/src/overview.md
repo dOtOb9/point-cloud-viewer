@@ -76,14 +76,14 @@ Web 版にはサーバー側の処理がありません。`pcv-core` を wasm �
 Web Worker の中で動かします。
 
 ```
-  COPCファイル                              URL(COPCを静的ホスティング)
-   (ローカル選択)                                  │
-      │ File                                        │ fetch (同期XHR, Range)
-      ▼                                              ▼
+  COPCファイル
+   (ローカル選択)
+      │ File
+      ▼
 ┌─────────────────────────────────────────────────────────┐
 │                      Web Worker                          │
 │  copc.worker.ts ロード → pcv-wasm(wasm-bindgen) を初期化  │
-│  FileRangeReader / HttpRangeReader (Read+Seek実装)        │
+│  FileRangeReader (Read+Seek実装)                          │
 │         ↓                                                │
 │  pcv-core (wasm) の WasmCopcFile が hierarchy・ノードを返す│
 └───────────────────────┬───────────────────────────────────┘
@@ -98,8 +98,7 @@ Web Worker の中で動かします。
                                              └────────────┘
 ```
 
-`FileReaderSync` と同期 `XMLHttpRequest` はどちらも**Web Worker 専用の API**で、
-メインスレッドには無いか使うべきではないため、COPC の読み込みはすべて Worker の中で
+`FileReaderSync` は**Web Worker 専用の API**で、メインスレッドには無いため、COPC の読み込みはすべて Worker の中で
 行います（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
 並列化は今のところ Worker 1本です。
 

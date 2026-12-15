@@ -1,11 +1,10 @@
 import { WasmCopcFile } from "../../wasm/pcv-wasm/pcv_wasm.js";
 import type { CloudInfoDto, HierarchyNodeDto } from "../copc-dto";
-import type { OpenSource, SectionProfileRequest } from "../web-protocol";
+import type { SectionProfileRequest } from "../web-protocol";
 import { scope, workerState } from "./state";
 
-export function handleOpen(id: number, cloudId: number, source: OpenSource): void {
-  const openFile =
-    source.kind === "file" ? WasmCopcFile.openFile(source.file) : WasmCopcFile.openUrl(source.url);
+export function handleOpen(id: number, cloudId: number, file: File): void {
+  const openFile = WasmCopcFile.openFile(file);
   workerState.openFiles.set(cloudId, openFile);
 
   const info = openFile.info() as CloudInfoDto;

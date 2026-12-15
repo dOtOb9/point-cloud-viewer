@@ -23,7 +23,6 @@ pub struct WasmCopcFile { /* ... */ }
 
 impl WasmCopcFile {
     pub fn open_file(file: File) -> Result<WasmCopcFile, JsValue>;
-    pub fn open_url(url: String) -> Result<WasmCopcFile, JsValue>;
     pub fn info(&self) -> Result<JsValue, JsValue>;
     pub fn hierarchy(&self) -> Result<JsValue, JsValue>;
     pub fn read_node(&mut self, key: String) -> Result<Vec<u8>, JsValue>;
@@ -32,20 +31,11 @@ impl WasmCopcFile {
 }
 ```
 
-`open_file`/`open_url` の違いは、内部で渡す `Read + Seek` 実装だけです。
-
-- [`file_reader.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/file_reader.rs) の `FileRangeReader` — ローカルファイル（`File.slice` + `FileReaderSync`）
-- [`http_reader.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/http_reader.rs) の `HttpRangeReader` — URL（`Range` ヘッダー付きの同期 XHR）
-
-どちらも `pcv_core::CopcFile<R>` にそのまま渡せ、`bytes_read()`/`total_size()` で
+`open_file` は、[`file_reader.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/file_reader.rs) の `FileRangeReader`（`File.slice` + `FileReaderSync` による
+`Read + Seek` の実装）を `pcv_core::CopcFile<R>` に渡します。`bytes_read()`/`total_size()` で
 「ファイル全体を読んでいないこと」を実際に積算したバイト数から確認できます。
 [`range_math.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/range_math.rs) は範囲計算をブラウザ API から切り離した純粋関数で、ネイティブ
 ターゲットでも `cargo test` できます。
-
-`HttpRangeReader` は `status` が 206（Partial Content）であることを確認し、
-200（サーバーが Range を無視して全体を返した）ならエラーにします。黙って
-全体取得にフォールバックすると「ファイルサイズに関わらず開く時間とメモリが
-一定」という主張が崩れるためです。
 
 ## `WasmConverter`: Web 版での変換
 

@@ -14,8 +14,7 @@ cargo build --workspace
 ## Web版
 
 [GitHub Pages](https://dOtOb9.github.io/point-cloud-viewer/) で公開しているデスクトップ版
-（Tauri）とほぼ同じ機能のブラウザ版。COPCファイルはドラッグ&ドロップ/選択するか、
-CORSとHTTP Rangeに対応したURLを指定して開く（設計は
+（Tauri）とほぼ同じ機能のブラウザ版。COPCファイルはドラッグ&ドロップか選択で開く（設計は
 [ADR-0012](TaskSheets/ADR-0012-web-worker-sync-io.md) 参照）。
 
 Rust側を変更した場合、Web版が使うwasmバインディング(`src/wasm/pcv-wasm/`。

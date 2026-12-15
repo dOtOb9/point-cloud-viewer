@@ -34,15 +34,13 @@ import {
   buildRasterPreviewRenderRequest,
   buildRasterStartRequest,
   buildToolMergeStartRequest,
-  buildOpenFileRequest,
-  buildOpenUrlRequest,
+  buildOpenRequest,
   buildPreviewDiscardRequest,
   buildPreviewReadNodeRequest,
   buildPointFileConvertStartRequest,
   buildReadNodeRequest,
   buildSectionLineStartRequest,
   buildSectionProfileRequest,
-  classifyOpenPath,
   makeFileKey,
   type DtmDoneFiles,
   type PointFileFormat,
@@ -262,23 +260,9 @@ export class WebSource implements DataSource {
   }
 
   async open(path: string): Promise<OpenedCloud> {
-    const classified = classifyOpenPath(path);
-    const id = this.nextRequestId++;
-
-    let request;
-    if (classified.kind === "file") {
-      const file = this.localFiles.get(classified.fileKey);
-      if (!file) {
-        throw new Error(
-          `未登録のファイルキー: ${classified.fileKey}(先にregisterFile(file)を呼ぶこと)`,
-        );
-      }
-      request = buildOpenFileRequest(id, this.nextCloudId++, file);
-    } else {
-      request = buildOpenUrlRequest(id, this.nextCloudId++, classified.url);
-    }
-
-    const response = await this.send(request);
+    const file = this.localFiles.get(path);
+    if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
+    const response = await this.send(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
     if (response.type !== "open-result") {
       throw new Error(`open()に対して予期しない応答: ${response.type}`);
     }
@@ -479,8 +463,7 @@ export class WebSource implements DataSource {
   >();
 
   private fileForToolInput(path: string): File {
-    const classified = classifyOpenPath(path);
-    const file = classified.kind === "file" ? this.localFiles.get(classified.fileKey) : undefined;
+    const file = this.localFiles.get(path);
     if (!file) {
       throw new Error(`ツールの入力は登録済みのファイルキーだけ対応しています: ${path}`);
     }

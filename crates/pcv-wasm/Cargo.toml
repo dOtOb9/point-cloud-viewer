@@ -33,8 +33,6 @@ features = [
   "File",
   "Blob",
   "FileReaderSync",
-  "XmlHttpRequest",
-  "XmlHttpRequestResponseType",
   "console",
   "FileSystemSyncAccessHandle",
   "FileSystemReadWriteOptions",

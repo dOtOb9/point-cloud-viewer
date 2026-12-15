@@ -213,3 +213,10 @@ Worker内で直接呼ぶより複雑になる。
 測った内容と、検出できないもの（関数の本体だけの変更）は `TaskSheets/RF-safety-net.md` の RF-15 に書いた。
 ローカルで Rust を変えたら `npm run build:wasm` を実行し、`npm run check:wasm-glue` が通ることを確かめてからコミットする
 （`wasm-bindgen --version` が `crates/pcv-wasm/Cargo.lock` の `wasm-bindgen` と同じであること）。
+
+## 追記 2026-12-15: URL から開く経路を消した（RF-14、所有者の許可あり）
+
+本文にある「URL を HTTP Range の同期 XHR で読む」経路（`HttpRangeReader`・`WasmCopcFile.openUrl`・`web-protocol.ts` の `kind: "url"`）を消した。
+画面から URL を渡す口が無く、使われていなかったため。Web 版が開くのは、選んだファイルとドロップしたファイルだけになった。
+Worker と同期 I/O を使う決定そのものは変わらない（`FileReaderSync` も Worker 専用）。
+要るようになったら、`Read + Seek` の実装をもう1つ足せば戻せる（消した実装は git の履歴の `crates/pcv-wasm/src/http_reader.rs`）。

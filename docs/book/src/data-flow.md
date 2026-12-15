@@ -129,22 +129,16 @@ WebSource (web.ts)                    copc.worker.ts
   │  postMessage(open/readNode)          │
   ├──────────────────────────────────────▶
   │                                      pcv-wasm (WasmCopcFile) が
-  │                                      FileRangeReader / HttpRangeReader
+  │                                      FileRangeReader
   │                                      経由でRead+Seekを実行
   │  postMessage(結果, ArrayBuffer)       │
   ◀──────────────────────────────────────┤
 ```
 
-`FileReaderSync`（ローカルファイルの範囲読み）と、同期モードの `XMLHttpRequest`
-（URL の HTTP Range 読み）はどちらも Web Worker 専用の API です。`pcv-core` の
+`FileReaderSync`（ローカルファイルの範囲読み）は Web Worker 専用の API です。`pcv-core` の
 `CopcFile<R>` は `Read + Seek` という同期トレイトの上に組んであるため、この同期 I/O が
 使える Worker の中でなければ動かせません。`pcv-core` 自体は `R` が何であるかを知らず
-（規約1）、`crates/pcv-wasm` がこの2種類の `Read + Seek` 実装を提供します。
-
-URL を開く場合は、サーバーが CORS と HTTP Range の両方に対応している必要があります。
-対応していなければ、黙って全体取得にフォールバックするのではなく、最初の Range
-プローブの時点でエラーにします（「ファイルサイズに関わらず開く時間とメモリが
-一定」という COPC アーキテクチャの主張を、Web 版だけが裏切らないようにするためです）。
+（規約1）、`crates/pcv-wasm` が `Read + Seek` の実装（`FileRangeReader`）を提供します。
 
 ## 次に読むページ
 

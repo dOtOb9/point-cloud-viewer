@@ -49,9 +49,8 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 （`NodeReader` インターフェース、`DataSource.ts`）。ファイルを閉じるのは `useLayers.ts` の `removeLayer`（[レイヤー操作](../flows/layers.md)）。
 
 `open` の `path` の意味は実装によって違います。`TauriSource` ではファイルシステム
-パス（または Android の `content://` URI）、`WebSource` ではローカルファイルを
-指す `"file:<連番>"` キーか URL です。分類は [`web-protocol.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-protocol.ts) の
-`classifyOpenPath`（純粋関数）が行います。
+パス（または Android の `content://` URI）、`WebSource` では `registerFile` が返す、
+ローカルファイルを指す `"file:<連番>"` キーです。
 
 ### 点群ツールの API（`tools.ts`）
 
@@ -91,7 +90,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 [`WebSource`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web.ts) は Tauri の npm パッケージを一切 import しません。COPC の読み込みと
 変換はすべて [`copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts) という専用の Web Worker の中で行われ、`WebSource` は
 `postMessage` でメッセージをやり取りするだけです。Worker の中でなければならない
-理由（`FileReaderSync`・同期 XHR が Worker 専用の API であること）は
+理由（`FileReaderSync` が Worker 専用の API であること）は
 [データの流れの章](../data-flow.md#web-worker-経路web)を参照してください。
 
 メッセージの形は [`web-protocol.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-protocol.ts) に定義されており、Worker の実体や
