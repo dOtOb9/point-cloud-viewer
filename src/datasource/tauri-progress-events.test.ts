@@ -4,12 +4,13 @@ import type { ConversionProgress } from "./conversion-dto";
 import type { ThinRequest } from "./thin-filter";
 import type { ToolProgress } from "./tools";
 
-const RAW = import.meta.glob(["../../src-tauri/src/conversion.rs"], {
+const RAW = import.meta.glob(["../../src-tauri/src/conversion.rs", "../../src-tauri/src/tools.rs"], {
   query: "?raw",
   import: "default",
   eager: true,
 }) as Record<string, string>;
 const CONVERSION_RS = RAW["../../src-tauri/src/conversion.rs"];
+const TOOLS_RS = RAW["../../src-tauri/src/tools.rs"];
 
 type Handler = (event: { payload: unknown }) => void;
 
@@ -99,7 +100,7 @@ async function convertWhileBothEventsArrive(onProgress: (progress: ConversionPro
 describe("desktop tool progress event", () => {
   it("uses the event name the Rust side sends tool progress on", () => {
     expect(TOOL_PROGRESS_EVENT).toBe("tool-progress");
-    expect(CONVERSION_RS).toContain(`pub const EVENT_TOOL_PROGRESS: &str = "${TOOL_PROGRESS_EVENT}";`);
+    expect(TOOLS_RS).toContain(`pub const EVENT_TOOL_PROGRESS: &str = "${TOOL_PROGRESS_EVENT}";`);
     expect(CONVERSION_RS).toContain(`pub const EVENT_PROGRESS: &str = "${CONVERSION_PROGRESS_EVENT}";`);
   });
 

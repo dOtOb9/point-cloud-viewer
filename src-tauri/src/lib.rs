@@ -1,6 +1,9 @@
 mod conversion;
 mod conversion_preview;
 mod copc_state;
+#[cfg(test)]
+mod emit_sites_test;
+mod tools;
 
 use conversion::ConversionState;
 use conversion_preview::PreviewState;
@@ -226,7 +229,7 @@ pub fn run() {
         .manage(CopcState::default())
         .manage(ConversionState::default())
         .manage(PreviewState::default())
-        .manage(conversion::RasterPreviewState::default())
+        .manage(tools::RasterPreviewState::default())
         .setup(|app| {
             setup_android_temp_dir(app);
             Ok(())
@@ -240,20 +243,20 @@ pub fn run() {
             conversion::start_multi_las_conversion,
             conversion::cancel_las_conversion,
             conversion_preview::discard_preview,
-            conversion::extract_copc,
-            conversion::merge_copcs,
-            conversion::rasterize_copc,
-            conversion::raster_preview_open,
-            conversion::raster_preview_render,
-            conversion::raster_preview_close,
-            conversion::save_tool_file,
-            conversion::save_text_file,
+            tools::extract_copc,
+            tools::merge_copcs,
+            tools::rasterize_copc,
+            tools::raster_preview_open,
+            tools::raster_preview_render,
+            tools::raster_preview_close,
+            tools::save_tool_file,
+            tools::save_text_file,
             conversion::supports_custom_temp_dir,
             copc_state::read_section_profile,
-            conversion::compute_section_line,
-            conversion::thin_copc,
-            conversion::filter_copc,
-            conversion::dtm_copc
+            tools::compute_section_line,
+            tools::thin_copc,
+            tools::filter_copc,
+            tools::dtm_copc
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
