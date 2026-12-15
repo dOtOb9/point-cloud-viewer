@@ -1,5 +1,5 @@
 import type { WasmCopcFile, WasmRasterPreview } from "../../wasm/pcv-wasm/pcv_wasm.js";
-import type { WorkerRequest, WorkerResponse } from "../web-protocol";
+import type { TrappedDuring, WorkerRequest, WorkerResponse } from "../web-protocol";
 import { createWorkerPreviews } from "../worker-preview";
 import { translateForTool } from "../worker-tool-messages";
 
@@ -11,12 +11,12 @@ const rawScope = self as unknown as WorkerScope;
 
 export const workerState = {
   openFiles: new Map<number, WasmCopcFile>(),
-  openGeneration: 0,
   previews: createWorkerPreviews(),
   rasterPreviews: new Map<number, WasmRasterPreview>(),
   toolRequestIds: new Set<number>(),
   activeJobId: null as number | null,
   cancelRequested: false,
+  trappedDuring: null as TrappedDuring | null,
   decompressWorkers: [] as Array<{ worker: Worker; reject: (err: Error) => void }>,
 };
 

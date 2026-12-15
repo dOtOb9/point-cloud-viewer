@@ -13,6 +13,7 @@ export type OpenSource = { kind: "file"; file: File } | { kind: "url"; url: stri
 export interface OpenRequest {
   type: "open";
   id: number;
+  cloudId: number;
   source: OpenSource;
 }
 
@@ -207,7 +208,15 @@ export interface ConvertFailedResponse {
   cancelled: boolean;
 }
 
+export type TrappedDuring = "read" | "job";
+
+export interface WasmTrappedMessage {
+  type: "wasm-trapped";
+  during: TrappedDuring;
+}
+
 export type WorkerResponse =
+  | WasmTrappedMessage
   | ConvertPreviewResponse
   | PreviewNodeResponse
   | PreviewDiscardedResponse
@@ -231,12 +240,12 @@ export type WorkerResponse =
   | ConvertDoneResponse
   | ConvertFailedResponse;
 
-export function buildOpenFileRequest(id: number, file: File): OpenRequest {
-  return { type: "open", id, source: { kind: "file", file } };
+export function buildOpenFileRequest(id: number, cloudId: number, file: File): OpenRequest {
+  return { type: "open", id, cloudId, source: { kind: "file", file } };
 }
 
-export function buildOpenUrlRequest(id: number, url: string): OpenRequest {
-  return { type: "open", id, source: { kind: "url", url } };
+export function buildOpenUrlRequest(id: number, cloudId: number, url: string): OpenRequest {
+  return { type: "open", id, cloudId, source: { kind: "url", url } };
 }
 
 export function buildCloseRequest(id: number, cloudId: number): CloseRequest {

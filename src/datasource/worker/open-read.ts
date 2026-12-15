@@ -3,11 +3,10 @@ import type { CloudInfoDto, HierarchyNodeDto } from "../copc-dto";
 import type { OpenSource, SectionProfileRequest } from "../web-protocol";
 import { scope, workerState } from "./state";
 
-export function handleOpen(id: number, source: OpenSource): void {
+export function handleOpen(id: number, cloudId: number, source: OpenSource): void {
   const openFile =
     source.kind === "file" ? WasmCopcFile.openFile(source.file) : WasmCopcFile.openUrl(source.url);
-  workerState.openGeneration += 1;
-  workerState.openFiles.set(workerState.openGeneration, openFile);
+  workerState.openFiles.set(cloudId, openFile);
 
   const info = openFile.info() as CloudInfoDto;
   const nodes = openFile.hierarchy() as HierarchyNodeDto[];
@@ -18,7 +17,7 @@ export function handleOpen(id: number, source: OpenSource): void {
     info,
     nodes,
     bytesRead: openFile.bytesRead(),
-    generation: workerState.openGeneration,
+    generation: cloudId,
   });
 }
 

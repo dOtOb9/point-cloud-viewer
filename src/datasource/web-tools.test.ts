@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSource, type WorkerLike } from "./web";
+import type { WorkerLike } from "./recovering-worker";
+import { WebSource } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 import type { SectionLineRequest } from "./section-line";
 import type { SectionLineInput } from "./section-profile";

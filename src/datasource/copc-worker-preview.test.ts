@@ -40,6 +40,7 @@ class FakeStore {
 const world = vi.hoisted(() => ({
   totalPoints: 0,
   failOnFeed: null as number | null,
+  feedError: new Error("read failed") as Error,
   stores: [] as FakeStore[],
   pushedBytes: 0,
 }));
@@ -61,7 +62,7 @@ class FakeConverter {
   }
   feed(batchSize: number) {
     this.feeds++;
-    if (world.failOnFeed === this.feeds) throw new Error("read failed");
+    if (world.failOnFeed === this.feeds) throw world.feedError;
     const count = Math.min(batchSize, world.totalPoints - this.fed);
     this.fed += count;
     if (count > 0 && this.store) this.store.changed = true;
@@ -152,6 +153,7 @@ beforeEach(() => {
   scope.posted = [];
   world.totalPoints = SEQUENTIAL_POINTS;
   world.failOnFeed = null;
+  world.feedError = new Error("read failed");
   world.stores = [];
   world.pushedBytes = 0;
 });
@@ -250,5 +252,23 @@ describe("copc.worker: the preview of a single LAS/LAZ conversion (PF-1d AC-4, A
     const types = scope.posted.slice(from).filter((m) => "id" in m && m.id === 90).map((m) => m.type);
     expect(types).toContain("tool-done");
     expect(types).not.toContain("convert-done");
+  });
+});
+
+describe("copc.worker: telling the page that wasm trapped (RF-9)", () => {
+  it("sends wasm-trapped once, after the failure of the conversion", async () => {
+    world.failOnFeed = 2;
+    world.feedError = new WebAssembly.RuntimeError("memory access out of bounds");
+    const messages = await convert(901, null);
+    expect(messages.map((m) => m.type)).toContain("convert-failed");
+    await vi.waitFor(() => expect(scope.posted.filter((m) => m.type === "wasm-trapped")).toEqual([{ type: "wasm-trapped", during: "job" }]));
+    expect(indexOfType(scope.posted, "wasm-trapped")).toBeGreaterThan(indexOfType(scope.posted, "convert-failed"));
+  });
+
+  it("does not send it for an ordinary failure", async () => {
+    world.failOnFeed = 2;
+    await convert(902, null);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(indexOfType(scope.posted, "wasm-trapped")).toBe(-1);
   });
 });

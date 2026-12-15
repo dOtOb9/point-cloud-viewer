@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { WebSource, type WorkerLike } from "./web";
+import type { WorkerLike } from "./recovering-worker";
+import { WebSource } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 import { StaleNodeRequestError } from "./stale-node-error";
 

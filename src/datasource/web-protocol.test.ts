@@ -51,15 +51,16 @@ describe("makeFileKey", () => {
 describe("buildOpenFileRequest / buildOpenUrlRequest / buildReadNodeRequest", () => {
   it("openリクエスト(file)を組み立てる", () => {
     const file = new File([new Uint8Array([1, 2, 3])], "test.copc.laz");
-    const req = buildOpenFileRequest(7, file);
-    expect(req).toEqual({ type: "open", id: 7, source: { kind: "file", file } });
+    const req = buildOpenFileRequest(7, 3, file);
+    expect(req).toEqual({ type: "open", id: 7, cloudId: 3, source: { kind: "file", file } });
   });
 
   it("openリクエスト(url)を組み立てる", () => {
-    const req = buildOpenUrlRequest(8, "https://example.com/x.copc.laz");
+    const req = buildOpenUrlRequest(8, 4, "https://example.com/x.copc.laz");
     expect(req).toEqual({
       type: "open",
       id: 8,
+      cloudId: 4,
       source: { kind: "url", url: "https://example.com/x.copc.laz" },
     });
   });

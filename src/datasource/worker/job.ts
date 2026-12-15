@@ -1,5 +1,8 @@
 import { lastAllocationFailureMessage } from "../../wasm/pcv-wasm/pcv_wasm.js";
 import type { ConversionStageBreakdownDto } from "../conversion-dto";
+import type { TrappedDuring } from "../web-protocol";
+import { isWasmTrap } from "../worker-recovery";
+import { workerState } from "./state";
 
 export interface FinishResultDto {
   point_count: number;
@@ -13,10 +16,10 @@ export function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export function describeConversionFailure(err: unknown): string {
+export function describeConversionFailure(err: unknown, during: TrappedDuring = "job"): string {
   const baseMessage = err instanceof Error ? err.message : String(err);
-  const looksLikeWasmTrap = /unreachable/i.test(baseMessage) || /RuntimeError/i.test(baseMessage);
-  if (!looksLikeWasmTrap) return baseMessage;
+  if (!isWasmTrap(err)) return baseMessage;
+  workerState.trappedDuring = during;
 
   let allocationFailureMessage: string | null | undefined;
   try {

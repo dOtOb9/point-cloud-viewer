@@ -1,6 +1,7 @@
 import init, { init_panic_hook as initPanicHook } from "../wasm/pcv-wasm/pcv_wasm.js";
 import { DEFAULT_MAX_POINTS_PER_NODE, type WorkerRequest } from "./web-protocol";
 import { answerPreviewRequest } from "./worker-preview";
+import { isReadRequest } from "./worker-recovery";
 import { handleConvertMultiStart, handleConvertStart } from "./worker/convert-las";
 import { handlePointFileConvertStart } from "./worker/convert-point-file";
 import { describeConversionFailure } from "./worker/job";
@@ -40,7 +41,7 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
     await ensureWasmReady();
     switch (request.type) {
       case "open":
-        handleOpen(request.id, request.source);
+        handleOpen(request.id, request.cloudId, request.source);
         return;
       case "readNode":
         handleReadNode(request.id, request.key, request.generation);
@@ -109,7 +110,16 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
       type: "error",
       id: request.id,
       ok: false,
-      message: describeConversionFailure(err),
+      message: describeConversionFailure(err, isReadRequest(request) ? "read" : "job"),
     });
+  } finally {
+    reportWasmTrap();
   }
+}
+
+function reportWasmTrap(): void {
+  const during = workerState.trappedDuring;
+  if (during === null) return;
+  workerState.trappedDuring = null;
+  scope.postMessage({ type: "wasm-trapped", during });
 }

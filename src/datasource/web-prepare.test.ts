@@ -24,7 +24,8 @@ vi.mock("./point-count-estimate", () => ({
   estimatePointCountForE57File: vi.fn(async () => 1000),
 }));
 
-import { WebSource, webPreviewRequestOf, type WorkerLike } from "./web";
+import type { WorkerLike } from "./recovering-worker";
+import { WebSource, webPreviewRequestOf } from "./web";
 import type { ConversionPreview } from "./DataSource";
 import { StaleNodeRequestError } from "./stale-node-error";
 import type { ConvertDoneResponse, WorkerRequest, WorkerResponse } from "./web-protocol";
