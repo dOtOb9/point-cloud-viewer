@@ -6,6 +6,7 @@ import {
   defaultSorSearchRadius,
   estimatePointSpacing,
   filterRequestFor,
+  filterValuesOf,
   presetLengthInDisplay,
   thinRequestFor,
 } from "./thin-filter";
@@ -47,6 +48,23 @@ describe("defaultSorSearchRadius", () => {
   });
 });
 
+describe("filterValuesOf", () => {
+  const texts = { radius: "0.5", minNeighbors: "4", k: "8", nSigma: "0", searchRadius: "15" };
+
+  it("reads only the fields of the chosen method", () => {
+    expect(filterValuesOf("ror", { ...texts, k: "", searchRadius: "x" })).toEqual({ method: "ror", radius: 0.5, minNeighbors: 4 });
+    expect(filterValuesOf("sor", { ...texts, radius: "" })).toEqual({ method: "sor", k: 8, nSigma: 0, searchRadius: 15 });
+  });
+
+  it("is null when one of those fields is not usable", () => {
+    expect(filterValuesOf("ror", { ...texts, radius: "0" })).toBeNull();
+    expect(filterValuesOf("ror", { ...texts, minNeighbors: "1.5" })).toBeNull();
+    expect(filterValuesOf("sor", { ...texts, k: "0" })).toBeNull();
+    expect(filterValuesOf("sor", { ...texts, nSigma: "-1" })).toBeNull();
+    expect(filterValuesOf("sor", { ...texts, searchRadius: "" })).toBeNull();
+  });
+});
+
 describe("the requests sent to Rust are in the file's unit", () => {
   it("keeps the values as they are when display and file units agree", () => {
     expect(thinRequestFor({ method: "grid", size: 0.1, keep: "lowest" }, METRES)).toEqual({ kind: "grid", size: 0.1, keep: "lowest" });
@@ -56,15 +74,12 @@ describe("the requests sent to Rust are in the file's unit", () => {
   it("converts a typed length to the file's unit (display m, file ft)", () => {
     const thin = thinRequestFor({ method: "grid", size: 0.3048, keep: "nearestCentre" }, FEET_IN_METRES);
     expect(thin).toEqual({ kind: "grid", size: 1, keep: "nearestCentre" });
-    const ror = filterRequestFor(
-      { method: "ror", radius: 0.6096, minNeighbors: 4, k: 8, nSigma: 2, searchRadius: 99 },
-      FEET_IN_METRES,
-    );
+    const ror = filterRequestFor({ method: "ror", radius: 0.6096, minNeighbors: 4 }, FEET_IN_METRES);
     expect(ror).toEqual({ kind: "ror", radius: 2, minNeighbors: 4 });
   });
 
   it("an ft display of an ft file is the identity", () => {
-    const sor = filterRequestFor({ method: "sor", radius: 1, minNeighbors: 4, k: 8, nSigma: 2, searchRadius: 15 }, FEET_IN_FEET);
+    const sor = filterRequestFor({ method: "sor", k: 8, nSigma: 2, searchRadius: 15 }, FEET_IN_FEET);
     expect(sor.kind).toBe("sor");
     if (sor.kind === "sor") {
       expect(sor.searchRadius).toBeCloseTo(15, 12);

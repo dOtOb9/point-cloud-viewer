@@ -10,6 +10,7 @@ import { useDisplayUnit } from "../../state/useDisplayUnit";
 import type { CopcViewerState } from "../../state/useCopcViewer";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
+import { NumberField } from "../dialogs/NumberField";
 
 const VALUE_BUTTONS: { value: RasterValueKind; label: string }[] = [
   { value: "rgbMean", label: "RGB" },
@@ -149,18 +150,13 @@ export function RasterWindow({ viewer, holder }: { viewer: CopcViewerState; hold
               { value: "ground", label: "地表のみ" },
             ]}
           />
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs opacity-70">セルの大きさ（{unitText}）</span>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              value={settings.cellSizeText}
-              onChange={(e) => change({ cellSizeText: e.target.value })}
-              className="h-10 w-full rounded border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-600"
-              data-testid="raster-cell-size"
-            />
-          </label>
+          <NumberField
+            label={<span className="text-xs opacity-70">セルの大きさ（{unitText}）</span>}
+            min={0}
+            value={settings.cellSizeText}
+            onChange={(cellSizeText) => change({ cellSizeText })}
+            testId="raster-cell-size"
+          />
           {cellCount !== null && <p className="text-xs opacity-70">書き出すセルの数: 約 {cellCount.toLocaleString()}（上限を超えると、書き出すときにセルの大きさを大きくするよう案内します）</p>}
           <ToggleRow<TiffKind>
             title="書き出す TIFF"

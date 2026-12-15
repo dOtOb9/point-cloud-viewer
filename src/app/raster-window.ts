@@ -4,6 +4,7 @@ import { findLayer, isMeasureLayer, type ViewerLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";
 import { lengthUnitsFor, type DisplayUnit } from "../state/units";
 import { CLOSED_RASTER_WINDOW, DEFAULT_RASTER_SETTINGS, type RasterSettings, type RasterWindowState } from "../state/raster-window";
+import { parsePositive } from "./number-input";
 import { cancelTool, toolOptionsFor, type PointCloudToolsContext } from "./point-cloud-tools";
 
 export { cancelTool };
@@ -16,8 +17,8 @@ export interface RasterContext {
 }
 
 export function fileCellSizeOf(layer: ViewerLayer, settings: RasterSettings, display: DisplayUnit): number | null {
-  const typed = Number(settings.cellSizeText);
-  if (settings.cellSizeText.trim() === "" || !Number.isFinite(typed) || typed <= 0) return null;
+  const typed = parsePositive(settings.cellSizeText);
+  if (typed === null) return null;
   const units = lengthUnitsFor(layer.info.crs, display);
   return displayLengthToFile(typed, units.horizontalToMeter, display);
 }

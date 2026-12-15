@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { roundedText } from "../../app/number-input";
 import { filterLayer } from "../../app/point-cloud-tools";
 import {
   THIN_FILTER_PRESETS,
   defaultSorSearchRadius,
   filterRequestFor,
+  filterValuesOf,
   presetLengthInDisplay,
   type FilterMethod,
 } from "../../app/thin-filter";
@@ -13,16 +15,13 @@ import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
+import { NumberField } from "../dialogs/NumberField";
 import { OptionRow } from "../dialogs/OptionRow";
 
 const METHODS: { value: FilterMethod; label: string; note: string }[] = [
   { value: "ror", label: "ROR（半径）", note: "（半径の中に近傍の点が少ない点を消す）" },
   { value: "sor", label: "SOR（統計）", note: "（近傍までの距離が全体より大きく外れた点を消す）" },
 ];
-
-function rounded(value: number): string {
-  return String(Math.round(value * 1000) / 1000);
-}
 
 export function FilterDialog({ viewer, onClose }: { viewer: CopcViewerState; onClose: () => void }) {
   const [display] = useDisplayUnit();
@@ -31,34 +30,21 @@ export function FilterDialog({ viewer, onClose }: { viewer: CopcViewerState; onC
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
 
   const [method, setMethod] = useState<FilterMethod>("ror");
-  const [radius, setRadius] = useState(() => rounded(presetLengthInDisplay(THIN_FILTER_PRESETS.ror.radiusMeters, display)));
+  const [radius, setRadius] = useState(() => roundedText(presetLengthInDisplay(THIN_FILTER_PRESETS.ror.radiusMeters, display)));
   const [minNeighbors, setMinNeighbors] = useState(String(THIN_FILTER_PRESETS.ror.minNeighbors));
   const [k, setK] = useState(String(THIN_FILTER_PRESETS.sor.k));
   const [nSigma, setNSigma] = useState(String(THIN_FILTER_PRESETS.sor.nSigma));
-  const [searchRadius, setSearchRadius] = useState(() => (layer ? rounded(defaultSorSearchRadius(layer.info, units)) : ""));
+  const [searchRadius, setSearchRadius] = useState(() => (layer ? roundedText(defaultSorSearchRadius(layer.info, units)) : ""));
 
-  const numbers = {
-    radius: Number(radius),
-    minNeighbors: Number(minNeighbors),
-    k: Number(k),
-    nSigma: Number(nSigma),
-    searchRadius: Number(searchRadius),
-  };
-  const positive = (text: string, n: number) => text.trim() !== "" && Number.isFinite(n) && n > 0;
-  const wholeAtLeast = (text: string, n: number, min: number) => text.trim() !== "" && Number.isInteger(n) && n >= min;
-  const valid =
-    layer !== null &&
-    (method === "ror"
-      ? positive(radius, numbers.radius) && wholeAtLeast(minNeighbors, numbers.minNeighbors, 1)
-      : wholeAtLeast(k, numbers.k, 1) && nSigma.trim() !== "" && Number.isFinite(numbers.nSigma) && numbers.nSigma >= 0 && positive(searchRadius, numbers.searchRadius));
+  const values = filterValuesOf(method, { radius, minNeighbors, k, nSigma, searchRadius });
+  const valid = layer !== null && values !== null;
 
   const confirm = () => {
-    if (!valid || layer === null) return;
+    if (layer === null || values === null) return;
     onClose();
-    void filterLayer(viewer.toolContext, layer.id, filterRequestFor({ method, ...numbers }, units));
+    void filterLayer(viewer.toolContext, layer.id, filterRequestFor(values, units));
   };
 
-  const field = "h-10 w-full rounded border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-600";
   return (
     <Dialog
       open
@@ -98,30 +84,15 @@ export function FilterDialog({ viewer, onClose }: { viewer: CopcViewerState; onC
       </fieldset>
       {method === "ror" ? (
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            半径 r（{unitText}）
-            <input type="number" min={0} step="any" value={radius} onChange={(e) => setRadius(e.target.value)} className={field} data-testid="filter-radius" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            最小の近傍数 m
-            <input type="number" min={1} step={1} value={minNeighbors} onChange={(e) => setMinNeighbors(e.target.value)} className={field} data-testid="filter-min-neighbors" />
-          </label>
+          <NumberField label={`半径 r（${unitText}）`} min={0} value={radius} onChange={setRadius} testId="filter-radius" />
+          <NumberField label="最小の近傍数 m" min={1} step={1} value={minNeighbors} onChange={setMinNeighbors} testId="filter-min-neighbors" />
           <p className="col-span-2 text-xs opacity-70">半径 r の中にある他の点が m 個より少ない点を消します。</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            近傍数 k
-            <input type="number" min={1} step={1} value={k} onChange={(e) => setK(e.target.value)} className={field} data-testid="filter-k" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            倍率 n
-            <input type="number" min={0} step="any" value={nSigma} onChange={(e) => setNSigma(e.target.value)} className={field} data-testid="filter-n-sigma" />
-          </label>
-          <label className="col-span-2 flex flex-col gap-1 text-sm">
-            探す範囲 R（{unitText}）
-            <input type="number" min={0} step="any" value={searchRadius} onChange={(e) => setSearchRadius(e.target.value)} className={field} data-testid="filter-search-radius" />
-          </label>
+          <NumberField label="近傍数 k" min={1} step={1} value={k} onChange={setK} testId="filter-k" />
+          <NumberField label="倍率 n" min={0} value={nSigma} onChange={setNSigma} testId="filter-n-sigma" />
+          <NumberField wide label={`探す範囲 R（${unitText}）`} min={0} value={searchRadius} onChange={setSearchRadius} testId="filter-search-radius" />
           <p className="col-span-2 text-xs opacity-70">
             k 個の近傍までの平均の距離が、全体の平均 + n × 標準偏差より大きい点を消します。探す範囲 R の既定は、点の平均の間隔の10倍です（見積もりで、実際の間隔とは違うことがあります）。
             SOR は点を2回読むので、時間が2倍かかります。

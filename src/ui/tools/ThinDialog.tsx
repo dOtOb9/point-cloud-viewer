@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parsePositive, roundedText } from "../../app/number-input";
 import { thinLayer } from "../../app/point-cloud-tools";
 import { THIN_FILTER_PRESETS, presetLengthInDisplay, thinRequestFor, type ThinMethod } from "../../app/thin-filter";
 import type { GridKeep } from "../../datasource/thin-filter";
@@ -8,6 +9,7 @@ import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
+import { NumberField } from "../dialogs/NumberField";
 import { OptionRow } from "../dialogs/OptionRow";
 
 const METHODS: { value: ThinMethod; label: string; note: string }[] = [
@@ -21,10 +23,6 @@ const GRID_KEEPS: { value: GridKeep; label: string }[] = [
   { value: "highest", label: "最も高い点" },
 ];
 
-function rounded(value: number): string {
-  return String(Math.round(value * 1000) / 1000);
-}
-
 export function ThinDialog({ viewer, onClose }: { viewer: CopcViewerState; onClose: () => void }) {
   const [display] = useDisplayUnit();
   const layer = selectedPointCloudLayer(viewer);
@@ -32,19 +30,18 @@ export function ThinDialog({ viewer, onClose }: { viewer: CopcViewerState; onClo
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
 
   const [method, setMethod] = useState<ThinMethod>(THIN_FILTER_PRESETS.thin.method);
-  const [size, setSize] = useState(() => rounded(presetLengthInDisplay(THIN_FILTER_PRESETS.thin.sizeMeters, display)));
+  const [size, setSize] = useState(() => roundedText(presetLengthInDisplay(THIN_FILTER_PRESETS.thin.sizeMeters, display)));
   const [keep, setKeep] = useState<GridKeep>(THIN_FILTER_PRESETS.thin.keep);
 
-  const sizeNumber = Number(size);
-  const valid = layer !== null && size.trim() !== "" && Number.isFinite(sizeNumber) && sizeNumber > 0;
+  const sizeNumber = parsePositive(size);
+  const valid = layer !== null && sizeNumber !== null;
 
   const confirm = () => {
-    if (!valid || layer === null) return;
+    if (layer === null || sizeNumber === null) return;
     onClose();
     void thinLayer(viewer.toolContext, layer.id, thinRequestFor({ method, size: sizeNumber, keep }, units));
   };
 
-  const field = "h-10 w-full rounded border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-600";
   return (
     <Dialog
       open
@@ -82,10 +79,7 @@ export function ThinDialog({ viewer, onClose }: { viewer: CopcViewerState; onClo
           </OptionRow>
         ))}
       </fieldset>
-      <label className="flex flex-col gap-1 text-sm">
-        {method === "grid" ? "セルの一辺" : "ボクセルの一辺"}（{unitText}）
-        <input type="number" min={0} step="any" value={size} onChange={(e) => setSize(e.target.value)} className={field} data-testid="thin-size" />
-      </label>
+      <NumberField label={`${method === "grid" ? "セルの一辺" : "ボクセルの一辺"}（${unitText}）`} min={0} value={size} onChange={setSize} testId="thin-size" />
       {method === "grid" ? (
         <fieldset className="flex flex-col gap-1" data-testid="thin-keep">
           <legend className="mb-1 text-xs opacity-70">セルに残す点</legend>

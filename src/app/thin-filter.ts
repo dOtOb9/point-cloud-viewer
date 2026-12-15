@@ -2,6 +2,7 @@ import type { CloudInfo } from "../datasource/DataSource";
 import type { FilterRequest, GridKeep, ThinRequest } from "../datasource/thin-filter";
 import { convertLength, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
 import { displayLengthToFile } from "../state/tool-math";
+import { parseNotNegative, parsePositive, parseWholeAtLeast } from "./number-input";
 
 export const THIN_FILTER_PRESETS = {
   thin: {
@@ -29,13 +30,16 @@ export interface ThinDialogValues {
   keep: GridKeep;
 }
 
-export interface FilterDialogValues {
-  method: FilterMethod;
-  radius: number;
-  minNeighbors: number;
-  k: number;
-  nSigma: number;
-  searchRadius: number;
+export type FilterDialogValues =
+  | { method: "ror"; radius: number; minNeighbors: number }
+  | { method: "sor"; k: number; nSigma: number; searchRadius: number };
+
+export interface FilterDialogTexts {
+  radius: string;
+  minNeighbors: string;
+  k: string;
+  nSigma: string;
+  searchRadius: string;
 }
 
 export function estimatePointSpacing(info: Pick<CloudInfo, "pointCount" | "min" | "max">): number | null {
@@ -61,6 +65,18 @@ export function defaultSorSearchRadius(info: CloudInfo, units: LengthUnits): num
 export function thinRequestFor(values: ThinDialogValues, units: LengthUnits): ThinRequest {
   const size = displayLengthToFile(values.size, units.horizontalToMeter, units.display);
   return values.method === "voxel" ? { kind: "voxel", size } : { kind: "grid", size, keep: values.keep };
+}
+
+export function filterValuesOf(method: FilterMethod, texts: FilterDialogTexts): FilterDialogValues | null {
+  if (method === "ror") {
+    const radius = parsePositive(texts.radius);
+    const minNeighbors = parseWholeAtLeast(texts.minNeighbors, 1);
+    return radius === null || minNeighbors === null ? null : { method, radius, minNeighbors };
+  }
+  const k = parseWholeAtLeast(texts.k, 1);
+  const nSigma = parseNotNegative(texts.nSigma);
+  const searchRadius = parsePositive(texts.searchRadius);
+  return k === null || nSigma === null || searchRadius === null ? null : { method, k, nSigma, searchRadius };
 }
 
 export function filterRequestFor(values: FilterDialogValues, units: LengthUnits): FilterRequest {

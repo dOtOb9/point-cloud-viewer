@@ -7,6 +7,7 @@ import {
   type DtmPreset,
 } from "../../app/dtm";
 import type { CsfParamsInMetres } from "../../app/csf-params";
+import { parsePositive, parseWholeAtLeast, roundedText } from "../../app/number-input";
 import { makeDtm } from "../../app/point-cloud-tools";
 import { describeDtmOutput } from "../../state/dtm-setting";
 import { lengthUnitsFor, metersToDisplay, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
@@ -16,6 +17,7 @@ import { useDtmOutput } from "../../state/useDtmOutput";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
+import { NumberField } from "../dialogs/NumberField";
 import { OptionRow } from "../dialogs/OptionRow";
 
 const PRESETS: { value: DtmPreset; label: string; note: string }[] = [
@@ -37,26 +39,20 @@ const FIELDS: { key: NumericKey; label: string; length: boolean; integer: boolea
   { key: "convergenceThreshold", label: "収束とみなす動き", length: true, integer: false },
 ];
 
-function rounded(value: number): string {
-  return String(Math.round(value * 1000) / 1000);
-}
-
 type Texts = Record<NumericKey, string>;
 
 function textsOf(values: CsfParamsInMetres): Texts {
   const texts = {} as Texts;
-  for (const f of FIELDS) texts[f.key] = rounded(values[f.key]);
+  for (const f of FIELDS) texts[f.key] = roundedText(values[f.key]);
   return texts;
 }
 
 function parseTexts(texts: Texts, slopeSmooth: boolean): CsfParamsInMetres | null {
   const values = { slopeSmooth } as CsfParamsInMetres;
   for (const f of FIELDS) {
-    const text = texts[f.key].trim();
-    const n = Number(text);
-    if (text === "" || !Number.isFinite(n) || n <= 0) return null;
-    if (f.integer && !Number.isInteger(n)) return null;
-    values[f.key] = n;
+    const value = f.integer ? parseWholeAtLeast(texts[f.key], 1) : parsePositive(texts[f.key]);
+    if (value === null) return null;
+    values[f.key] = value;
   }
   return values;
 }
@@ -70,13 +66,13 @@ export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClos
 
   const [texts, setTexts] = useState<Texts>(() => textsOf(csfPresetInDisplay("standard", display)));
   const [slopeSmooth, setSlopeSmooth] = useState(true);
-  const [cellSize, setCellSize] = useState(() => rounded(metersToDisplay(DTM_DEFAULT_CELL_SIZE_M, display)));
+  const [cellSize, setCellSize] = useState(() => roundedText(metersToDisplay(DTM_DEFAULT_CELL_SIZE_M, display)));
   const [showDetails, setShowDetails] = useState(false);
 
   const csf = parseTexts(texts, slopeSmooth);
   const preset: DtmPreset = csf === null ? "custom" : presetOf(csf, display);
-  const cellSizeNumber = Number(cellSize);
-  const valid = layer !== null && csf !== null && cellSize.trim() !== "" && Number.isFinite(cellSizeNumber) && cellSizeNumber > 0;
+  const cellSizeNumber = parsePositive(cellSize);
+  const valid = layer !== null && csf !== null && cellSizeNumber !== null;
 
   const choosePreset = (next: DtmPreset) => {
     if (next === "custom") {
@@ -89,14 +85,13 @@ export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClos
   };
 
   const confirm = () => {
-    if (!valid || layer === null || csf === null) return;
+    if (layer === null || csf === null || cellSizeNumber === null) return;
     const { request, warning } = dtmRequestFor({ csf, cellSize: cellSizeNumber }, units, output);
     if (warning) viewer.toolContext.reportError(warning, "tool");
     onClose();
     void makeDtm(viewer.toolContext, layer.id, request);
   };
 
-  const field = "h-10 w-full rounded border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-600";
   return (
     <Dialog
       open
@@ -135,10 +130,7 @@ export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClos
           </OptionRow>
         ))}
       </fieldset>
-      <label className="flex flex-col gap-1 text-sm">
-        DTM のセルの一辺（{unitText}）
-        <input type="number" min={0} step="any" value={cellSize} onChange={(e) => setCellSize(e.target.value)} className={field} data-testid="dtm-cell-size" />
-      </label>
+      <NumberField label={`DTM のセルの一辺（${unitText}）`} min={0} value={cellSize} onChange={setCellSize} testId="dtm-cell-size" />
       <button
         type="button"
         onClick={() => setShowDetails(!showDetails)}
@@ -151,19 +143,15 @@ export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClos
       {showDetails && (
         <div className="flex flex-col gap-2" data-testid="dtm-details">
           {FIELDS.map((f) => (
-            <label key={f.key} className="flex flex-col gap-1 text-sm">
-              {f.label}
-              {f.length ? `（${unitText}）` : ""}
-              <input
-                type="number"
-                min={0}
-                step={f.integer ? 1 : "any"}
-                value={texts[f.key]}
-                onChange={(e) => setTexts({ ...texts, [f.key]: e.target.value })}
-                className={field}
-                data-testid={`dtm-field-${f.key}`}
-              />
-            </label>
+            <NumberField
+              key={f.key}
+              label={f.length ? `${f.label}（${unitText}）` : f.label}
+              min={0}
+              step={f.integer ? 1 : "any"}
+              value={texts[f.key]}
+              onChange={(text) => setTexts({ ...texts, [f.key]: text })}
+              testId={`dtm-field-${f.key}`}
+            />
           ))}
           <OptionRow>
             <input type="checkbox" checked={slopeSmooth} onChange={(e) => setSlopeSmooth(e.target.checked)} className="h-5 w-5 accent-primary" />

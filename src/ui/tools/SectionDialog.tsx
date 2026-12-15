@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { parsePositive, roundedText } from "../../app/number-input";
 import type { CopcViewerState } from "../../state/useCopcViewer";
 import type { LayerToolState } from "../../state/useLayerTool";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { displayLengthToFile, heightRange } from "../../state/tool-math";
 import type { SectionLinePreset } from "../../datasource/section-line";
+import { NumberField } from "../dialogs/NumberField";
 import { OptionRow } from "../dialogs/OptionRow";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
@@ -13,10 +15,6 @@ const SECTION_LINE_PRESETS: { value: SectionLinePreset; label: string; note: str
   { value: "standard", label: "標準", note: "（平地や緩やかな地形）" },
   { value: "steep", label: "急勾配", note: "（斜面が多い地形。時間がかかる）" },
 ];
-
-function rounded(value: number): string {
-  return String(Math.round(value * 100) / 100);
-}
 
 export function SectionDialog({ viewer, tool }: { viewer: CopcViewerState; tool: LayerToolState }) {
   if (!tool.sectionReady) return null;
@@ -34,25 +32,24 @@ function SectionDialogBody({ viewer, tool }: { viewer: CopcViewerState; tool: La
 
   const [thickness, setThickness] = useState("1");
   const [preset, setPreset] = useState<SectionLinePreset>("standard");
-  const [heightMin, setHeightMin] = useState(() => rounded(toDisplay(range.min)));
-  const [heightMax, setHeightMax] = useState(() => rounded(toDisplay(range.max)));
+  const [heightMin, setHeightMin] = useState(() => roundedText(toDisplay(range.min), 2));
+  const [heightMax, setHeightMax] = useState(() => roundedText(toDisplay(range.max), 2));
 
-  const t = Number(thickness);
+  const thicknessNumber = parsePositive(thickness);
   const lo = Number(heightMin);
   const hi = Number(heightMax);
-  const valid = thickness.trim() !== "" && Number.isFinite(t) && t > 0 && Number.isFinite(lo) && Number.isFinite(hi) && hi > lo;
+  const valid = thicknessNumber !== null && Number.isFinite(lo) && Number.isFinite(hi) && hi > lo;
 
   const confirm = () => {
     if (!valid) return;
     tool.confirmSection(
-      displayLengthToFile(t, units.horizontalToMeter, display),
+      displayLengthToFile(thicknessNumber, units.horizontalToMeter, display),
       displayLengthToFile(lo, units.verticalToMeter, display),
       displayLengthToFile(hi, units.verticalToMeter, display),
       preset,
     );
   };
 
-  const field = "h-10 w-full rounded border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-600";
   return (
     <Dialog
       open
@@ -73,19 +70,10 @@ function SectionDialogBody({ viewer, tool }: { viewer: CopcViewerState; tool: La
         対象のレイヤー: <span className="font-semibold">{layer?.name ?? "（なし）"}</span>
         。引いた線に沿った鉛直の板の中の点を、新しいレイヤーにします（元のレイヤーは変わりません）。
       </p>
-      <label className="flex flex-col gap-1 text-sm">
-        厚み（線の両側あわせて、{unitText}）
-        <input type="number" min={0} step="any" value={thickness} onChange={(e) => setThickness(e.target.value)} className={field} data-testid="section-thickness" />
-      </label>
+      <NumberField label={`厚み（線の両側あわせて、${unitText}）`} min={0} value={thickness} onChange={setThickness} testId="section-thickness" />
       <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          高さ 下（{unitText}）
-          <input type="number" step="any" value={heightMin} onChange={(e) => setHeightMin(e.target.value)} className={field} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          高さ 上（{unitText}）
-          <input type="number" step="any" value={heightMax} onChange={(e) => setHeightMax(e.target.value)} className={field} />
-        </label>
+        <NumberField label={`高さ 下（${unitText}）`} value={heightMin} onChange={setHeightMin} />
+        <NumberField label={`高さ 上（${unitText}）`} value={heightMax} onChange={setHeightMax} />
       </div>
       <p className="text-xs opacity-70">高さの既定は、このレイヤーの高さの範囲ぜんぶです。</p>
       <fieldset className="flex flex-col gap-1" data-testid="section-line-preset">
