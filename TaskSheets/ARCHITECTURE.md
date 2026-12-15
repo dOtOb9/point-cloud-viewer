@@ -26,7 +26,7 @@ point-cloud-viewer/
 │                           ルートのCargoワークスペースには入れていない
 ├─ vendor/                パッチ済みの上流クレート（copc-reader・copc-writer・laz。それぞれ PATCH.md）
 ├─ src-tauri/             Tauri アプリの Rust 側
-│                         → pcv:// の配信と、変換・ツールのコマンド（conversion.rs は 1,500 行超。RF-11 で分ける予定）
+│                         → pcv:// の配信と、変換（conversion.rs）・ツール（tools.rs）のコマンド
 ├─ e2e/                   Playwright の E2E（Web 版の変換。ADR-0016）
 ├─ scripts/               合成 LAS の生成・診断・計測のスクリプト
 ├─ src/                   フロントエンド (TypeScript)

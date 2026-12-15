@@ -40,7 +40,7 @@
 ### 3-B. デスクトップ
 
 1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
-2. `src-tauri/src/conversion.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `resolve_spill_dir` + `redirect_os_temp_dir`。
+2. `src-tauri/src/tools.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `conversion.rs` の `resolve_spill_dir` + `redirect_os_temp_dir`(変換と共通)。
 3. 同 `run_tool` — 同時に1つだけ(`ConversionState` にキャンセルフラグを持つ。変換中なら「別の変換またはツールの処理が進行中です」)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
 4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path_and_timings`
    1. `ExtractFilter::validate`(頂点が3つ以上・数値が有限、など)。
@@ -84,7 +84,7 @@
    - なぜ元のレイヤーから読むか: 断面の板は薄く、CSF の布を落とすには周りの地形が要るから。`SectionInfo.sourceLayerId` の元レイヤー（非表示のまま開いている）から、A→B の左右 20 m(ファイルの単位に換算)の帯だけを読みます。
    - 断面ダイアログに CSF のプリセット(標準 / 急勾配。既定は標準)の選択がある(`SectionDialog.tsx`。`sectionLineRequestFor` が m をファイルの単位に換算)。
    - Rust の本体は `crates/pcv-core/src/section_line.rs` の `SectionLineJob`。帯の座標系 `(s, t, 高さ)`(`t` は線の左右)に布を置き(布の格子が断面に揃う)、1回目の読みで IHV、`Cloth::step` を10回ずつ、2回目の読みで `is_ground`。**各セルについてセルの中心に最も近い地表の点だけ**を残し(メモリは点数でなくセル数。上限 200 万粒子を超える帯は断る)、その点で Delaunay の TIN(クレート `spade`)を作って、`t = 0` に沿って布の解像度ごとに高さを読みます。建物の下は三角形がつなぎます(辺の長さの上限なし)。凸包の外は線が出ません(凸包は直線を1区間でしか切らないので、途中で切れることはなく、端が短くなるだけです)。
-   - 小さな手順(`advance`)に分けてあり、デスクトップは Tauri コマンド `compute_section_line`(`conversion.rs`。進捗は千分率、キャンセルは既存のツールのキャンセルと同じ旗)、Web は `WasmSectionLine` を Worker の `sectionLineStart` から `advance` で回し、30 ms ごとにイベントループへ戻ってキャンセルを受けます。進捗は既存の `ToolProgressDialog`(`showAsPercent`)。
+   - 小さな手順(`advance`)に分けてあり、デスクトップは Tauri コマンド `compute_section_line`(`tools.rs`。進捗は千分率、キャンセルは既存のツールのキャンセルと同じ旗)、Web は `WasmSectionLine` を Worker の `sectionLineStart` から `advance` で回し、30 ms ごとにイベントループへ戻ってキャンセルを受けます。進捗は既存の `ToolProgressDialog`(`showAsPercent`)。
    - 結果は `ViewerLayer.section.line`(`original` と `history`。`history` は編集履歴で、`history.present` が今の線。G2-5 の「計算した線に戻す」のため `original` は変えずに持つ)に入り、`section-2d.ts` の `drawGroundLine` が二次色(オレンジ)の 2 px の線で点の上に描きます。計算に失敗・キャンセルしたら、エラーログに出し、パネルは点だけのままです。
 7. **GL・傾斜角と 3D の断面線(G2-6・G2-8)**。
    - 右クリック(動かさず短く)・1本指の長押しは `section-view.ts` の `showGroundLevelAt(ctx, x)` に届きます。クリックした位置の `s` で、レイヤーの状態(`section.line.history.present`)から線を読み(コピーを持たないので、G2-5 の編集・元に戻すもそのまま反映される)、`section-3d.ts` の `groundLevelAt` で **GL**(線の高さの線形補間)と **傾斜角**(`s − 1 m` と `s + 1 m` の線の高さを結んだ傾き。範囲の端では窓を端で止める。幅は定数 `SLOPE_HALF_WINDOW_M`、ファイルの単位への換算は `csf-params.ts` と同じくレイヤーの CRS の係数)を出して `groundLevel` の状態に入れます。線の範囲外・線が無いときは何も出しません。

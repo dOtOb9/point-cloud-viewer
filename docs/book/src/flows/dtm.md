@@ -63,7 +63,7 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
 
 ### 3-C. デスクトップ（`crates/pcv-convert/src/dtm.rs`）
 
-1. Tauri のコマンド `dtm_copc`（`src-tauri/src/conversion.rs`）— 出力のパス（一時フォルダの `<名前>-dtm.copc.laz`・`.tif`・`.xml`）を決め、`run_tool`（別スレッド・`catch_unwind`・キャンセル）で `dtm_path_desktop` を呼ぶ。
+1. Tauri のコマンド `dtm_copc`（`src-tauri/src/tools.rs`）— 出力のパス（一時フォルダの `<名前>-dtm.copc.laz`・`.tif`・`.xml`）を決め、`run_tool`（別スレッド・`catch_unwind`・キャンセル）で `dtm_path_desktop` を呼ぶ。
 2. `dtm_path_desktop` — 上限を選ぶ（デスクトップの値。Android は Web の値）。
 3. `dtm_inner`
    1. ヘッダーを読み、`DtmJob::new`（ここで上限の検査）。

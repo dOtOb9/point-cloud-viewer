@@ -3,8 +3,8 @@
 `src-tauri` はデスクトップ・Android 版の Rust 側です。[規約4](../conventions.md) により
 薄く保たれており、重い処理（COPC のパース・octree 走査・変換）は `pcv-core`/
 `pcv-convert` に任せ、ここは Tauri との橋渡し（`pcv://` の配信、制御コマンド）に
-徹しています。主なファイルは [`copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs)（965行）、
-[`conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs)（942行）、[`lib.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/lib.rs)（504行）の3つです。
+徹しています。主なファイルは [`copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs)、
+[`conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs)、[`tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs)、[`lib.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/lib.rs)の4つです。
 
 ## `copc_state.rs`: `CopcPool` と `pcv://` の配信
 
@@ -71,12 +71,6 @@ Android の `content://` を開く経路は、`tauri-plugin-fs` のソースを�
 | `start_multi_las_conversion` | 複数のファイルを1つの COPC にまとめる(M4-14。M4-17 で PLY/PCD/E57 と混在も可)。`run_merge_conversion_thread` が `merge_by_format` を呼び、全部 LAS/LAZ なら `pcv_convert::merge::merge_paths_and_timings`、1つでも PLY/PCD/E57 があれば `pcv_convert::import::merge::convert_paths_to_copc_and_timings`（x, y, z, 色, 強度だけ。警告が `done` イベントの `warnings` に入る）を呼ぶ。1つだけなら `start_las_conversion` に委譲。`content://` は未対応 |
 | `cancel_las_conversion` | `ConversionState` のキャンセルフラグを立てる(変換とツールで共通) |
 | `supports_custom_temp_dir` | 一時フォルダの場所を設定できる環境か |
-| `extract_copc` | 点の選択・断面(L2-C)。`pcv_convert::extract::extract_path_and_timings` を呼び、結果の COPC のパスを返す |
-| `merge_copcs` | 開いている複数レイヤーの結合(L2-C)。`merge_paths_and_timings` を呼ぶ |
-
-`extract_copc`・`merge_copcs` は `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけ(`ConversionState` のフラグを共有するので、変換中はツールを動かせない)。
-panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput`)で返します。
-出力先は一時フォルダ配下の `pcv-tools/`(`tool_output_path`)です。流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
 Android の一時ディレクトリの扱いは少し込み入っています。`copc-writer` の LOD
 構築が使う一時ファイルは、渡した `spill_dir` に関わらず常に
@@ -84,6 +78,25 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 最優先するため、`redirect_os_temp_dir` が起動時に `TMPDIR`（Unix系）/`TMP`・`TEMP`
 （Windows）を書き換えることで、`copc-writer` 側の一時ファイルもまとめて
 アプリのキャッシュディレクトリへ誘導しています。
+
+## `tools.rs`: ツールのコマンド
+
+開いている COPC を読み、結果を作る Tauri コマンドです。`conversion.rs` からは、変換と共通の `ConversionState`・`resolve_spill_dir`・`redirect_os_temp_dir`・`panic_message` だけを使います（逆向きの依存はありません）。
+
+| コマンド | 内容 |
+|---|---|
+| `extract_copc` | 点の選択・断面(L2-C)。`pcv_convert::extract::extract_path_and_timings` を呼び、結果の COPC のパスを返す |
+| `merge_copcs` | 開いている複数レイヤーの結合(L2-C)。`merge_paths_and_timings` を呼ぶ |
+| `thin_copc`・`filter_copc` | 間引き・外れ値のフィルタ。`pcv_convert::thin_filter` を呼ぶ |
+| `dtm_copc` | 地表面(DTM)。`pcv_convert::dtm::dtm_path_desktop` を呼ぶ |
+| `rasterize_copc` | GeoTIFF への書き出し。`pcv_convert::raster::rasterize_path` を呼ぶ |
+| `raster_preview_open`・`raster_preview_render`・`raster_preview_close` | ラスタ化のプレビュー。粗い点を `RasterPreviewState` に持つ |
+| `compute_section_line` | 断面線。`pcv_core::section_line` を呼ぶ |
+| `save_tool_file`・`save_text_file` | 結果のファイル・文字列を、選んだ場所に保存する |
+
+点群を読むコマンドは `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけ(`ConversionState` のフラグを共有するので、変換中はツールを動かせない)。
+panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput` など)で返します。
+出力先は一時フォルダ配下の `pcv-tools/`(`tool_output_path`)です。流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
 ## `lib.rs`: プロトコルの振り分けとログ
 
@@ -105,4 +118,5 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 
 - [`src-tauri/src/copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs) — `CopcPool` と `pcv://` ハンドラ
 - [`src-tauri/src/conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs) — 変換コマンドとイベント通知
+- [`src-tauri/src/tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs) — ツールのコマンドと `run_tool`
 - [`TaskSheets/ADR-0007-pcv-protocol-concurrency.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) — `CopcPool` が今の形になった経緯
