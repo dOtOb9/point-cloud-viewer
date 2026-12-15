@@ -10,7 +10,7 @@ function isRecordHeading(line) {
   return RECORD_HEADING.test(line);
 }
 
-export function protectedLines(text) {
+function protectedLines(text) {
   const out = [];
   let recordLevel = null;
   for (const line of text.split(/\r?\n/)) {

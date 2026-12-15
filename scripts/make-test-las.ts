@@ -4,7 +4,7 @@ const POINT_RECORD_LENGTH = 26;
 
 const SCALE = 0.01;
 
-export interface SyntheticLasOptions {
+interface SyntheticLasOptions {
   pointCount?: number;
   seed?: number;
   offsetX?: number;

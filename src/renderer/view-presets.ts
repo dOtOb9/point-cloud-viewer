@@ -5,15 +5,6 @@ export type ViewPresetId = "top" | "front" | "back" | "left" | "right" | "isomet
 
 export const VIEW_PRESET_IDS: readonly ViewPresetId[] = ["top", "front", "back", "left", "right", "isometric"];
 
-export const VIEW_PRESET_LABELS: Record<ViewPresetId, string> = {
-  top: "上",
-  front: "正面",
-  back: "背面",
-  left: "左",
-  right: "右",
-  isometric: "等角",
-};
-
 export const ISOMETRIC_PITCH = (35 * Math.PI) / 180;
 const ISOMETRIC_YAW_OFFSET = Math.PI / 4;
 const AXIS_ALIGNED_UP_MIN_COMPONENT = 0.999;

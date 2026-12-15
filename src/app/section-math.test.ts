@@ -10,7 +10,6 @@ import {
   classifyRightPress,
   fitView,
   interpolateZ,
-  nearestOnLine,
   newHistory,
   panBy,
   pushEdit,
@@ -18,7 +17,6 @@ import {
   replaceRange,
   screenToSection,
   sectionToScreen,
-  slopeAt,
   traceToFunction,
   twoFingerStep,
   undo,
@@ -101,7 +99,7 @@ describe("view", () => {
   });
 });
 
-describe("interpolation and slope", () => {
+describe("interpolation", () => {
   const line: ProfileLine = [p(0, 0), p(10, 5), p(20, 5), p(20.001, 15)];
 
   it("interpolates inside, on vertices, and returns null outside", () => {
@@ -114,49 +112,6 @@ describe("interpolation and slope", () => {
     expect(interpolateZ(line, 21)).toBeNull();
     expect(interpolateZ([p(1, 1)], 1)).toBeNull();
     expect(interpolateZ([], 0)).toBeNull();
-  });
-
-  it("slope of a 45 degree segment is 45 degrees and 100 percent", () => {
-    const s = slopeAt([p(0, 0), p(10, 10)], 3);
-    expect(s?.degrees).toBeCloseTo(45, 9);
-    expect(s?.percent).toBeCloseTo(100, 9);
-  });
-
-  it("slope of a falling segment is negative", () => {
-    const s = slopeAt([p(0, 10), p(20, 0)], 5);
-    expect(s?.percent).toBeCloseTo(-50, 9);
-    expect(s?.degrees).toBeCloseTo(-26.565051, 5);
-  });
-
-  it("slope of a flat segment is 0", () => {
-    const s = slopeAt(line, 15);
-    expect(s?.degrees).toBe(0);
-    expect(s?.percent).toBe(0);
-  });
-
-  it("slope of a near-vertical segment is close to 90 degrees", () => {
-    const s = slopeAt(line, 20.0005);
-    expect(s?.degrees).toBeGreaterThan(89.9);
-    expect(s?.percent).toBeCloseTo(1_000_000, -2);
-  });
-
-  it("on a vertex the slope is the segment to the right; on the last vertex the last segment", () => {
-    expect(slopeAt(line, 10)?.percent).toBe(0);
-    expect(slopeAt(line, 0)?.percent).toBeCloseTo(50, 9);
-    expect(slopeAt(line, 20.001)?.degrees).toBeGreaterThan(89.9);
-  });
-
-  it("slope is null outside the line or for fewer than 2 points", () => {
-    expect(slopeAt(line, -1)).toBeNull();
-    expect(slopeAt(line, 100)).toBeNull();
-    expect(slopeAt([p(0, 0)], 0)).toBeNull();
-  });
-
-  it("nearestOnLine clamps s into the line and returns the height there", () => {
-    expect(nearestOnLine(line, 5)).toEqual({ s: 5, z: 2.5 });
-    expect(nearestOnLine(line, -50)).toEqual({ s: 0, z: 0 });
-    expect(nearestOnLine(line, 99)).toEqual({ s: 20.001, z: 15 });
-    expect(nearestOnLine([], 1)).toBeNull();
   });
 });
 

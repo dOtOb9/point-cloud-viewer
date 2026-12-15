@@ -79,11 +79,11 @@ export function findRemovedCommentsNearLiterals(baseText, headText, fileName) {
   return [...foundByCodeLine.values()];
 }
 
-export function repositoryRoot() {
+function repositoryRoot() {
   return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 }
 
-export function changedCheckedFiles(root, base, pathspecs) {
+function changedCheckedFiles(root, base, pathspecs) {
   const output = execFileSync("git", ["diff", "--name-only", base, "--", ...pathspecs], { encoding: "utf8" });
   return output.split("\n").filter((path) => path && isCheckedFile(path) && existsSync(join(root, path)));
 }

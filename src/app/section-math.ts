@@ -92,33 +92,6 @@ export function interpolateZ(line: ProfileLine, s: number): number | null {
   return a.z + t * (b.z - a.z);
 }
 
-export interface Slope {
-  readonly degrees: number;
-  readonly percent: number;
-}
-
-export function slopeAt(line: ProfileLine, s: number): Slope | null {
-  const i = segmentIndexAt(line, s);
-  if (i === null) return null;
-  const a = line[i];
-  const b = line[i + 1];
-  const dz = b.z - a.z;
-  const ds = b.s - a.s;
-  return { degrees: (Math.atan2(dz, ds) * 180) / Math.PI, percent: (dz / ds) * 100 };
-}
-
-export interface LineHit {
-  readonly s: number;
-  readonly z: number;
-}
-
-export function nearestOnLine(line: ProfileLine, s: number): LineHit | null {
-  if (line.length < 2) return null;
-  const clamped = Math.min(line[line.length - 1].s, Math.max(line[0].s, s));
-  const z = interpolateZ(line, clamped);
-  return z === null ? null : { s: clamped, z };
-}
-
 export function traceToFunction(trace: readonly ProfilePoint[]): ProfilePoint[] {
   const valid = trace.filter((p) => Number.isFinite(p.s) && Number.isFinite(p.z));
   const indexed = valid.map((p, order) => ({ p, order }));

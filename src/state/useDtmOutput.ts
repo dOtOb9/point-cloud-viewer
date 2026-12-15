@@ -22,10 +22,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function getDtmOutput(): DtmOutputSetting {
-  return read();
-}
-
 export function useDtmOutput(): [DtmOutputSetting, (setting: DtmOutputSetting) => void] {
   const setting = useSyncExternalStore(subscribe, read, () => DEFAULT_DTM_OUTPUT);
   return [setting, setDtmOutput];

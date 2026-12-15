@@ -1,5 +1,4 @@
 import type { OrientedBoxFilter } from "../datasource/tools";
-import { transformPoint, type Mat4 } from "../renderer/mat4";
 import { INTERNATIONAL_FOOT_IN_METERS, type DisplayUnit } from "./units";
 
 export type Vec3 = readonly [number, number, number];
@@ -12,12 +11,6 @@ export function displayLengthToFile(value: number, toMeter: number | null, displ
 
 export function pixelToNdc(x: number, y: number, width: number, height: number): [number, number] {
   return [(x / width) * 2 - 1, 1 - (y / height) * 2];
-}
-
-export function projectToNdc(viewProj: Mat4, p: Vec3): [number, number] | null {
-  const c = transformPoint(viewProj, p);
-  if (!(c[3] > 0)) return null;
-  return [c[0] / c[3], c[1] / c[3]];
 }
 
 function sub(a: Vec3, b: Vec3): [number, number, number] {

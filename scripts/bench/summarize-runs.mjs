@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseSamples, summarizeSamples } from "./summarize-samples.mjs";
 import { fileURLToPath } from "node:url";
 
-export const FIELDS = [
+const FIELDS = [
   "t_addLayer_s", "t_first_node_read_s", "first_node_read_ms", "t_first_node_loaded_s", "first_node_handle_ms",
   "t_first_draw_s", "t_settled_s", "settled_points", "wall_since_select_s", "peak_private_mib",
 ];

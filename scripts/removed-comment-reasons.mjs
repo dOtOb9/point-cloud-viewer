@@ -13,7 +13,7 @@ const USAGE = `usage: node scripts/removed-comment-reasons.mjs <base-ref> [--hea
 --docs: lines of the design documents (docs/book, TaskSheets/ADR-*.md, ARCHITECTURE.md, CLAUDE.md, AGENTS.md) that send
 the reader to a comment in the code. Comments are being removed (CLAUDE.md), so such a line points at nothing.`;
 
-export const REASON_WORDS =
+const REASON_WORDS =
   /\b(because|so|so that|so the|so it|to keep|in order to|why|otherwise|never|must|avoid|instead of|rather than|not in|same as|same construction|twin|agree|measured|unverified|workaround)\b|ため|ので|ように|避け|未検証|実測|回避|理由|しないと|でないと|と同じ|に合わせ|揃え/i;
 
 const HASH_COMMENTED = /\.(ya?ml|toml|ps1)$|(^|\/)\.gitattributes$/;
@@ -66,7 +66,7 @@ export function removedCommentsWithReasons(baseText, headText, fileName) {
   return commentsOf(baseText, fileName).filter(({ body }) => !stillThere.has(normalized(body)) && hasReasonWord(body));
 }
 
-export const DOCS_THAT_MAY_POINT_AT_COMMENTS = /^(docs\/book\/.*\.md|TaskSheets\/ADR-.*\.md|TaskSheets\/ARCHITECTURE\.md|CLAUDE\.md|AGENTS\.md)$/;
+const DOCS_THAT_MAY_POINT_AT_COMMENTS = /^(docs\/book\/.*\.md|TaskSheets\/ADR-.*\.md|TaskSheets\/ARCHITECTURE\.md|CLAUDE\.md|AGENTS\.md)$/;
 
 const MENTIONS_A_COMMENT = /コメント|comment/i;
 const NAMES_CODE = /\.(ts|tsx|js|mjs|cjs|rs|wgsl|ya?ml|toml|ps1)\b|冒頭|先頭|コード中|コードコメント|モジュール/;

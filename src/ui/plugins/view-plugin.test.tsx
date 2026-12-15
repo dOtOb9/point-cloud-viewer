@@ -6,8 +6,7 @@ import { attachViewRenderer, createViewContext, detachViewRenderer, syncViewWith
 import type { PluginHostCore, ShortcutKeyEvent } from "../../core/plugin-host";
 import { VIEW_PRESET_IDS as API_VIEW_PRESET_IDS } from "../../plugin-api";
 import { viewPlugin } from "../../plugins/view";
-import { VIEW_PRESET_LABELS as PLUGIN_VIEW_PRESET_LABELS } from "../../plugins/view/labels";
-import { VIEW_PRESET_IDS, VIEW_PRESET_LABELS } from "../../renderer/view-presets";
+import { VIEW_PRESET_IDS } from "../../renderer/view-presets";
 import type { ViewerLayer } from "../../state/layers";
 import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
@@ -370,9 +369,8 @@ describe("pcv.view: the projection survives the renderer being made again (F11)"
 });
 
 describe("pcv.view names the same viewpoints as the renderer", () => {
-  it("the plugin API's viewpoints and the plugin's labels are the renderer's", () => {
+  it("the plugin API's viewpoints are the renderer's", () => {
     expect(API_VIEW_PRESET_IDS).toEqual(VIEW_PRESET_IDS);
-    expect(PLUGIN_VIEW_PRESET_LABELS).toEqual(VIEW_PRESET_LABELS);
   });
 });
 

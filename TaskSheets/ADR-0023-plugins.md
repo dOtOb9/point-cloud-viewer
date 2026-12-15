@@ -165,7 +165,7 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
   今の値はビューの文脈（`src/app/view.ts` の `ViewContext.pointCloud`、`syncViewWithLayers` がレイヤーの一覧から作る）にある。レイヤーの一覧を移すときにレイヤーの文脈へ分ける
 - **`view`: `{ get(): ViewState; subscribe(listener); fitAll(); showPreset(id); setProjection(mode) }`**（`ViewState` は `projection`・`preset`・`rendererHasLayers`）: 上の「形」の `ViewApi` のうち、視点（全体・決まった視点・投影）と、その読み取りだけ。ピック・2D の重ね描き・表示の範囲は、使うプラグイン（計測・TP-2）を移すときに足す。
   `preset` はレンダラの stats の `viewPreset`（`matchViewPreset` で今の向きから求めた値）、`rendererHasLayers` は stats の `layerCount > 0`（ステータスバーの視点の文を出す条件。TP-1 と同じ）。
-  `ProjectionMode`・`ViewPresetId`・`VIEW_PRESET_IDS` は `src/plugin-api` に置いた（`src/plugin-api` は `src/renderer` を import しないため）。レンダラの型と同じであることは、ホストの配線の型検査（`ViewState` へ渡す向きと `showPreset` の向きの両方）と、`src/ui/plugins/view-plugin.test.tsx` の "the plugin API's viewpoints and the plugin's labels are the renderer's" で確かめる
+  `ProjectionMode`・`ViewPresetId`・`VIEW_PRESET_IDS` は `src/plugin-api` に置いた（`src/plugin-api` は `src/renderer` を import しないため）。レンダラの型と同じであることは、ホストの配線の型検査（`ViewState` へ渡す向きと `showPreset` の向きの両方）と、`src/ui/plugins/view-plugin.test.tsx` の "the plugin API's viewpoints are the renderer's" で確かめる
 - **投影の正本はビューの文脈**: 選んだ投影は、プラグインの Model ではなく、ビューアごとのビューの文脈（`ViewContext.state`）に置く。レンダラを作り直したとき（`attachViewRenderer`）に、選んでいた投影を新しいレンダラに渡すため（F11）。`pcv.view` の Model は `view.subscribe` でその値を写す。
   採らなかった案は2つある。
   (1) プラグインの Model だけに正本を置き、ホストは何も覚えない案: レンダラの付け外しはプラグインの外（`src/state/useRendererLifecycle.ts`）で起きるので、新しいレンダラに投影を渡すには、ホストがプラグインに「レンダラを付けた」ことを知らせる口が別に要る（今の口には無い）。

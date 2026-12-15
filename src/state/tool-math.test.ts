@@ -1,43 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { lookAt, multiply, perspective } from "../renderer/mat4";
 import { OrbitCamera } from "../renderer/orbit-camera";
 import { horizontalBasis } from "../renderer/up-axis";
-import { displayLengthToFile, heightRange, pixelToNdc, projectToNdc, sectionBox, sectionYaw } from "./tool-math";
+import { displayLengthToFile, heightRange, pixelToNdc, sectionBox, sectionYaw } from "./tool-math";
 
 describe("pixelToNdc", () => {
   it("maps the canvas corners and the centre (y is flipped)", () => {
     expect(pixelToNdc(0, 0, 200, 100)).toEqual([-1, 1]);
     expect(pixelToNdc(200, 100, 200, 100)).toEqual([1, -1]);
     expect(pixelToNdc(100, 50, 200, 100)).toEqual([0, 0]);
-  });
-});
-
-describe("projectToNdc with real file coordinates", () => {
-  const target: [number, number, number] = [637905.5, 851209.9, 2733.9];
-  const eye: [number, number, number] = [target[0] + 3000, target[1] - 4000, target[2] + 3000];
-  const viewProj = multiply(perspective((60 * Math.PI) / 180, 2, 0.01, 1e7), lookAt(eye, target, [0, 0, 1]));
-
-  it("the look-at target lands in the middle of the screen", () => {
-    const ndc = projectToNdc(viewProj, target);
-    expect(ndc).not.toBeNull();
-    expect(ndc![0]).toBeCloseTo(0, 6);
-    expect(ndc![1]).toBeCloseTo(0, 6);
-  });
-
-  it("a point to the right of the target (camera right) has a positive x", () => {
-    const right: [number, number, number] = [target[0] + 40, target[1] + 30, target[2]];
-    const ndc = projectToNdc(viewProj, right);
-    expect(ndc![0]).toBeGreaterThan(0);
-    expect(ndc![1]).toBeCloseTo(0, 3);
-  });
-
-  it("a point above the target has a positive y", () => {
-    const ndc = projectToNdc(viewProj, [target[0], target[1], target[2] + 50]);
-    expect(ndc![1]).toBeGreaterThan(0);
-  });
-
-  it("a point behind the camera is null", () => {
-    expect(projectToNdc(viewProj, [eye[0] + 3000, eye[1] - 4000, eye[2] + 3000])).toBeNull();
   });
 });
 

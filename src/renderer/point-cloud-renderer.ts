@@ -462,10 +462,6 @@ export class PointCloudRenderer {
     this.projectionMode = mode;
   }
 
-  getProjectionMode(): ProjectionMode {
-    return this.projectionMode;
-  }
-
   setViewPreset(id: ViewPresetId): boolean {
     const bounds = this.visibleFitBounds();
     if (!bounds) return false;

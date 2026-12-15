@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-export const MIN_RUNS = 3;
+const MIN_RUNS = 3;
 
 export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
