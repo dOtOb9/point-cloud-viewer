@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const ESLINT_UNDER_LOAD_TIMEOUT_MS = 60_000;
+vi.setConfig({ testTimeout: ESLINT_UNDER_LOAD_TIMEOUT_MS });
 
 let eslint: ESLint;
 

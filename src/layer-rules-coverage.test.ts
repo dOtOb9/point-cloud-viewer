@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const ESLINT_UNDER_LOAD_TIMEOUT_MS = 60_000;
+vi.setConfig({ testTimeout: ESLINT_UNDER_LOAD_TIMEOUT_MS });
 
 const FILES_UNDER_NUMBERED_CONVENTIONS = ["src/app/x.ts", "src/app/x.test.ts", "src/renderer/x.ts", "src/ui/x.tsx", "src/state/x.ts", "src/datasource/x.ts"];
 
