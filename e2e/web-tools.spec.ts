@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { buildSyntheticLas } from "../scripts/make-test-las";
 
 const SOURCE_POINT_COUNT = 2000;
@@ -76,6 +76,16 @@ async function clickCanvasAt(page: Page, fractions: Array<[number, number]>): Pr
   for (const [x, y] of fractions) await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
 }
 
+async function clickUntilAPointIsPicked(page: Page, at: [number, number], picked: Locator): Promise<void> {
+  const nothingPicked = page.getByTestId("layer-tool-hud").getByText("点がありません");
+  await expect(async () => {
+    await expect(nothingPicked).toHaveCount(0);
+    await clickCanvasAt(page, [at]);
+    await expect(picked.or(nothingPicked)).toBeVisible();
+    expect(await picked.isVisible()).toBe(true);
+  }).toPass({ timeout: TOOL_TIMEOUT_MS });
+}
+
 test("間引くと、点が減った新しいレイヤーができる", async ({ page }) => {
   await thin(page, "5");
   await expectFewerPointsThanTheSource(page);
@@ -129,10 +139,8 @@ test("ラスタ化のウィンドウで書き出すと、GeoTIFF をダウンロ
 
 test("断面を作ると、板の中の点の新しいレイヤーと、断面線の入った断面のパネルができる", async ({ page }) => {
   await page.getByTestId("section-button").click();
-  await clickCanvasAt(page, [
-    [0.42, 0.5],
-    [0.58, 0.5],
-  ]);
+  await clickUntilAPointIsPicked(page, [0.42, 0.5], page.getByTestId("layer-tool-overlay").locator("circle"));
+  await clickUntilAPointIsPicked(page, [0.58, 0.5], page.getByTestId("section-confirm"));
   await page.getByTestId("section-thickness").fill("5");
   await page.getByTestId("section-confirm").click();
   await expectNewSelectedLayer(page, "断面 - ", 2);

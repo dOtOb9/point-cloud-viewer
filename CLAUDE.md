@@ -96,6 +96,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `thin-size`・`thin-confirm`・`filter-radius`・`filter-min-neighbors`・`filter-confirm`・`section-thickness`・`section-confirm`・`dtm-confirm` | `src/ui/tools/` の各ダイアログ | ツールの入力欄と実行のボタン |
 | `raster-canvas`・`raster-preview-error`・`raster-export`・`raster-download-link` | `src/ui/tools/RasterWindow.tsx` | ラスタ化のプレビュー・そのエラー・書き出し・GeoTIFF のリンク |
 | `dtm-info` | `src/ui/layers/DtmInfoSection.tsx` | DTM の結果の欄 |
+| `layer-tool-hud`・`layer-tool-overlay` | `src/ui/tools/LayerToolOverlay.tsx` | 断面の線を引いている間の案内（「点がありません」）と、取れた点の丸 |
 | `section-panel`・`section-export-csv` | `src/ui/section/SectionPanel.tsx` | 断面のパネルと、断面線ができると出る CSV のボタン |
 
 ## 守ること
