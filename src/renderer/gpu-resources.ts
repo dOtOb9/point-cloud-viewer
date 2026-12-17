@@ -8,7 +8,7 @@ import { horizontalBasis, type Vec3 } from "./up-axis";
 import { EdlPass } from "./edl";
 import { DepthWindowReader } from "./depth-pick";
 import { nodeFadeFactor } from "./animation";
-import { ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
+import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
 import type { PointShape } from "./device-profile";
 import {
   decideDeviceRecovery,
@@ -54,7 +54,9 @@ const COLOR_SETTINGS_UNIFORM_BYTES = COLOR_SETTINGS_UNIFORM_FLOATS * 4;
 const ELEVATION_INTENSITY_RAMP_WGSL_FN = "elevationOrIntensityRampColor";
 const ELEVATION_INTENSITY_RAMP_WGSL_SRC = rampToWgslFunction(ELEVATION_INTENSITY_RAMP_WGSL_FN, ELEVATION_INTENSITY_RAMP);
 
-const SHADER_SRC = ELEVATION_INTENSITY_RAMP_WGSL_SRC + "\n" + pointsWgsl;
+const CLASSIFICATION_COLOR_WGSL_SRC = classificationColorsToWgslFunction("classificationColor");
+
+const SHADER_SRC = [ELEVATION_INTENSITY_RAMP_WGSL_SRC, CLASSIFICATION_COLOR_WGSL_SRC, pointsWgsl].join("\n");
 
 export interface DrawFrameOptions {
   backgroundMode: BackgroundMode;

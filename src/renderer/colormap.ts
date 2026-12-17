@@ -78,27 +78,29 @@ export function intensityToColor(intensity: number, range: ValueRange): RGB {
   return sampleRamp(ELEVATION_INTENSITY_RAMP, normalizeValue(intensity, range));
 }
 
+function wgslFloat(n: number): string {
+  const s = Number(n.toFixed(6)).toString();
+  return s.includes(".") || s.includes("e") ? s : `${s}.0`;
+}
+
+function wgslColor(c: RGB): string {
+  return `vec3<f32>(${wgslFloat(c[0])}, ${wgslFloat(c[1])}, ${wgslFloat(c[2])})`;
+}
+
 export function rampToWgslFunction(fnName: string, stops: readonly RampStop[]): string {
   if (stops.length < 2) {
     throw new Error("rampToWgslFunction: stops must have at least 2 entries");
   }
 
-  const fmt = (n: number): string => {
-    const rounded = Number(n.toFixed(6));
-    const s = rounded.toString();
-    return s.includes(".") || s.includes("e") ? s : `${s}.0`;
-  };
-  const colorLiteral = (c: RGB): string => `vec3<f32>(${fmt(c[0])}, ${fmt(c[1])}, ${fmt(c[2])})`;
-
   const lines: string[] = [`fn ${fnName}(t: f32) -> vec3<f32> {`];
   stops.forEach((stop, i) => {
-    lines.push(`  let c${i} = ${colorLiteral(stop.color)};`);
+    lines.push(`  let c${i} = ${wgslColor(stop.color)};`);
   });
   lines.push(`  let tc = clamp(t, 0.0, 1.0);`);
   for (let i = 0; i < stops.length - 1; i++) {
     const a = stops[i];
     const b = stops[i + 1];
-    lines.push(`  if (tc < ${fmt(b.t)}) { return mix(c${i}, c${i + 1}, (tc - ${fmt(a.t)}) / ${fmt(b.t - a.t)}); }`);
+    lines.push(`  if (tc < ${wgslFloat(b.t)}) { return mix(c${i}, c${i + 1}, (tc - ${wgslFloat(a.t)}) / ${wgslFloat(b.t - a.t)}); }`);
   }
   lines.push(`  return c${stops.length - 1};`);
   lines.push(`}`);
@@ -153,4 +155,16 @@ export const UNKNOWN_CLASSIFICATION_COLOR: RGB = [0.0, 0.9, 0.9];
 
 export function classificationToColor(code: number): RGB {
   return ASPRS_CLASSIFICATION_COLORS.get(code) ?? UNKNOWN_CLASSIFICATION_COLOR;
+}
+
+export function classificationColorsToWgslFunction(fnName: string): string {
+  const cases = [...ASPRS_CLASSIFICATION_COLORS].map(([code, color]) => `    case ${code}u: { return ${wgslColor(color)}; }`);
+  return [
+    `fn ${fnName}(code: u32) -> vec3<f32> {`,
+    "  switch code {",
+    ...cases,
+    `    default: { return ${wgslColor(UNKNOWN_CLASSIFICATION_COLOR)}; }`,
+    "  }",
+    "}",
+  ].join("\n");
 }

@@ -44,7 +44,7 @@ export function mutationsOfLine(line) {
 
 const BRANCH_KEYWORD = /(^|[^\w$])(if|while|switch|case)\b/;
 const COMPARISON = /\s(===|!==|==|!=|<=|>=|<|>)\s/;
-const LOGICAL = /&&|\|\|/;
+const LOGICAL = /&&|\|\||\?\?/;
 const TERNARY = /\s\?\s[^:]*\s:\s/;
 
 export function looksLikeDecision(line) {

@@ -34,31 +34,6 @@ struct VertexOut {
   @location(2) @interpolate(flat) fade: f32,
 };
 
-fn classificationColor(code: u32) -> vec3<f32> {
-  switch code {
-    case 0u:  { return vec3<f32>(0.6, 0.6, 0.6); }
-    case 1u:  { return vec3<f32>(0.78, 0.78, 0.78); }
-    case 2u:  { return vec3<f32>(0.55, 0.4, 0.22); }
-    case 3u:  { return vec3<f32>(0.62, 0.82, 0.35); }
-    case 4u:  { return vec3<f32>(0.32, 0.66, 0.28); }
-    case 5u:  { return vec3<f32>(0.1, 0.42, 0.16); }
-    case 6u:  { return vec3<f32>(0.85, 0.32, 0.22); }
-    case 7u:  { return vec3<f32>(1.0, 0.0, 1.0); }
-    case 8u:  { return vec3<f32>(0.5, 0.5, 0.5); }
-    case 9u:  { return vec3<f32>(0.15, 0.4, 0.85); }
-    case 10u: { return vec3<f32>(0.4, 0.4, 0.45); }
-    case 11u: { return vec3<f32>(0.25, 0.25, 0.28); }
-    case 12u: { return vec3<f32>(0.58, 0.58, 0.58); }
-    case 13u: { return vec3<f32>(0.8, 0.6, 0.1); }
-    case 14u: { return vec3<f32>(0.9, 0.72, 0.2); }
-    case 15u: { return vec3<f32>(0.7, 0.42, 0.12); }
-    case 16u: { return vec3<f32>(0.82, 0.55, 0.32); }
-    case 17u: { return vec3<f32>(0.62, 0.32, 0.7); }
-    case 18u: { return vec3<f32>(1.0, 0.15, 0.15); }
-    default:  { return vec3<f32>(0.0, 0.9, 0.9); }
-  }
-}
-
 fn colorForVertex(in: VertexIn) -> vec4<f32> {
   let mode = i32(round(cs.mode));
   let intensityRaw = in.packed & 0xffffu;

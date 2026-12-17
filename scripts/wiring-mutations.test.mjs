@@ -31,6 +31,7 @@ describe("wiring-mutations marks the survivors that hold a decision (PF-1c audit
     "      if (run.phase !== \"switching\" || run.copcLayerId === null) continue;",
     "    const camera = afterConversion === \"openKeepingCamera\" ? \"keep\" : \"fitNodes\";",
     "    while (queue.length > 0) step(queue.shift());",
+    "    const target = chosen ?? fallback;",
   ];
   const wiring = [
     "      samplePreviewSwitch(preview, rendererRef.current);",

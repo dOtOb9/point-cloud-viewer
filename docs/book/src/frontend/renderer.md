@@ -142,8 +142,8 @@ NaN が出て画面が真っ黒・地面しか見えない、という不具合�
 RGB・標高・強度・分類の4モードを切り替えます。標高と強度は同じランプ
 （青→緑→黄→赤、CloudCompare の既定に合わせたもの）を使い、分類は ASPRS
 標準の分類コード表に沿って配色されています。TypeScript 側のランプ定義から
-WGSL のコードを生成する `rampToWgslFunction()` があり、色の制御点を TS 側
-1箇所だけに持つことで、GPU 側のシェーダと食い違う事故を防いでいます。
+WGSL のコードを生成する `rampToWgslFunction()` と、分類の色の表から生成する
+`classificationColorsToWgslFunction()` があり、色を TS 側1箇所だけに持つことで、GPU 側のシェーダと食い違う事故を防いでいます。
 
 標高の正規化レンジは、octree のノードの立方体の範囲ではなく、LAS ヘッダーの
 実データ範囲（`CloudInfo.min`/`max`）から取ります（[`scene-bounds.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/scene-bounds.ts)）。

@@ -223,3 +223,21 @@ fn grid_never_has_more_cells_than_requested() {
         }
     }
 }
+
+#[test]
+fn section_axes_match_section_axes_of_section_3d_ts() {
+    let axes = SectionAxes::new(&SectionLine {
+        a: [10.0, 20.0, 5.0],
+        b: [40.0, 60.0, 25.0],
+        up: [0.0, 0.0, 2.0],
+    })
+    .unwrap();
+    for (actual, expected) in axes.along.iter().zip([0.6, 0.8, 0.0]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    assert_eq!(axes.up, [0.0, 0.0, 1.0]);
+
+    let (s, z) = axes.project([17.2, 29.6, 7.0]);
+    assert!((s - 12.0).abs() < 1e-6, "{s}");
+    assert!((z - 7.0).abs() < 1e-6, "{z}");
+}
