@@ -6,6 +6,9 @@ import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
 import { openFiles, type OpenFilesContext } from "./open-files";
 import { fakeCloudLayer, layersWithFakeRenderer } from "./fake-layers";
+import { createDisplayContext } from "./display-settings";
+import { receiveFrameStats } from "./frame-stats";
+import { createViewContext } from "./view";
 import { createPreviewProgram, previewViewerLayer, removeLayerOrPreview, samplePreviewSwitch, type PreviewLayerContext } from "./preview-layer-effects";
 
 vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
@@ -224,6 +227,36 @@ describe("the preview layer on the real renderer (PF-1c AC-3)", () => {
     runFrames(h.renderer, 30);
     expect(cameraOf(h.renderer)).toEqual(settled);
     expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "ready" });
+  });
+
+  it("switches from the preview to the COPC through the frame stats the viewer receives (F19)", async () => {
+    const h = makeHarness();
+    const display = createDisplayContext(
+      { isMobile: false, renderScale: 1, pointShape: "square", edlEnabled: false, glassEnabled: false, pointBudgetMax: 5_000_000, pointBudgetStart: 5_000_000 },
+      false,
+      () => h.renderer,
+    );
+    const viewContext = createViewContext();
+    h.renderer.onStatsUpdate((stats) => receiveFrameStats({ display, viewContext, preview: h.ctx.preview, getRenderer: () => h.renderer }, stats));
+    const opening = openFiles(h.ctx, ["C:/data/beer.laz"]);
+    await flushMicrotasks();
+    h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
+    runFrames(h.renderer, 10);
+    await flushMicrotasks();
+    h.finish({ kind: "ready", path: "C:/tmp/beer.copc.laz", conversion: null });
+    await opening;
+    expect(h.layers.map((l) => l.id)).toEqual(["preview-4", "layer-1"]);
+
+    for (let i = 0; i < 6 && h.layers.length > 1; i++) {
+      runFrames(h.renderer, 5);
+      await flushMicrotasks();
+    }
+
+    expect(h.layers.map((l) => l.id)).toEqual(["layer-1"]);
+    expect(h.discard).toHaveBeenCalledTimes(1);
+    runFrames(h.renderer, 5);
+    expect(display.stats.get()?.layerCount).toBe(1);
+    expect(viewContext.state.get().rendererHasLayers).toBe(true);
   });
 
   it("fits the COPC as before when no preview came (PF-1c AC-6)", async () => {

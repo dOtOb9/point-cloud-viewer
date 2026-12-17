@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { receiveStats } from "../app/display-settings";
 import { addOpenedLayer } from "../app/open-files";
-import { samplePreviewSwitch } from "../app/preview-layer-effects";
 import { followSelectedLayer } from "../app/section-view";
-import { createViewContext, syncViewWithLayers, syncViewWithStats } from "../app/view";
+import { createViewContext, syncViewWithLayers } from "../app/view";
+import { receiveFrameStats } from "../app/frame-stats";
 import { isTauriEnvironment } from "../datasource/environment";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
@@ -49,11 +48,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     pointShape: deviceDefaults.pointShape,
   });
   const onStats = useCallback(
-    (stats: RenderStats) => {
-      receiveStats(display, stats);
-      syncViewWithStats(viewContext, stats);
-      samplePreviewSwitch(preview, rendererRef.current);
-    },
+    (stats: RenderStats) => receiveFrameStats({ display, viewContext, preview, getRenderer: () => rendererRef.current }, stats),
     [display, viewContext, preview],
   );
   useRendererLifecycle(
