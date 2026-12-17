@@ -110,15 +110,15 @@ export function SettingsModal({ open, onClose, theme, update, viewer }: Props) {
       </Dialog>
 
       <ThemeDialog {...pageProps("theme")} theme={theme} />
-      <AnimationDialog {...pageProps("animation")} viewer={viewer} />
-      <BackgroundDialog {...pageProps("background")} viewer={viewer} />
-      <PointBudgetDialog {...pageProps("pointBudget")} viewer={viewer} />
-      <RenderScaleDialog {...pageProps("renderScale")} viewer={viewer} />
+      <AnimationDialog {...pageProps("animation")} display={viewer.display} />
+      <BackgroundDialog {...pageProps("background")} display={viewer.display} />
+      <PointBudgetDialog {...pageProps("pointBudget")} display={viewer.display} />
+      <RenderScaleDialog {...pageProps("renderScale")} display={viewer.display} />
       <UpdateDialog {...pageProps("update")} update={update} />
       {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} viewer={viewer} />}
       {pages.includes("storage") && <StorageDialog {...pageProps("storage")} viewer={viewer} />}
-      <LoadPriorityDialog {...pageProps("loadPriority")} viewer={viewer} />
-      <EdlDialog {...pageProps("edl")} viewer={viewer} />
+      <LoadPriorityDialog {...pageProps("loadPriority")} display={viewer.display} />
+      <EdlDialog {...pageProps("edl")} display={viewer.display} />
       <UnitDialog {...pageProps("unit")} />
       <DtmOutputDialog {...pageProps("dtmOutput")} />
     </>

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { createDisplayContext, setAutoPointBudgetEnabled, type DisplayRenderer } from "../../app/display-settings";
 import { BackgroundDialog } from "./pages/BackgroundDialog";
 import { EdlDialog } from "./pages/EdlDialog";
 import { LoadPriorityDialog } from "./pages/LoadPriorityDialog";
@@ -13,7 +13,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakeViewer() {
+function displayWithFakeRenderer() {
   const setters = {
     setBackgroundMode: vi.fn(),
     setGridEnabled: vi.fn(),
@@ -22,18 +22,11 @@ function fakeViewer() {
     setCenterPriorityStrength: vi.fn(),
     setMinCenterPriorityWeight: vi.fn(),
     setEdlEnabled: vi.fn(),
-  };
-  const viewer = {
-    backgroundMode: "solid-dark",
-    gridEnabled: false,
-    pointBudget: 1_000_000,
-    autoPointBudgetEnabled: false,
-    centerPriorityStrength: 4,
-    minCenterPriorityWeight: 0.2,
-    edlEnabled: true,
-    ...setters,
-  } as unknown as CopcViewerState;
-  return { viewer, setters };
+    setAnimationEnabled: vi.fn(),
+    setRenderScale: vi.fn(),
+  } satisfies DisplayRenderer;
+  const defaults = { isMobile: false, renderScale: 1, pointShape: "round", edlEnabled: true, glassEnabled: true, pointBudgetMax: 1_000_000, pointBudgetStart: 1_000_000 } as const;
+  return { display: createDisplayContext(defaults, true, () => setters), setters };
 }
 
 function mount(node: React.ReactNode) {
@@ -51,36 +44,33 @@ function unmount(m: { root: ReturnType<typeof createRoot>; container: HTMLElemen
 
 describe("settings pages", () => {
   it("背景: ラジオで3つから選べ、グリッドのチェックでsetterが呼ばれる", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<BackgroundDialog viewer={viewer} open onBack={() => {}} onClose={() => {}} />);
+    const { display, setters } = displayWithFakeRenderer();
+    const m = mount(<BackgroundDialog display={display} open onBack={() => {}} onClose={() => {}} />);
     const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="background-mode"]'));
     expect(radios.map((r) => r.value)).toEqual(["solid-dark", "solid-light", "sky"]);
     expect(radios[0].checked).toBe(true);
     act(() => radios[2].click());
     expect(setters.setBackgroundMode).toHaveBeenCalledWith("sky");
     act(() => document.querySelector<HTMLInputElement>('input[name="grid-enabled"]')?.click());
-    expect(setters.setGridEnabled).toHaveBeenCalledWith(true);
+    expect(setters.setGridEnabled).toHaveBeenCalledWith(false);
     unmount(m);
   });
 
   it("点予算: 自動調整のチェックでsetterが呼ばれる。自動中は手動の値を変えられない", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<PointBudgetDialog viewer={viewer} open onBack={() => {}} onClose={() => {}} />);
+    const { display, setters } = displayWithFakeRenderer();
+    setAutoPointBudgetEnabled(display, false);
+    const m = mount(<PointBudgetDialog display={display} open onBack={() => {}} onClose={() => {}} />);
     const input = document.querySelector<HTMLInputElement>('input[name="point-budget"]');
     expect(input?.disabled).toBe(false);
     act(() => document.querySelector<HTMLInputElement>('input[name="auto-point-budget"]')?.click());
-    expect(setters.setAutoPointBudgetEnabled).toHaveBeenCalledWith(true);
+    expect(setters.setAutoPointBudgetEnabled).toHaveBeenLastCalledWith(true);
+    expect(input?.disabled).toBe(true);
     unmount(m);
-
-    const auto = { ...viewer, autoPointBudgetEnabled: true } as CopcViewerState;
-    const m2 = mount(<PointBudgetDialog viewer={auto} open onBack={() => {}} onClose={() => {}} />);
-    expect(document.querySelector<HTMLInputElement>('input[name="point-budget"]')?.disabled).toBe(true);
-    unmount(m2);
   });
 
   it("読み込み優先(設定ページ): スライダーを動かすとsetterが数値で呼ばれる", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<LoadPriorityDialog viewer={viewer} open onBack={() => {}} onClose={() => {}} />);
+    const { display, setters } = displayWithFakeRenderer();
+    const m = mount(<LoadPriorityDialog display={display} open onBack={() => {}} onClose={() => {}} />);
     const [strength, minWeight] = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="range"]'));
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     act(() => {
@@ -97,8 +87,8 @@ describe("settings pages", () => {
   });
 
   it("陰影(EDL): チェックでsetEdlEnabledが呼ばれる", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<EdlDialog viewer={viewer} open onBack={() => {}} onClose={() => {}} />);
+    const { display, setters } = displayWithFakeRenderer();
+    const m = mount(<EdlDialog display={display} open onBack={() => {}} onClose={() => {}} />);
     const box = document.querySelector<HTMLInputElement>('input[name="edl-enabled"]');
     expect(box?.checked).toBe(true);
     act(() => box?.click());
@@ -107,10 +97,10 @@ describe("settings pages", () => {
   });
 
   it("フッター: 戻るだけが灰色(tertiary)で置かれ、閉じるは無い", () => {
-    const { viewer } = fakeViewer();
+    const { display } = displayWithFakeRenderer();
     const onBack = vi.fn();
     const onClose = vi.fn();
-    const m = mount(<BackgroundDialog viewer={viewer} open onBack={onBack} onClose={onClose} />);
+    const m = mount(<BackgroundDialog display={display} open onBack={onBack} onClose={onClose} />);
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("button"));
     const back = buttons.find((b) => b.textContent === "戻る");
     expect(back?.className).toContain("bg-tertiary");

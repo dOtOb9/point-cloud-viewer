@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { receiveStats } from "../app/display-settings";
 import { addOpenedLayer } from "../app/open-files";
 import { removeLayerOrPreview, samplePreviewSwitch } from "../app/preview-layer-effects";
 import { followSelectedLayer } from "../app/section-view";
 import { createViewContext, syncViewWithLayers, syncViewWithStats } from "../app/view";
 import { isTauriEnvironment } from "../datasource/environment";
 import type { DataSource } from "../datasource/DataSource";
-import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
-import { useDisplaySettings } from "./useDisplaySettings";
+import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
+import { useDisplayContext } from "./useDisplayContext";
 import { setLayerDtmInList, setLayerSectionLineHistoryInList, setLayerSectionLineInList } from "./layers";
 import { useErrorLog } from "./useErrorLog";
 import { useFileOpen } from "./useFileOpen";
@@ -32,7 +33,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
   const [viewContext] = useState(createViewContext);
 
   const errorLog = useErrorLog();
-  const display = useDisplaySettings(rendererRef);
+  const { display, deviceDefaults } = useDisplayContext({ rendererRef });
   const layers = useLayers({ rendererRef, sourceRef, setStatus, reportError: errorLog.reportError });
   const preview = usePreviewProgram({
     rendererRef,
@@ -40,22 +41,21 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     addLayerToList: layers.addLayerToList,
     removeLayer: layers.removeLayer,
     reportError: errorLog.reportError,
-    pointShape: display.deviceProfileDefaults.pointShape,
+    pointShape: deviceDefaults.pointShape,
   });
-  const displayOnStats = display.onStats;
   const onStats = useCallback(
-    (stats: Parameters<typeof displayOnStats>[0]) => {
-      displayOnStats(stats);
+    (stats: RenderStats) => {
+      receiveStats(display, stats);
+      syncViewWithStats(viewContext, stats);
       samplePreviewSwitch(preview, rendererRef.current);
     },
-    [displayOnStats, preview],
+    [display, viewContext, preview],
   );
   useRendererLifecycle(
     { canvasRef, rendererRef, sourceRef, viewContext },
     { onStats, reportError: errorLog.reportError, setError: setInitError },
   );
   useEffect(() => syncViewWithLayers(viewContext, layers.layers), [viewContext, layers.layers]);
-  useEffect(() => syncViewWithStats(viewContext, display.stats), [viewContext, display.stats]);
   const opfs = useOpfsStorage(errorLog.reportError);
   const tempDirSetting = useTempDir();
   const fileOpen = useFileOpen({
@@ -66,8 +66,8 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     addLayerToList: layers.addLayerToList,
     nextLayerId: layers.nextLayerId,
     tempDir: tempDirSetting.tempDir,
-    isMobile: display.deviceProfileDefaults.isMobile,
-    pointShape: display.deviceProfileDefaults.pointShape,
+    isMobile: deviceDefaults.isMobile,
+    pointShape: deviceDefaults.pointShape,
     refreshOpfsStorageInfo: opfs.refreshOpfsStorageInfo,
     preview,
   });
@@ -100,7 +100,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     layersStateRef: layers.layersStateRef,
     extraSelectedIds: layers.extraSelectedIds,
     tempDir: tempDirSetting.tempDir,
-    isMobile: display.deviceProfileDefaults.isMobile,
+    isMobile: deviceDefaults.isMobile,
     addOpenedLayer: (path, name, section) => addOpenedLayer(fileOpen.fileOpenContext, path, name, null, section),
     setSectionLine: (layerId, line) => {
       const current = layers.layersStateRef.current;
@@ -154,17 +154,8 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     pickPoint,
     getViewSnapshot,
     addMeasurement: layers.addMeasurement,
-    pointBudget: display.pointBudget,
-    autoPointBudgetEnabled: display.autoPointBudgetEnabled,
-    stats: display.stats,
+    display,
     viewContext,
-    backgroundMode: display.backgroundMode,
-    gridEnabled: display.gridEnabled,
-    edlEnabled: display.edlEnabled,
-    animationEnabled: display.animationEnabled,
-    renderScale: display.renderScale,
-    centerPriorityStrength: display.centerPriorityStrength,
-    minCenterPriorityWeight: display.minCenterPriorityWeight,
     gpuErrors: errorLog.gpuErrors,
     errorHistory: errorLog.errorHistory,
     convertingFileName: fileOpen.convertingFileName,
@@ -181,15 +172,6 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     supportsCustomTempDir: tempDirSetting.supportsCustomTempDir,
     pickAndSetTempDir: tempDirSetting.pickAndSetTempDir,
     clearTempDir: tempDirSetting.clearTempDir,
-    setPointBudget: display.setPointBudget,
-    setAutoPointBudgetEnabled: display.setAutoPointBudgetEnabled,
-    setBackgroundMode: display.setBackgroundMode,
-    setGridEnabled: display.setGridEnabled,
-    setEdlEnabled: display.setEdlEnabled,
-    setAnimationEnabled: display.setAnimationEnabled,
-    setRenderScale: display.setRenderScale,
-    setCenterPriorityStrength: display.setCenterPriorityStrength,
-    setMinCenterPriorityWeight: display.setMinCenterPriorityWeight,
     dismissGpuError: errorLog.dismissGpuError,
   };
   return [canvasRef, state];

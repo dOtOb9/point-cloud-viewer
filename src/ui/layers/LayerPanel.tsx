@@ -43,7 +43,7 @@ export function LayerPanel({ viewer, open, onToggleOpen, glassEnabled }: Props) 
         <LayerInfoSection viewer={viewer} />
       </div>
       <LayerActions viewer={viewer} />
-      <LayerStatsDetails viewer={viewer} />
+      <LayerStatsDetails display={viewer.display} nodeCount={viewer.selectedLayer?.nodeCount ?? 0} />
     </section>
   );
 

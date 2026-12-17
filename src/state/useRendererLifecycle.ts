@@ -6,7 +6,7 @@ import type { DataSource } from "../datasource/DataSource";
 import { PointCloudRenderer, type RenderStats } from "../renderer/point-cloud-renderer";
 import { attachViewRenderer, detachViewRenderer, type ViewContext } from "../app/view";
 import { readStoredAnimationEnabled } from "./motion-setting";
-import { getLocalStorage } from "./useDisplaySettings";
+import { getLocalStorage } from "./setting-storage";
 import { formatStatsSummary } from "./stats-summary";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 

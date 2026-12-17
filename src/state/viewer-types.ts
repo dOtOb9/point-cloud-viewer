@@ -1,9 +1,9 @@
+import type { DisplayContext } from "../app/display-settings";
 import type { OpenFilesContext } from "../app/open-files";
 import type { PreviewProgram } from "../app/preview-layer-effects";
 import type { ViewContext } from "../app/view";
 import type { ConversionProgress } from "../datasource/conversion-dto";
 import type { ViewerStatus } from "./viewer-status";
-import type { DisplaySettings } from "./useDisplaySettings";
 import type { ErrorLog } from "./useErrorLog";
 import type { Layers } from "./useLayers";
 import type { OpfsStorage } from "./useOpfsStorage";
@@ -28,28 +28,6 @@ export type CopcViewerState = Pick<
   | "removeLayer"
   | "addMeasurement"
 > &
-  Pick<
-    DisplaySettings,
-    | "pointBudget"
-    | "autoPointBudgetEnabled"
-    | "stats"
-    | "backgroundMode"
-    | "gridEnabled"
-    | "edlEnabled"
-    | "animationEnabled"
-    | "renderScale"
-    | "centerPriorityStrength"
-    | "minCenterPriorityWeight"
-    | "setPointBudget"
-    | "setAutoPointBudgetEnabled"
-    | "setBackgroundMode"
-    | "setGridEnabled"
-    | "setEdlEnabled"
-    | "setAnimationEnabled"
-    | "setRenderScale"
-    | "setCenterPriorityStrength"
-    | "setMinCenterPriorityWeight"
-  > &
   Pick<ErrorLog, "gpuErrors" | "errorHistory" | "reportError" | "dismissGpuError"> &
   Pick<PointCloudTools, "toolProgress" | "toolContext"> &
   Pick<SectionViewHook, "sectionView" | "sectionContext"> &
@@ -62,6 +40,7 @@ export type CopcViewerState = Pick<
   > &
   Pick<TempDirSetting, "tempDir" | "supportsCustomTempDir" | "pickAndSetTempDir" | "clearTempDir"> & {
     status: ViewerStatus;
+    display: DisplayContext;
     viewContext: ViewContext;
     fileOpenContext: OpenFilesContext;
     preview: PreviewProgram;

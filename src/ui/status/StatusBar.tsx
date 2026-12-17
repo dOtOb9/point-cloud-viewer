@@ -1,4 +1,5 @@
 import type { CopcViewerState } from "../../state/useCopcViewer";
+import { useStore } from "../../state/useStore";
 import { formatCrsShort } from "../common/crs-format";
 import { glassSurfaceClass } from "../common/glass";
 import type { PluginHostCore } from "../../core/plugin-host";
@@ -21,7 +22,8 @@ export function StatusBar({
   onOpenToolProgress: () => void;
   pluginHost: PluginHostCore;
 }) {
-  const stats = viewer.stats;
+  const stats = useStore(viewer.display.stats);
+  const { pointBudget } = useStore(viewer.display.settings);
 
   let loadProgressLabel: string;
   if (viewer.status.kind === "converting" && viewer.conversionProgress?.phase === "reading") {
@@ -47,7 +49,7 @@ export function StatusBar({
         <span className="hidden md:inline">表示点数: </span>
         <span className="md:hidden">点 </span>
         {stats ? stats.drawnPoints.toLocaleString() : "―"} / <span className="hidden md:inline">予算: </span>
-        {viewer.pointBudget.toLocaleString()}
+        {pointBudget.toLocaleString()}
       </span>
       {stats?.idleBoosting ? (
         <span className="whitespace-nowrap" data-testid="idle-boost">

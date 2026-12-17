@@ -1,9 +1,11 @@
-import type { CopcViewerState } from "../../../state/useCopcViewer";
+import { setRenderScale, type DisplayContext } from "../../../app/display-settings";
+import { useStore } from "../../../state/useStore";
 import { SettingsPageDialog, type PageProps } from "../SettingsPageDialog";
 
 const RENDER_SCALE_CHOICES = [0.25, 0.5, 0.75, 1.0] as const;
 
-export function RenderScaleDialog({ viewer, ...page }: PageProps & { viewer: CopcViewerState }) {
+export function RenderScaleDialog({ display, ...page }: PageProps & { display: DisplayContext }) {
+  const settings = useStore(display.settings);
   return (
     <SettingsPageDialog {...page} title="描画の解像度">
       <div className="flex gap-2">
@@ -11,9 +13,9 @@ export function RenderScaleDialog({ viewer, ...page }: PageProps & { viewer: Cop
           <button
             key={scale}
             type="button"
-            onClick={() => viewer.setRenderScale(scale)}
+            onClick={() => setRenderScale(display, scale)}
             className={`rounded px-3 py-1.5 text-sm ${
-              viewer.renderScale === scale ? "bg-primary text-on-primary" : "border border-slate-300 dark:border-slate-600"
+              settings.renderScale === scale ? "bg-primary text-on-primary" : "border border-slate-300 dark:border-slate-600"
             }`}
           >
             {scale}

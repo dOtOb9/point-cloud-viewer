@@ -1,5 +1,6 @@
 import type { BackgroundMode } from "../../../renderer/sky";
-import type { CopcViewerState } from "../../../state/useCopcViewer";
+import { setBackgroundMode, setGridEnabled, type DisplayContext } from "../../../app/display-settings";
+import { useStore } from "../../../state/useStore";
 import { OptionRow } from "../../dialogs/OptionRow";
 import { SettingsPageDialog, type PageProps } from "../SettingsPageDialog";
 
@@ -9,7 +10,8 @@ const BACKGROUND_MODE_LABELS: Record<BackgroundMode, string> = {
   sky: "空",
 };
 
-export function BackgroundDialog({ viewer, ...page }: PageProps & { viewer: CopcViewerState }) {
+export function BackgroundDialog({ display, ...page }: PageProps & { display: DisplayContext }) {
+  const settings = useStore(display.settings);
   return (
     <SettingsPageDialog {...page} title="背景とグリッド">
       <fieldset className="flex flex-col gap-1">
@@ -20,8 +22,8 @@ export function BackgroundDialog({ viewer, ...page }: PageProps & { viewer: Copc
               type="radio"
               name="background-mode"
               value={mode}
-              checked={viewer.backgroundMode === mode}
-              onChange={() => viewer.setBackgroundMode(mode)}
+              checked={settings.backgroundMode === mode}
+              onChange={() => setBackgroundMode(display, mode)}
               className="h-5 w-5 accent-primary"
             />
             {BACKGROUND_MODE_LABELS[mode]}
@@ -32,8 +34,8 @@ export function BackgroundDialog({ viewer, ...page }: PageProps & { viewer: Copc
         <input
           type="checkbox"
           name="grid-enabled"
-          checked={viewer.gridEnabled}
-          onChange={(e) => viewer.setGridEnabled(e.target.checked)}
+          checked={settings.gridEnabled}
+          onChange={(e) => setGridEnabled(display, e.target.checked)}
           className="h-5 w-5 accent-primary"
         />
         グリッドを表示する

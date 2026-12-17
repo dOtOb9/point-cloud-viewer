@@ -1,15 +1,17 @@
-import type { CopcViewerState } from "../../../state/useCopcViewer";
+import { setAnimationEnabled, type DisplayContext } from "../../../app/display-settings";
+import { useStore } from "../../../state/useStore";
 import { SettingsPageDialog, type PageProps } from "../SettingsPageDialog";
 
-export function AnimationDialog({ viewer, ...page }: PageProps & { viewer: CopcViewerState }) {
+export function AnimationDialog({ display, ...page }: PageProps & { display: DisplayContext }) {
+  const settings = useStore(display.settings);
   return (
     <SettingsPageDialog {...page} title="アニメーション">
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           data-testid="animation-toggle"
-          checked={viewer.animationEnabled}
-          onChange={(e) => viewer.setAnimationEnabled(e.target.checked)}
+          checked={settings.animationEnabled}
+          onChange={(e) => setAnimationEnabled(display, e.target.checked)}
         />
         アニメーションを使う
       </label>
