@@ -358,7 +358,7 @@ describe("how the open flow ends a preview (PF-1c AC-1)", () => {
     await flushMicrotasks();
     h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
     h.options().onPreview?.(previewOf(4, 2, 5, h.discard));
-    expect([...(h.renderer["layers"].get("preview-4")?.hierarchyByKey.keys() ?? [])]).toContain("cell-4-0@g2");
+    expect([...(h.renderer["layers"].byId.get("preview-4")?.hierarchyByKey.keys() ?? [])]).toContain("cell-4-0@g2");
     h.finish({ kind: "cancelled" });
     await opening;
   });

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 const LIMIT = 800;
 
 const BASELINE: Record<string, number> = {
-  "src/renderer/point-cloud-renderer.ts": 831,
 };
 
 const RAW = import.meta.glob(["./**/*.{ts,tsx}", "!./wasm/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;

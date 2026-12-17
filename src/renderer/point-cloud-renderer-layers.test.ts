@@ -167,7 +167,7 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
     const eyeBefore = renderer["camera"].eye();
     const targetBefore = [...renderer["camera"].target];
     const focusedBefore = renderer["focusedLayerId"];
-    const otherHierarchy = renderer["layers"].get("b")?.hierarchy;
+    const otherHierarchy = renderer["layers"].byId.get("b")?.hierarchy;
 
     renderer.replaceLayerHierarchy("a", [cell("c0@g1", "c0"), cell("c0@g2", "c0", -3, 3)], [{ oldKey: "c0@g1", newKey: "c0@g2" }]);
     for (let i = 0; i < 5; i++) renderFrame(renderer);
@@ -176,9 +176,9 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
     expect(renderer["camera"].eye()).toEqual(eyeBefore);
     expect([...renderer["camera"].target]).toEqual(targetBefore);
     expect(renderer["focusedLayerId"]).toBe(focusedBefore);
-    expect(renderer["layers"].get("b")?.hierarchy).toBe(otherHierarchy);
-    expect(renderer["layers"].get("a")?.sceneBounds?.max).toEqual([3, 3, 3]);
-    expect([...(renderer["layers"].get("a")?.hierarchyByKey.keys() ?? [])].sort()).toEqual(["c0@g1", "c0@g2"]);
+    expect(renderer["layers"].byId.get("b")?.hierarchy).toBe(otherHierarchy);
+    expect(renderer["layers"].byId.get("a")?.sceneBounds?.max).toEqual([3, 3, 3]);
+    expect([...(renderer["layers"].byId.get("a")?.hierarchyByKey.keys() ?? [])].sort()).toEqual(["c0@g1", "c0@g2"]);
   });
 
   it("draws the old key until the new key is loaded, then draws only the new key with the old first-drawn time", async () => {
@@ -257,11 +257,11 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
   it("fits the ground grid to the replaced hierarchy", () => {
     const renderer = new PointCloudRenderer(fakeCanvas());
     addLayer(renderer, "a", [cell("c0")], new ControlledReader());
-    const cellSizeBefore = renderer["gridCellSize"];
+    const cellSizeBefore = renderer["gridPlacement"].gridCellSize;
 
     renderer.replaceLayerHierarchy("a", [cell("c0"), cell("c1", undefined, -500, 500)], []);
 
-    expect(renderer["gridCellSize"]).toBeGreaterThan(cellSizeBefore);
+    expect(renderer["gridPlacement"].gridCellSize).toBeGreaterThan(cellSizeBefore);
   });
 
   it("drops without throwing a result that arrives for a layer that was removed", () => {

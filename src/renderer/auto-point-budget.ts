@@ -1,0 +1,99 @@
+import { cameraPoseChanged, INITIAL_IDLE_BOOST_STATE, stepIdleBoost, type CameraPose, type IdleBoostState } from "./idle-boost";
+import {
+  DEFAULT_POINT_BUDGET_TUNING,
+  evaluatePointBudget,
+  updateRefreshIntervalEstimate,
+  type RefreshIntervalEstimate,
+} from "./point-budget";
+
+const MIN_BUDGET = 200_000;
+const FRAME_HISTORY = 20;
+const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
+const ADJUST_INTERVAL_MS = 500;
+
+export interface AutoPointBudget {
+  readonly budget: number;
+  readonly enabled: boolean;
+  readonly max: number;
+  readonly recentFrameDeltasMs: readonly number[];
+  readonly previousFrameTime: number | null;
+  readonly lastAdjustAt: number;
+  readonly consecutiveHits: number;
+  readonly refreshInterval: RefreshIntervalEstimate | null;
+  readonly idleBoost: IdleBoostState;
+  readonly previousCameraPose: CameraPose | null;
+}
+
+export interface BudgetFrame {
+  time: number;
+  cameraPose: CameraPose;
+  cameraAnimating: boolean;
+}
+
+export function initialAutoPointBudget(start: number, max: number): AutoPointBudget {
+  return {
+    budget: start,
+    enabled: true,
+    max,
+    recentFrameDeltasMs: [],
+    previousFrameTime: null,
+    lastAdjustAt: 0,
+    consecutiveHits: 0,
+    refreshInterval: null,
+    idleBoost: INITIAL_IDLE_BOOST_STATE,
+    previousCameraPose: null,
+  };
+}
+
+export function withManualBudget(state: AutoPointBudget, budget: number): AutoPointBudget {
+  return { ...state, enabled: false, budget: Math.max(1, Math.floor(budget)) };
+}
+
+export function stepAutoPointBudget(state: AutoPointBudget, frame: BudgetFrame): AutoPointBudget {
+  const { state: boosted, adjustPaused } = boostWhileIdle(recordFrameDelta(state, frame.time), frame);
+  return adjustPaused ? boosted : adjustToFrameTimes(boosted, frame.time);
+}
+
+function recordFrameDelta(state: AutoPointBudget, time: number): AutoPointBudget {
+  if (state.previousFrameTime === null) return { ...state, previousFrameTime: time };
+  const deltaMs = time - state.previousFrameTime;
+  return {
+    ...state,
+    previousFrameTime: time,
+    recentFrameDeltasMs: [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY),
+    refreshInterval: updateRefreshIntervalEstimate(state.refreshInterval, deltaMs, time),
+  };
+}
+
+function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: AutoPointBudget; adjustPaused: boolean } {
+  const { state: idleBoost, action, aimdPaused } = stepIdleBoost(state.idleBoost, {
+    nowMs: frame.time,
+    cameraActive: frame.cameraAnimating || cameraPoseChanged(state.previousCameraPose, frame.cameraPose),
+    autoEnabled: state.enabled,
+    currentBudget: state.budget,
+    maxBudget: state.max,
+  });
+  const next = { ...state, idleBoost, previousCameraPose: frame.cameraPose };
+  switch (action.kind) {
+    case "none":
+      return { state: next, adjustPaused: aimdPaused };
+    case "boost":
+      return { state: { ...next, budget: action.budget }, adjustPaused: aimdPaused };
+    case "restore":
+      return {
+        state: { ...next, budget: action.budget, recentFrameDeltasMs: [], consecutiveHits: 0, lastAdjustAt: frame.time },
+        adjustPaused: aimdPaused,
+      };
+  }
+}
+
+function adjustToFrameTimes(state: AutoPointBudget, time: number): AutoPointBudget {
+  if (!state.enabled || time - state.lastAdjustAt < ADJUST_INTERVAL_MS || state.recentFrameDeltasMs.length === 0) return state;
+  const { budget, consecutiveHits } = evaluatePointBudget(
+    { budget: state.budget, consecutiveHits: state.consecutiveHits },
+    state.recentFrameDeltasMs,
+    state.refreshInterval?.intervalMs ?? FALLBACK_REFRESH_INTERVAL_MS,
+    { ...DEFAULT_POINT_BUDGET_TUNING, limits: { min: MIN_BUDGET, max: state.max } },
+  );
+  return { ...state, budget, consecutiveHits, lastAdjustAt: time };
+}

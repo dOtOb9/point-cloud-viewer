@@ -24,6 +24,20 @@ export function niceGridCellSize(sceneDiagonal: number): number {
   return niceResidual * magnitude;
 }
 
+export interface GridPlacement {
+  gridGroundHeight: number;
+  gridCellSize: number;
+  gridFadeDistance: number;
+}
+
+export function gridPlacementFor(bounds: { min: Vec3; diagonal: number }, upAxis: Vec3): GridPlacement {
+  return {
+    gridGroundHeight: bounds.min[0] * upAxis[0] + bounds.min[1] * upAxis[1] + bounds.min[2] * upAxis[2],
+    gridCellSize: niceGridCellSize(bounds.diagonal),
+    gridFadeDistance: gridFadeDistance(bounds.diagonal),
+  };
+}
+
 export function gridFadeDistance(sceneDiagonal: number): number {
   return (sceneDiagonal || 100) * FADE_DISTANCE_RATIO;
 }
