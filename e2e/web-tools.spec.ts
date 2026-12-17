@@ -86,6 +86,21 @@ async function clickUntilAPointIsPicked(page: Page, at: [number, number], picked
   }).toPass({ timeout: TOOL_TIMEOUT_MS });
 }
 
+async function drawPolygonUntilTheCameraIsStill(page: Page, corners: Array<[number, number]>): Promise<void> {
+  const overlay = page.getByTestId("layer-tool-overlay");
+  const drawnCorners = overlay.locator("circle");
+  await expect(async () => {
+    if ((await drawnCorners.count()) > 0) {
+      await page.keyboard.press("Escape");
+      await page.getByTestId("cut-button").click();
+    }
+    await clickCanvasAt(page, corners);
+    await expect(drawnCorners).toHaveCount(corners.length, { timeout: 1_000 });
+    await page.keyboard.press("Enter");
+    await expect(overlay).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: TOOL_TIMEOUT_MS });
+}
+
 test("間引くと、点が減った新しいレイヤーができる", async ({ page }) => {
   await thin(page, "5");
   await expectFewerPointsThanTheSource(page);
@@ -111,12 +126,11 @@ test("2つのレイヤーを合成すると、点数が合計と同じ新しい�
 
 test("多角形でカットすると、囲んだ中の点だけの新しいレイヤーができる", async ({ page }) => {
   await page.getByTestId("cut-button").click();
-  await clickCanvasAt(page, [
+  await drawPolygonUntilTheCameraIsStill(page, [
     [0.45, 0.4],
     [0.55, 0.4],
     [0.5, 0.6],
   ]);
-  await page.keyboard.press("Enter");
   await expectNewSelectedLayer(page, "カット - ", 2);
   await expectFewerPointsThanTheSource(page);
 });
