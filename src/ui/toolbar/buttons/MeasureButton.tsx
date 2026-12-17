@@ -1,7 +1,8 @@
 import { Hexagon, MoveVertical, Ruler, type LucideIcon } from "lucide-react";
 import type { MeasureKind } from "../../../state/measure";
-import type { MeasureToolState } from "../../../state/useMeasureTool";
+import { toggleMeasure, type CanvasTools } from "../../../app/canvas-tools";
 import type { CopcViewerState } from "../../../state/useCopcViewer";
+import { useProgramModel } from "../../../state/useProgramModel";
 import { ToolbarButton } from "../ToolbarButton";
 import { hasPointCloud, isPreviewSelected, PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar-state";
 
@@ -14,12 +15,12 @@ const MEASURE_BUTTONS: Record<MeasureKind, { icon: LucideIcon; label: string; ti
 interface Props {
   kind: MeasureKind;
   viewer: CopcViewerState;
-  measure: MeasureToolState;
+  tools: CanvasTools;
 }
 
-export function MeasureButton({ kind, viewer, measure }: Props) {
+export function MeasureButton({ kind, viewer, tools }: Props) {
   const { icon, label, title } = MEASURE_BUTTONS[kind];
-  const active = measure.mode === kind;
+  const active = useProgramModel(tools.measure).mode === kind;
   const blockedByPreview = !active && isPreviewSelected(viewer);
   return (
     <ToolbarButton
@@ -28,7 +29,7 @@ export function MeasureButton({ kind, viewer, measure }: Props) {
       title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : title}
       active={active}
       disabled={!active && (!hasPointCloud(viewer) || blockedByPreview)}
-      onClick={() => measure.toggle(kind)}
+      onClick={() => toggleMeasure(tools, kind)}
     />
   );
 }

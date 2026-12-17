@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { confirmSection, type CanvasTools } from "../../app/canvas-tools";
+import { isSectionLineDrawn } from "../../app/layer-tool";
 import { parsePositive, roundedText } from "../../app/number-input";
 import type { CopcViewerState } from "../../state/useCopcViewer";
-import type { LayerToolState } from "../../state/useLayerTool";
+import { useProgramModel } from "../../state/useProgramModel";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { displayLengthToFile, heightRange } from "../../state/tool-math";
@@ -16,12 +18,12 @@ const SECTION_LINE_PRESETS: { value: SectionLinePreset; label: string; note: str
   { value: "steep", label: "急勾配", note: "（斜面が多い地形。時間がかかる）" },
 ];
 
-export function SectionDialog({ viewer, tool }: { viewer: CopcViewerState; tool: LayerToolState }) {
-  if (!tool.sectionReady) return null;
-  return <SectionDialogBody viewer={viewer} tool={tool} />;
+export function SectionDialog({ viewer, tools }: { viewer: CopcViewerState; tools: CanvasTools }) {
+  if (!isSectionLineDrawn(useProgramModel(tools.layerTool))) return null;
+  return <SectionDialogBody viewer={viewer} tools={tools} />;
 }
 
-function SectionDialogBody({ viewer, tool }: { viewer: CopcViewerState; tool: LayerToolState }) {
+function SectionDialogBody({ viewer, tools }: { viewer: CopcViewerState; tools: CanvasTools }) {
   const [display] = useDisplayUnit();
   const layer = viewer.selectedLayer;
   const units = lengthUnitsFor(layer?.info.crs, display);
@@ -40,24 +42,25 @@ function SectionDialogBody({ viewer, tool }: { viewer: CopcViewerState; tool: La
   const hi = Number(heightMax);
   const valid = thicknessNumber !== null && Number.isFinite(lo) && Number.isFinite(hi) && hi > lo;
 
+  const cancel = () => tools.layerTool.dispatch({ type: "sectionCancelled" });
   const confirm = () => {
     if (!valid) return;
-    tool.confirmSection(
-      displayLengthToFile(thicknessNumber, units.horizontalToMeter, display),
-      displayLengthToFile(lo, units.verticalToMeter, display),
-      displayLengthToFile(hi, units.verticalToMeter, display),
-      preset,
-    );
+    confirmSection(tools, {
+      thickness: displayLengthToFile(thicknessNumber, units.horizontalToMeter, display),
+      heightMin: displayLengthToFile(lo, units.verticalToMeter, display),
+      heightMax: displayLengthToFile(hi, units.verticalToMeter, display),
+      linePreset: preset,
+    });
   };
 
   return (
     <Dialog
       open
       title="断面を作る"
-      onClose={tool.cancelSection}
+      onClose={cancel}
       footer={
         <>
-          <button type="button" onClick={tool.cancelSection} className={DIALOG_TERTIARY_BUTTON_CLASS}>
+          <button type="button" onClick={cancel} className={DIALOG_TERTIARY_BUTTON_CLASS}>
             キャンセル
           </button>
           <button type="button" onClick={confirm} disabled={!valid} className={DIALOG_PRIMARY_BUTTON_CLASS} data-testid="section-confirm">

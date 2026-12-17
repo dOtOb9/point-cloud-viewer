@@ -3,11 +3,11 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import type { ConversionPreview, DataSource } from "../../datasource/DataSource";
+import { createCanvasTools } from "../../app/canvas-tools";
+import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { createPreviewProgram } from "../../app/preview-layer-effects";
 import type { ViewerLayer } from "../../state/layers";
 import type { CopcViewerState } from "../../state/useCopcViewer";
-import type { MeasureToolState } from "../../state/useMeasureTool";
-import type { LayerToolState } from "../../state/useLayerTool";
 import { DtmButton } from "../toolbar/buttons/DtmButton";
 import { FilterButton } from "../toolbar/buttons/FilterButton";
 import { MeasureButton } from "../toolbar/buttons/MeasureButton";
@@ -57,17 +57,22 @@ function viewerSelecting(...selected: ViewerLayer[]): CopcViewerState {
   } as unknown as CopcViewerState;
 }
 
-const measure = { mode: null, toggle: vi.fn() } as unknown as MeasureToolState;
-const layerTool = { mode: null, toggle: vi.fn() } as unknown as LayerToolState;
+const tools = createCanvasTools({
+  getCanvas: () => null,
+  getViewSnapshot: () => null,
+  pickPoint: async () => null,
+  addMeasurement: vi.fn(),
+  getToolContext: () => ({}) as PointCloudToolsContext,
+});
 
 function layerTools(viewer: CopcViewerState): ReactNode {
   return (
     <>
-      <MeasureButton kind="distance" viewer={viewer} measure={measure} />
-      <MeasureButton kind="height" viewer={viewer} measure={measure} />
-      <MeasureButton kind="area" viewer={viewer} measure={measure} />
-      <SelectPointsButton viewer={viewer} layerTool={layerTool} />
-      <SectionButton viewer={viewer} layerTool={layerTool} />
+      <MeasureButton kind="distance" viewer={viewer} tools={tools} />
+      <MeasureButton kind="height" viewer={viewer} tools={tools} />
+      <MeasureButton kind="area" viewer={viewer} tools={tools} />
+      <SelectPointsButton viewer={viewer} tools={tools} />
+      <SectionButton viewer={viewer} tools={tools} />
       <RasterizeButton viewer={viewer} onOpen={vi.fn()} />
       <ThinButton viewer={viewer} onOpen={vi.fn()} />
       <FilterButton viewer={viewer} onOpen={vi.fn()} />

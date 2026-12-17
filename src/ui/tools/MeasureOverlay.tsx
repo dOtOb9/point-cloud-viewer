@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { CopcViewerState } from "../../state/useCopcViewer";
-import type { MeasureToolState } from "../../state/useMeasureTool";
+import type { CanvasTools } from "../../app/canvas-tools";
+import { useProgramModel } from "../../state/useProgramModel";
 import { isMeasureLayer } from "../../state/layers";
 import { measurementLabelLines, type Measurement } from "../../state/measure";
 import { labelShifts } from "../../renderer/screen-project";
@@ -11,13 +12,14 @@ import { MeasurementShape } from "./MeasurementShape";
 
 export function MeasureOverlay({
   viewer,
-  measure,
+  tools,
   canvasRef,
 }: {
   viewer: CopcViewerState;
-  measure: MeasureToolState;
+  tools: CanvasTools;
   canvasRef: RefObject<HTMLCanvasElement | null>;
 }) {
+  const measure = useProgramModel(tools.measure);
   const measureLayers = viewer.layers.filter((l) => isMeasureLayer(l) && l.visible);
   const active = measureLayers.length > 0 || measure.mode !== null;
   const [frame, setFrame] = useState<Frame | null>(null);

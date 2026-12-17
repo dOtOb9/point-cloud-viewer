@@ -1,6 +1,8 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { CopcViewerState } from "../../state/useCopcViewer";
-import { MIN_POLYGON_VERTICES, type LayerToolState } from "../../state/useLayerTool";
+import { finishPolygon, type CanvasTools } from "../../app/canvas-tools";
+import { MIN_POLYGON_VERTICES } from "../../app/layer-tool";
+import { useProgramModel } from "../../state/useProgramModel";
 import { projectPoint } from "../../renderer/screen-project";
 import { glassSurfaceClass } from "../common/glass";
 
@@ -14,15 +16,17 @@ interface Frame {
 
 export function LayerToolOverlay({
   viewer,
-  tool,
+  tools,
   canvasRef,
   glassEnabled,
 }: {
   viewer: CopcViewerState;
-  tool: LayerToolState;
+  tools: CanvasTools;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   glassEnabled: boolean;
 }) {
+  const tool = useProgramModel(tools.layerTool);
+  const vertices = tool.polygon?.vertices ?? [];
   const [frame, setFrame] = useState<Frame | null>(null);
   const getViewSnapshot = viewer.getViewSnapshot;
   const needsFrame = tool.mode === "section" && tool.sectionPoints.length > 0;
@@ -47,17 +51,17 @@ export function LayerToolOverlay({
 
   if (tool.mode === null) return null;
 
-  const polygonPoints = tool.polygon.map((p) => `${p.x},${p.y}`).join(" ");
+  const polygonPoints = vertices.map((p) => `${p.x},${p.y}`).join(" ");
   const sectionScreen =
     tool.mode === "section" && frame ? tool.sectionPoints.map((p) => projectPoint(frame.viewProj, p, frame.width, frame.height)) : [];
 
   return (
     <>
       <svg data-testid="layer-tool-overlay" className="pointer-events-none absolute inset-0 z-10 h-full w-full">
-        {tool.mode === "select" && tool.polygon.length > 0 && (
+        {tool.mode === "select" && vertices.length > 0 && (
           <g>
             <polygon points={polygonPoints} fill={STROKE} fillOpacity={0.15} stroke={STROKE} strokeWidth={2} strokeLinejoin="round" />
-            {tool.polygon.map((p, i) => (
+            {vertices.map((p, i) => (
               <circle key={i} cx={p.x} cy={p.y} r={4} fill={STROKE} stroke="#000" strokeWidth={1.5} />
             ))}
           </g>
@@ -71,20 +75,21 @@ export function LayerToolOverlay({
           </g>
         )}
       </svg>
-      <LayerToolHud tool={tool} glassEnabled={glassEnabled} />
+      <LayerToolHud tools={tools} glassEnabled={glassEnabled} />
     </>
   );
 }
 
-function LayerToolHud({ tool, glassEnabled }: { tool: LayerToolState; glassEnabled: boolean }) {
+function LayerToolHud({ tools, glassEnabled }: { tools: CanvasTools; glassEnabled: boolean }) {
+  const tool = useProgramModel(tools.layerTool);
+  const vertexCount = tool.polygon?.vertices.length ?? 0;
   const name = tool.mode === "select" ? "カット" : "断面";
   let guide: string;
   if (tool.mode === "select") {
-    const n = tool.polygon.length;
     guide =
-      n < MIN_POLYGON_VERTICES
-        ? `頂点をクリック（${n}点。ドラッグでカメラを動かすと描き直し）`
-        : `頂点をクリック（${n}点）。ダブルクリックか Enter で閉じる`;
+      vertexCount < MIN_POLYGON_VERTICES
+        ? `頂点をクリック（${vertexCount}点。ドラッグでカメラを動かすと描き直し）`
+        : `頂点をクリック（${vertexCount}点）。ダブルクリックか Enter で閉じる`;
   } else {
     guide = tool.sectionPoints.length === 0 ? "線の1点目をクリック" : "線の2点目をクリック";
   }
@@ -94,12 +99,12 @@ function LayerToolHud({ tool, glassEnabled }: { tool: LayerToolState; glassEnabl
       className={`pointer-events-auto absolute bottom-14 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl ${glassSurfaceClass(glassEnabled)} px-3 py-2 text-sm shadow-xl`}
     >
       <span className="font-semibold">{name}</span>
-      <span>{tool.notice ?? guide}</span>
+      <span>{tool.notice?.text ?? guide}</span>
       {tool.mode === "select" && (
         <button
           type="button"
-          onClick={tool.finishPolygon}
-          disabled={tool.polygon.length < MIN_POLYGON_VERTICES}
+          onClick={() => finishPolygon(tools)}
+          disabled={vertexCount < MIN_POLYGON_VERTICES}
           className="min-h-9 rounded-md bg-primary px-3 text-on-primary disabled:opacity-40"
         >
           閉じる
@@ -107,7 +112,7 @@ function LayerToolHud({ tool, glassEnabled }: { tool: LayerToolState; glassEnabl
       )}
       <button
         type="button"
-        onClick={tool.stop}
+        onClick={() => tools.layerTool.dispatch({ type: "stopped" })}
         title="Esc でもやめられます"
         className="min-h-9 rounded-md border border-current/30 px-3 hover:bg-black/5 dark:hover:bg-white/10"
       >

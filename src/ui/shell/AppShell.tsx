@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { openFiles } from "../../app/open-files";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useTheme } from "../../state/useTheme";
@@ -6,8 +6,8 @@ import { useFileDrop } from "../../state/useFileDrop";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
 import { useWebGpuSupport } from "../../state/useWebGpuSupport";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
-import { useMeasureTool } from "../../state/useMeasureTool";
-import { useLayerTool } from "../../state/useLayerTool";
+import { useCanvasTools } from "../../state/useCanvasTools";
+import { useProgramModel } from "../../state/useProgramModel";
 import { MeasureHud } from "../tools/MeasureHud";
 import { MeasureOverlay } from "../tools/MeasureOverlay";
 import { SectionLineOverlay } from "../section/SectionLineOverlay";
@@ -48,10 +48,7 @@ export function AppShell() {
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
   const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.reportError, view: viewer.viewContext });
-  const measureRaw = useMeasureTool(viewer, canvasRef);
-  const layerToolRaw = useLayerTool(viewer, canvasRef);
-  const measure = { ...measureRaw, toggle: (kind: Parameters<typeof measureRaw.toggle>[0]) => { layerToolRaw.stop(); measureRaw.toggle(kind); } };
-  const layerTool = { ...layerToolRaw, toggle: (mode: Parameters<typeof layerToolRaw.toggle>[0]) => { measureRaw.stop(); layerToolRaw.toggle(mode); } };
+  const canvasTools = useCanvasTools({ viewer, canvasRef });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -70,7 +67,7 @@ export function AppShell() {
   const [errorDialogMode, setErrorDialogMode] = useState<"current" | "history" | null>(null);
 
   const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
-  const previewModel = useSyncExternalStore(viewer.preview.subscribe, viewer.preview.getModel);
+  const previewModel = useProgramModel(viewer.preview);
   const dialogView = { converting: viewer.status.kind === "converting", convertingPreviewShown: hasConvertingPreview(previewModel) };
   const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, dialogView });
   if (
@@ -108,17 +105,16 @@ export function AppShell() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       <ViewerPanel canvasRef={canvasRef} />
-      <MeasureOverlay viewer={viewer} measure={measure} canvasRef={canvasRef} />
+      <MeasureOverlay viewer={viewer} tools={canvasTools} canvasRef={canvasRef} />
       <SectionLineOverlay viewer={viewer} canvasRef={canvasRef} />
-      <MeasureHud measure={measure} glassEnabled={glassEnabled} />
-      <LayerToolOverlay viewer={viewer} tool={layerTool} canvasRef={canvasRef} glassEnabled={glassEnabled} />
+      <MeasureHud tools={canvasTools} glassEnabled={glassEnabled} />
+      <LayerToolOverlay viewer={viewer} tools={canvasTools} canvasRef={canvasRef} glassEnabled={glassEnabled} />
 
       <Toolbar
         viewer={viewer}
         glassEnabled={glassEnabled}
         onOpenSettings={() => setSettingsOpen(true)}
-        measure={measure}
-        layerTool={layerTool}
+        canvasTools={canvasTools}
         onOpenRaster={() => {
           const layer = selectedPointCloudLayer(viewer);
           if (layer) void openRasterWindow(raster.context, layer.id);
@@ -157,7 +153,7 @@ export function AppShell() {
         </div>
       )}
 
-      <SectionDialog viewer={viewer} tool={layerTool} />
+      <SectionDialog viewer={viewer} tools={canvasTools} />
       <SectionPanel viewer={viewer} glassEnabled={glassEnabled} />
       <RasterWindow viewer={viewer} holder={raster} />
       {thinFilterDialog === "thin" && <ThinDialog viewer={viewer} onClose={() => setThinFilterDialog(null)} />}

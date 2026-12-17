@@ -86,7 +86,7 @@ describe("typing target", () => {
 
 describe("which typing check a key uses", () => {
   it("Delete (layer) and Enter / Esc (measure, selection tools) use isFormControl, never isTypingTarget", () => {
-    for (const path of ["src/ui/layers/layer-delete-key.ts", "src/state/useMeasureTool.ts", "src/state/useLayerTool.ts"]) {
+    for (const path of ["src/ui/layers/layer-delete-key.ts", "src/app/canvas-tools.ts"]) {
       const text = FILES.find(([p]) => p === path)?.[1] ?? "";
       expect(text, path).toContain("isFormControl(");
       expect(text, path).not.toContain("isTypingTarget(");

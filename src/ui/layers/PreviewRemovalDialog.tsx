@@ -1,10 +1,10 @@
-import { useSyncExternalStore } from "react";
 import type { PreviewProgram } from "../../app/preview-layer-effects";
+import { useProgramModel } from "../../state/useProgramModel";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_ERROR_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
 
 export function PreviewRemovalDialog({ preview }: { preview: PreviewProgram }) {
-  const model = useSyncExternalStore(preview.subscribe, preview.getModel);
+  const model = useProgramModel(preview);
   const dismiss = () => preview.dispatch({ type: "previewRemovalDismissed" });
   return (
     <Dialog

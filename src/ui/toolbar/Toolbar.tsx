@@ -1,6 +1,5 @@
 import type { CopcViewerState } from "../../state/useCopcViewer";
-import type { MeasureToolState } from "../../state/useMeasureTool";
-import type { LayerToolState } from "../../state/useLayerTool";
+import type { CanvasTools } from "../../app/canvas-tools";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import type { PluginHostCore } from "../../core/plugin-host";
 import { glassSurfaceClass } from "../common/glass";
@@ -22,8 +21,7 @@ interface Props {
   viewer: CopcViewerState;
   glassEnabled: boolean;
   onOpenSettings: () => void;
-  measure: MeasureToolState;
-  layerTool: LayerToolState;
+  canvasTools: CanvasTools;
   onOpenRaster: () => void;
   onOpenThin: () => void;
   onOpenFilter: () => void;
@@ -31,7 +29,7 @@ interface Props {
   pluginHost: PluginHostCore;
 }
 
-export function Toolbar({ viewer, glassEnabled, onOpenSettings, measure, layerTool, onOpenRaster, onOpenThin, onOpenFilter, onOpenDtm, pluginHost }: Props) {
+export function Toolbar({ viewer, glassEnabled, onOpenSettings, canvasTools, onOpenRaster, onOpenThin, onOpenFilter, onOpenDtm, pluginHost }: Props) {
   const narrow = useNarrowViewport();
   const { ref, onClickCapture } = useToolbarDragScroll();
   const placement = narrow ? "inset-x-0 top-0" : "inset-x-3 top-3 rounded-2xl";
@@ -47,11 +45,11 @@ export function Toolbar({ viewer, glassEnabled, onOpenSettings, measure, layerTo
       <ToolbarSeparator />
       <PluginRibbonItems host={pluginHost} group="view" />
       <ToolbarSeparator />
-      <MeasureButton kind="distance" viewer={viewer} measure={measure} />
-      <MeasureButton kind="height" viewer={viewer} measure={measure} />
-      <MeasureButton kind="area" viewer={viewer} measure={measure} />
-      <SelectPointsButton viewer={viewer} layerTool={layerTool} />
-      <SectionButton viewer={viewer} layerTool={layerTool} />
+      <MeasureButton kind="distance" viewer={viewer} tools={canvasTools} />
+      <MeasureButton kind="height" viewer={viewer} tools={canvasTools} />
+      <MeasureButton kind="area" viewer={viewer} tools={canvasTools} />
+      <SelectPointsButton viewer={viewer} tools={canvasTools} />
+      <SectionButton viewer={viewer} tools={canvasTools} />
       <MergeLayersButton viewer={viewer} />
       <RasterizeButton viewer={viewer} onOpen={onOpenRaster} />
       <ThinButton viewer={viewer} onOpen={onOpenThin} />
