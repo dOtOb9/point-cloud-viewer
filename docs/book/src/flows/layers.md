@@ -4,13 +4,13 @@
 
 開いた点群と計測結果は、すべて**レイヤー**として左のパネルに並びます。ここでは、レイヤーの
 表示・非表示、選択（クリック／Ctrl／Shift）、着色と見た目、カメラの移動、削除の流れを書きます。
-どの操作も「**UI 側の一覧（React）を更新する**」と「**renderer のレイヤーを更新する**」の二つを、`useLayers` が一緒に行います。
+どの操作も「**UI 側の一覧（ストア）を更新する**」と「**renderer のレイヤーを更新する**」の二つを、`src/app/layer-operations.ts` の関数が一緒に行います。
 
 ## 入口
 
-UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(...)`（= `src/state/useLayers.ts` の関数）を呼ぶ。
+UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operations.ts` の関数を、レイヤーの塊 `LayerContext`（`viewer.layers`）を第1引数にして直接呼ぶ（例: `setLayerVisible(layers, id, visible)`）。
 
-| 操作 | 最初に呼ばれる UI | 呼ばれる viewer の関数 |
+| 操作 | 最初に呼ばれる UI | 呼ばれる関数（`layer-operations.ts`） |
 |---|---|---|
 | 表示・非表示 | `LayerList.tsx` の行のチェックボックス | `setLayerVisible(id, visible)` |
 | 選択 | `LayerList.tsx` の行の `onClick` | `selectLayer`／`toggleLayerSelection`（Ctrl・Cmd）／`selectLayerRange`（Shift） |
@@ -23,10 +23,10 @@ UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(.
 
 ### 表示・非表示
 
-1. `useLayers.ts` の `setLayerVisible(id, visible)` — レイヤーがあれば `renderer.setLayerVisible(id, visible)`。
+1. `setLayerVisible(ctx, id, visible)` — レイヤーがあれば `renderer.setLayerVisible(id, visible)`。
 2. `src/renderer/point-cloud-renderer.ts` の `setLayerVisible` — `layer.visible` を変え、グリッドの高さ・大きさを見えているレイヤーに合わせ直す（`updateGridFromVisibleLayers`）。
    非表示のレイヤーは、次のフレームから**ノード選択・読み込み・描画のどれの対象にもならない**。カメラは動かさない。
-3. `commitLayers({ ...current, layers: setLayerVisibleInList(...) })`（`src/state/layers.ts`）で一覧を更新。
+3. `setLayerVisibleInList`（`src/state/layers.ts`）で作った一覧を `ctx.state.set(...)` で入れる。
 
 ### 選択（Ctrl／Shift）
 
@@ -38,7 +38,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(.
 
 ### 着色・見た目
 
-1. `useLayers.ts` の `setLayerColorMode(id, mode)` — `resolveLayerColorMode`（`layers.ts`）で、RGB を持たないレイヤーの `rgb` を標高に落とす。
+1. `setLayerColorMode(ctx, id, mode)` — `resolveLayerColorMode`（`layers.ts`）で、RGB を持たないレイヤーの `rgb` を標高に落とす。
    計測レイヤーは対象外。`renderer.setLayerColorMode(id, resolved)` を呼び、一覧も更新。
 2. `setLayerPointShape`／`setLayerPointSize` — `renderer.setLayerPointShape`／`setLayerPointSize`（大きさは `sanitizePointSize` で丸める）。一覧も更新。
 3. renderer 側は `Layer.colorMode`・`Layer.style` を書き換えるだけ。反映は**次のフレーム**（[毎フレームの描画](./render-frame.md) の 8. で着色の uniform、9. で `nodeStyleOf`）。
@@ -46,29 +46,30 @@ UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(.
 
 ### 移動（focusLayer）
 
-1. `useLayers.ts` の `focusLayer(id, orientation?)` — 計測レイヤー（`layer.measurement` あり）は renderer の外にあるので、
+1. `focusLayer(ctx, id, orientation?)` — 計測レイヤー（`layer.measurement` あり）は renderer の外にあるので、
    `renderer.focusBox(layer.info.min, layer.info.max)`（点の外接箱へ）。点群レイヤーは `renderer.focusLayer(id, orientation?)`。
 2. `PointCloudRenderer.focusLayer` → `moveCameraToLayer(layer, false, orientation)` — `layerFocusBounds`（`src/renderer/layer-focus.ts`）で範囲を決め、
    `camera.setSceneScale`・`applyGridBounds`（グリッドもそのレイヤーに合わせる）・`camera.animateTo(focusGoalFor(...))`。向き（yaw／pitch）は今のまま。
 
 ### 削除（removeLayer と source.close）
 
-`useLayers.ts` の `removeLayer(id)` が**この順**で行う（順序に意味がある）。
+`removeLayer(ctx, id)` が**この順**で行う（順序に意味がある）。
 
 1. `renderer.removeLayer(id)` — レイヤーを表から外し、`cache.removeByPrefix(keyPrefix)` でそのレイヤーのノードを GPU バッファごと捨て、着色 uniform を `destroy()`。
    読み込み中のノードが後から届いても、通し番号がもう無いので `handleNodeLoaded` が捨てる（`readLayerNode` は `StaleNodeRequestError`）。
 2. 変換結果のダウンロード URL があれば `URL.revokeObjectURL`。
-3. `commitLayers(removeLayerFromState(...))` — 選択中を消したら残りの先頭を選ぶ。レイヤーが 0 件になり `status` が `"ready"` なら `"idle"` に戻す。
-4. 計測レイヤーなら終わり（`DataSource` のファイルを持たない）。点群レイヤーは `sourceRef.current?.close(layer.cloudId)`。
-   失敗は黙って捨てず `reportError("ファイルを閉じられませんでした: ...", "node-read")`。
+3. `ctx.state.set(removeLayerFromState(...))` — 選択中を消したら残りの先頭を選ぶ。レイヤーが 0 件になったら `ctx.lastLayerRemoved()`（`useCopcViewer.ts` が渡す。`status` が `"ready"` なら `"idle"` に戻す）。
+4. 計測レイヤーなら終わり（`DataSource` のファイルを持たない）。点群レイヤーは `ctx.getSource()?.close(layer.cloudId)`。
+   失敗は黙って捨てず `ctx.reportError("ファイルを閉じられませんでした: ...", "node-read")`。
 
 ## 状態の持ち場所
 
 | もの | 持ち主 |
 |---|---|
-| レイヤー一覧・主選択（`LayersState`）と、それを読む `layersStateRef`、書く `commitLayers` | `useLayers`（一覧は state と ref の二重持ち。書くのは `commitLayers` だけ） |
-| 追加選択（`extraSelectedIds`） | `useLayers` |
-| レイヤー id の採番（`nextLayerId`、`layer-N`。消しても再利用しない） | `useLayers` |
+| レイヤー一覧・主選択（`LayersState`） | `LayerContext.state`（`createStore`。手順の関数は `get()` で最新を読み、`set()` で変える。React は `useLayerSelection` で読むだけ） |
+| 追加選択（`extraSelectedIds`） | `LayerContext.extraSelectedIds`（ストア） |
+| レイヤー id と計測の連番（`nextLayerId`、`layer-N`。消しても再利用しない） | `LayerContext.numbering` |
+| `LayerContext` を1回だけ作る | `src/state/useLayerContext.ts`（レンダラと `DataSource` をゲッターで渡すだけ） |
 | 一覧を編集する純粋関数（`addLayerToState`・`removeLayerFromState`・`setLayerVisibleInList` など） | `src/state/layers.ts`（テストあり） |
 | Ctrl／Shift の選択計算 | `src/state/layer-selection.ts`（純粋関数） |
 | レイヤー固有の描画状態（表示・着色・形・大きさ・範囲・ノード階層） | renderer の `RendererLayer`（`layer-table.ts`） |
@@ -80,6 +81,6 @@ UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(.
 - `TaskSheets/L1-multi-layer.md`・`TaskSheets/L2-layer-tools.md`、[ADR-0018](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0018-layer-centric-operations.md)
   （機能は「選んだレイヤーから新しいレイヤーを作る」形。元のレイヤーは書き換えない）。
 - **`ViewerLayer`（React 側）と `Layer`（renderer 側）は別物で、同じ id で結ばれている。** 片方だけ直すとずれる。
-  `useLayers` の各関数が「renderer を呼ぶ→一覧を更新する」を対にして持っているので、新しいレイヤー操作を足すときも同じ対にする。
+  `layer-operations.ts` の各関数が「renderer を呼ぶ→一覧を更新する」を対にして持っているので、新しいレイヤー操作を足すときも同じ対にする。テストは `layer-operations.test.ts`（偽のレンダラは `src/app/fake-layers.ts`）。
 - 計測レイヤーは renderer に居ない（`cloudId = -1`）。着色・見た目・`source.close` は計測レイヤーでは飛ばす。`isMeasureLayer` で見分ける。
 - `data-testid="layer-row"`・`layer-actions`・`layer-context-menu` は単体テスト（`LayerActions.test.tsx` など）が使う。UI を作り直すときは付け直すこと。

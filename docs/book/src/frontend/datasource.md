@@ -46,7 +46,7 @@ Web とデスクトップで同じことをするので、`src/app/open-files.ts
 
 renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpenedLayer` が
 `readNode: (key) => source.readNode(opened.cloudId, key)` と `cloudId` を閉じ込めた関数にして renderer に渡します
-（`NodeReader` インターフェース、`DataSource.ts`）。ファイルを閉じるのは `useLayers.ts` の `removeLayer`（[レイヤー操作](../flows/layers.md)）。
+（`NodeReader` インターフェース、`DataSource.ts`）。ファイルを閉じるのは `layer-operations.ts` の `removeLayer`（[レイヤー操作](../flows/layers.md)）。
 
 `open` の `path` の意味は実装によって違います。`TauriSource` ではファイルシステム
 パス（または Android の `content://` URI）、`WebSource` では `registerFile` が返す、

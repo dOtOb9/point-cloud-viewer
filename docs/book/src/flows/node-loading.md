@@ -62,7 +62,7 @@ Web の Worker は読み出し用に1本だけで、ノード読み出しは並�
 | フロント(両方) | `src/state/layers.ts` のレイヤー(`cloudId` を持つ)、`layer-table.ts` の `LayerTable.bySerial` | `cloudId`(DataSource が返す)/ serial(レンダラ内部の通し番号) | レイヤー |
 
 `cloudId` は同じファイルを開き直すたびに新しい値になります(「古い世代を無効化する」目的には、同じファイルかどうかを区別する必要が無いため)。
-`open` は他のファイルを閉じず、表に足すだけです。閉じるのは `close` だけで、`src/state/useLayers.ts` が、レイヤーを消すときに `sourceRef.current?.close(layer.cloudId)` を呼びます。
+`open` は他のファイルを閉じず、表に足すだけです。閉じるのは `close` だけで、`src/app/layer-operations.ts` の `removeLayer` が、レイヤーを消すときに `ctx.getSource()?.close(layer.cloudId)` を呼びます。
 表に無い `cloudId` への読み出しは、切り替え後に届いた古いリクエストと同じく「古い世代」(Stale)として扱い、エラー表示には出さず黙って捨てます。
 
 ## 4. データの形・メモリとディスクの上限

@@ -80,7 +80,7 @@ Web 版では `invoke` 自体が存在しないため、この規約は「大き
 
 React の部品（`src/ui/`）は、状態を表示し、操作されたら `src/app/` の関数を呼ぶだけにします。
 ファイルを開く・変換を待つ・レイヤーを管理する、といった**手順のある処理**は、`src/app/` の**普通の関数**に書きます。
-関数は、読む物・変える物を全部、引数のコンテキスト（例: `viewer.fileOpenContext`）で受け取ります。
+関数は、読む物・変える物を全部、引数のコンテキスト（例: `viewer.fileOpen.fileOpenContext`、`viewer.layers`）で受け取ります。
 `src/app/` は `react` も `src/state/use*` のフックも import しません。
 
 **状態は React に置きます**（`src/state/` の小さなフックの `useState`）。`src/app/` の関数は、コンテキストで渡された setter でだけ状態を変え、
@@ -90,7 +90,7 @@ React の部品（`src/ui/`）は、状態を表示し、操作されたら `src
 最初の版（R12）では開く処理を `FileOpener` クラスにしましたが、状態を隠し持ち、React とのつなぎにも工夫が要ったため、
 所有者の判断で関数に改めました（R13）。Unreal Engine でむやみにクラスを作らないのと同じ考え方です。
 
-`src/ui/` は `src/app/` の関数を直接呼びます（`openFiles(viewer.fileOpenContext, items)`）。
+`src/ui/` は `src/app/` の関数を直接呼びます（`openFiles(fileOpenContext, items)`、`setLayerVisible(layers, id, visible)`）。
 こうすると、呼んでいるところで F12 を押せば、関数の本体に飛べます。
 
 **なぜ**: フックで手順を書くと、React の手続きがロジックに混ざって、処理を上から順に追えなくなるからです。

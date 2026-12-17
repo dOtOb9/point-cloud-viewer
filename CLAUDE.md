@@ -47,7 +47,7 @@
   （所有者の決定 2026-11-16、ADR-0021 の RF-5 の改訂）。手順の関数はコンテキストで受け取ったストアの `get()` で最新を読み、`set()` で変える。ref の箱を新しく作らない。
   既存の `useState`＋ref は触ったところから移す。関数の中に状態を隠し持たない
 - **クラスは、長く生きる資源を持つものだけ**（WebGPU の `PointCloudRenderer`、Worker の `WebSource`）。手順や画面の状態をクラスにしない（所有者の決定 2026-10-18。副作用を見えるようにするため）
-- `src/ui/` は `src/app/` の関数を直接呼ぶ（`openFiles(viewer.fileOpenContext, items)`）。F12 で本体に飛べるようにするため
+- `src/ui/` は `src/app/` の関数を直接呼ぶ（`openFiles(fileOpenContext, items)`）。F12 で本体に飛べるようにするため
 - **新しいロジックをフックに足さない。** 既存のフックは、1関心ごとずつ `src/app/` へ移す（R12・R13 から）
 
 ## エラー処理（`TaskSheets/ADR-0015-error-handling-incremental.md`）

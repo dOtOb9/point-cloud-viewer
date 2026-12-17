@@ -33,9 +33,9 @@
    - 逆射影は常に JS の f64（`mat4.ts` の `invert`・`transformPoint`）。600000 台のような大きな座標でも精度が落ちない。
 6. `pointPicked` — 点を `points` に足す。`autoFinishCount(kind)`（距離・高さは 2 点）に達したら効果 `addMeasurement` を出す。面積は `finishRequested`（Enter・ダブルクリック・HUD の「閉じる」）で、3 点以上のときに出す。
    背景だったら「点がありません」と案内する。
-7. 効果 `addMeasurement(kind, points)`（`canvas-tools.ts`） — `viewer.getViewSnapshot()` から上方向 `up` を取り、`viewer.addMeasurement({ kind, points, up })`。
-8. `src/state/useLayers.ts` の `addMeasurement(measurement)` — 元になる点群レイヤー（選択中が点群ならそれ、無ければ最初の点群レイヤー）を探し、
-   名前（`距離 1` など。種類ごとの連番）を付けて `makeMeasureLayer`（`src/state/layers.ts`）で計測レイヤーを作り、`commitLayers(addLayerToState(...))`。
+7. 効果 `addMeasurement(kind, points)`（`canvas-tools.ts`） — `getViewSnapshot()` から上方向 `up` を取り、`addMeasurement({ kind, points, up })`（`useCanvasTools.ts` が `addMeasurement(viewer.layers, ...)` として渡す）。
+8. `src/app/layer-operations.ts` の `addMeasurement(ctx, measurement)` — 元になる点群レイヤー（選択中が点群ならそれ、無ければ最初の点群レイヤー）を探し、
+   名前（`距離 1` など。種類ごとの連番）を付けて `makeMeasureLayer`（`src/state/layers.ts`）で計測レイヤーを作り、`addLayerToList` で一覧に足す。
    計測レイヤーは `cloudId = -1`、`info.pointCount = 0`、`info.min/max` は測った点の外接箱、**`info.crs` は元の点群レイヤーから引き継ぐ**（単位の換算のため）。
    renderer には入らない。
 9. `src/ui/tools/MeasureOverlay.tsx` の `MeasureOverlay` — 見えている計測レイヤーか計測中の入力があるあいだ、`requestAnimationFrame` ごとに
@@ -58,7 +58,7 @@
 | もの | 持ち主 |
 |---|---|
 | 計測中の種類（`mode`）・入力済みの点（`points`）・案内（`notice`）・順番待ちのクリック（`waitingInputs`） | `src/app/measure-tool.ts` の `MeasureModel`（`CanvasTools.measure`。`CopcViewerState` には入らない） |
-| 計測レイヤーの一覧への追加（`addMeasurement`）・連番（`measureCountersRef`） | `useLayers` |
+| 計測レイヤーの一覧への追加（`addMeasurement`）・連番（`numbering.measured`） | `LayerContext`（`layer-operations.ts`） |
 | 直近の `viewProj`・深度の読み戻し | `PointCloudRenderer`（`getViewSnapshot`・`pickPoint`） |
 | 表示単位 | `useDisplayUnit`（localStorage `pcv-display-unit`） |
 | 計算・ラベル・線の形 | `src/state/measure.ts`（純粋関数。React にも WebGPU にも依存しない） |

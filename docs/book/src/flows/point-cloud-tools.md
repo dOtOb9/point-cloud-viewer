@@ -19,10 +19,10 @@
 |---|---|
 | カット(多角形を閉じる) | `src/app/canvas-tools.ts` の `finishPolygon(tools)` → `extractFromLayer(..., "カット")` |
 | 断面(厚みと高さを確定) | 同 `confirmSection(tools, settings)` → `extractFromLayer(..., "断面", normal, section)`。成功して新しい断面のレイヤーが選ばれると、右下に[断面図のパネル](#3-d-断面図2d-のパネルg2-3)が開く |
-| 合成(ツールバーの「合成」) | `src/ui/toolbar/buttons/MergeLayersButton.tsx` の `onClick` → `mergeSelectedLayers(viewer.toolContext)` |
+| 合成(ツールバーの「合成」) | `src/ui/toolbar/buttons/MergeLayersButton.tsx` の `onClick` → `mergeSelectedLayers(toolContext)` |
 
 `extractFromLayer` / `mergeSelectedLayers` / `cancelTool` の実体は `src/app/point-cloud-tools.ts` の普通の関数です(R13 の `openFiles` と同じ形。F12 で飛べる)。
-読む物・変える物は全部、第1引数のコンテキスト(`PointCloudToolsContext`)で受け取ります。コンテキストは `src/state/usePointCloudTools.ts`(進捗の `useState` を持つ橋渡しのフック)が作り、`useCopcViewer.ts` が `viewer.toolContext` として公開しています。
+読む物・変える物は全部、第1引数のコンテキスト(`PointCloudToolsContext`)で受け取ります。コンテキストは `src/state/usePointCloudTools.ts`(進捗の `useState` を持つ橋渡しのフック)が作り、`useCopcViewer.ts` が `viewer.tools.toolContext` として公開し、ボタンやダイアログは `toolContext` だけを受け取ります。
 
 ## 3. 流れ
 

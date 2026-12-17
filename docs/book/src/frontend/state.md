@@ -24,17 +24,16 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 
 ### `viewer.xxx` から実装へ辿る
 
-`CopcViewerState`（[`viewer-types.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/viewer-types.ts)）は、フィールドを自分では宣言せず、
-各 hook の interface から `Pick<Layers, "layers" | ...> & ...` で選んで束ねています。
-関心ごとの塊へ順に移していて（RF-6）、描画の設定は `viewer.display`（`src/app/display-settings.ts` の `DisplayContext`）、エラーは `viewer.errors`、Web の保存領域は `viewer.opfs`、一時フォルダは `viewer.tempDirSetting` にまとまっています。
-**フィールドの型と説明文は、それを作る hook の interface に1回だけ**書かれています（`useLayers.ts` の `Layers`、`useErrorLog.ts` の `ErrorLog` など。開く操作の `fileOpenContext` などは、フックではなく `viewer-types.ts` に直接書いてある）。
-`viewer-types.ts` に直接書いてあるのは、`useCopcViewer` 自身が作る `status`・`isBrowser`・`pickPoint`・`getViewSnapshot` と、`useFileOpen` 由来の `fileOpenContext`・`conversionProgress`・`convertingFileName`、それに `copyConversionBreakdownText` です。
+`CopcViewerState`（[`viewer-types.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/viewer-types.ts)）は、関心ごとの**塊だけ**を並べた interface です（RF-6）。
+`fileOpen`（開く）・`layers`（レイヤー。`src/app/layer-operations.ts` の `LayerContext`）・`preview`（下見）・`tools`（点群ツール）・`section`（断面図）・`display`（描画の設定。`src/app/display-settings.ts` の `DisplayContext`）・`viewContext`・`errors`・`opfs`・`tempDirSetting` と、`useCopcViewer` 自身が作る `status`・`isBrowser`・`pickPoint`・`getViewSnapshot` です。
+**塊の型と説明は、それを作るところ（`src/app/` のコンテキストか hook の interface）に1回だけ**書かれています。
+`AppShell` だけが全体を受け取り、ほかの部品は使う塊だけを props で受け取ります（例: `LayerList` は `layers`・`preview`・`status`、ツールのボタンは `selection`・`toolRunning`）。部品のテストは本物のストアに偽のレンダラを付けて書けます（`src/app/fake-layers.ts`）。
 
 ただし開く操作は、`viewer.xxx` を通さず、UI が `src/app/open-files.ts` の関数を直接 import して呼びます。
-たとえば `OpenFileButton.tsx` の `openFiles(viewer.fileOpenContext, picked)` で、`openFiles` の上で F12（定義へ移動）を押すと、
-実装の `src/app/open-files.ts` の `openFiles` に着きます（TypeScript の言語サービスで確かめた: R13 の記録）。`viewer.fileOpenContext` は、その関数が読み書きするものを束ねたオブジェクトです。
+たとえば `OpenFileButton.tsx` の `openFiles(fileOpenContext, picked)` で、`openFiles` の上で F12（定義へ移動）を押すと、
+実装の `src/app/open-files.ts` の `openFiles` に着きます（TypeScript の言語サービスで確かめた: R13 の記録）。`fileOpenContext` は、その関数が読み書きするものを束ねたオブジェクトです。レイヤーの操作も同じで、`setLayerVisible(layers, id, visible)` の上で F12 を押すと `layer-operations.ts` に着きます。
 
-フィールドを足す・消すときは、①その hook の interface ②`viewer-types.ts` の `Pick` の名前の並び ③`useCopcViewer.ts` の `state`（明示的な一覧。スプレッドにしないのは、hook の内部用の値を UI に見せないため）の3か所を揃えます。
+塊を足す・消すときは、①`viewer-types.ts` の interface ②`useCopcViewer.ts` の `state`（明示的な一覧）の2か所を揃えます。
 
 呼び出し順は `useRendererLifecycle` が先です（effect の中で `sourceRef` を埋める。ほかの hook は `sourceRef.current` を呼ばれた時点で読む）。
 R11 で変換の購読の effect が無くなり、R12 で `useConversionSession` 自体を消したので、順序が効く場所はほかにありません(`openFiles` は `sourceRef` を開くときに読む)。
@@ -44,7 +43,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 「手順を踏む」処理（開く・変換・レイヤー・ツール）は、フックではなく**普通の TypeScript の関数**として `src/app/` に置く方針です
 （オーナーの決定 2026-10-18。[R12](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/R12-file-opener-outside-react.md)、
 [R13](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/R13-open-files-as-functions.md)で、クラスをやめて関数にした）。状態は React に置いたまま、関数へ引数として渡します。
-今は1つ目の `openFiles`・`addOpenedLayer`・`cancelConversion`（ファイルを開く）だけが移っています。
+開く（`open-files.ts`）・レイヤー（`layer-operations.ts`）・ツール（`point-cloud-tools.ts`）・計測とカット・断面（`canvas-tools.ts`）・描画の設定（`display-settings.ts`）などが移っています。
 
 - `src/app/` は `react`・`use*.ts` のフック・React を import するモジュールを import しない。`src/datasource/`・`src/renderer/`（型と定数）・`src/state/` の React を使わないモジュール（`layers.ts`・`viewer-status.ts` など）は import してよい。
 - 関数は、読み書きするものを**1つの引数**（`OpenFilesContext`）で受け取る。ref の中身（レンダラ・DataSource）はゲッターで、必要な瞬間に読む。一時フォルダなどの普通の値は、context を作った描画の時点のもの。
@@ -53,20 +52,21 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 - テストは React 無しで書ける（`src/app/open-files.test.ts`。偽の `DataSource` と偽のレンダラー）。
 
 使われ方: `useFileOpen.ts`（フック）が、描画のたびに `OpenFilesContext`（`{ getSource, getRenderer, setStatus, reportError, addLayerToList, ... }` の普通のオブジェクト）を作る。
-`useCopcViewer.ts` がそれを `fileOpenContext` として `CopcViewerState` に出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗の state と `PointCloudToolsContext`（`viewer.toolContext`）を作るだけ。UI は `openFiles(viewer.fileOpenContext, ...)` を直接呼ぶ。
-レイヤー一覧はまだ React の state なので、`addLayerToList` で渡している（次の段階で `src/app/` に移す予定）。
+`useCopcViewer.ts` がそれを `viewer.fileOpen.fileOpenContext` として出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗の state と `PointCloudToolsContext`（`viewer.tools.toolContext`）を作るだけ。UI は `openFiles(fileOpenContext, ...)` を直接呼ぶ。
+レイヤー一覧は `LayerContext` のストアにあり、`openFiles` には `addLayerToList`・`nextLayerId` の形で渡している。
 
 ## hook の一覧（1ファイル1関心事）
 
 | ファイル | 持つもの | 入口 |
 |---|---|---|
 | `useCopcViewer.ts` | 組み立て。`status`・各 ref | `useCopcViewer()` |
-| `viewer-types.ts` | `CopcViewerState`（各 hook の interface から `Pick` で組み立てる）とその小さな型（`ToolProgressState`・`OpfsStorageInfo`）。型だけ | （型） |
+| `viewer-types.ts` | `CopcViewerState`（塊だけの interface）。型だけ | （型） |
 | `viewer-status.ts` | `ViewerStatus`（開く・変換する状態の判別共用体）と、それを読むヘルパー。純粋関数 | `isFileOpenBusy` ほか |
 | `useRendererLifecycle.ts` | `PointCloudRenderer` と `TauriSource`／`WebSource` の生成・コールバック接続・リサイズ・破棄 | `useRendererLifecycle(refs, callbacks)` |
 | `useErrorLog.ts` | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError`（`GpuErrorLog` を包む） | `useErrorLog()` |
 | `useDisplayContext.ts` | 端末の既定値を読み、描画の設定と統計のストア `DisplayContext` を1つ作る。設定を変える関数は `src/app/display-settings.ts` | `useDisplayContext({ rendererRef })` |
-| `useLayers.ts` | レイヤー一覧と選択、レイヤーごとの操作（表示・着色・形・大きさ・移動・削除）、計測レイヤー | `useLayers(deps)` |
+| `useLayerContext.ts` | レイヤーの `LayerContext` を1回だけ作る（一覧・選択・操作・計測レイヤーは `src/app/layer-operations.ts`） | `useLayerContext(inputs)` |
+| `useLayerSelection.ts` | `LayerContext` のストアを読み、一覧と選択（`LayerSelection`）を返す1行の hook | `useLayerSelection(layers)` |
 | `useFileOpen.ts` | 変換の進捗・変換元の名前の `useState`、`openLock`、`src/app/open-files.ts` の関数に渡す `OpenFilesContext` を作って返すだけ（約50行） | `useFileOpen(inputs)` |
 | `useSectionView.ts` | 2D の断面図パネルの state（開いているレイヤー・点・表示・パネルの大きさ・なぞっている線 `trace`）と `SectionViewContext`（手順は `src/app/section-view.ts`。[カット・断面・合成](../flows/point-cloud-tools.md)の 3-D） | `useSectionView(inputs)` |
 | `usePointCloudTools.ts` | ツールの進捗の state と `PointCloudToolsContext`（手順は `src/app/point-cloud-tools.ts`。カット・断面・合成を「新しいレイヤーを作る」形で実行。ADR-0018） | `usePointCloudTools(inputs)` |
@@ -77,7 +77,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `stats-summary.ts` | 純粋: バックエンドのコンソールへ送る統計1行 | `formatStatsSummary` |
 
 hook は **依存を引数で受け取り**、お互いを import しません（例: `usePointCloudTools` は `addOpenedLayer` を引数で受ける）。
-何に依存しているかは、各 hook の引数の型（`useLayers({ rendererRef, sourceRef, setStatus, reportError })` など）に全部出ています。`useCopcViewer.ts` で hook の呼び出しに F12 を押せば、その hook の本体へ飛べます。
+何に依存しているかは、各 hook の引数の型（`useLayerContext({ rendererRef, sourceRef, lastLayerRemoved, reportError })` など）に全部出ています。`useCopcViewer.ts` で hook の呼び出しに F12 を押せば、その hook の本体へ飛べます。
 開く処理は hook ではなく `src/app/open-files.ts` の関数で、`useCopcViewer.ts` が `useFileOpen` に最新の値を渡し、`addOpenedLayer` を `usePointCloudTools` に渡します。
 
 ### 純粋関数のファイル（React に触れない。テストあり）
@@ -108,7 +108,7 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 
 | 知りたいこと | 持ち主 |
 |---|---|
-| レイヤーの一覧・選択 | `useLayers`（`layersStateRef` が最新、`commitLayers` だけが書く） |
+| レイヤーの一覧・選択 | `LayerContext` のストア（`layer-operations.ts` の関数だけが書く） |
 | renderer の中の実際の状態（カメラ・点予算の実値・各レイヤーの描画状態） | `PointCloudRenderer`。React 側の値は写しで、`stats` 経由（500ms ごと）か setter で同期する |
 | エラー | `useErrorLog`（出口は `reportError`）と、`useCopcViewer` の `error` |
 | 変換の途中経過 | `useFileOpen` の state（`openFiles` が書く） |
@@ -118,6 +118,6 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 ## まず読むファイル
 
 - [`src/state/useCopcViewer.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/useCopcViewer.ts) — 約200行。ここから各 hook へ。hook の呼び出しで F12 を押して本体へ進む（上の表の「入口」の列が各ファイルの入口の関数）
-- [`src/state/useLayers.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/useLayers.ts) — レイヤー操作の中心
+- [`src/app/layer-operations.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/app/layer-operations.ts) — レイヤー操作の中心
 - [`src/app/open-files.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/app/open-files.ts) — ファイルを開く（React を使わない関数。一番長い関数がある）
 - [`src/state/useFileOpen.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/useFileOpen.ts) — `OpenFilesContext` を作って React につなぐ約50行

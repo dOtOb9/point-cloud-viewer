@@ -10,15 +10,15 @@ COPC（`.copc.laz`）はそのまま開き、生の LAS/LAZ/E57/PLY/PCD は先�
 
 | きっかけ | 最初に呼ばれるもの |
 |---|---|
-| 「開く」（全プラットフォーム共通） | `src/ui/toolbar/buttons/OpenFileButton.tsx` の `ToolbarButton`（`data-testid="open-button"`）を押す → `pickFilesToOpen()`（`src/datasource/file-picker.ts`）→ `openFiles(viewer.fileOpenContext, picked)`。キャンセルは `null` で、何もしない |
+| 「開く」（全プラットフォーム共通） | `src/ui/toolbar/buttons/OpenFileButton.tsx` の `ToolbarButton`（`data-testid="open-button"`）を押す → `pickFilesToOpen()`（`src/datasource/file-picker.ts`）→ `openFiles(fileOpenContext, picked)`。キャンセルは `null` で、何もしない |
 | ↳ Web での選択 | `pickFilesToOpen` が、DOM に付けない `<input type="file" multiple>` を作って `click()` する（`accept` は `source-format.ts` の `OPENABLE_EXTENSIONS` から作る）。`click()` は押した瞬間に同期で呼ぶ（`await` の後だとブラウザに止められる）。結果は `File[]` |
 | ↳ デスクトップ・Android での選択 | `pickFilesToOpen` が `pickLocalFiles()`（`src/datasource/tauri.ts`）を呼ぶ。ダイアログの絞り込みも `OPENABLE_EXTENSIONS` から作る。結果はパス `string[]` |
-| ドラッグ&ドロップ | `src/state/useFileDrop.ts` の `useFileDrop` → `onFilesDroppedToOpen()`（`file-picker.ts`。Web は DOM の `drop`、デスクトップは `onFilesDropped`）→ `AppShell.tsx` が渡した `openFiles(viewer.fileOpenContext, items)` |
+| ドラッグ&ドロップ | `src/state/useFileDrop.ts` の `useFileDrop` → `onFilesDroppedToOpen()`（`file-picker.ts`。Web は DOM の `drop`、デスクトップは `onFilesDropped`）→ `AppShell.tsx` が渡した `openFiles(viewer.fileOpen.fileOpenContext, items)` |
 
 開ける形式の一覧は `src/datasource/source-format.ts` の `OPENABLE_EXTENSIONS`（`las` `laz` `e57` `ply` `pcd`）の1か所です。
 Web もデスクトップも同じ形式を開けます。
 
-どれも `src/app/open-files.ts` の **`openFiles`** に着く。開くボタンとドロップが、この関数を直接 import して呼ぶので、`openFiles` の上で F12（定義へ移動）を押すと実装に着く。`viewer.fileOpenContext` は、この関数が読み書きするものを束ねた `OpenFilesContext`（`useFileOpen.ts` が描画のたびに作る。[src/app](../frontend/state.md#srcapp-react-の外で動く処理)）。
+どれも `src/app/open-files.ts` の **`openFiles`** に着く。開くボタンとドロップが、この関数を直接 import して呼ぶので、`openFiles` の上で F12（定義へ移動）を押すと実装に着く。`viewer.fileOpen.fileOpenContext` は、この関数が読み書きするものを束ねた `OpenFilesContext`（`useFileOpen.ts` が描画のたびに作る。[src/app](../frontend/state.md#srcapp-react-の外で動く処理)）。
 
 ## 流れ
 
@@ -55,10 +55,10 @@ Web もデスクトップも同じ形式を開けます。
    `conversion.warnings` を1件ずつ `reportError(..., "conversion")` に流す（CRS が無いファイルを通した、など）。
 3. `addOpenedLayer(ctx, path, name, conversion)` — 実際にレイヤーを足す。`conversion` は `{ breakdownText, download } | null`（点群ツールの結果は `null`）。
    1. `source.open(path)`（`DataSource.open`）で `OpenedCloud`（`cloudId`・`info`・`nodes`）を得る。
-   2. `deps.nextLayerId()`（`useLayers.ts`）で `layer-N` を採番し、`initialColorModeFor(info)`（`src/state/layers.ts`）で最初の着色（RGB があれば `rgb`、無ければ標高）を決める。
+   2. `ctx.nextLayerId()`（`layer-operations.ts` の `nextLayerId`）で `layer-N` を採番し、`initialColorModeFor(info)`（`src/state/layers.ts`）で最初の着色（RGB があれば `rgb`、無ければ標高）を決める。
    3. `renderer.addLayer(layerId, { hierarchy: opened.nodes, readNode: (key) => source.readNode(opened.cloudId, key), boundsMin/boundsMax, colorMode, visible, pointShape, pointSizePx })`。
       **renderer は DataSource も cloudId も知らない**。`readNode` が `cloudId` を閉じ込めて渡す。
-   4. `ctx.addLayerToList(layer)`（`useCopcViewer.ts` が `commitLayers(addLayerToState(layersStateRef.current, layer))` として渡す）— UI 側の一覧に足し、そのレイヤーを選択中にする（内訳テキストとダウンロードもここでレイヤーに付く）。
+   4. `ctx.addLayerToList(layer)`（`useFileOpen.ts` が `layer-operations.ts` の `addLayerToList(layers, layer)` として渡す）— UI 側の一覧に足し、そのレイヤーを選択中にする（内訳テキストとダウンロードもここでレイヤーに付く）。
    5. CRS の読み取りに失敗していたら `reportError(..., "crs")`（ファイルは開く）。
 
    開くのに失敗したら、Web の変換で作ったダウンロード用 URL を `URL.revokeObjectURL` で手放してから例外を投げ直す。
@@ -83,7 +83,7 @@ Web は、LAS/LAZ だけなら `startMultiConversion`（属性をすべて残す
 | 開く操作そのもの（`openFiles`・`addOpenedLayer`・`cancelConversion`） | `src/app/open-files.ts` の関数（クラスではない。持ち物は無く、`OpenFilesContext` を引数で受ける） |
 | 変換の進捗・変換元の名前 | `useFileOpen` の `useState`（`openFiles` は `ctx.setConversionProgress`・`ctx.setConvertingFileName` で書く）。内訳のコピーは `useCopcViewer.ts` の数行 |
 | 「開く処理が走っている」旗（`openLock`） | `useFileOpen` が1回だけ作る `{ busy: boolean }`。`status` ではなく普通のオブジェクトなのは、2つのドロップが、新しい `status` で再描画される前に続けて届きうるため |
-| レイヤー一覧・選択（`layersStateRef`・`commitLayers`・`nextLayerId`） | `useLayers`（`openFiles` は `addLayerToList`・`nextLayerId` の形で受け取る） |
+| レイヤー一覧・選択と採番 | `LayerContext`（`layer-operations.ts`。`openFiles` は `addLayerToList`・`nextLayerId` の形で受け取る） |
 | 一時フォルダ（`tempDir`） | `useTempDir`（localStorage に保存） |
 | `status`・`error` | `useCopcViewer` |
 | ドラッグ中かどうか | `useFileDrop`（戻り値。`AppShell` が案内を重ねる） |

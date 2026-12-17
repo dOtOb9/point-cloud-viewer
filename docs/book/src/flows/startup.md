@@ -20,8 +20,8 @@
    結果が `status: "done"` で `supported: false` なら、`AppShell` は全体を
    `src/ui/shell/UnsupportedDeviceScreen.tsx` に差し替えて終わる（WebGL2 には落とさない。ADR-0002）。
 4. `src/state/useCopcViewer.ts` の `useCopcViewer` — 関心ごとごとの hook を**決まった順に**呼んで組み立てる:
-   `useErrorLog` → `useDisplayContext` → `useRendererLifecycle` → `useLayers` → `useOpfsStorage` → `useTempDir` →
-   `useFileOpen`（`OpenFilesContext` を作る） → `usePointCloudTools`。
+   `useErrorLog` → `useDisplayContext` → `useLayerContext` → `usePreviewProgram` → `useRendererLifecycle` → `useOpfsStorage` → `useTempDir` →
+   `useFileOpen`（`OpenFilesContext` を作る） → `useSectionView` → `usePointCloudTools`。
    `rendererRef`・`sourceRef` はここで作る（`useDisplayContext` が `rendererRef` を、`useRendererLifecycle` が
    `display` に統計を書く `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている）。
    `OpenFilesContext` は `sourceRef`・`rendererRef` を、開く操作が呼ばれた時点でゲッター越しに読むので、5. より前に作ってよい。

@@ -26,7 +26,7 @@
 | 操作 | 最初に呼ばれるもの |
 |---|---|
 | ツールバーの「DTM」 | `src/ui/toolbar/buttons/DtmButton.tsx` → `src/ui/shell/AppShell.tsx` が `DtmDialog` を出す |
-| ダイアログの「作る」 | `src/ui/tools/DtmDialog.tsx` の `confirm` → `dtmRequestFor`（`src/app/dtm.ts`）→ **`makeDtm(viewer.toolContext, layer.id, request)`**（`src/app/point-cloud-tools.ts`） |
+| ダイアログの「作る」 | `src/ui/tools/DtmDialog.tsx` の `confirm` → `dtmRequestFor`（`src/app/dtm.ts`）→ **`makeDtm(toolContext, layer.id, request)`**（`src/app/point-cloud-tools.ts`） |
 | レイヤー情報の「保存」（デスクトップ） | `src/ui/layers/DtmInfoSection.tsx` → `saveDtmFile`（`src/app/point-cloud-tools.ts`） |
 
 Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクトップと Web で同じ）。それを呼ぶ外側が2つあります。

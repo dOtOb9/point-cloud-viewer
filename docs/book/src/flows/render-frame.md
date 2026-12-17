@@ -57,7 +57,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 | カメラ・点予算の実値・キャッシュ・ローダー・各レイヤー（`RendererLayer`）・直近のフレーム（`LastFrame`） | `PointCloudRenderer`（React は持たない） |
 | 画面に出す点予算・fps などのコピー（`stats`） | `viewer.display.stats`（`receiveStats` が 500ms ごとに更新。読むのはステータスバーと詳細統計だけ） |
 | 点予算・背景・グリッド・EDL・レンダースケールなどの設定値 | `viewer.display.settings` のストア。`src/app/display-settings.ts` の関数が renderer に流す（[設定と単位](./settings.md)） |
-| レイヤーごとの着色・点の形・大きさ | renderer の `RendererLayer.colorMode`・`style`。UI 側の写しは `useLayers`（[レイヤー操作](./layers.md)） |
+| レイヤーごとの着色・点の形・大きさ | renderer の `RendererLayer.colorMode`・`style`。UI 側の写しは `LayerContext`（[レイヤー操作](./layers.md)） |
 
 ## 関連と落とし穴
 

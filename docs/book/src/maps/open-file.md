@@ -11,7 +11,7 @@
 |   useRendererLifecycle --> rendererRef, sourceRef          (*1)
 |   useState             --> status, setStatus
 |   useErrorLog          --> reportError
-|   useLayers            --> commitLayers, layersStateRef, nextLayerId
+|   useLayerContext      --> layers (LayerContext)
 |   useDisplayContext    --> isMobile, pointShape
 |   useTempDir           --> tempDir
 |   useOpfsStorage       --> refreshOpfsStorageInfo
@@ -24,7 +24,7 @@ v
 |   useState --> openLock { busy }                           (*2)
 |   => fileOpenContext  (rebuilt on every render)
 |
-|   viewer.fileOpenContext
+|   viewer.fileOpen.fileOpenContext
 v
     OpenFileButton.tsx --+     (the file chooser is shown here, before openFiles)
     useFileDrop ---------+--> openFiles(ctx, items)        src/app/open-files.ts
@@ -47,7 +47,7 @@ v
 |   addOpenedLayer(ctx, path, ...)
 |      source.open(path)        --> OpenedCloud
 |      renderer.addLayer(...)   --> GPU (PointCloudRenderer)
-|      ctx.addLayerToList(...)  --> useLayers state
+|      ctx.addLayerToList(...)  --> layers.state (store)
 |   ctx.setStatus(ready)
 |
 |   the setters change React state; React re-renders
@@ -77,7 +77,7 @@ v
 
 `useFileOpen` が、(1) の値を `OpenFilesContext`（`fileOpenContext`）という1つのオブジェクトに束ねます。
 `useFileOpen` 自身が持っているのは、変換の進捗・変換中のファイル名・`openLock` の3つだけです。
-UI は `viewer.fileOpenContext` を受け取り、`openFiles` に渡します。
+UI は `fileOpenContext` を受け取り、`openFiles` に渡します。
 
 ### (3) openFiles が何をするか
 

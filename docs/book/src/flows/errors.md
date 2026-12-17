@@ -62,7 +62,7 @@
 ### 5. その他
 
 - CRS の読み取り失敗: `addOpenedLayer` が `reportError(..., "crs")`。ファイルは開く。
-- ファイルを閉じる失敗: `useLayers.ts` の `removeLayer` が `reportError(..., "node-read")`。
+- ファイルを閉じる失敗: `layer-operations.ts` の `removeLayer` が `ctx.reportError(..., "node-read")`。
 - 計測の深度読み戻しの失敗: `useCopcViewer.ts` の `pickPoint` が `reportError(...)`。
 - 点群ツールの警告（CRS なしを通したなど）と失敗: `src/app/point-cloud-tools.ts` の `reportToolMessage` → `source = "tool"`。
 - `renderer.init()` の失敗: `useRendererLifecycle.ts` が `status` を `{ kind: "error", message: String(e) }` にする（他の失敗と同じ画面内の表示）。
