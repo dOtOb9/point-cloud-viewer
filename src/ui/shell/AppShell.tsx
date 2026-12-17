@@ -37,7 +37,8 @@ import { builtinPlugins } from "../../plugins/builtin";
 import { usePluginHost } from "../plugins/usePluginHost";
 import { PluginDialogs } from "../plugins/PluginDialogs";
 import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
-import { conversionDialogChange, hasConvertingPreview } from "../../app/preview-layer";
+import { hasConvertingPreview } from "../../app/preview-layer";
+import { dialogChanges, sameWatchedForDialogs, type WatchedForDialogs } from "../../app/shell-dialogs";
 
 function layerPanelStartsOpen(): boolean {
   return !(typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches);
@@ -61,30 +62,19 @@ export function AppShell() {
   const [conversionDialogOpen, setConversionDialogOpen] = useState(false);
   const [toolDialogOpen, setToolDialogOpen] = useState(true);
   const toolRunning = viewer.tools.toolProgress !== null;
-  const [prevToolRunning, setPrevToolRunning] = useState(toolRunning);
-  if (prevToolRunning !== toolRunning) {
-    setPrevToolRunning(toolRunning);
-    if (toolRunning) setToolDialogOpen(true);
-  }
   const [errorDialogMode, setErrorDialogMode] = useState<"current" | "history" | null>(null);
 
   const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
   const previewModel = useProgramModel(viewer.preview);
   const dialogView = { converting: viewer.status.kind === "converting", convertingPreviewShown: hasConvertingPreview(previewModel) };
-  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView });
-  if (
-    prev.statusKind !== viewer.status.kind ||
-    prev.errorCount !== viewer.errors.gpuErrors.length ||
-    prev.error !== viewerError ||
-    prev.dialogView.converting !== dialogView.converting ||
-    prev.dialogView.convertingPreviewShown !== dialogView.convertingPreviewShown
-  ) {
-    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView });
-    const change = conversionDialogChange(prev.dialogView, dialogView);
-    if (change !== "keep") setConversionDialogOpen(change === "open");
-    if (viewer.errors.gpuErrors.length > prev.errorCount || (viewerError !== null && viewerError !== prev.error)) {
-      setErrorDialogMode("current");
-    }
+  const watched: WatchedForDialogs = { toolRunning, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView };
+  const [prevWatched, setPrevWatched] = useState(watched);
+  if (!sameWatchedForDialogs(prevWatched, watched)) {
+    setPrevWatched(watched);
+    const changes = dialogChanges(prevWatched, watched);
+    if (changes.conversion !== "keep") setConversionDialogOpen(changes.conversion === "open");
+    if (changes.showCurrentErrors) setErrorDialogMode("current");
+    if (changes.showToolProgress) setToolDialogOpen(true);
   }
 
   const [glassEnabled] = useState(() => defaultRenderSettings(readDeviceProfileInput()).glassEnabled);
