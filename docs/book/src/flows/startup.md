@@ -31,7 +31,7 @@
      `new WebSource()`（`src/datasource/web.ts`。中で Web Worker を一本作る）を選び `sourceRef` に入れる。
      **この二択をするのはここだけ**。
    - 保存済みのアニメーション設定を `renderer.setAnimationEnabled` で反映する。
-   - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `receiveStats(display, stats)`）、`renderer.onGpuErrorReported`、
+   - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `src/app/frame-stats.ts` の `receiveFrameStats`）、`renderer.onGpuErrorReported`、
      `renderer.onNodeLoadErrorReported`（後ろの二つは `reportError` へ。[エラーの流れ](./errors.md)）。
    - `renderer.init()` が成功したら `renderer.start()`。失敗したら `setError(String(e))`。
    - `window` の `resize` を購読し `renderer.resize(...)` を呼ぶ。アンマウントで `renderer.dispose()`。
