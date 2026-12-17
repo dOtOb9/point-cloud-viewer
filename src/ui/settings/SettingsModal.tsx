@@ -66,14 +66,14 @@ export function SettingsModal({ open, onClose, theme, update, viewer }: Props) {
     if (open) dispatch({ type: "reset" });
   }, [open]);
 
-  const { storageCleanupContext } = viewer;
+  const { storageCleanupContext } = viewer.opfs;
   useEffect(() => {
     if (open && page === "storage" && viewer.isBrowser) void refreshStorageAndForgetBlockedCleanup(storageCleanupContext);
   }, [open, page, viewer.isBrowser, storageCleanupContext]);
 
   const back = () => dispatch({ type: "back" });
   const pageProps = (id: SettingsPageId) => ({ open: open && page === id, onBack: back, onClose });
-  const pages = visibleSettingsPages({ isBrowser: viewer.isBrowser, supportsCustomTempDir: viewer.supportsCustomTempDir });
+  const pages = visibleSettingsPages({ isBrowser: viewer.isBrowser, supportsCustomTempDir: viewer.tempDirSetting.supportsCustomTempDir });
 
   return (
     <>
@@ -115,8 +115,8 @@ export function SettingsModal({ open, onClose, theme, update, viewer }: Props) {
       <PointBudgetDialog {...pageProps("pointBudget")} display={viewer.display} />
       <RenderScaleDialog {...pageProps("renderScale")} display={viewer.display} />
       <UpdateDialog {...pageProps("update")} update={update} />
-      {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} viewer={viewer} />}
-      {pages.includes("storage") && <StorageDialog {...pageProps("storage")} viewer={viewer} />}
+      {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} setting={viewer.tempDirSetting} />}
+      {pages.includes("storage") && <StorageDialog {...pageProps("storage")} opfs={viewer.opfs} />}
       <LoadPriorityDialog {...pageProps("loadPriority")} display={viewer.display} />
       <EdlDialog {...pageProps("edl")} display={viewer.display} />
       <UnitDialog {...pageProps("unit")} />

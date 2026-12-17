@@ -63,7 +63,7 @@ WebGPU が非対応と確定した場合（`useWebGpuSupport().result.supported 
 
 | 部品 | 内容 |
 |---|---|
-| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.reportError` でバナーに出す）｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める |
+| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.errors.reportError` でバナーに出す）｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める |
 | [`LayerPanel.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/layers/LayerPanel.tsx)（左） | レイヤー一覧（`LayerList.tsx`: 表示チェック・選択・ダブルクリックで移動・右クリックメニュー）+ 操作ボタン（`LayerActions.tsx`: 着色・見た目・移動・削除）+ レイヤー情報（`LayerInfoSection.tsx`: ファイル名・点数・CRS・範囲・変換の進捗/内訳/エラー。計測レイヤーのときは計測結果）+ 詳細統計（`LayerStatsDetails.tsx`、折りたたみ） |
 | [`StatusBar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/status/StatusBar.tsx)（下部、1行） | 表示点数/点予算、fps、CRS、読み込み進捗、エラーログを開くボタン |
 | [`SettingsModal.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/settings/SettingsModal.tsx) | 設定の一覧（アイコン+名前のボタン）。押すと `pages/*.tsx` の専用ダイアログへ。詳しくは[設定と単位](../flows/settings.md) |
@@ -104,8 +104,8 @@ GPU 負荷削減の一手段。ユーザーが切り替える設定ではない�
 設定・変換の進捗・エラーは、共通の [`Dialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/Dialog.tsx)（タイトルバー・本文・右寄せボタンのフッター）で出します。
 エラーは以前は画面最前面のバナー（`GpuErrorBanner`、[ADR-0011](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0011-gpu-error-visibility.md)）でしたが、
 ADR-0017 で中央の `ErrorDialog` に置き換えました（バナーは廃止）。ADR-0011 の要件（本文を要約しない・複数でも
-最初のエラーを隠さない・不透明・最前面）は引き継いでいます。「閉じる」は現在のエラーを一覧（`viewer.gpuErrors`）から
-消しますが、このセッションの全履歴（`viewer.errorHistory`）には残り、ステータスバーの「ログ」ボタンが同じダイアログを
+最初のエラーを隠さない・不透明・最前面）は引き継いでいます。「閉じる」は現在のエラーを一覧（`viewer.errors.gpuErrors`）から
+消しますが、このセッションの全履歴（`viewer.errors.errorHistory`）には残り、ステータスバーの「ログ」ボタンが同じダイアログを
 履歴モードで開きます。エラーの出どころごとの流れは [エラーの流れ](../flows/errors.md)、仕組みの経緯は [renderer の章](./renderer.md#エラーの表示-gpu-error-logts)を参照してください。
 
 変換ダイアログ（`ConversionDialog`）は長時間のLAS/LAZ→COPC変換だけが対象で、ノードの逐次読み込みの進捗は

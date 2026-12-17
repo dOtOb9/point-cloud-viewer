@@ -18,7 +18,7 @@ export function OpenFileButton({ viewer }: Props) {
       if (picked && picked.length > 0) await openFiles(viewer.fileOpenContext, picked);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      viewer.reportError(`ファイルを選ぶダイアログを開けませんでした: ${message}`, "file-dialog");
+      viewer.errors.reportError(`ファイルを選ぶダイアログを開けませんでした: ${message}`, "file-dialog");
     }
   }
 

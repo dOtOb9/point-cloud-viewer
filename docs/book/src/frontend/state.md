@@ -26,7 +26,7 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 
 `CopcViewerState`（[`viewer-types.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/viewer-types.ts)）は、フィールドを自分では宣言せず、
 各 hook の interface から `Pick<Layers, "layers" | ...> & ...` で選んで束ねています。
-関心ごとの塊へ順に移していて（RF-6）、描画の設定は `viewer.display`（`src/app/display-settings.ts` の `DisplayContext`）の1つにまとまっています。
+関心ごとの塊へ順に移していて（RF-6）、描画の設定は `viewer.display`（`src/app/display-settings.ts` の `DisplayContext`）、エラーは `viewer.errors`、Web の保存領域は `viewer.opfs`、一時フォルダは `viewer.tempDirSetting` にまとまっています。
 **フィールドの型と説明文は、それを作る hook の interface に1回だけ**書かれています（`useLayers.ts` の `Layers`、`useErrorLog.ts` の `ErrorLog` など。開く操作の `fileOpenContext` などは、フックではなく `viewer-types.ts` に直接書いてある）。
 `viewer-types.ts` に直接書いてあるのは、`useCopcViewer` 自身が作る `status`・`isBrowser`・`pickPoint`・`getViewSnapshot` と、`useFileOpen` 由来の `fileOpenContext`・`conversionProgress`・`convertingFileName`、それに `copyConversionBreakdownText` です。
 

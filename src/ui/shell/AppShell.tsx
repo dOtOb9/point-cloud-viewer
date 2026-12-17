@@ -47,7 +47,7 @@ export function AppShell() {
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
-  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.reportError, view: viewer.viewContext });
+  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
@@ -69,18 +69,18 @@ export function AppShell() {
   const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
   const previewModel = useProgramModel(viewer.preview);
   const dialogView = { converting: viewer.status.kind === "converting", convertingPreviewShown: hasConvertingPreview(previewModel) };
-  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, dialogView });
+  const [prev, setPrev] = useState({ statusKind: viewer.status.kind, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView });
   if (
     prev.statusKind !== viewer.status.kind ||
-    prev.errorCount !== viewer.gpuErrors.length ||
+    prev.errorCount !== viewer.errors.gpuErrors.length ||
     prev.error !== viewerError ||
     prev.dialogView.converting !== dialogView.converting ||
     prev.dialogView.convertingPreviewShown !== dialogView.convertingPreviewShown
   ) {
-    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.gpuErrors.length, error: viewerError, dialogView });
+    setPrev({ statusKind: viewer.status.kind, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView });
     const change = conversionDialogChange(prev.dialogView, dialogView);
     if (change !== "keep") setConversionDialogOpen(change === "open");
-    if (viewer.gpuErrors.length > prev.errorCount || (viewerError !== null && viewerError !== prev.error)) {
+    if (viewer.errors.gpuErrors.length > prev.errorCount || (viewerError !== null && viewerError !== prev.error)) {
       setErrorDialogMode("current");
     }
   }
@@ -97,7 +97,7 @@ export function AppShell() {
 
   const closeErrorDialog = () => {
     if (errorDialogMode === "current") {
-      for (const e of viewer.gpuErrors) viewer.dismissGpuError(e.id);
+      for (const e of viewer.errors.gpuErrors) viewer.errors.dismissGpuError(e.id);
     }
     setErrorDialogMode(null);
   };
@@ -172,8 +172,8 @@ export function AppShell() {
         mode={errorDialogMode ?? "current"}
         onClose={closeErrorDialog}
         onShowHistory={() => setErrorDialogMode("history")}
-        current={viewer.gpuErrors}
-        history={viewer.errorHistory}
+        current={viewer.errors.gpuErrors}
+        history={viewer.errors.errorHistory}
         viewerError={viewerError}
       />
     </div>

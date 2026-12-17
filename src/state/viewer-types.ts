@@ -28,19 +28,13 @@ export type CopcViewerState = Pick<
   | "removeLayer"
   | "addMeasurement"
 > &
-  Pick<ErrorLog, "gpuErrors" | "errorHistory" | "reportError" | "dismissGpuError"> &
   Pick<PointCloudTools, "toolProgress" | "toolContext"> &
-  Pick<SectionViewHook, "sectionView" | "sectionContext"> &
-  Pick<
-    OpfsStorage,
-    | "opfsStorageInfo"
-    | "refreshOpfsStorageInfo"
-    | "requestOpfsPersistentStorage"
-    | "storageCleanupContext"
-  > &
-  Pick<TempDirSetting, "tempDir" | "supportsCustomTempDir" | "pickAndSetTempDir" | "clearTempDir"> & {
+  Pick<SectionViewHook, "sectionView" | "sectionContext"> & {
     status: ViewerStatus;
     display: DisplayContext;
+    errors: ErrorLog;
+    opfs: OpfsStorage;
+    tempDirSetting: TempDirSetting;
     viewContext: ViewContext;
     fileOpenContext: OpenFilesContext;
     preview: PreviewProgram;

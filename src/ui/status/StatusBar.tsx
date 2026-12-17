@@ -74,10 +74,10 @@ export function StatusBar({
       <button
         type="button"
         onClick={onOpenErrorLog}
-        key={viewer.errorHistory.length}
-        className={`ml-auto min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded px-2 py-0.5 ${viewer.errorHistory.length > 0 ? "pcv-pulse-once bg-error text-on-error" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
+        key={viewer.errors.errorHistory.length}
+        className={`ml-auto min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded px-2 py-0.5 ${viewer.errors.errorHistory.length > 0 ? "pcv-pulse-once bg-error text-on-error" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
       >
-        ログ{viewer.errorHistory.length > 0 ? `（${viewer.errorHistory.length}）` : ""}
+        ログ{viewer.errors.errorHistory.length > 0 ? `（${viewer.errors.errorHistory.length}）` : ""}
       </button>
     </div>
   );

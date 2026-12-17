@@ -5,7 +5,7 @@ import {
   STORAGE_CLEANUP_BUSY_MESSAGE,
   type StorageCleanupTarget,
 } from "../../../app/storage-cleanup";
-import type { CopcViewerState } from "../../../state/useCopcViewer";
+import type { OpfsStorage } from "../../../state/useOpfsStorage";
 import { useStore } from "../../../state/useStore";
 import { SettingsPageDialog, type PageProps } from "../SettingsPageDialog";
 
@@ -21,9 +21,9 @@ function StorageCleanupBusyNotice() {
   );
 }
 
-export function StorageDialog({ viewer, ...page }: PageProps & { viewer: CopcViewerState }) {
-  const info = viewer.opfsStorageInfo;
-  const cleanup = viewer.storageCleanupContext;
+export function StorageDialog({ opfs, ...page }: PageProps & { opfs: OpfsStorage }) {
+  const info = opfs.opfsStorageInfo;
+  const cleanup = opfs.storageCleanupContext;
   const blockedCleanup = useStore(cleanup.blockedByConversion);
   const remove = (target: StorageCleanupTarget) => void removeStorageUnlessConverting(cleanup, target);
   return (
@@ -46,7 +46,7 @@ export function StorageDialog({ viewer, ...page }: PageProps & { viewer: CopcVie
               {!info.persisted && (
                 <button
                   type="button"
-                  onClick={() => void viewer.requestOpfsPersistentStorage()}
+                  onClick={() => void opfs.requestOpfsPersistentStorage()}
                   className="ml-2 rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600"
                 >
                   許可を求める
