@@ -113,7 +113,8 @@ point-cloud-viewer/
 
 `point-cloud-renderer.ts` が1,055行まで肥大化し、性質の違う3つの関心事
 （ノード選択・フレームループ・GPUリソース管理）が同居して実装を追いにくく
-なっていたため、以下の3ファイルに分割した（振る舞いは変えていない）。
+なっていたため、以下の3ファイルに分割した（振る舞いは変えていない）。2026-12-17 の RF-12 で、点を描くパス（`point-pass.ts`）・背景（`background-pass.ts`）・
+点予算の1歩（`auto-point-budget.ts`）・レイヤーの表（`layer-table.ts`）・直近のフレームへの問い合わせ（`last-frame.ts`）をさらに出した。
 
 - **`node-selection.ts`** — 「このフレームでどのノードを描くか」の判定
   (`selectNodesForFrame`)。クラスのフィールドに触らない純粋関数で、WebGPU も

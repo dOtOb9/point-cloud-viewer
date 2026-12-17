@@ -71,7 +71,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも最後は `viewer.xxx(.
 | レイヤー id の採番（`nextLayerId`、`layer-N`。消しても再利用しない） | `useLayers` |
 | 一覧を編集する純粋関数（`addLayerToState`・`removeLayerFromState`・`setLayerVisibleInList` など） | `src/state/layers.ts`（テストあり） |
 | Ctrl／Shift の選択計算 | `src/state/layer-selection.ts`（純粋関数） |
-| レイヤー固有の描画状態（表示・着色・形・大きさ・範囲・ノード階層） | renderer の `Layer`（`point-cloud-renderer.ts`） |
+| レイヤー固有の描画状態（表示・着色・形・大きさ・範囲・ノード階層） | renderer の `RendererLayer`（`layer-table.ts`） |
 | `DataSource` 側のファイル（`cloudId`） | `TauriSource`／`WebSource`。`ViewerLayer.cloudId` が対応表 |
 | ダイアログの開閉 | `LayerActions.tsx`（`document.body` へ portal。パネルが transform で動くため） |
 

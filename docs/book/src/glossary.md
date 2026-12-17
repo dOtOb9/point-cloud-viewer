@@ -100,7 +100,7 @@ UI はこのインターフェースだけを見ます。→ [datasource の章]
 ## レイヤー（layer）
 
 画面の左パネルに並ぶ 1 件。開いた点群ファイル 1 つ、または計測の結果 1 つに当たります。
-React 側は `ViewerLayer`（`src/state/layers.ts`）、renderer 側は内部の `Layer`（`point-cloud-renderer.ts`）で、
+React 側は `ViewerLayer`（`src/state/layers.ts`）、renderer 側は内部の `RendererLayer`（`layer-table.ts`）で、
 同じ id（`layer-N`）で結ばれます。着色・点の形と大きさ・表示/非表示はレイヤーごとに持ちます。
 点群に対する機能は「選んだレイヤーから**新しいレイヤーを作る**」形に揃えてあります（ADR-0018）。
 → [レイヤー操作](./flows/layers.md)

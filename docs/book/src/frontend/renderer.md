@@ -16,7 +16,7 @@ React を知らず、`<canvas>` と `DataSource` だけを受け取ります。�
 
 ### 複数レイヤーと `focusLayer`
 
-renderer は**複数のレイヤー**を持ちます（`Map<string, Layer>`。挿入順がレイヤーの並び順）。
+renderer は**複数のレイヤー**を持ちます（`layer-table.ts` の `LayerTable`。挿入順がレイヤーの並び順）。
 `DataSource` も `cloudId` も知らず、`addLayer(layerId, input)` の `LayerInput.readNode` が `cloudId` を閉じ込めた関数として渡されます。
 
 - **レイヤーごとに持つもの**: ノード階層・着色モード・標高の範囲（LAS ヘッダーの実データ範囲）・強度の範囲（届いたノードで広げる）・点の形と大きさ（`style`）・着色設定の uniform バッファ。
@@ -30,7 +30,7 @@ renderer は**複数のレイヤー**を持ちます（`Map<string, Layer>`。�
 ### ピック（画面の点 → 3D の点）
 
 `pickPoint(cssX, cssY)` は、点が CPU に無いので**描いた深度を GPU から読み戻して**逆射影します。段階1で粗い距離を取り、
-段階2でその距離を挟む狭い near/far で小窓だけ描き直して精度を取り戻す二段階です（式は `pick-math.ts`、読み戻しは `gpu-resources.ts` の
+段階2でその距離を挟む狭い near/far で小窓だけ描き直して精度を取り戻す二段階です（手順は `last-frame.ts` の `pickPointAt`、式は `pick-math.ts`、読み戻しは `gpu-resources.ts` の
 `readDepthWindow`／`renderDepthWindow`）。`getViewSnapshot()` は計測の線を重ねるために直近の `viewProj` と上方向を返します
 （[計測](../flows/measure.md)）。
 
@@ -79,6 +79,11 @@ Multiplicative Decrease）です。これは当初の実装（`requestAnimationF
 ラチェットでした）は [ADR-0010 の追記](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0010-lod-priority-and-point-budget.md) に詳しく記録されています。
 [落とし穴と教訓](../pitfalls.md)でも取り上げています。
 
+### 毎フレームの1歩: `auto-point-budget.ts`
+
+`stepAutoPointBudget(state, frame)` が、フレーム間隔の記録・止まったときの引き上げ・AIMD を、この順で1フレーム分進めて新しい状態を返します（純粋関数）。
+`PointCloudRenderer` は返ってきた状態を持ち、予算に合わせてキャッシュの上限を変えるだけです。
+
 ### 止まったら上限まで: `idle-boost.ts`（HQ-2）
 
 [`idle-boost.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/idle-boost.ts) の `stepIdleBoost` は、カメラが 500ms 止まったら点予算を上限まで上げ、
@@ -87,9 +92,10 @@ Multiplicative Decrease）です。これは当初の実装（`requestAnimationF
 
 ## WebGPU を直接叩くところ: `gpu-resources.ts`
 
-[`gpu-resources.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/gpu-resources.ts)（約650行）が、デバイス・パイプライン・テクスチャの初期化、
-リサイズ、1フレーム分の描画コマンドのエンコード（`drawFrame`）を持ちます。
-**`src/renderer/` の中でも WebGPU の API を直接叩くのはこのファイルだけ**です。
+[`gpu-resources.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/gpu-resources.ts)が、デバイスの初期化と喪失の監視、深度・オフスクリーンのテクスチャ、
+1フレームのパスの並び（`drawFrame`）を持ちます。パスの中身は、それぞれのファイルが自分のパイプラインとバッファを持って描きます:
+点は `point-pass.ts`、空とグリッドは `background-pass.ts`（`sky.ts`・`ground-grid.ts` を呼ぶ）、EDL は `edl.ts`、深度の読み戻しは `depth-pick.ts`。
+**WebGPU の API を直接叩くのは、これらのファイルだけ**です。
 
 描画パイプラインは EDL のオン/オフと点の形（丸/四角）で切り替わります。
 シェーダー（WGSL）は `src/renderer/shaders/*.wgsl` にあり、各 `.ts` が `?raw` で文字列として読みます（点は `points.wgsl`、EDL は `edl.wgsl`、空は `sky.wgsl`、グリッドは `ground-grid.wgsl`、ピッキングの深度の読み戻しは `depth-window.wgsl`）。

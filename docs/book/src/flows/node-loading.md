@@ -20,7 +20,7 @@
 ### 3-A. 共通(フロント)
 
 1. `src/app/open-files.ts` `addOpenedLayer` — `source.open(path)` で `cloudId` を受け取り、`renderer.addLayer(layerId, { readNode: ... })` に、その `cloudId` を閉じ込めた `readNode` を渡す。レンダラは `DataSource` も `cloudId` も知らない。
-2. `src/renderer/point-cloud-renderer.ts` `addLayer` — レイヤーに内部の通し番号(serial)を振る(`layersBySerial`)。ノードのキーはレイヤーで名前空間を分け、`"<serial>:<ノードキー>"` にする(`src/renderer/layer-key.ts` の `layerNodeKey` / `parseLayerNodeKey`)。COPC のノードキー(`"0-0-0-0"` など)はどのファイルにもあり、複数レイヤーで衝突するためです。
+2. `src/renderer/point-cloud-renderer.ts` `addLayer` — レイヤーに内部の通し番号(serial)を振る(`src/renderer/layer-table.ts` の `LayerTable.bySerial`)。ノードのキーはレイヤーで名前空間を分け、`"<serial>:<ノードキー>"` にする(`src/renderer/layer-key.ts` の `layerNodeKey` / `parseLayerNodeKey`)。COPC のノードキー(`"0-0-0-0"` など)はどのファイルにもあり、複数レイヤーで衝突するためです。
 3. `renderOnce` → `NodeLoader.setWanted` — 欲しいノードの集合を丸ごと入れ替える(優先度つき)。キャッシュにあるもの・取得中のものは除く。
 4. `node-loader.ts` `pump` / `pickHighestPriority` / `startLoad` — 同時取得数(`maxConcurrent`)の範囲で、優先度が高い順に始める。同時数の既定は論理コア数(下限4、取れなければ8。`defaultMaxConcurrent`)。
 5. `point-cloud-renderer.ts` `readLayerNode` — `"<serial>:<ノードキー>"` を分け、そのレイヤーの `readNode(nodeKey)` を呼ぶ。レイヤーがもう無ければ `StaleNodeRequestError` で捨てる。
@@ -59,7 +59,7 @@ Web の Worker は読み出し用に1本だけで、ノード読み出しは並�
 |---|---|---|---|
 | Rust(Tauri) | `src-tauri/src/copc_state.rs` の `CopcState.opened`(`HashMap<u64, Arc<CopcPool>>`) | `open_copc` が返す `generation`(`next_generation` を1ずつ進める) | そのファイルのリーダープール |
 | Worker(Web) | `src/datasource/worker/state.ts` の `workerState.openFiles`(`Map<number, WasmCopcFile>`) | `WebSource` が開くたびに付ける `cloudId` | そのファイルの `WasmCopcFile` |
-| フロント(両方) | `src/state/layers.ts` のレイヤー(`cloudId` を持つ)、`point-cloud-renderer.ts` の `layersBySerial` | `cloudId`(DataSource が返す)/ serial(レンダラ内部の通し番号) | レイヤー |
+| フロント(両方) | `src/state/layers.ts` のレイヤー(`cloudId` を持つ)、`layer-table.ts` の `LayerTable.bySerial` | `cloudId`(DataSource が返す)/ serial(レンダラ内部の通し番号) | レイヤー |
 
 `cloudId` は同じファイルを開き直すたびに新しい値になります(「古い世代を無効化する」目的には、同じファイルかどうかを区別する必要が無いため)。
 `open` は他のファイルを閉じず、表に足すだけです。閉じるのは `close` だけで、`src/state/useLayers.ts` が、レイヤーを消すときに `sourceRef.current?.close(layer.cloudId)` を呼びます。

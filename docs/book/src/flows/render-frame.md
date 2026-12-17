@@ -12,21 +12,20 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 
 ## 流れ
 
-1. `renderOnce` — `gpu.isReady()` でなければ何もしない（デバイス消失中など）。fps 用の時刻を `frameTimestamps` に積み、
-   `recordFrameDelta(time)` で直近のフレーム間隔を `recentFrameDeltasMs` に積む（同時にリフレッシュ周期の推定
-   `updateRefreshIntervalEstimate`、`src/renderer/point-budget.ts`）。
+1. `renderOnce` — `gpu.isReady()` でなければ何もしない（デバイス消失中など）。fps 用の時刻を `frameTimestamps` に積む。
 2. **カメラを進める** — `camera.update(経過時間)`（`src/renderer/orbit-camera.ts` の `OrbitCamera`。慣性・ズーム・視点移動）。
    動きを使うかは `motionEnabled()`（設定のアニメーション **かつ** OS の「視差効果を減らす」がオフ）で毎フレーム決める。
-3. **点予算を決める**
-   - `updateIdleBoost(time)`（HQ-2。判定の本体は `src/renderer/idle-boost.ts` の `stepIdleBoost`）: カメラが `IDLE_BOOST_DELAY_MS`（500ms）
-     止まったら点予算を上限（`autoPointBudgetMax`）まで上げ、動いたらその**描く前に**元の値へ戻す。
+3. **点予算を決める** — `src/renderer/auto-point-budget.ts` の `stepAutoPointBudget(state, frame)`（純粋関数）が、次を順に行う。
+   - 直近のフレーム間隔を `recentFrameDeltasMs` に積む（同時にリフレッシュ周期の推定 `updateRefreshIntervalEstimate`、`src/renderer/point-budget.ts`）。
+   - 止まったときの引き上げ（HQ-2。判定の本体は `src/renderer/idle-boost.ts` の `stepIdleBoost`）: カメラが `IDLE_BOOST_DELAY_MS`（500ms）
+     止まったら点予算を上限（`AutoPointBudget.max`）まで上げ、動いたらその**描く前に**元の値へ戻す。
      止まっている間は AIMD を呼ばない（戻すときに `recentFrameDeltasMs` を捨てて AIMD をやり直す）。
-   - `autoAdjustPointBudget(time)`（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
+   - フレーム時間に合わせた増減（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
      vsync に間に合っているかで予算を増減する（AIMD）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
-   - 予算が変わったら `cache.maxPoints = 予算 × CACHE_BUDGET_MULTIPLIER` も更新する。
+   返ってきた予算に合わせて、`useBudget` が `cache.maxPoints = 予算 × CACHE_BUDGET_MULTIPLIER` にする。
 4. **行列を作る** — `perspective`・`camera.viewMatrix()`・`multiply`（`src/renderer/mat4.ts`）で `viewProj` を作り、`frustumPlanes`（`frustum.ts`）で視錐台の面を得る。
-   `lastViewProj`・`lastView` は保存しておく（ホイール・ダブルクリック・ピックが使う）。
-5. **ノードを選ぶ** — `visibleLayers()`（`visible` が真のレイヤーだけ）を `SelectionLayer`（`keyPrefix` と `hierarchy`）にして、
+   描くときに `lastFrame`（`last-frame.ts` の `LastFrame`。行列・投影・描画の設定）へまとめて保存する（ホイール・ダブルクリック・ピックが使う）。
+5. **ノードを選ぶ** — `visibleLayersOf(layers)`（`layer-table.ts`。`visible` が真のレイヤーだけ）を `SelectionLayer`（`keyPrefix` と `hierarchy`）にして、
    `src/renderer/node-selection.ts` の `selectNodesForLayers(...)` を呼ぶ（クラスのフィールドに触らない純粋関数）。
    - レイヤーごとに octree の根から子へたどる。視錐台の外（`aabbIntersectsFrustum`）の部分木には降りない。
    - **LOD A**: 点間隔が `MIN_NODE_SPACING_PIXELS`（0.5px）を下回ったノードの子孫は候補にしない（画素より細かい点は読んでも見た目が変わらない）。
@@ -55,10 +54,10 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 
 | もの | 持ち主 |
 |---|---|
-| カメラ・点予算の実値・キャッシュ・ローダー・各レイヤー（`Layer`）・直近の `viewProj` | `PointCloudRenderer`（React は持たない） |
+| カメラ・点予算の実値・キャッシュ・ローダー・各レイヤー（`RendererLayer`）・直近のフレーム（`LastFrame`） | `PointCloudRenderer`（React は持たない） |
 | 画面に出す点予算・fps などのコピー（`stats`） | `useDisplaySettings`（`onStats` で 500ms ごとに更新） |
 | 点予算・背景・グリッド・EDL・レンダースケールなどの設定値 | `useDisplaySettings` が React 側に持ち、setter で renderer に流す（[設定と単位](./settings.md)） |
-| レイヤーごとの着色・点の形・大きさ | renderer の `Layer.colorMode`・`Layer.style`。UI 側の写しは `useLayers`（[レイヤー操作](./layers.md)） |
+| レイヤーごとの着色・点の形・大きさ | renderer の `RendererLayer.colorMode`・`style`。UI 側の写しは `useLayers`（[レイヤー操作](./layers.md)） |
 
 ## 関連と落とし穴
 
@@ -66,7 +65,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
   [ADR-0010](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0010-lod-priority-and-point-budget.md)（点予算の自動調整。ラチェットの不具合の経緯）、
   `TaskSheets/HQ-high-quality-mode.md`（LOD A・止まったら上限）、`TaskSheets/L1-multi-layer.md`（複数レイヤー）、
   [ADR-0011](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0011-gpu-error-visibility.md)（GPU エラーの可視化）。
-- **選択の本体は純粋関数、WebGPU を叩くのは `gpu-resources.ts` だけ。** 数式やアルゴリズムを直すなら `vitest` で確かめられる前者、
+- **選択の本体は純粋関数、WebGPU を叩くのは `gpu-resources.ts` とパスごとのファイル（`point-pass.ts` など）だけ。** 数式やアルゴリズムを直すなら `vitest` で確かめられる前者、
   描画の見た目なら後者。`point-cloud-renderer.ts` は「いつ何を渡すか」だけを持つ。
 - 非表示のレイヤーは選択の対象にならず、ロードも要求されない。表示に戻すとそこから読み直す。
 - 標高の範囲を octree のセル（立方体）から取ると「標高が全部同じ色」になる（実機で起きた）。必ず `CloudInfo.min/max`。

@@ -53,7 +53,7 @@ import すると落とします。見るのは import 文・動的 `import()`・
 `src/renderer/` の内部はさらに3つに分かれています（[renderer の章](./frontend/renderer.md)参照）。
 
 - `node-selection.ts` — どのノードを描くかの判定（純粋関数）
-- `gpu-resources.ts` — WebGPU の API を直接叩くのはここだけ
+- `gpu-resources.ts` と、そこから呼ぶパスごとのファイル（`point-pass.ts`・`sky.ts`・`ground-grid.ts`・`edl.ts`・`depth-pick.ts`） — WebGPU の API を直接叩くのはここだけ
 - `point-cloud-renderer.ts` — フレームループ・カメラ・統計のオーケストレーション
 
 **CI での検査**: `frontend` ジョブの `npm run lint`（ESLint。RF-1 で、それまでの `invariants` ジョブの文字列検索から置き換えました）。

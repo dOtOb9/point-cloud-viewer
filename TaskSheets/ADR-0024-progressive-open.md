@@ -41,11 +41,11 @@
 | `src/renderer/node-selection.ts:10` | `parentKey` | キーを `split("-")` して 4 つの整数として読む。他の形は `null`（世代つきのキーを混ぜると親子が切れる。`positionKey` が要る理由） |
 | `src/renderer/node-selection.ts:25` | `treeOf` | 階層ごとに 1 回、位置のキー → 配列の添字（`indexByKey`）で木を作る。重複したキーは後のものが勝つ。先祖の無いノードは roots |
 | `src/renderer/node-selection.ts:96` | `selectNodesForLayers` | 全レイヤーの候補を **1 つの点予算**で選ぶ（c + p ≤ B。切り替えの条件と下見の上限 B/2 の理由）。候補のキーは `keyPrefix + node.key` |
-| `src/renderer/point-cloud-renderer.ts:266` | `addLayer` | `LayerInput.hierarchy` を一度だけ `Layer` に写す。あとから変える口が無い（階層の差し替えの口が要る理由） |
+| `src/renderer/point-cloud-renderer.ts:167` | `addLayer` | `LayerInput.hierarchy` を一度だけ `Layer` に写す。あとから変える口が無い（階層の差し替えの口が要る理由） |
 | `src/renderer/layer-nodes.ts:34` | `hierarchyByKey` | `n.key` を索引にした Map。`key` が重複すると片方が消える（新旧の世代は `key` を変える理由） |
-| `src/renderer/point-cloud-renderer.ts:429` | `readLayerNode` | `"<通し番号>:<ノードキー>"` からレイヤーの `readNode` を引く。`readNode` の引数はノードキーそのもの |
-| `src/renderer/point-cloud-renderer.ts:621` | `handleNodeLoaded` | 通し番号で消えたレイヤーかどうかだけを見て捨てる。階層に無いキーを捨てる確認は今は無い（足す確認） |
-| `src/renderer/point-cloud-renderer.ts:736` | `updateStats` | 統計は全レイヤーの合計だけ。レイヤーごとの値は無い（`getLayerStats` を足す理由） |
+| `src/renderer/point-cloud-renderer.ts:274` | `readLayerNode` | `"<通し番号>:<ノードキー>"` からレイヤーの `readNode` を引く。`readNode` の引数はノードキーそのもの |
+| `src/renderer/point-cloud-renderer.ts:457` | `handleNodeLoaded` | 通し番号で消えたレイヤーかどうかだけを見て捨てる。階層に無いキーを捨てる確認は今は無い（足す確認） |
+| `src/renderer/point-cloud-renderer.ts:564` | `updateStats` | 統計は全レイヤーの合計だけ。レイヤーごとの値は無い（`getLayerStats` を足す理由） |
 | `src/renderer/node-cache.ts:55` | `removeByPrefix` | キーを指定してバッファを捨てる口は無い（レイヤーを消すときだけ）。`NodeCache.remove` を足す理由 |
 | `src/renderer/animation.ts:9` | `nodeFadeFactor` | まだ描いていないノード（`firstDrawnAtMs === null`）は 0 から始まる。後継が前の世代の値を引き継がないと点滅する |
 | `src/renderer/device-profile.ts:24` | `DESKTOP_POINT_CACHE_MEMORY_BUDGET_BYTES` | デスクトップのキャッシュ予算は 1 GiB（`pointBudgetMax` 約 2,684 万点の元） |
@@ -643,3 +643,4 @@ previewPointCap: number | null;
 - 下見の処理の積算（ネイティブで、Web の順番に読む道と同じ 64Ki 点のバッチ。`web_preview_cost_bench`、P コア固定、3 回）: 保管庫へ点を渡す時間 0.235〜0.237 秒、送る階層を作る時間 0.002 秒、保管庫の最大 60.5 MiB（下見の点は 208 万点）。同じ回の spill への書き込みは 1.839〜1.859 秒。wasm の中ではネイティブより遅い見込み（推定。wasm の中では測っていない）
 - 変換時間（下見あり・なし、同じ条件で交互に 3 回ずつ）: なし 38.336〜40.846 秒、あり 38.655〜42.205 秒。`compare-runs.mjs` の判定は **undecidable**（中央値の差 +0.3%、回の幅がなし 6.5%・あり 9.1% で閾値 5% より大きい）。「+5% 以内」は**未確認**
 - Worker の線形メモリ（wasm のヒープ）が下見でどれだけ伸びたかは測っていない（ブラウザの外から読めないため。未確認）。上の 60.5 MiB はネイティブの保管庫のバイトで、wasm32 でも同じ `Vec` の容量になる見込み（推定）
+- 同じ表の `src/renderer/point-cloud-renderer.ts` の4行の行番号を、RF-12 の分割に合わせて直した（2026-12-17。`addLayer` 266 → 167、`readLayerNode` 429 → 274、`handleNodeLoaded` 621 → 457、`updateStats` 736 → 564）。前提の文は変えていない
