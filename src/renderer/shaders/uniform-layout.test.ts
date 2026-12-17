@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import edlSource from "../edl.ts?raw";
-import gpuResourcesSource from "../gpu-resources.ts?raw";
+import pointPassSource from "../point-pass.ts?raw";
 import groundGridSource from "../ground-grid.ts?raw";
 import skySource from "../sky.ts?raw";
 import edlWgsl from "./edl.wgsl?raw";
@@ -34,19 +34,19 @@ describe("uniform layouts written on the TypeScript side match the WGSL structs"
     ["edl.ts", "EDL_UNIFORM_F32_FIELDS", "EdlUniforms", edlSource, edlWgsl],
     ["sky.ts", "SKY_UNIFORM_VEC4_FIELDS", "SkyUniforms", skySource, skyWgsl],
     ["ground-grid.ts", "GRID_UNIFORM_VEC4_FIELDS", "GridUniforms", groundGridSource, groundGridWgsl],
-    ["gpu-resources.ts", "COLOR_SETTINGS_UNIFORM_F32_FIELDS", "ColorSettings", gpuResourcesSource, pointsWgsl],
+    ["point-pass.ts", "COLOR_SETTINGS_UNIFORM_F32_FIELDS", "ColorSettings", pointPassSource, pointsWgsl],
   ])("%s %s lists the fields of %s in order", (_file, constName, structName, source, wgsl) => {
     const fields = tsStringList(source, constName);
     expect(fields.length).toBeGreaterThan(0);
     expect(fields).toEqual(wgslStructFields(wgsl, structName));
   });
 
-  it("gpu-resources.ts NODE_UNIFORM_FIELD_BYTES follows the Uniforms struct of points.wgsl, and the float indices point at its fields", () => {
+  it("point-pass.ts NODE_UNIFORM_FIELD_BYTES follows the Uniforms struct of points.wgsl, and the float indices point at its fields", () => {
     const structFields = wgslStructFields(pointsWgsl, "Uniforms");
-    expect(tsObjectKeys(gpuResourcesSource, "NODE_UNIFORM_FIELD_BYTES")).toEqual(structFields);
+    expect(tsObjectKeys(pointPassSource, "NODE_UNIFORM_FIELD_BYTES")).toEqual(structFields);
     const mvpFloats = 16;
     const expectedIndex = Object.fromEntries(structFields.slice(1).map((name, i) => [name, mvpFloats + i]));
-    const indexBody = gpuResourcesSource.match(/const NODE_UNIFORM_FLOAT_INDEX = \{([^}]*)\}/)?.[1] ?? "";
+    const indexBody = pointPassSource.match(/const NODE_UNIFORM_FLOAT_INDEX = \{([^}]*)\}/)?.[1] ?? "";
     const actualIndex = Object.fromEntries([...indexBody.matchAll(/(\w+)\s*:\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]));
     expect(actualIndex).toEqual(expectedIndex);
   });

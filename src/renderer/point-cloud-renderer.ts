@@ -47,7 +47,8 @@ import { DEFAULT_CENTER_PRIORITY_STRENGTH, DEFAULT_MIN_CENTER_PRIORITY_WEIGHT } 
 import { DEFAULT_BACKGROUND_MODE, type BackgroundMode } from "./sky";
 import { DEFAULT_GRID_ENABLED, gridFadeDistance, niceGridCellSize } from "./ground-grid";
 import { DEFAULT_EDL_RADIUS_PX, DEFAULT_EDL_STRENGTH } from "./edl";
-import { GpuResources, type DrawFrameOptions, type NodePointStyle } from "./gpu-resources";
+import type { DrawFrameOptions, NodePointStyle } from "./draw-options";
+import { GpuResources } from "./gpu-resources";
 import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import { extendRange, type ColorMode, type ValueRange } from "./colormap";
 import { elevationRangeFromCloudBounds, mergeSceneBounds, type SceneBounds } from "./scene-bounds";

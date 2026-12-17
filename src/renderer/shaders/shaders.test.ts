@@ -4,14 +4,14 @@ import edlWgsl from "./edl.wgsl?raw";
 import pointsWgsl from "./points.wgsl?raw";
 
 describe("shader files that the TypeScript side completes", () => {
-  it("points.wgsl calls the elevation and intensity ramp that gpu-resources.ts generates from ELEVATION_INTENSITY_RAMP", () => {
+  it("points.wgsl calls the elevation and intensity ramp that point-pass.ts generates from ELEVATION_INTENSITY_RAMP", () => {
     const generated = rampToWgslFunction("elevationOrIntensityRampColor", ELEVATION_INTENSITY_RAMP);
     expect(generated).toContain("fn elevationOrIntensityRampColor(");
     expect(pointsWgsl).toContain("elevationOrIntensityRampColor(t)");
     expect(pointsWgsl).not.toContain("fn elevationOrIntensityRampColor(");
   });
 
-  it("points.wgsl calls the classification colours that gpu-resources.ts generates, and they are the ones classificationToColor gives", () => {
+  it("points.wgsl calls the classification colours that point-pass.ts generates, and they are the ones classificationToColor gives", () => {
     const generated = classificationColorsToWgslFunction("classificationColor");
     const colorsOf = (pattern: RegExp) => [...generated.matchAll(pattern)].map((m) => m.slice(1).map(Number));
     const cases = colorsOf(/case (\d+)u: \{ return vec3<f32>\(([\d.]+), ([\d.]+), ([\d.]+)\); \}/g);
