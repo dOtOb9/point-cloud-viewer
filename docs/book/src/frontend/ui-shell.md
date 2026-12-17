@@ -27,7 +27,7 @@ R2（[`TaskSheets/R2-ui-components.md`](https://github.com/dOtOb9/point-cloud-vi
 ## 組み立て役: `AppShell.tsx`
 
 [`AppShell.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/shell/AppShell.tsx) が `useCopcViewer()`・`useTheme()`・`useWebGpuSupport()`・`useUpdateCheck()`・
-`useMeasureTool()`・`useLayerTool()`・`useFileDrop()` をここで一度だけ呼び、各部品へ props で配ります。
+`useCanvasTools()`・`useFileDrop()` をここで一度だけ呼び、各部品へ props で配ります。
 すべての部品は `ViewerPanel`（`<canvas>` だけを敷く dumb な部品）の上に重ねた絶対配置の層です。
 `viewer`（`CopcViewerState`）は**まるごと** props で渡しています（必要な値だけに絞る整理は未着手）。
 

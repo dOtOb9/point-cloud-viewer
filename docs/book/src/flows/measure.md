@@ -8,19 +8,20 @@
 
 ## 入口
 
-`src/ui/toolbar/buttons/MeasureButton.tsx` の計測ボタンの `onClick` → `measure.toggle(kind)`
-（`kind` は `"distance" | "height" | "area"`）。`measure` は `src/state/useMeasureTool.ts` の `useMeasureTool(viewer, canvasRef)` が返す値で、`AppShell` が作る。
+`src/ui/toolbar/buttons/MeasureButton.tsx` の計測ボタンの `onClick` → `src/app/canvas-tools.ts` の `toggleMeasure(tools, kind)`
+（`kind` は `"distance" | "height" | "area"`）。`tools`（`CanvasTools`）は `AppShell` が `src/state/useCanvasTools.ts` で1回だけ作る、計測とカット・断面の2つのプログラムの組。
 
 ## 流れ
 
-1. `useMeasureTool.ts` の `toggle(kind)` → `reset(kind)` — 計測モードに入る（同じ種類をもう一度押すと抜ける）。点の入力リストを空にし、
-   世代番号（`generationRef`）を進めて、それ以前に始まったピックの結果を捨てられるようにする。
-   `AppShell` は、計測と「点の選択・断面」（`useLayerTool`）が同時に動かないよう、片方を始めるときにもう片方の `stop()` を呼ぶ。
-2. `useMeasureTool.ts` の effect（計測中だけ）— キャンバスに `pointerdown`／`click`／`dblclick`（capture）と、`window` に `keydown`（Esc・Enter）を張る。
+計測の状態と決まりは `src/app/measure-tool.ts` の `updateMeasure(model, msg, effects)` にすべてあります（[ADR-0022](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0022-tea-architecture.md) の Model / Msg / update の形。純粋な関数）。
+
+1. `toggleMeasure` — カット・断面を止めてから、計測に `toggled` を送る（2つの道具は同時に動かない）。`updateMeasure` は計測を始め（同じ種類をもう一度押すと抜ける）、
+   点を空にし、`session` の番号を進める。前の `session` で始まったピックの結果は、届いても捨てる。
+2. `canvas-tools.ts` の `listenToCanvas` — キャンバスの `pointerdown`／`click`／`dblclick`（capture）と `window` の `keydown`（Esc・Enter）を受け、動いている道具に Msg を送る。
    クリックとカメラのドラッグは「押してから離すまでの移動が `CLICK_MOVE_TOLERANCE_PX`（5px）以下か」で見分ける。
    ダブルクリックの二回目の `click`（`detail >= 2`）は無視し、`dblclick` では `stopImmediatePropagation()` して**カメラの fly-to を止め**、面積を閉じる。
-3. `addPointAt(cssX, cssY)` — 一つの Promise の鎖（`queueRef`）に載せて、素早い連続クリックも順番に処理する。
-   `viewer.pickPoint(cssX, cssY)` を待つ。
+3. `canvasClicked` — クリックを `waitingInputs` の列に足し、1つずつ順番にピックする（素早い連続クリックも、その後の Enter も、押した順に効く）。
+   ピックは効果 `pickPoint` が `viewer.pickPoint(cssX, cssY)` を待ち、`pointPicked` で返す。
 4. `src/state/useCopcViewer.ts` の `pickPoint` — `renderer.pickPoint` への素通し。失敗は `reportError("計測の点を取れませんでした: ...")` に流して `null`。
 5. `src/renderer/point-cloud-renderer.ts` の `PointCloudRenderer.pickPoint(cssX, cssY)` — **二段階**で 3D 座標を得る（式は `src/renderer/pick-math.ts`）。
    1. 段階1: 直近フレームで描いた深度を `gpu.readDepthWindow(...)`（`gpu-resources.ts`）で、クリック周りの小窓（`COARSE_HALF`）だけ読み戻す。
@@ -30,9 +31,9 @@
       `gpu.renderDepthWindow(...)` で**描き直して**深度を読む。24bit の深度は遠くで粗い（z=3000 で一段約54）ため、near/far を絞って精度を取り戻す。
       成功すれば `{ point, refined: true }`、失敗なら段階1の値を `refined: false` で返す。
    - 逆射影は常に JS の f64（`mat4.ts` の `invert`・`transformPoint`）。600000 台のような大きな座標でも精度が落ちない。
-6. `addPointAt` に戻る — 点を `pointsRef` に足す。`autoFinishCount(kind)`（距離・高さは 2 点）に達したら `commit`。面積は `finish`（Enter・ダブルクリック・HUD の「閉じる」）で、3 点以上のとき `commit`。
-   背景だったら `showNotice("点がありません")`。
-7. `commit(kind, pts)` — `viewer.getViewSnapshot()` から上方向 `up` を取り、`viewer.addMeasurement({ kind, points, up })`。
+6. `pointPicked` — 点を `points` に足す。`autoFinishCount(kind)`（距離・高さは 2 点）に達したら効果 `addMeasurement` を出す。面積は `finishRequested`（Enter・ダブルクリック・HUD の「閉じる」）で、3 点以上のときに出す。
+   背景だったら「点がありません」と案内する。
+7. 効果 `addMeasurement(kind, points)`（`canvas-tools.ts`） — `viewer.getViewSnapshot()` から上方向 `up` を取り、`viewer.addMeasurement({ kind, points, up })`。
 8. `src/state/useLayers.ts` の `addMeasurement(measurement)` — 元になる点群レイヤー（選択中が点群ならそれ、無ければ最初の点群レイヤー）を探し、
    名前（`距離 1` など。種類ごとの連番）を付けて `makeMeasureLayer`（`src/state/layers.ts`）で計測レイヤーを作り、`commitLayers(addLayerToState(...))`。
    計測レイヤーは `cloudId = -1`、`info.pointCount = 0`、`info.min/max` は測った点の外接箱、**`info.crs` は元の点群レイヤーから引き継ぐ**（単位の換算のため）。
@@ -56,7 +57,7 @@
 
 | もの | 持ち主 |
 |---|---|
-| 計測中の種類（`mode`）・入力済みの点（`points`）・通知（`notice`） | `useMeasureTool`（`AppShell` が作る。`CopcViewerState` には入らない） |
+| 計測中の種類（`mode`）・入力済みの点（`points`）・案内（`notice`）・順番待ちのクリック（`waitingInputs`） | `src/app/measure-tool.ts` の `MeasureModel`（`CanvasTools.measure`。`CopcViewerState` には入らない） |
 | 計測レイヤーの一覧への追加（`addMeasurement`）・連番（`measureCountersRef`） | `useLayers` |
 | 直近の `viewProj`・深度の読み戻し | `PointCloudRenderer`（`getViewSnapshot`・`pickPoint`） |
 | 表示単位 | `useDisplayUnit`（localStorage `pcv-display-unit`） |
@@ -66,7 +67,7 @@
 
 - `TaskSheets/L2-layer-tools.md`（L2-D の記録: SVG にした理由・深度読み戻しにした理由）、[ADR-0018](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0018-layer-centric-operations.md)。
 - 計測の線は DOM の SVG で、WebGPU のパイプラインを足していない。ラベルに DOM が要るので二系統にしないため。代わりに**線は点群に隠れず常に手前に出る**（測るときは見失わないほうが大事、という判断）。
-- ピックは非同期（GPU からの読み戻し）。計測を止める・種類を替えるとき、途中のピックの結果を `generationRef` で捨てないと、止めたあとに点が足される。
+- ピックは非同期（GPU からの読み戻し）。計測を止める・種類を替えるとき、途中のピックの結果を `session` の番号で捨てないと、止めたあとに点が足される。
 - 深度の段階1だけだと、遠くの点で数十単位ずれる。段階2は省かないこと（`pick-math.ts` 冒頭の説明）。
 - 計測レイヤーでは着色・見た目・`source.close` は使えない（[レイヤー操作](./layers.md)）。
 - `data-testid="measure-overlay"`・`measure-hud`・`measure-label` を画面確認・単体テストが使う（リポジトリの E2E は使っていない）。UI を作り直すときは付け直すこと。

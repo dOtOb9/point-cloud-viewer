@@ -39,7 +39,7 @@ point-cloud-viewer/
 │   │                       shaders/*.wgsl(WGSL のシェーダー。各 .ts が ?raw で読む)
 │   │                       ほかに projection.ts・view-presets.ts など。責務の詳細は「守る規約」の下の注記参照
 │   ├─ app/               手順（開く・変換・レイヤー・ツール・視点）。React を知らない普通の関数と小さなストア（ADR-0021）
-│   │                     → tea.ts: TEA の createProgram（ADR-0022。まだ使う機能は無い）
+│   │                     → tea.ts: TEA の createProgram（ADR-0022。使うのは preview-layer.ts・measure-tool.ts・layer-tool.ts と視点のプラグイン）
 │   ├─ plugin-api/        プラグインが import してよいコアの唯一の入口（型と PLUGIN_API_VERSION だけ。ADR-0023）
 │   ├─ core/              plugin-host.ts: プラグインを読み込み、登録された物を React に依存しないストアとして持つホスト
 │   ├─ plugins/           builtin.ts: 組み込みプラグインの一覧（PL-0 では空）。1プラグイン = 1フォルダ（PL-1 から）

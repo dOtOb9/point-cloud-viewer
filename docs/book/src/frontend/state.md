@@ -93,9 +93,9 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 
 次の hook は `CopcViewerState` の一部ではなく、**`AppShell` が個別に呼び**、`CopcViewerState` を入力として受け取ります。
 
-- `useMeasureTool.ts` — 計測のマウス操作（[計測](../flows/measure.md)）。結果は `viewer.addMeasurement` で計測レイヤーになる。
-- `useLayerTool.ts` — カット（画面上の多角形）と断面（2点を結ぶ線）のマウス操作。結果は `extractFromLayer(viewer.toolContext, ...)`（`src/app/point-cloud-tools.ts`）で新しいレイヤーになる。
-  `usePointCloudTools` が「ツールを走らせる側」、`useLayerTool` が「画面に描く側」。
+- `useCanvasTools.ts` — 計測・カット・断面の道具（`src/app/canvas-tools.ts` の `CanvasTools`）を1組作り、キャンバスの出来事につなぐだけ。
+  状態と決まりは `src/app/measure-tool.ts`（[計測](../flows/measure.md)）と `src/app/layer-tool.ts`（カットと断面。[点群のツール](../flows/point-cloud-tools.md)）の `update` にある。
+- `useProgramModel.ts` — TEA のプログラム（`src/app/tea.ts`）の Model を読む1行の hook。
 - `useDisplayUnit.ts` — 表示単位（m／ft）。hook というよりモジュール単位の小さなストア（[設定と単位](../flows/settings.md)）。
 - `useFileDrop.ts` — ドラッグ&ドロップで開く（受け取り方の違いは `datasource/file-picker.ts`）（[ファイルを開く](../flows/open-file.md)）。
 - `useTheme.ts` — ダーク／ライトの判定。判定（`resolveTheme`）は DOM や `localStorage` に触れない純粋関数で、`useTheme.test.ts` で直接検証。

@@ -17,8 +17,8 @@
 
 | 操作 | 最初に呼ばれるもの |
 |---|---|
-| カット(多角形を閉じる) | `src/state/useLayerTool.ts` の `finishPolygon` → `extractFromLayer(viewer.toolContext, ..., "カット")` |
-| 断面(厚みと高さを確定) | 同 `confirmSection` → `extractFromLayer(viewer.toolContext, ..., "断面", box.normal, section)`。成功して新しい断面のレイヤーが選ばれると、右下に[断面図のパネル](#3-d-断面図2d-のパネルg2-3)が開く |
+| カット(多角形を閉じる) | `src/app/canvas-tools.ts` の `finishPolygon(tools)` → `extractFromLayer(..., "カット")` |
+| 断面(厚みと高さを確定) | 同 `confirmSection(tools, settings)` → `extractFromLayer(..., "断面", normal, section)`。成功して新しい断面のレイヤーが選ばれると、右下に[断面図のパネル](#3-d-断面図2d-のパネルg2-3)が開く |
 | 合成(ツールバーの「合成」) | `src/ui/toolbar/buttons/MergeLayersButton.tsx` の `onClick` → `mergeSelectedLayers(viewer.toolContext)` |
 
 `extractFromLayer` / `mergeSelectedLayers` / `cancelTool` の実体は `src/app/point-cloud-tools.ts` の普通の関数です(R13 の `openFiles` と同じ形。F12 で飛べる)。
@@ -29,9 +29,9 @@
 ### 3-A. 共通(UI → state → datasource)
 
 1. UI — `src/ui/toolbar/buttons/`（`MeasureButton.tsx`・`SelectPointsButton.tsx`・`SectionButton.tsx`・`MergeLayersButton.tsx`。ボタン）、`src/ui/tools/LayerToolOverlay.tsx`(多角形・断面線の表示)、`src/ui/tools/SectionDialog.tsx`(断面の厚み・高さ)、`src/ui/tools/ToolProgressDialog.tsx`(進捗とキャンセル)。
-2. `src/state/useLayerTool.ts` — 3D ビュー上のマウス操作を受ける。
-   - カット: `addPolygonVertex` が頂点(画面のピクセル座標)を貯め、最初の頂点のときのカメラの `viewProj` を覚える。カメラが動いたら多角形を捨てて描き直させる(頂点が点群の同じ場所に載らなくなるため)。`finishPolygon` が `pixelToNdc`(`src/state/tool-math.ts`)で NDC に直し、`{ kind: "screenPolygon", viewProj, polygonNdc }` を作る。
-   - 断面: `addSectionPoint` が `viewer.pickPoint`(GPU の深度から3D の点を拾う)で2点を貯める。`confirmSection` が `sectionBox`(`tool-math.ts`)で `{ kind: "orientedBox", center, axes, halfExtents }` を作る。2点が同じ鉛直線上なら向きが決まらないので止める。
+2. `src/app/canvas-tools.ts` の `listenToCanvas` — 3D ビュー上のマウス操作とキーを受け、動いている道具に Msg を送る([計測](./measure.md)と共通)。状態と決まりは `src/app/layer-tool.ts` の `updateLayerTool(model, msg, effects)` にすべてある(純粋な関数。ADR-0022)。
+   - カット: `canvasClicked` が頂点(画面のピクセル座標)を貯め、最初の頂点のときのカメラの `viewProj` を覚える。描いている間は `sampleCameraEveryFrame` が毎フレームのカメラを `cameraSampled` で送り、動いていたら多角形を捨てて描き直させる(頂点が点群の同じ場所に載らなくなるため)。`polygonFinishRequested` が `pixelToNdc`(`src/state/tool-math.ts`)で NDC に直し、`{ kind: "screenPolygon", viewProj, polygonNdc }` を作る。
+   - 断面: `canvasClicked` のたびに `viewer.pickPoint`(GPU の深度から3D の点を拾う)を1つずつ順番に待ち、2点を貯める。`sectionConfirmed` が `sectionBox`(`tool-math.ts`)で `{ kind: "orientedBox", center, axes, halfExtents }` を作る。2点が同じ鉛直線上なら向きが決まらないので止める。
 3. `src/app/point-cloud-tools.ts` `extractFromLayer` / `mergeSelectedLayers` — 対象のレイヤーの `sourcePath`(`open()` に渡したパス)を取り、`runTool` に渡す。合成は `toolSourceLayers`(`src/state/layer-selection.ts`)で測定レイヤーを除き、2つ未満なら案内を出して終わり。
 4. 同 `runTool` — 同時に1つだけ(`ctx.toolLock.running`。`openLock` と同じ、アプリの間ずっと同じ素のオブジェクト)。進捗を `ctx.setToolProgress` に流し、`source` が `WebSource` なら `source.extractToCopc` / `source.mergeCopcs`、そうでなければ `src/datasource/tauri.ts` の `extractToCopc` / `mergeCopcs` を呼ぶ。
 5. 成功したら: 警告(`result.warnings`)をエラーログに出し、`ctx.addOpenedLayer(result.outputPath, ...)`(中身は `src/app/open-files.ts` の `addOpenedLayer`。ツールは `openLock` を取らない)で新しいレイヤーとして開き、`hideSourceLayers` で元のレイヤーを非表示にし(レイヤー欄のチェックを外すのと同じ `setLayerVisible`。消さず、書き換えない。失敗・キャンセルのときは表示のまま)、`focusLayer` でそこへ寄る。断面は `sectionYaw` で板を正面から見る向きにする。
@@ -70,7 +70,7 @@
 
 開閉は `src/state/useCopcViewer.ts` の `useEffect` 1つが `selectedLayerId` を見て、`section-view.ts` の `followSelectedLayer(ctx, selectedLayerId)` を呼ぶだけです。選択を変える場所(一覧のクリック・複数選択・ツールが作ったレイヤーの自動選択・レイヤーの削除)は多いので、値を1か所で見て漏れを無くしています。断面のレイヤーなら `openSectionPanel`(別の断面が開いていれば切り替え。同じレイヤーが開いていれば点を読み直さない)、そうでなければ `closeSectionPanel` です。ヘッダーの「拡大」(`data-testid="section-panel-enlarge"`)は `toggleSectionEnlarged` で、パネルを画面の中央に幅・高さとも約 85〜90% で出します(狭い画面でも同じ。レイヤーの引き出しやツールバーより前の `z-[25]`、進捗の表示 z-30 とダイアログの後ろ)。押すと「縮小」になり右下に戻ります。パネルが閉じると縮小に戻ります。「全体を表示」は点が全部入る表示に戻すボタンです。
 
-1. `useLayerTool.ts` の `confirmSection` が A・B・`up`・厚みを `extractFromLayer(..., "断面", box.normal, section)` に渡す。`runTool` は `addOpenedLayer(..., section)` でレイヤーに持たせる。新しいレイヤーは自動で選択されるので、上の `followSelectedLayer` がパネルを開く。
+1. `src/app/layer-tool.ts` の `confirmSection` が作った A・B・`up`・厚みを、効果 `extractSection`(`src/app/canvas-tools.ts`)が `extractFromLayer(..., "断面", box.normal, section)` に渡す。`runTool` は `addOpenedLayer(..., section)` でレイヤーに持たせる。新しいレイヤーは自動で選択されるので、上の `followSelectedLayer` がパネルを開く。
 2. `src/app/section-view.ts` `openSectionPanel` — レイヤーの点を `(s, z)` で読む。`s` = A から A→B の水平方向への距離、`z` = 上方向の高さ(どちらもファイルの単位)。
    - デスクトップ: `src/datasource/tauri.ts` `readSectionProfile` → Tauri コマンド `read_section_profile`(`src-tauri/src/copc_state.rs`。開いているファイルの世代番号で読む。`spawn_blocking` + `catch_unwind`)。バイナリをそのまま返す。
    - Web: `WebSource.readSectionProfile` → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。

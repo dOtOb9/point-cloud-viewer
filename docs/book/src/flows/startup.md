@@ -14,7 +14,7 @@
 
 1. `src/main.tsx` — `AppShell` を描画する。
 2. `src/ui/shell/AppShell.tsx` の `AppShell` — state の hook をここで**一度だけ**呼ぶ。
-   `useCopcViewer()`・`useTheme()`・`useWebGpuSupport()`・`useUpdateCheck()`・`useMeasureTool()`・`useLayerTool()`・`useFileDrop()`。
+   `useCopcViewer()`・`useTheme()`・`useWebGpuSupport()`・`useUpdateCheck()`・`useCanvasTools()`・`useFileDrop()`。
 3. `src/state/useWebGpuSupport.ts` の `useWebGpuSupport` — effect の中で `src/renderer/webgpu-probe.ts` の
    `probeWebGpu()`（`navigator.gpu` と `requestAdapter()` の確認だけ。描画はしない）を呼ぶ。
    結果が `status: "done"` で `supported: false` なら、`AppShell` は全体を
