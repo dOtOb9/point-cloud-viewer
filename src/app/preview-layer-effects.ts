@@ -4,6 +4,7 @@ import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import type { PointShape } from "../renderer/device-profile";
 import { DEFAULT_POINT_SIZE_PX } from "../renderer/layer-focus";
 import { initialColorModeFor, type ViewerLayer } from "../state/layers";
+import { removeLayer, type LayerContext } from "./layer-operations";
 import { createProgram, type Program } from "./tea";
 import { INITIAL_PREVIEW_MODEL, isPreviewLayer, updatePreview, type PreviewEffects, type PreviewModel, type PreviewMsg } from "./preview-layer";
 
@@ -83,9 +84,9 @@ export function createPreviewProgram(ctx: PreviewLayerContext): PreviewProgram {
   });
 }
 
-export function removeLayerOrPreview(preview: PreviewProgram, removeLayer: (layerId: string) => void, layerId: string): void {
+export function removeLayerOrPreview(preview: PreviewProgram, layers: LayerContext, layerId: string): void {
   if (isPreviewLayer(preview.getModel(), layerId)) preview.dispatch({ type: "previewRemovalRequested", layerId });
-  else removeLayer(layerId);
+  else removeLayer(layers, layerId);
 }
 
 export function samplePreviewSwitch(preview: PreviewProgram, renderer: PointCloudRenderer | null): void {

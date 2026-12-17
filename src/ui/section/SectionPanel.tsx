@@ -28,7 +28,9 @@ import {
 } from "../../app/section-math";
 import { drawSection } from "../../renderer/section-2d";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import type { SectionViewHook } from "../../state/useSectionView";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
@@ -47,14 +49,15 @@ function toSectionPointer(e: ReactPointerEvent<HTMLElement>): SectionPointer {
   };
 }
 
-export function SectionPanel({ viewer, glassEnabled }: { viewer: CopcViewerState; glassEnabled: boolean }) {
+export function SectionPanel({ layers, section, glassEnabled }: { layers: LayerContext; section: SectionViewHook; glassEnabled: boolean }) {
   const narrow = useNarrowViewport();
+  const selection = useLayerSelection(layers);
   const [display] = useDisplayUnit();
   const areaRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const ctx = viewer.sectionContext;
-  const state = viewer.sectionView;
-  const layer = state.openLayerId === null ? undefined : viewer.layers.find((l) => l.id === state.openLayerId);
+  const ctx = section.sectionContext;
+  const state = section.sectionView;
+  const layer = state.openLayerId === null ? undefined : selection.layers.find((l) => l.id === state.openLayerId);
 
   const open = layer !== undefined;
   useEffect(() => {

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { receiveStats } from "../app/display-settings";
 import { addOpenedLayer } from "../app/open-files";
-import { removeLayerOrPreview, samplePreviewSwitch } from "../app/preview-layer-effects";
+import { samplePreviewSwitch } from "../app/preview-layer-effects";
 import { followSelectedLayer } from "../app/section-view";
 import { createViewContext, syncViewWithLayers, syncViewWithStats } from "../app/view";
 import { isTauriEnvironment } from "../datasource/environment";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
 import { useDisplayContext } from "./useDisplayContext";
-import { setLayerDtmInList, setLayerSectionLineHistoryInList, setLayerSectionLineInList } from "./layers";
 import { useErrorLog } from "./useErrorLog";
 import { useFileOpen } from "./useFileOpen";
-import { useLayers } from "./useLayers";
+import { useLayerContext } from "./useLayerContext";
+import { useLayerSelection } from "./useLayerSelection";
 import { useOpfsStorage } from "./useOpfsStorage";
 import { usePointCloudTools } from "./usePointCloudTools";
 import { usePreviewProgram } from "./usePreviewProgram";
@@ -34,12 +34,17 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
 
   const errorLog = useErrorLog();
   const { display, deviceDefaults } = useDisplayContext({ rendererRef });
-  const layers = useLayers({ rendererRef, sourceRef, setStatus, reportError: errorLog.reportError });
+  const layers = useLayerContext({
+    rendererRef,
+    sourceRef,
+    lastLayerRemoved: () => setStatus((prev) => (prev.kind === "ready" ? { kind: "idle" } : prev)),
+    reportError: errorLog.reportError,
+  });
+  const selection = useLayerSelection(layers);
   const preview = usePreviewProgram({
     rendererRef,
     sourceRef,
-    addLayerToList: layers.addLayerToList,
-    removeLayer: layers.removeLayer,
+    layers,
     reportError: errorLog.reportError,
     pointShape: deviceDefaults.pointShape,
   });
@@ -55,7 +60,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     { canvasRef, rendererRef, sourceRef, viewContext },
     { onStats, reportError: errorLog.reportError, setError: setInitError },
   );
-  useEffect(() => syncViewWithLayers(viewContext, layers.layers), [viewContext, layers.layers]);
+  useEffect(() => syncViewWithLayers(viewContext, selection.layers), [viewContext, selection.layers]);
   const opfs = useOpfsStorage(errorLog.reportError);
   const tempDirSetting = useTempDir();
   const fileOpen = useFileOpen({
@@ -63,56 +68,26 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     sourceRef,
     setStatus,
     reportError: errorLog.reportError,
-    addLayerToList: layers.addLayerToList,
-    nextLayerId: layers.nextLayerId,
+    layers,
     tempDir: tempDirSetting.tempDir,
     isMobile: deviceDefaults.isMobile,
     pointShape: deviceDefaults.pointShape,
     refreshOpfsStorageInfo: opfs.refreshOpfsStorageInfo,
     preview,
   });
-  const selectedBreakdownText = layers.selectedLayer?.conversionBreakdownText ?? null;
-  const copyConversionBreakdownText = useCallback(async (): Promise<boolean> => {
-    if (selectedBreakdownText === null) return false;
-    try {
-      await navigator.clipboard.writeText(selectedBreakdownText);
-      return true;
-    } catch (e: unknown) {
-      console.error("copyConversionBreakdownText failed", e);
-      return false;
-    }
-  }, [selectedBreakdownText]);
-  const sectionViewHook = useSectionView({ sourceRef, layersStateRef: layers.layersStateRef, reportError: errorLog.reportError,
-    setSectionLineHistory: (layerId, history) => {
-      const current = layers.layersStateRef.current;
-      layers.commitLayers({ ...current, layers: setLayerSectionLineHistoryInList(current.layers, layerId, history) });
-    },
-  });
-  const sectionContext = sectionViewHook.sectionContext;
+  const section = useSectionView({ sourceRef, layers, reportError: errorLog.reportError });
   useEffect(() => {
-    followSelectedLayer(sectionContext, layers.selectedLayerId);
+    followSelectedLayer(section.sectionContext, selection.selectedLayerId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run when the selection changes, not on every render
-  }, [layers.selectedLayerId]);
+  }, [selection.selectedLayerId]);
   const tools = usePointCloudTools({
     rendererRef,
     sourceRef,
     toolLock,
-    layersStateRef: layers.layersStateRef,
-    extraSelectedIds: layers.extraSelectedIds,
+    layers,
     tempDir: tempDirSetting.tempDir,
     isMobile: deviceDefaults.isMobile,
     addOpenedLayer: (path, name, section) => addOpenedLayer(fileOpen.fileOpenContext, path, name, null, section),
-    setSectionLine: (layerId, line) => {
-      const current = layers.layersStateRef.current;
-      layers.commitLayers({ ...current, layers: setLayerSectionLineInList(current.layers, layerId, line) });
-    },
-    setLayerColorMode: layers.setLayerColorMode,
-    setLayerDtm: (layerId, dtm) => {
-      const current = layers.layersStateRef.current;
-      layers.commitLayers({ ...current, layers: setLayerDtmInList(current.layers, layerId, dtm) });
-    },
-    focusLayer: layers.focusLayer,
-    setLayerVisible: layers.setLayerVisible,
     setStatus,
     reportError: errorLog.reportError,
   });
@@ -133,37 +108,19 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
 
   const state: CopcViewerState = {
     status,
-    layers: layers.layers,
-    selectedLayerId: layers.selectedLayerId,
-    selectedLayer: layers.selectedLayer,
-    selectLayer: layers.selectLayer,
-    setLayerVisible: layers.setLayerVisible,
-    setLayerColorMode: layers.setLayerColorMode,
-    setLayerPointShape: layers.setLayerPointShape,
-    setLayerPointSize: layers.setLayerPointSize,
-    focusLayer: layers.focusLayer,
-    selectedLayerIds: layers.selectedLayerIds,
-    toggleLayerSelection: layers.toggleLayerSelection,
-    selectLayerRange: layers.selectLayerRange,
-    toolProgress: tools.toolProgress,
-    toolContext: tools.toolContext,
-    sectionView: sectionViewHook.sectionView,
-    sectionContext: sectionViewHook.sectionContext,
-    removeLayer: (layerId: string) => removeLayerOrPreview(preview, layers.removeLayer, layerId),
+    fileOpen,
+    layers,
     preview,
-    pickPoint,
-    getViewSnapshot,
-    addMeasurement: layers.addMeasurement,
+    tools,
+    section,
     display,
+    viewContext,
     errors: errorLog,
     opfs,
     tempDirSetting,
-    viewContext,
-    convertingFileName: fileOpen.convertingFileName,
     isBrowser: !isTauriEnvironment(),
-    fileOpenContext: fileOpen.fileOpenContext,
-    conversionProgress: fileOpen.conversionProgress,
-    copyConversionBreakdownText,
+    pickPoint,
+    getViewSnapshot,
   };
   return [canvasRef, state];
 }

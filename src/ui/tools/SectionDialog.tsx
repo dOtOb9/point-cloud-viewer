@@ -2,7 +2,8 @@ import { useState } from "react";
 import { confirmSection, type CanvasTools } from "../../app/canvas-tools";
 import { isSectionLineDrawn } from "../../app/layer-tool";
 import { parsePositive, roundedText } from "../../app/number-input";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { useProgramModel } from "../../state/useProgramModel";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
@@ -18,16 +19,16 @@ const SECTION_LINE_PRESETS: { value: SectionLinePreset; label: string; note: str
   { value: "steep", label: "急勾配", note: "（斜面が多い地形。時間がかかる）" },
 ];
 
-export function SectionDialog({ viewer, tools }: { viewer: CopcViewerState; tools: CanvasTools }) {
+export function SectionDialog({ layers, tools }: { layers: LayerContext; tools: CanvasTools }) {
   if (!isSectionLineDrawn(useProgramModel(tools.layerTool))) return null;
-  return <SectionDialogBody viewer={viewer} tools={tools} />;
+  return <SectionDialogBody layers={layers} tools={tools} />;
 }
 
-function SectionDialogBody({ viewer, tools }: { viewer: CopcViewerState; tools: CanvasTools }) {
+function SectionDialogBody({ layers, tools }: { layers: LayerContext; tools: CanvasTools }) {
   const [display] = useDisplayUnit();
-  const layer = viewer.selectedLayer;
+  const layer = useLayerSelection(layers).selectedLayer;
   const units = lengthUnitsFor(layer?.info.crs, display);
-  const up = viewer.getViewSnapshot()?.up ?? [0, 0, 1];
+  const up = tools.context.getViewSnapshot()?.up ?? [0, 0, 1];
   const range = layer ? heightRange(layer.info.min, layer.info.max, up) : { min: 0, max: 0 };
   const toDisplay = (v: number) => convertLength(v, units.verticalToMeter, display) ?? v;
   const unitText = units.horizontalToMeter === null || units.verticalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);

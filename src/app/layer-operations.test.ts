@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Measurement } from "../state/measure";
+import { fakeCloudLayer, layersWithFakeRenderer } from "./fake-layers";
+import {
+  addMeasurement,
+  focusLayer,
+  layerSelection,
+  nextLayerId,
+  removeLayer,
+  selectLayer,
+  selectLayerRange,
+  setLayerColorMode,
+  setLayerPointShape,
+  setLayerPointSize,
+  setLayerVisible,
+  toggleLayerSelection,
+  type LayerContext,
+} from "./layer-operations";
+
+const cloud = (id: string, cloudId = 1) => fakeCloudLayer(id, { cloudId, colorMode: "elevation" });
+
+function setUp(...added: Parameters<typeof layersWithFakeRenderer>) {
+  const { layers: ctx, ...fakes } = layersWithFakeRenderer(...added);
+  return { ctx, ...fakes };
+}
+
+const selection = (ctx: LayerContext) => layerSelection(ctx.state.get(), ctx.extraSelectedIds.get());
+const layerIds = (ctx: LayerContext) => ctx.state.get().layers.map((l) => l.id);
+const DISTANCE: Measurement = { kind: "distance", points: [[0, 0, 0], [3, 4, 0]], up: [0, 0, 1] };
+
+describe("selecting layers", () => {
+  it("selects the layer that was added last", () => {
+    const { ctx } = setUp(cloud("a"), cloud("b"));
+    expect(selection(ctx)).toMatchObject({ selectedLayerId: "b", selectedLayerIds: ["b"], selectedLayer: { id: "b" } });
+  });
+
+  it("adds and drops layers one by one, and a plain selection forgets the others", () => {
+    const { ctx } = setUp(cloud("a"), cloud("b"), cloud("c"));
+    toggleLayerSelection(ctx, "a");
+    toggleLayerSelection(ctx, "b");
+    expect(selection(ctx)).toMatchObject({ selectedLayerId: "b", selectedLayerIds: ["c", "a", "b"] });
+    toggleLayerSelection(ctx, "b");
+    expect(selection(ctx)).toMatchObject({ selectedLayerId: "a", selectedLayerIds: ["c", "a"] });
+    selectLayer(ctx, "c");
+    expect(selection(ctx).selectedLayerIds).toEqual(["c"]);
+  });
+
+  it("selects the range from the selected layer, which stays the main one", () => {
+    const { ctx } = setUp(cloud("a"), cloud("b"), cloud("c"));
+    selectLayerRange(ctx, "a");
+    expect(selection(ctx)).toMatchObject({ selectedLayerId: "c", selectedLayerIds: ["a", "b", "c"] });
+  });
+});
+
+describe("the look of a layer", () => {
+  it("changes the list and the renderer together", () => {
+    const { ctx, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerVisible(ctx, "a", false);
+    setLayerColorMode(ctx, "a", "intensity");
+    setLayerPointShape(ctx, "a", "square");
+    setLayerPointSize(ctx, "a", 9);
+    expect(ctx.state.get().layers[0]).toMatchObject({ visible: false, colorMode: "intensity", pointShape: "square", pointSize: 9 });
+    expect(ctx.state.get().layers[1]).toEqual(cloud("b"));
+    expect(renderer.setLayerVisible).toHaveBeenCalledWith("a", false);
+    expect(renderer.setLayerColorMode).toHaveBeenCalledWith("a", "intensity");
+    expect(renderer.setLayerPointShape).toHaveBeenCalledWith("a", "square");
+    expect(renderer.setLayerPointSize).toHaveBeenCalledWith("a", 9);
+  });
+
+  it("does nothing for a layer that is gone", () => {
+    const { ctx, renderer } = setUp(cloud("a"));
+    const before = ctx.state.get();
+    setLayerVisible(ctx, "gone", false);
+    setLayerColorMode(ctx, "gone", "intensity");
+    setLayerPointShape(ctx, "gone", "square");
+    setLayerPointSize(ctx, "gone", 9);
+    removeLayer(ctx, "gone");
+    expect(ctx.state.get()).toBe(before);
+    for (const [name, fn] of Object.entries(renderer)) expect(fn, name).not.toHaveBeenCalled();
+  });
+
+  it("does not color a measurement", () => {
+    const { ctx, renderer } = setUp(cloud("a"));
+    addMeasurement(ctx, DISTANCE);
+    setLayerColorMode(ctx, selection(ctx).selectedLayerId ?? "", "intensity");
+    expect(renderer.setLayerColorMode).not.toHaveBeenCalled();
+  });
+});
+
+describe("measurements as layers", () => {
+  it("numbers each kind on its own and shares the layer numbers", () => {
+    const { ctx } = setUp(cloud(`layer-1`));
+    expect(nextLayerId(ctx)).toBe("layer-1");
+    addMeasurement(ctx, DISTANCE);
+    addMeasurement(ctx, { ...DISTANCE, kind: "height" });
+    addMeasurement(ctx, DISTANCE);
+    expect(ctx.state.get().layers.slice(1).map((l) => [l.id, l.name])).toEqual([["layer-2", "距離 1"], ["layer-3", "高さ 1"], ["layer-4", "距離 2"]]);
+  });
+
+  it("moves the camera to the box of a measurement, and to the points of a cloud", () => {
+    const { ctx, renderer } = setUp(cloud("a"));
+    addMeasurement(ctx, DISTANCE);
+    focusLayer(ctx, selection(ctx).selectedLayerId ?? "");
+    expect(renderer.focusBox).toHaveBeenCalledWith([0, 0, 0], [3, 4, 0]);
+    expect(renderer.focusLayer).not.toHaveBeenCalled();
+    focusLayer(ctx, "a", { yaw: 1, pitch: 2 });
+    expect(renderer.focusLayer).toHaveBeenCalledWith("a", { yaw: 1, pitch: 2 });
+  });
+});
+
+describe("removing a layer", () => {
+  it("closes the file, and tells when the last layer is gone", () => {
+    const { ctx, renderer, close, lastLayerRemoved } = setUp(cloud("a", 7), cloud("b", 8));
+    removeLayer(ctx, "b");
+    expect(layerIds(ctx)).toEqual(["a"]);
+    expect(selection(ctx).selectedLayerId).toBe("a");
+    expect(renderer.removeLayer).toHaveBeenCalledWith("b");
+    expect(close).toHaveBeenCalledWith(8);
+    expect(lastLayerRemoved).not.toHaveBeenCalled();
+    removeLayer(ctx, "a");
+    expect(lastLayerRemoved).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not close a file for a measurement", () => {
+    const { ctx, close } = setUp(cloud("a"));
+    addMeasurement(ctx, DISTANCE);
+    removeLayer(ctx, selection(ctx).selectedLayerId ?? "");
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("shows a file that could not be closed", async () => {
+    const { ctx, close, reportError } = setUp(cloud("a"));
+    close.mockRejectedValueOnce(new Error("busy"));
+    removeLayer(ctx, "a");
+    await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith("ファイルを閉じられませんでした: Error: busy", "node-read"));
+  });
+});

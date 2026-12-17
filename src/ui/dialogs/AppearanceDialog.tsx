@@ -1,12 +1,13 @@
 import type { PointShape } from "../../renderer/device-profile";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { setLayerPointShape, setLayerPointSize, type LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { DEFAULT_POINT_SIZE_PX, MAX_POINT_SIZE_PX, MIN_POINT_SIZE_PX } from "../../renderer/layer-focus";
 import { CloseButton } from "./CloseButton";
 import { Dialog } from "./Dialog";
 import { OptionRow } from "./OptionRow";
 
 interface DialogProps {
-  viewer: CopcViewerState;
+  layers: LayerContext;
   open: boolean;
   onClose: () => void;
 }
@@ -16,8 +17,8 @@ const POINT_SHAPE_LABELS: Record<PointShape, string> = {
   square: "四角",
 };
 
-export function AppearanceDialog({ viewer, open, onClose }: DialogProps) {
-  const layer = viewer.selectedLayer;
+export function AppearanceDialog({ layers, open, onClose }: DialogProps) {
+  const layer = useLayerSelection(layers).selectedLayer;
   return (
     <Dialog open={open} title="見た目" onClose={onClose} accent="primary" footer={<CloseButton onClose={onClose} />}>
       {layer ? (
@@ -38,7 +39,7 @@ export function AppearanceDialog({ viewer, open, onClose }: DialogProps) {
               value={shape}
               checked={layer?.pointShape === shape}
               disabled={layer === null}
-              onChange={() => layer && viewer.setLayerPointShape(layer.id, shape)}
+              onChange={() => layer && setLayerPointShape(layers, layer.id, shape)}
               className="h-5 w-5 accent-primary"
             />
             {POINT_SHAPE_LABELS[shape]}
@@ -58,7 +59,7 @@ export function AppearanceDialog({ viewer, open, onClose }: DialogProps) {
           step={1}
           value={layer?.pointSize ?? DEFAULT_POINT_SIZE_PX}
           disabled={layer === null}
-          onChange={(e) => layer && viewer.setLayerPointSize(layer.id, Number(e.target.value))}
+          onChange={(e) => layer && setLayerPointSize(layers, layer.id, Number(e.target.value))}
           className="h-8 w-full accent-primary"
         />
         <span className="text-xs opacity-70">直径{MIN_POINT_SIZE_PX}〜{MAX_POINT_SIZE_PX}px、既定{DEFAULT_POINT_SIZE_PX}px。</span>

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { fakeCloudLayer, layersWithFakeRenderer } from "../../app/fake-layers";
 import { AppearanceDialog } from "./AppearanceDialog";
 import { ColorModeDialog } from "./ColorModeDialog";
 
@@ -11,24 +11,8 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakeViewer(hasColor = true, layerName: string | null = "a.copc.laz") {
-  const setters = {
-    setLayerColorMode: vi.fn(),
-    setLayerPointShape: vi.fn(),
-    setLayerPointSize: vi.fn(),
-    setCenterPriorityStrength: vi.fn(),
-    setMinCenterPriorityWeight: vi.fn(),
-  };
-  const viewer = {
-    centerPriorityStrength: 4,
-    minCenterPriorityWeight: 0.2,
-    selectedLayer:
-      layerName === null
-        ? null
-        : { id: "layer-1", name: layerName, info: { hasColor }, colorMode: "rgb", pointShape: "round", pointSize: 4 },
-    ...setters,
-  } as unknown as CopcViewerState;
-  return { viewer, setters };
+function layersWithOne(hasColor = true) {
+  return layersWithFakeRenderer(fakeCloudLayer("layer-1", { name: "a.copc.laz", info: { hasColor } }));
 }
 
 function mount(node: React.ReactNode) {
@@ -46,20 +30,20 @@ function unmount(m: { root: ReturnType<typeof createRoot>; container: HTMLElemen
 
 describe("ColorModeDialog and AppearanceDialog", () => {
   it("着色: ラジオを選ぶと選択中のレイヤーのsetLayerColorModeが呼ばれる。RGBを持たないレイヤーではRGBが選べない", () => {
-    const { viewer, setters } = fakeViewer(false);
-    const m = mount(<ColorModeDialog viewer={viewer} open onClose={() => {}} />);
+    const { layers, renderer } = layersWithOne(false);
+    const m = mount(<ColorModeDialog layers={layers} open onClose={() => {}} />);
     const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="color-mode"]'));
     expect(radios.map((r) => r.value)).toEqual(["rgb", "elevation", "intensity", "classification"]);
     expect(radios[0].disabled).toBe(true);
     act(() => radios[1].click());
-    expect(setters.setLayerColorMode).toHaveBeenCalledWith("layer-1", "elevation");
+    expect(renderer.setLayerColorMode).toHaveBeenCalledWith("layer-1", "elevation");
     expect(document.body.textContent).toContain("a.copc.laz");
     unmount(m);
   });
 
   it("着色: レイヤーが無いときは全部選べず、その旨が出る", () => {
-    const { viewer } = fakeViewer(true, null);
-    const m = mount(<ColorModeDialog viewer={viewer} open onClose={() => {}} />);
+    const { layers } = layersWithFakeRenderer();
+    const m = mount(<ColorModeDialog layers={layers} open onClose={() => {}} />);
     const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="color-mode"]'));
     expect(radios.every((r) => r.disabled)).toBe(true);
     expect(document.body.textContent).toContain("着色を変えるレイヤーがありません");
@@ -67,18 +51,18 @@ describe("ColorModeDialog and AppearanceDialog", () => {
   });
 
   it("見た目: 選択中のレイヤーの点の形でsetLayerPointShapeが呼ばれ、レイヤー名が出る。EDLの操作は無い", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<AppearanceDialog viewer={viewer} open onClose={() => {}} />);
+    const { layers, renderer } = layersWithOne();
+    const m = mount(<AppearanceDialog layers={layers} open onClose={() => {}} />);
     expect(document.body.textContent).toContain("a.copc.laz");
     expect(document.querySelector('input[type="checkbox"]')).toBeNull();
     act(() => document.querySelector<HTMLInputElement>('input[name="point-shape"][value="square"]')?.click());
-    expect(setters.setLayerPointShape).toHaveBeenCalledWith("layer-1", "square");
+    expect(renderer.setLayerPointShape).toHaveBeenCalledWith("layer-1", "square");
     unmount(m);
   });
 
   it("見た目: 点の大きさのスライダーでsetLayerPointSizeが数値で呼ばれる", () => {
-    const { viewer, setters } = fakeViewer();
-    const m = mount(<AppearanceDialog viewer={viewer} open onClose={() => {}} />);
+    const { layers, renderer } = layersWithOne();
+    const m = mount(<AppearanceDialog layers={layers} open onClose={() => {}} />);
     const slider = document.querySelector<HTMLInputElement>('input[name="point-size"]');
     expect(slider?.value).toBe("4");
     act(() => {
@@ -86,13 +70,13 @@ describe("ColorModeDialog and AppearanceDialog", () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "9");
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(setters.setLayerPointSize).toHaveBeenCalledWith("layer-1", 9);
+    expect(renderer.setLayerPointSize).toHaveBeenCalledWith("layer-1", 9);
     unmount(m);
   });
 
   it("見た目: レイヤーが無いときは操作できず、その旨が出る", () => {
-    const { viewer } = fakeViewer(true, null);
-    const m = mount(<AppearanceDialog viewer={viewer} open onClose={() => {}} />);
+    const { layers } = layersWithFakeRenderer();
+    const m = mount(<AppearanceDialog layers={layers} open onClose={() => {}} />);
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input"));
     expect(inputs.length).toBeGreaterThan(0);
     expect(inputs.every((i) => i.disabled)).toBe(true);
@@ -101,9 +85,9 @@ describe("ColorModeDialog and AppearanceDialog", () => {
   });
 
   it("フッターの「閉じる」でonCloseが呼ばれる", () => {
-    const { viewer } = fakeViewer();
+    const { layers } = layersWithOne();
     const onClose = vi.fn();
-    const m = mount(<ColorModeDialog viewer={viewer} open onClose={onClose} />);
+    const m = mount(<ColorModeDialog layers={layers} open onClose={onClose} />);
     const close = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes("閉じる"));
     act(() => close?.click());
     expect(onClose).toHaveBeenCalled();

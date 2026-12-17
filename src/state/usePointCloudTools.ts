@@ -1,16 +1,17 @@
 import { useState, type RefObject } from "react";
+import { focusLayer, setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, type LayerContext } from "../app/layer-operations";
 import type { PointCloudToolsContext, ToolProgressState } from "../app/point-cloud-tools";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
-import type { LayersState } from "./layers";
+import { useStore } from "./useStore";
 
 export type PointCloudToolsInputs = Pick<
   PointCloudToolsContext,
-  "extraSelectedIds" | "tempDir" | "isMobile" | "addOpenedLayer" | "focusLayer" | "setLayerVisible" | "setStatus" | "reportError" | "toolLock" | "setSectionLine" | "setLayerDtm" | "setLayerColorMode"
+  "tempDir" | "isMobile" | "addOpenedLayer" | "setStatus" | "reportError" | "toolLock"
 > & {
   rendererRef: RefObject<PointCloudRenderer | null>;
   sourceRef: RefObject<DataSource | null>;
-  layersStateRef: RefObject<LayersState>;
+  layers: LayerContext;
 };
 
 export interface PointCloudTools {
@@ -20,23 +21,25 @@ export interface PointCloudTools {
 
 export function usePointCloudTools(inputs: PointCloudToolsInputs): PointCloudTools {
   const [toolProgress, setToolProgress] = useState<ToolProgressState | null>(null);
+  const { layers } = inputs;
+  const extraSelectedIds = useStore(layers.extraSelectedIds);
   const toolContext: PointCloudToolsContext = {
     getSource: () => inputs.sourceRef.current,
-    getLayersState: () => inputs.layersStateRef.current,
+    getLayersState: layers.state.get,
     getViewUp: () => inputs.rendererRef.current?.getViewSnapshot()?.up ?? [0, 0, 1],
-    extraSelectedIds: inputs.extraSelectedIds,
+    extraSelectedIds,
     tempDir: inputs.tempDir,
     isMobile: inputs.isMobile,
     addOpenedLayer: inputs.addOpenedLayer,
-    focusLayer: inputs.focusLayer,
-    setLayerVisible: inputs.setLayerVisible,
+    focusLayer: (id, orientation) => focusLayer(layers, id, orientation),
+    setLayerVisible: (id, visible) => setLayerVisible(layers, id, visible),
     setStatus: inputs.setStatus,
     setToolProgress,
     reportError: inputs.reportError,
     toolLock: inputs.toolLock,
-    setSectionLine: inputs.setSectionLine,
-    setLayerDtm: inputs.setLayerDtm,
-    setLayerColorMode: inputs.setLayerColorMode,
+    setSectionLine: (id, line) => setLayerSectionLine(layers, id, line),
+    setLayerDtm: (id, dtm) => setLayerDtm(layers, id, dtm),
+    setLayerColorMode: (id, mode) => setLayerColorMode(layers, id, mode),
   };
   return { toolProgress, toolContext };
 }

@@ -5,6 +5,7 @@ import type { CachedNode } from "../renderer/node-cache";
 import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
 import { openFiles, type OpenFilesContext } from "./open-files";
+import { fakeCloudLayer, layersWithFakeRenderer } from "./fake-layers";
 import { createPreviewProgram, previewViewerLayer, removeLayerOrPreview, samplePreviewSwitch, type PreviewLayerContext } from "./preview-layer-effects";
 
 vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
@@ -242,9 +243,9 @@ describe("removing the preview through the open flow (PF-1c AC-5)", () => {
     const opening = openFiles(h.ctx, ["C:/data/beer.laz"]);
     await flushMicrotasks();
     h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
-    const removeLayer = vi.fn();
+    const { layers, renderer } = layersWithFakeRenderer(fakeCloudLayer("preview-4"));
 
-    removeLayerOrPreview(h.ctx.preview, removeLayer, "preview-4");
+    removeLayerOrPreview(h.ctx.preview, layers, "preview-4");
     expect(h.ctx.preview.getModel().confirmingRemovalOf).toBe("preview-4");
     expect(h.cancel).not.toHaveBeenCalled();
     h.ctx.preview.dispatch({ type: "previewRemovalConfirmed" });
@@ -257,7 +258,7 @@ describe("removing the preview through the open flow (PF-1c AC-5)", () => {
     expect(h.layers).toEqual([]);
     expect(h.statuses[h.statuses.length - 1]).toEqual({ kind: "idle" });
     expect(h.errors).toEqual(["変換をキャンセルしました"]);
-    expect(removeLayer).not.toHaveBeenCalled();
+    expect(renderer.removeLayer).not.toHaveBeenCalled();
   });
 
   it("leaves the preview and keeps nothing else when the user dismisses the confirmation", async () => {
@@ -266,7 +267,7 @@ describe("removing the preview through the open flow (PF-1c AC-5)", () => {
     await flushMicrotasks();
     h.options().onPreview?.(previewOf(4, 1, 2, h.discard));
 
-    removeLayerOrPreview(h.ctx.preview, vi.fn(), "preview-4");
+    removeLayerOrPreview(h.ctx.preview, layersWithFakeRenderer().layers, "preview-4");
     h.ctx.preview.dispatch({ type: "previewRemovalDismissed" });
 
     expect(h.cancel).not.toHaveBeenCalled();
@@ -278,9 +279,10 @@ describe("removing the preview through the open flow (PF-1c AC-5)", () => {
 
   it("removes any other layer at once, as before", () => {
     const h = makeHarness();
-    const removeLayer = vi.fn();
-    removeLayerOrPreview(h.ctx.preview, removeLayer, "layer-1");
-    expect(removeLayer).toHaveBeenCalledWith("layer-1");
+    const { layers, renderer } = layersWithFakeRenderer(fakeCloudLayer("layer-1"));
+    removeLayerOrPreview(h.ctx.preview, layers, "layer-1");
+    expect(layers.state.get().layers).toEqual([]);
+    expect(renderer.removeLayer).toHaveBeenCalledWith("layer-1");
     expect(h.ctx.preview.getModel().confirmingRemovalOf).toBeNull();
   });
 
@@ -315,7 +317,7 @@ describe("how the open flow ends a preview (PF-1c AC-1)", () => {
   ] as [string, (h: Harness) => void][])("stops the preview when the conversion %s, so removing it needs no confirmation", async (_name, end) => {
     const h = await openWithPreviewThen(end);
     expect(h.ctx.preview.getModel().runs.map((r) => r.phase)).toEqual(["stopped"]);
-    removeLayerOrPreview(h.ctx.preview, vi.fn(), "preview-4");
+    removeLayerOrPreview(h.ctx.preview, layersWithFakeRenderer().layers, "preview-4");
     expect(h.ctx.preview.getModel().confirmingRemovalOf).toBeNull();
     expect(h.layers).toEqual([]);
     expect(h.cancel).not.toHaveBeenCalled();
@@ -338,7 +340,7 @@ describe("how the open flow ends a preview (PF-1c AC-1)", () => {
     vi.stubGlobal("URL", { revokeObjectURL: revoke });
     try {
       await openWithPreviewThen((h) => {
-        removeLayerOrPreview(h.ctx.preview, vi.fn(), "preview-4");
+        removeLayerOrPreview(h.ctx.preview, layersWithFakeRenderer().layers, "preview-4");
         h.ctx.preview.dispatch({ type: "previewRemovalConfirmed" });
         h.finish({
           kind: "ready",

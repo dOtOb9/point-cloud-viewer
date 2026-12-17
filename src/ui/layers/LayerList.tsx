@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import type { CopcViewerState } from "../../state/useCopcViewer";
-import { isFileOpenBusy } from "../../state/viewer-status";
+import { focusLayer, selectLayer, selectLayerRange, setLayerVisible, toggleLayerSelection, type LayerContext } from "../../app/layer-operations";
+import { removeLayerOrPreview, type PreviewProgram } from "../../app/preview-layer-effects";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
 import { isProvisionalLayer } from "../../state/layers";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_TOLERANCE = 8;
 
-export function LayerList({ viewer }: { viewer: CopcViewerState }) {
+interface Props {
+  layers: LayerContext;
+  preview: PreviewProgram;
+  status: ViewerStatus;
+}
+
+export function LayerList({ layers, preview, status }: Props) {
+  const selection = useLayerSelection(layers);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const pressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
 
@@ -19,29 +28,29 @@ export function LayerList({ viewer }: { viewer: CopcViewerState }) {
   };
   useEffect(() => cancelPress, []);
 
-  const loading = isFileOpenBusy(viewer.status);
+  const loading = isFileOpenBusy(status);
 
-  if (viewer.layers.length === 0 && !loading) {
+  if (selection.layers.length === 0 && !loading) {
     return <p className="px-2 py-1.5 text-xs opacity-60">開いているファイルはありません</p>;
   }
 
   return (
     <>
       <ul className="flex flex-col gap-1">
-        {viewer.layers.map((layer) => {
-          const selected = layer.id === viewer.selectedLayerId;
-          const alsoSelected = !selected && viewer.selectedLayerIds.includes(layer.id);
+        {selection.layers.map((layer) => {
+          const selected = layer.id === selection.selectedLayerId;
+          const alsoSelected = !selected && selection.selectedLayerIds.includes(layer.id);
           return (
             <li
               key={layer.id}
               aria-selected={selected || alsoSelected}
               data-testid="layer-row"
               onClick={(e) => {
-                if (e.ctrlKey || e.metaKey) viewer.toggleLayerSelection(layer.id);
-                else if (e.shiftKey) viewer.selectLayerRange(layer.id);
-                else viewer.selectLayer(layer.id);
+                if (e.ctrlKey || e.metaKey) toggleLayerSelection(layers, layer.id);
+                else if (e.shiftKey) selectLayerRange(layers, layer.id);
+                else selectLayer(layers, layer.id);
               }}
-              onDoubleClick={() => viewer.focusLayer(layer.id)}
+              onDoubleClick={() => focusLayer(layers, layer.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 cancelPress();
@@ -80,7 +89,7 @@ export function LayerList({ viewer }: { viewer: CopcViewerState }) {
                 aria-label={`${layer.name}を表示`}
                 title="表示・非表示"
                 checked={layer.visible}
-                onChange={(e) => viewer.setLayerVisible(layer.id, e.target.checked)}
+                onChange={(e) => setLayerVisible(layers, layer.id, e.target.checked)}
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
                 className="h-5 w-5 shrink-0 accent-primary"
@@ -111,11 +120,11 @@ export function LayerList({ viewer }: { viewer: CopcViewerState }) {
           menu={menu}
           onClose={() => setMenu(null)}
           onFocus={() => {
-            viewer.focusLayer(menu.layerId);
+            focusLayer(layers, menu.layerId);
             setMenu(null);
           }}
           onDelete={() => {
-            viewer.removeLayer(menu.layerId);
+            removeLayerOrPreview(preview, layers, menu.layerId);
             setMenu(null);
           }}
         />

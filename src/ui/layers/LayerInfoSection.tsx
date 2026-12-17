@@ -1,4 +1,7 @@
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { copyConversionBreakdown, type LayerContext } from "../../app/layer-operations";
+import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import type { ViewerStatus } from "../../state/viewer-status";
 import { MEASURE_KIND_NAME, measurementLabelLines } from "../../state/measure";
 import { coordinateUnitLabel, formatCoordinate, lengthUnitsFor } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
@@ -6,9 +9,17 @@ import { formatCrsLong } from "../common/crs-format";
 import { ConversionBreakdownPanel } from "./ConversionBreakdownPanel";
 import { DtmInfoSection } from "./DtmInfoSection";
 
-export function LayerInfoSection({ viewer }: { viewer: CopcViewerState }) {
-  const layer = viewer.selectedLayer;
-  const errorMessage = viewer.status.kind === "error" ? viewer.status.message : null;
+interface Props {
+  layers: LayerContext;
+  status: ViewerStatus;
+  toolContext: PointCloudToolsContext;
+  isBrowser: boolean;
+}
+
+export function LayerInfoSection({ layers, status, toolContext, isBrowser }: Props) {
+  const layer = useLayerSelection(layers).selectedLayer;
+  const errorMessage = status.kind === "error" ? status.message : null;
+  const breakdownText = layer?.conversionBreakdownText;
   const cloudInfo = layer?.info ?? null;
   const [displayUnit] = useDisplayUnit();
   const units = lengthUnitsFor(cloudInfo?.crs, displayUnit);
@@ -67,7 +78,7 @@ export function LayerInfoSection({ viewer }: { viewer: CopcViewerState }) {
       )}
 
 
-      {viewer.isBrowser && layer?.download && (
+      {isBrowser && layer?.download && (
         <div className="flex items-center justify-between gap-2 rounded border border-black/10 p-2 text-xs dark:border-white/10">
           <span className="opacity-70">変換したCOPCを保存できます</span>
           <a
@@ -81,11 +92,9 @@ export function LayerInfoSection({ viewer }: { viewer: CopcViewerState }) {
         </div>
       )}
 
-      {layer?.dtm && <DtmInfoSection viewer={viewer} dtm={layer.dtm} />}
+      {layer?.dtm && <DtmInfoSection toolContext={toolContext} crs={layer.info.crs} dtm={layer.dtm} />}
 
-      {layer?.conversionBreakdownText && (
-        <ConversionBreakdownPanel text={layer.conversionBreakdownText} onCopy={viewer.copyConversionBreakdownText} />
-      )}
+      {breakdownText && <ConversionBreakdownPanel text={breakdownText} onCopy={() => copyConversionBreakdown(breakdownText)} />}
     </div>
   );
 }

@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
+import type { PointCloudTools } from "../../state/usePointCloudTools";
 
 const cancelTool = vi.fn();
 vi.mock("../../app/point-cloud-tools", () => ({ cancelTool: (...args: unknown[]) => cancelTool(...args) }));
@@ -14,16 +15,16 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const viewer = {
+const tools: PointCloudTools = {
   toolProgress: { title: "断面", pointsRead: 5, totalPoints: 10 },
-  toolContext: {},
-} as unknown as CopcViewerState;
+  toolContext: {} as PointCloudToolsContext,
+};
 
 function mount(onCollapse: () => void) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(<ToolProgressDialog viewer={viewer} open onCollapse={onCollapse} />));
+  act(() => root.render(<ToolProgressDialog tools={tools} open onCollapse={onCollapse} />));
   return () => {
     act(() => root.unmount());
     container.remove();

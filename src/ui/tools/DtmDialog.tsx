@@ -8,10 +8,11 @@ import {
 } from "../../app/dtm";
 import type { CsfParamsInMetres } from "../../app/csf-params";
 import { parsePositive, parseWholeAtLeast, roundedText } from "../../app/number-input";
-import { makeDtm } from "../../app/point-cloud-tools";
+import { makeDtm, type PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { describeDtmOutput } from "../../state/dtm-setting";
 import { lengthUnitsFor, metersToDisplay, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { useDtmOutput } from "../../state/useDtmOutput";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
@@ -57,10 +58,10 @@ function parseTexts(texts: Texts, slopeSmooth: boolean): CsfParamsInMetres | nul
   return values;
 }
 
-export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClose: () => void }) {
+export function DtmDialog({ layers, toolContext, onClose }: { layers: LayerContext; toolContext: PointCloudToolsContext; onClose: () => void }) {
   const [display] = useDisplayUnit();
   const [output] = useDtmOutput();
-  const layer = selectedPointCloudLayer(viewer);
+  const layer = selectedPointCloudLayer(useLayerSelection(layers));
   const units = lengthUnitsFor(layer?.info.crs, display);
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
 
@@ -87,9 +88,9 @@ export function DtmDialog({ viewer, onClose }: { viewer: CopcViewerState; onClos
   const confirm = () => {
     if (layer === null || csf === null || cellSizeNumber === null) return;
     const { request, warning } = dtmRequestFor({ csf, cellSize: cellSizeNumber }, units, output);
-    if (warning) viewer.toolContext.reportError(warning, "tool");
+    if (warning) toolContext.reportError(warning, "tool");
     onClose();
-    void makeDtm(viewer.toolContext, layer.id, request);
+    void makeDtm(toolContext, layer.id, request);
   };
 
   return (

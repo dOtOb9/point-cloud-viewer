@@ -1,4 +1,8 @@
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import type { FileOpen } from "../../state/useFileOpen";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import type { PointCloudTools } from "../../state/usePointCloudTools";
+import type { ViewerStatus } from "../../state/viewer-status";
 import type { CanvasTools } from "../../app/canvas-tools";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import type { PluginHostCore } from "../../core/plugin-host";
@@ -18,7 +22,10 @@ import { ToolbarSeparator } from "./ToolbarSeparator";
 import { useToolbarDragScroll } from "./useToolbarDragScroll";
 
 interface Props {
-  viewer: CopcViewerState;
+  status: ViewerStatus;
+  fileOpen: FileOpen;
+  layers: LayerContext;
+  tools: PointCloudTools;
   glassEnabled: boolean;
   onOpenSettings: () => void;
   canvasTools: CanvasTools;
@@ -29,8 +36,10 @@ interface Props {
   pluginHost: PluginHostCore;
 }
 
-export function Toolbar({ viewer, glassEnabled, onOpenSettings, canvasTools, onOpenRaster, onOpenThin, onOpenFilter, onOpenDtm, pluginHost }: Props) {
+export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, onOpenSettings, canvasTools, onOpenRaster, onOpenThin, onOpenFilter, onOpenDtm, pluginHost }: Props) {
   const narrow = useNarrowViewport();
+  const selection = useLayerSelection(layers);
+  const toolRunning = tools.toolProgress !== null;
   const { ref, onClickCapture } = useToolbarDragScroll();
   const placement = narrow ? "inset-x-0 top-0" : "inset-x-3 top-3 rounded-2xl";
 
@@ -41,20 +50,20 @@ export function Toolbar({ viewer, glassEnabled, onOpenSettings, canvasTools, onO
       data-testid="ribbon"
       className={`pointer-events-auto absolute ${placement} z-20 flex flex-nowrap items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-t-[3px] border-t-primary px-3 py-2 shadow-lg select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${glassSurfaceClass(glassEnabled)}`}
     >
-      <OpenFileButton viewer={viewer} />
+      <OpenFileButton status={status} fileOpenContext={fileOpen.fileOpenContext} />
       <ToolbarSeparator />
       <PluginRibbonItems host={pluginHost} group="view" />
       <ToolbarSeparator />
-      <MeasureButton kind="distance" viewer={viewer} tools={canvasTools} />
-      <MeasureButton kind="height" viewer={viewer} tools={canvasTools} />
-      <MeasureButton kind="area" viewer={viewer} tools={canvasTools} />
-      <SelectPointsButton viewer={viewer} tools={canvasTools} />
-      <SectionButton viewer={viewer} tools={canvasTools} />
-      <MergeLayersButton viewer={viewer} />
-      <RasterizeButton viewer={viewer} onOpen={onOpenRaster} />
-      <ThinButton viewer={viewer} onOpen={onOpenThin} />
-      <FilterButton viewer={viewer} onOpen={onOpenFilter} />
-      <DtmButton viewer={viewer} onOpen={onOpenDtm} />
+      <MeasureButton kind="distance" selection={selection} tools={canvasTools} />
+      <MeasureButton kind="height" selection={selection} tools={canvasTools} />
+      <MeasureButton kind="area" selection={selection} tools={canvasTools} />
+      <SelectPointsButton selection={selection} toolRunning={toolRunning} tools={canvasTools} />
+      <SectionButton selection={selection} toolRunning={toolRunning} tools={canvasTools} />
+      <MergeLayersButton selection={selection} toolRunning={toolRunning} toolContext={tools.toolContext} />
+      <RasterizeButton selection={selection} toolRunning={toolRunning} onOpen={onOpenRaster} />
+      <ThinButton selection={selection} toolRunning={toolRunning} onOpen={onOpenThin} />
+      <FilterButton selection={selection} toolRunning={toolRunning} onOpen={onOpenFilter} />
+      <DtmButton selection={selection} toolRunning={toolRunning} onOpen={onOpenDtm} />
       <ToolbarSeparator />
       <SettingsButton onOpenSettings={onOpenSettings} />
     </div>

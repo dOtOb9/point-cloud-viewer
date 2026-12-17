@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import type { CanvasTools } from "../../app/canvas-tools";
 import { useProgramModel } from "../../state/useProgramModel";
 import { isMeasureLayer } from "../../state/layers";
@@ -11,19 +12,20 @@ import { labelAnchorOnScreen, sameFrame, type Frame } from "./measure-frame";
 import { MeasurementShape } from "./MeasurementShape";
 
 export function MeasureOverlay({
-  viewer,
+  layers,
   tools,
   canvasRef,
 }: {
-  viewer: CopcViewerState;
+  layers: LayerContext;
   tools: CanvasTools;
   canvasRef: RefObject<HTMLCanvasElement | null>;
 }) {
   const measure = useProgramModel(tools.measure);
-  const measureLayers = viewer.layers.filter((l) => isMeasureLayer(l) && l.visible);
+  const selection = useLayerSelection(layers);
+  const measureLayers = selection.layers.filter((l) => isMeasureLayer(l) && l.visible);
   const active = measureLayers.length > 0 || measure.mode !== null;
   const [frame, setFrame] = useState<Frame | null>(null);
-  const getViewSnapshot = viewer.getViewSnapshot;
+  const getViewSnapshot = tools.context.getViewSnapshot;
   const [displayUnit] = useDisplayUnit();
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function MeasureOverlay({
   if (!active || !frame) return null;
 
   const draft: Measurement | null = measure.mode !== null && measure.points.length > 0 ? { kind: measure.mode, points: [...measure.points], up: frame.up } : null;
-  const draftUnits = lengthUnitsFor((viewer.selectedLayer ?? viewer.layers[0])?.info.crs, displayUnit);
+  const draftUnits = lengthUnitsFor((selection.selectedLayer ?? selection.layers[0])?.info.crs, displayUnit);
 
   const shifts = labelShifts(
     measureLayers.map((l) => (l.measurement ? labelAnchorOnScreen(l.measurement, frame) : null)),
@@ -66,7 +68,7 @@ export function MeasureOverlay({
             measurement={layer.measurement}
             units={lengthUnitsFor(layer.info.crs, displayUnit)}
             frame={frame}
-            selected={layer.id === viewer.selectedLayerId}
+            selected={layer.id === selection.selectedLayerId}
             closed
             withLabel
             labelShiftY={shifts[i]}

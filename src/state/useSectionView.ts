@@ -1,14 +1,14 @@
 import { useState, type RefObject } from "react";
+import { setLayerSectionLineHistory, type LayerContext } from "../app/layer-operations";
 import { newSectionGesture, type SectionViewContext, type SectionViewState } from "../app/section-view";
 import { NO_SECTION_POINTS, type SectionPoints } from "../datasource/section-profile";
 import type { DataSource } from "../datasource/DataSource";
 import type { ProfilePoint, SectionView, Size } from "../app/section-math";
 import type { GroundLevelReading } from "../app/section-3d";
-import type { LayersState } from "./layers";
 
-export type SectionViewInputs = Pick<SectionViewContext, "reportError" | "setSectionLineHistory"> & {
+export type SectionViewInputs = Pick<SectionViewContext, "reportError"> & {
   sourceRef: RefObject<DataSource | null>;
-  layersStateRef: RefObject<LayersState>;
+  layers: LayerContext;
 };
 
 export interface SectionViewHook {
@@ -33,7 +33,7 @@ export function useSectionView(inputs: SectionViewInputs): SectionViewHook {
   const sectionContext: SectionViewContext = {
     ...sectionView,
     getSource: () => inputs.sourceRef.current,
-    getLayersState: () => inputs.layersStateRef.current,
+    getLayersState: inputs.layers.state.get,
     reportError: inputs.reportError,
     setOpenLayerId,
     setPoints,
@@ -44,7 +44,7 @@ export function useSectionView(inputs: SectionViewInputs): SectionViewHook {
     setGroundLevel,
     setTrace,
     setEnlarged,
-    setSectionLineHistory: inputs.setSectionLineHistory,
+    setSectionLineHistory: (id, history) => setLayerSectionLineHistory(inputs.layers, id, history),
     token,
     gesture,
   };

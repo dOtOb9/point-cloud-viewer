@@ -1,10 +1,10 @@
 import { cancelTool } from "../../app/point-cloud-tools";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { PointCloudTools } from "../../state/usePointCloudTools";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_BUTTON_CLASS } from "../dialogs/dialog-styles";
 
-export function ToolProgressDialog({ viewer, open, onCollapse }: { viewer: CopcViewerState; open: boolean; onCollapse: () => void }) {
-  const progress = viewer.toolProgress;
+export function ToolProgressDialog({ tools, open, onCollapse }: { tools: PointCloudTools; open: boolean; onCollapse: () => void }) {
+  const progress = tools.toolProgress;
   const ratio = progress && progress.totalPoints > 0 ? Math.min(1, progress.pointsRead / progress.totalPoints) : 0;
   return (
     <Dialog
@@ -13,7 +13,7 @@ export function ToolProgressDialog({ viewer, open, onCollapse }: { viewer: CopcV
       accent="secondary"
       onClose={onCollapse}
       footer={
-        <button type="button" onClick={() => cancelTool(viewer.toolContext)} className={DIALOG_BUTTON_CLASS} data-testid="tool-cancel">
+        <button type="button" onClick={() => cancelTool(tools.toolContext)} className={DIALOG_BUTTON_CLASS} data-testid="tool-cancel">
           キャンセル
         </button>
       }

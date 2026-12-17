@@ -1,12 +1,12 @@
-import { saveDtmFile } from "../../app/point-cloud-tools";
+import { saveDtmFile, type PointCloudToolsContext } from "../../app/point-cloud-tools";
+import type { CrsInfo } from "../../datasource/DataSource";
 import type { DtmFile, DtmInfo } from "../../datasource/dtm";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
-import type { CopcViewerState } from "../../state/useCopcViewer";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 
 const FILE_NAMES = { geotiff: "GeoTIFF", landxml: "LandXML" } as const;
 
-function DtmFileRow({ viewer, file, kind }: { viewer: CopcViewerState; file: DtmFile; kind: keyof typeof FILE_NAMES }) {
+function DtmFileRow({ toolContext, file, kind }: { toolContext: PointCloudToolsContext; file: DtmFile; kind: keyof typeof FILE_NAMES }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="opacity-70">{FILE_NAMES[kind]}（{file.fileName}）</span>
@@ -22,7 +22,7 @@ function DtmFileRow({ viewer, file, kind }: { viewer: CopcViewerState; file: Dtm
       ) : (
         <button
           type="button"
-          onClick={() => void saveDtmFile(viewer.toolContext, file, kind)}
+          onClick={() => void saveDtmFile(toolContext, file, kind)}
           data-testid={`dtm-save-${kind}`}
           className="rounded bg-primary px-2 py-1 text-xs text-on-primary hover:opacity-90"
         >
@@ -33,10 +33,9 @@ function DtmFileRow({ viewer, file, kind }: { viewer: CopcViewerState; file: Dtm
   );
 }
 
-export function DtmInfoSection({ viewer, dtm }: { viewer: CopcViewerState; dtm: DtmInfo }) {
+export function DtmInfoSection({ toolContext, crs, dtm }: { toolContext: PointCloudToolsContext; crs: CrsInfo | null; dtm: DtmInfo }) {
   const [display] = useDisplayUnit();
-  const layer = viewer.selectedLayer;
-  const units = lengthUnitsFor(layer?.info.crs, display);
+  const units = lengthUnitsFor(crs, display);
   const cell = convertLength(dtm.cellSize, units.horizontalToMeter, display);
   const cellText = cell === null ? `${dtm.cellSize}（${UNKNOWN_UNIT_NOTE}）` : `${Math.round(cell * 1000) / 1000} ${unitSymbol(display)}`;
   return (
@@ -55,8 +54,8 @@ export function DtmInfoSection({ viewer, dtm }: { viewer: CopcViewerState; dtm: 
           頂点 {dtm.tinPoints.toLocaleString()} / 三角形 {dtm.tinTriangles.toLocaleString()}
         </p>
       </div>
-      {dtm.geotiff && <DtmFileRow viewer={viewer} file={dtm.geotiff} kind="geotiff" />}
-      {dtm.landxml && <DtmFileRow viewer={viewer} file={dtm.landxml} kind="landxml" />}
+      {dtm.geotiff && <DtmFileRow toolContext={toolContext} file={dtm.geotiff} kind="geotiff" />}
+      {dtm.landxml && <DtmFileRow toolContext={toolContext} file={dtm.landxml} kind="landxml" />}
     </div>
   );
 }

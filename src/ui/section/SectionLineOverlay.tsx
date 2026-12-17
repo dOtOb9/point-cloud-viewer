@@ -3,27 +3,33 @@ import { groundLevelLabel, groundLineToProfile, groundLineToWorld, sectionAxes, 
 import { interpolateZ } from "../../app/section-math";
 import { projectPoint } from "../../renderer/screen-project";
 import { lengthUnitsFor } from "../../state/units";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { SectionViewHook } from "../../state/useSectionView";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { sameFrame, type Frame } from "../tools/measure-frame";
 
 const LINE_STYLE = { stroke: "var(--secondary)" };
 
 export function SectionLineOverlay({
-  viewer,
+  layers,
+  section: { sectionView: state },
+  getViewSnapshot,
   canvasRef,
 }: {
-  viewer: CopcViewerState;
+  layers: LayerContext;
+  section: SectionViewHook;
+  getViewSnapshot: CopcViewerState["getViewSnapshot"];
   canvasRef: RefObject<HTMLCanvasElement | null>;
 }) {
-  const state = viewer.sectionView;
-  const layer = state.openLayerId === null ? undefined : viewer.layers.find((l) => l.id === state.openLayerId);
+  const selection = useLayerSelection(layers);
+  const layer = state.openLayerId === null ? undefined : selection.layers.find((l) => l.id === state.openLayerId);
   const section = layer?.section;
   const pairs = section?.line?.history.present.points ?? null;
   const active = layer !== undefined && layer.visible && pairs !== null && section !== undefined;
   const [frame, setFrame] = useState<Frame | null>(null);
   const [displayUnit] = useDisplayUnit();
-  const getViewSnapshot = viewer.getViewSnapshot;
 
   const axes = (section ? sectionAxes(section.a, section.b, section.up) : null);
   const world = (axes && pairs ? groundLineToWorld(axes, pairs) : []);

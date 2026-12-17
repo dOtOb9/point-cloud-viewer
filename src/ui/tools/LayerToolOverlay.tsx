@@ -1,5 +1,4 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { CopcViewerState } from "../../state/useCopcViewer";
 import { finishPolygon, type CanvasTools } from "../../app/canvas-tools";
 import { MIN_POLYGON_VERTICES } from "../../app/layer-tool";
 import { useProgramModel } from "../../state/useProgramModel";
@@ -15,12 +14,10 @@ interface Frame {
 }
 
 export function LayerToolOverlay({
-  viewer,
   tools,
   canvasRef,
   glassEnabled,
 }: {
-  viewer: CopcViewerState;
   tools: CanvasTools;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   glassEnabled: boolean;
@@ -28,7 +25,7 @@ export function LayerToolOverlay({
   const tool = useProgramModel(tools.layerTool);
   const vertices = tool.polygon?.vertices ?? [];
   const [frame, setFrame] = useState<Frame | null>(null);
-  const getViewSnapshot = viewer.getViewSnapshot;
+  const getViewSnapshot = tools.context.getViewSnapshot;
   const needsFrame = tool.mode === "section" && tool.sectionPoints.length > 0;
 
   useEffect(() => {

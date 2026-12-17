@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { describe, expect, it } from "vitest";
+import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
+import { layerSelection, selectLayer } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -11,26 +12,13 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakeViewer(status: ViewerStatus = { kind: "ready" }) {
-  const fns = {
-    selectLayer: vi.fn(),
-    toggleLayerSelection: vi.fn(),
-    selectLayerRange: vi.fn(),
-    setLayerVisible: vi.fn(),
-    removeLayer: vi.fn(),
-    focusLayer: vi.fn(),
-  };
-  const viewer = {
-    status,
-    layers: [
-      { id: "layer-1", name: "a.copc.laz", visible: true },
-      { id: "layer-2", name: "b.copc.laz", visible: false },
-    ],
-    selectedLayerId: "layer-1",
-    selectedLayerIds: ["layer-1"],
-    ...fns,
-  } as unknown as CopcViewerState;
-  return { viewer, fns };
+const READY: ViewerStatus = { kind: "ready" };
+
+function firstOfTwoSelected() {
+  const { layers, renderer } = layersWithFakeRenderer(fakeCloudLayer("layer-1"), fakeCloudLayer("layer-2", { visible: false }));
+  selectLayer(layers, "layer-1");
+  const selection = () => layerSelection(layers.state.get(), layers.extraSelectedIds.get());
+  return { layers, renderer, selection };
 }
 
 function mount(node: React.ReactNode) {
@@ -46,46 +34,48 @@ function mount(node: React.ReactNode) {
 
 describe("LayerList", () => {
   it("チェックで表示を切り替える。行の選択は起きない", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, renderer, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const boxes = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     expect(boxes).toHaveLength(2);
     expect(boxes[0].checked).toBe(true);
     expect(boxes[1].checked).toBe(false);
     act(() => boxes[1].click());
-    expect(fns.setLayerVisible).toHaveBeenCalledWith("layer-2", true);
-    expect(fns.selectLayer).not.toHaveBeenCalled();
+    expect(renderer.setLayerVisible).toHaveBeenCalledWith("layer-2", true);
+    expect(boxes[1].checked).toBe(true);
+    expect(selection().selectedLayerId).toBe("layer-1");
     cleanup();
   });
 
   it("Ctrl+クリックは追加/解除、Shift+クリックは範囲選択（L2-F）", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const rows = document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]');
     act(() => {
       rows[1].dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     });
-    expect(fns.toggleLayerSelection).toHaveBeenCalledWith("layer-2");
+    expect(selection()).toMatchObject({ selectedLayerId: "layer-2", selectedLayerIds: ["layer-1", "layer-2"] });
+    selectLayer(layers, "layer-1");
     act(() => {
       rows[1].dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
     });
-    expect(fns.selectLayerRange).toHaveBeenCalledWith("layer-2");
-    expect(fns.selectLayer).not.toHaveBeenCalled();
+    expect(selection()).toMatchObject({ selectedLayerId: "layer-1", selectedLayerIds: ["layer-1", "layer-2"] });
     cleanup();
   });
 
   it("行クリックで選択", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const rows = document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]');
     act(() => rows[1].click());
-    expect(fns.selectLayer).toHaveBeenCalledWith("layer-2");
+    expect(selection().selectedLayerIds).toEqual(["layer-2"]);
+    expect([...rows].map((row) => row.getAttribute("aria-selected"))).toEqual(["false", "true"]);
     cleanup();
   });
 
   it("右クリックでメニューが出て「削除」でremoveLayerが呼ばれ、メニューは閉じる", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const rows = document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]');
     act(() => {
       rows[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 20 }));
@@ -93,31 +83,31 @@ describe("LayerList", () => {
     const items = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="layer-context-menu"] button'));
     expect(items.map((i) => i.textContent)).toEqual(["移動", "削除"]);
     act(() => items[1].click());
-    expect(fns.removeLayer).toHaveBeenCalledWith("layer-2");
+    expect(selection().layers.map((l) => l.id)).toEqual(["layer-1"]);
     expect(document.querySelector('[data-testid="layer-context-menu"]')).toBeNull();
     cleanup();
   });
 
   it("ダブルクリックと、メニューの「移動」でfocusLayerが呼ばれる", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, renderer } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const rows = document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]');
     act(() => {
       rows[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
     });
-    expect(fns.focusLayer).toHaveBeenCalledWith("layer-2");
+    expect(renderer.focusLayer).toHaveBeenCalledWith("layer-2", undefined);
     act(() => {
       rows[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     act(() => document.querySelector<HTMLElement>('[data-testid="layer-context-menu"] button')?.click());
-    expect(fns.focusLayer).toHaveBeenLastCalledWith("layer-1");
+    expect(renderer.focusLayer).toHaveBeenLastCalledWith("layer-1", undefined);
     expect(document.querySelector('[data-testid="layer-context-menu"]')).toBeNull();
     cleanup();
   });
 
   it("Escと外側クリックでメニューが閉じる", () => {
-    const { viewer, fns } = fakeViewer();
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
     const row = document.querySelector<HTMLElement>('[data-testid="layer-row"]');
     const open = () =>
       act(() => {
@@ -134,13 +124,13 @@ describe("LayerList", () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
     expect(document.querySelector('[data-testid="layer-context-menu"]')).toBeNull();
-    expect(fns.removeLayer).not.toHaveBeenCalled();
+    expect(selection().layers).toHaveLength(2);
     cleanup();
   });
 
   it("読み込み中は「読み込み中…」の行が出る", () => {
-    const { viewer } = fakeViewer({ kind: "opening" });
-    const cleanup = mount(<LayerList viewer={viewer} />);
+    const { layers } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={{ kind: "opening" }} />);
     expect(document.body.textContent).toContain("読み込み中…");
     cleanup();
   });

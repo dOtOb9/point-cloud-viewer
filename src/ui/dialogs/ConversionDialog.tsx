@@ -1,6 +1,7 @@
 import { cancelConversion } from "../../app/open-files";
 import type { PreparingStep } from "../../datasource/conversion-dto";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { FileOpen } from "../../state/useFileOpen";
+import type { ViewerStatus } from "../../state/viewer-status";
 import { Dialog } from "./Dialog";
 import { DIALOG_TERTIARY_BUTTON_CLASS } from "./dialog-styles";
 
@@ -28,10 +29,10 @@ function formatElapsed(seconds: number): string {
   return m > 0 ? `${m}分${s}秒` : `${s}秒`;
 }
 
-export function ConversionDialog({ viewer, open, onClose }: { viewer: CopcViewerState; open: boolean; onClose: () => void }) {
-  const converting = viewer.status.kind === "converting";
-  const progress = viewer.conversionProgress;
-  const name = viewer.convertingFileName ?? "(不明)";
+export function ConversionDialog({ status, fileOpen, open, onClose }: { status: ViewerStatus; fileOpen: FileOpen; open: boolean; onClose: () => void }) {
+  const converting = status.kind === "converting";
+  const progress = fileOpen.conversionProgress;
+  const name = fileOpen.convertingFileName ?? "(不明)";
 
   return (
     <Dialog
@@ -42,7 +43,7 @@ export function ConversionDialog({ viewer, open, onClose }: { viewer: CopcViewer
       footer={
         converting ? (
           <>
-            <button type="button" onClick={() => cancelConversion(viewer.fileOpenContext)} className={DIALOG_TERTIARY_BUTTON_CLASS}>
+            <button type="button" onClick={() => cancelConversion(fileOpen.fileOpenContext)} className={DIALOG_TERTIARY_BUTTON_CLASS}>
               キャンセル
             </button>
           </>

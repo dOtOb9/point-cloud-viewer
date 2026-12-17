@@ -1,11 +1,12 @@
 import type { ColorMode } from "../../renderer/colormap";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { setLayerColorMode, type LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { CloseButton } from "./CloseButton";
 import { Dialog } from "./Dialog";
 import { OptionRow } from "./OptionRow";
 
 interface DialogProps {
-  viewer: CopcViewerState;
+  layers: LayerContext;
   open: boolean;
   onClose: () => void;
 }
@@ -18,8 +19,8 @@ const COLOR_MODE_LABELS: Record<ColorMode, string> = {
 };
 
 
-export function ColorModeDialog({ viewer, open, onClose }: DialogProps) {
-  const layer = viewer.selectedLayer;
+export function ColorModeDialog({ layers, open, onClose }: DialogProps) {
+  const layer = useLayerSelection(layers).selectedLayer;
   return (
     <Dialog open={open} title="着色" onClose={onClose} accent="primary" footer={<CloseButton onClose={onClose} />}>
       {layer ? (
@@ -43,7 +44,7 @@ export function ColorModeDialog({ viewer, open, onClose }: DialogProps) {
                 value={mode}
                 checked={layer?.colorMode === mode}
                 disabled={disabled}
-                onChange={() => layer && viewer.setLayerColorMode(layer.id, mode)}
+                onChange={() => layer && setLayerColorMode(layers, layer.id, mode)}
                 className="h-5 w-5 accent-primary"
               />
               {COLOR_MODE_LABELS[mode]}

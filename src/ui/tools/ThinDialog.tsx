@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { parsePositive, roundedText } from "../../app/number-input";
-import { thinLayer } from "../../app/point-cloud-tools";
+import { thinLayer, type PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { THIN_FILTER_PRESETS, presetLengthInDisplay, thinRequestFor, type ThinMethod } from "../../app/thin-filter";
 import type { GridKeep } from "../../datasource/thin-filter";
 import { lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
 import { Dialog } from "../dialogs/Dialog";
@@ -23,9 +24,9 @@ const GRID_KEEPS: { value: GridKeep; label: string }[] = [
   { value: "highest", label: "最も高い点" },
 ];
 
-export function ThinDialog({ viewer, onClose }: { viewer: CopcViewerState; onClose: () => void }) {
+export function ThinDialog({ layers, toolContext, onClose }: { layers: LayerContext; toolContext: PointCloudToolsContext; onClose: () => void }) {
   const [display] = useDisplayUnit();
-  const layer = selectedPointCloudLayer(viewer);
+  const layer = selectedPointCloudLayer(useLayerSelection(layers));
   const units = lengthUnitsFor(layer?.info.crs, display);
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
 
@@ -39,7 +40,7 @@ export function ThinDialog({ viewer, onClose }: { viewer: CopcViewerState; onClo
   const confirm = () => {
     if (layer === null || sizeNumber === null) return;
     onClose();
-    void thinLayer(viewer.toolContext, layer.id, thinRequestFor({ method, size: sizeNumber, keep }, units));
+    void thinLayer(toolContext, layer.id, thinRequestFor({ method, size: sizeNumber, keep }, units));
   };
 
   return (

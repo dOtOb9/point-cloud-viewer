@@ -3,18 +3,19 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { portalOutsideLayerPanel } from "../common/portal-target";
 import { isMeasureLayer } from "../../state/layers";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { focusLayer, type LayerContext } from "../../app/layer-operations";
+import { removeLayerOrPreview, type PreviewProgram } from "../../app/preview-layer-effects";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { shouldDeleteLayerOnKey } from "./layer-delete-key";
 import { ToolbarButton } from "../toolbar/ToolbarButton";
 import { AppearanceDialog } from "../dialogs/AppearanceDialog";
 import { ColorModeDialog } from "../dialogs/ColorModeDialog";
 
-export function LayerActions({ viewer }: { viewer: CopcViewerState }) {
+export function LayerActions({ layers, preview }: { layers: LayerContext; preview: PreviewProgram }) {
   const [dialog, setDialog] = useState<"color" | "appearance" | null>(null);
-  const layer = viewer.selectedLayer;
+  const layer = useLayerSelection(layers).selectedLayer;
   const hasLayer = layer !== null;
   const pointCloudSelected = layer !== null && !isMeasureLayer(layer);
-  const { removeLayer, focusLayer } = viewer;
   const selectedId = layer?.id ?? null;
 
   useEffect(() => {
@@ -23,11 +24,11 @@ export function LayerActions({ viewer }: { viewer: CopcViewerState }) {
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (!shouldDeleteLayerOnKey({ key: e.key, target, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }, true)) return;
       e.preventDefault();
-      removeLayer(selectedId);
+      removeLayerOrPreview(preview, layers, selectedId);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [selectedId, removeLayer]);
+  }, [selectedId, preview, layers]);
 
   const close = () => setDialog(null);
   return (
@@ -40,20 +41,20 @@ export function LayerActions({ viewer }: { viewer: CopcViewerState }) {
           label="移動"
           title="選んだレイヤーへカメラを移す"
           disabled={!hasLayer}
-          onClick={() => selectedId !== null && focusLayer(selectedId)}
+          onClick={() => selectedId !== null && focusLayer(layers, selectedId)}
         />
         <ToolbarButton
           icon={Trash2}
           label="削除"
           title="選んだレイヤーを削除（Delete キー）"
           disabled={!hasLayer}
-          onClick={() => selectedId !== null && removeLayer(selectedId)}
+          onClick={() => selectedId !== null && removeLayerOrPreview(preview, layers, selectedId)}
         />
       </div>
       {createPortal(
         <>
-          <ColorModeDialog viewer={viewer} open={dialog === "color"} onClose={close} />
-          <AppearanceDialog viewer={viewer} open={dialog === "appearance"} onClose={close} />
+          <ColorModeDialog layers={layers} open={dialog === "color"} onClose={close} />
+          <AppearanceDialog layers={layers} open={dialog === "appearance"} onClose={close} />
         </>,
         portalOutsideLayerPanel(),
       )}

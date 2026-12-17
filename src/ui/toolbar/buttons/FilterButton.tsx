@@ -1,16 +1,17 @@
 import { Filter } from "lucide-react";
-import type { CopcViewerState } from "../../../state/useCopcViewer";
+import type { LayerSelection } from "../../../app/layer-operations";
 import { ToolbarButton } from "../ToolbarButton";
-import { isPreviewSelected, isToolRunning, PREVIEW_BLOCKS_TOOL_TITLE, selectedPointCloudLayer } from "../toolbar-state";
+import { isPreviewSelected, PREVIEW_BLOCKS_TOOL_TITLE, selectedPointCloudLayer } from "../toolbar-state";
 
 interface Props {
-  viewer: CopcViewerState;
+  selection: LayerSelection;
+  toolRunning: boolean;
   onOpen: () => void;
 }
 
-export function FilterButton({ viewer, onOpen }: Props) {
-  const layer = selectedPointCloudLayer(viewer);
-  const previewSelected = isPreviewSelected(viewer);
+export function FilterButton({ selection, toolRunning, onOpen }: Props) {
+  const layer = selectedPointCloudLayer(selection);
+  const previewSelected = isPreviewSelected(selection);
   return (
     <ToolbarButton
       icon={Filter}
@@ -22,7 +23,7 @@ export function FilterButton({ viewer, onOpen }: Props) {
           ? "選んだ点群レイヤーから、まわりに点が少ない点（外れ値）を除いた新しいレイヤーを作る"
           : "レイヤー欄で点群のレイヤーを選ぶと、フィルタできる"
       }
-      disabled={!layer || previewSelected || isToolRunning(viewer)}
+      disabled={!layer || previewSelected || toolRunning}
       onClick={onOpen}
       testId="filter-button"
     />

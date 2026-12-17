@@ -7,7 +7,8 @@ import type { RasterWindow as RasterWindowHolder } from "../../state/useRasterWi
 import type { RasterSettings } from "../../state/raster-window";
 import { convertLength, formatLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE, type LengthUnits } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_PRIMARY_BUTTON_CLASS, DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
 import { NumberField } from "../dialogs/NumberField";
@@ -97,10 +98,11 @@ function PreviewCanvas({ image }: { image: RasterPreviewImage }) {
   );
 }
 
-export function RasterWindow({ viewer, holder }: { viewer: CopcViewerState; holder: RasterWindowHolder }) {
+export function RasterWindow({ layers, toolRunning, holder }: { layers: LayerContext; toolRunning: boolean; holder: RasterWindowHolder }) {
   const { state, context } = holder;
   const [display] = useDisplayUnit();
-  const layer = state.layerId ? findLayer(viewer.layers, state.layerId) : undefined;
+  const selection = useLayerSelection(layers);
+  const layer = state.layerId ? findLayer(selection.layers, state.layerId) : undefined;
   const units = lengthUnitsFor(layer?.info.crs, display);
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
   const settings = state.settings;
@@ -111,7 +113,7 @@ export function RasterWindow({ viewer, holder }: { viewer: CopcViewerState; hold
     layer && fileCell
       ? Math.ceil((layer.info.max[0] - layer.info.min[0]) / fileCell + 1) * Math.ceil((layer.info.max[1] - layer.info.min[1]) / fileCell + 1)
       : null;
-  const canExport = state.open && fileCell !== null && state.busy === null && !viewer.toolProgress;
+  const canExport = state.open && fileCell !== null && state.busy === null && !toolRunning;
   const image = state.image;
 
   const footer: ReactNode = (

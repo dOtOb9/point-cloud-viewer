@@ -1,4 +1,5 @@
 import { useState, type RefObject } from "react";
+import { addLayerToList, nextLayerId, type LayerContext } from "../app/layer-operations";
 import type { OpenFilesContext } from "../app/open-files";
 import type { ConversionProgress } from "../datasource/conversion-dto";
 import type { DataSource } from "../datasource/DataSource";
@@ -6,8 +7,9 @@ import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type FileOpenInputs = Pick<
   OpenFilesContext,
-  "setStatus" | "reportError" | "addLayerToList" | "nextLayerId" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo" | "preview"
+  "setStatus" | "reportError" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo" | "preview"
 > & {
+  layers: LayerContext;
   rendererRef: RefObject<PointCloudRenderer | null>;
   sourceRef: RefObject<DataSource | null>;
   tempDir: string | null;
@@ -31,8 +33,8 @@ export function useFileOpen(inputs: FileOpenInputs): FileOpen {
     reportError: inputs.reportError,
     setConversionProgress,
     setConvertingFileName,
-    addLayerToList: inputs.addLayerToList,
-    nextLayerId: inputs.nextLayerId,
+    addLayerToList: (layer) => addLayerToList(inputs.layers, layer),
+    nextLayerId: () => nextLayerId(inputs.layers),
     tempDir: inputs.tempDir,
     isMobile: inputs.isMobile,
     pointShape: inputs.pointShape,

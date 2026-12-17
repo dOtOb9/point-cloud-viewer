@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useReducer } from "react";
 import { refreshStorageAndForgetBlockedCleanup } from "../../app/storage-cleanup";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { DisplayContext } from "../../app/display-settings";
+import type { OpfsStorage } from "../../state/useOpfsStorage";
+import type { TempDirSetting } from "../../state/useTempDir";
 import type { ThemeState } from "../../state/useTheme";
 import type { UpdateCheckState } from "../../state/useUpdateCheck";
 import { Dialog } from "../dialogs/Dialog";
@@ -41,7 +43,10 @@ interface Props {
   onClose: () => void;
   theme: ThemeState;
   update: UpdateCheckState;
-  viewer: CopcViewerState;
+  display: DisplayContext;
+  opfs: OpfsStorage;
+  tempDirSetting: TempDirSetting;
+  isBrowser: boolean;
 }
 
 const PAGE_BUTTONS: Record<SettingsPageId, { icon: LucideIcon; label: string }> = {
@@ -59,21 +64,21 @@ const PAGE_BUTTONS: Record<SettingsPageId, { icon: LucideIcon; label: string }> 
   dtmOutput: { icon: Mountain, label: "DTM の出力" },
 };
 
-export function SettingsModal({ open, onClose, theme, update, viewer }: Props) {
+export function SettingsModal({ open, onClose, theme, update, display, opfs, tempDirSetting, isBrowser }: Props) {
   const [page, dispatch] = useReducer(settingsNavReducer, "list");
 
   useLayoutEffect(() => {
     if (open) dispatch({ type: "reset" });
   }, [open]);
 
-  const { storageCleanupContext } = viewer.opfs;
+  const { storageCleanupContext } = opfs;
   useEffect(() => {
-    if (open && page === "storage" && viewer.isBrowser) void refreshStorageAndForgetBlockedCleanup(storageCleanupContext);
-  }, [open, page, viewer.isBrowser, storageCleanupContext]);
+    if (open && page === "storage" && isBrowser) void refreshStorageAndForgetBlockedCleanup(storageCleanupContext);
+  }, [open, page, isBrowser, storageCleanupContext]);
 
   const back = () => dispatch({ type: "back" });
   const pageProps = (id: SettingsPageId) => ({ open: open && page === id, onBack: back, onClose });
-  const pages = visibleSettingsPages({ isBrowser: viewer.isBrowser, supportsCustomTempDir: viewer.tempDirSetting.supportsCustomTempDir });
+  const pages = visibleSettingsPages({ isBrowser, supportsCustomTempDir: tempDirSetting.supportsCustomTempDir });
 
   return (
     <>
@@ -110,15 +115,15 @@ export function SettingsModal({ open, onClose, theme, update, viewer }: Props) {
       </Dialog>
 
       <ThemeDialog {...pageProps("theme")} theme={theme} />
-      <AnimationDialog {...pageProps("animation")} display={viewer.display} />
-      <BackgroundDialog {...pageProps("background")} display={viewer.display} />
-      <PointBudgetDialog {...pageProps("pointBudget")} display={viewer.display} />
-      <RenderScaleDialog {...pageProps("renderScale")} display={viewer.display} />
+      <AnimationDialog {...pageProps("animation")} display={display} />
+      <BackgroundDialog {...pageProps("background")} display={display} />
+      <PointBudgetDialog {...pageProps("pointBudget")} display={display} />
+      <RenderScaleDialog {...pageProps("renderScale")} display={display} />
       <UpdateDialog {...pageProps("update")} update={update} />
-      {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} setting={viewer.tempDirSetting} />}
-      {pages.includes("storage") && <StorageDialog {...pageProps("storage")} opfs={viewer.opfs} />}
-      <LoadPriorityDialog {...pageProps("loadPriority")} display={viewer.display} />
-      <EdlDialog {...pageProps("edl")} display={viewer.display} />
+      {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} setting={tempDirSetting} />}
+      {pages.includes("storage") && <StorageDialog {...pageProps("storage")} opfs={opfs} />}
+      <LoadPriorityDialog {...pageProps("loadPriority")} display={display} />
+      <EdlDialog {...pageProps("edl")} display={display} />
       <UnitDialog {...pageProps("unit")} />
       <DtmOutputDialog {...pageProps("dtmOutput")} />
     </>

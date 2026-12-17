@@ -1,47 +1,28 @@
 import type { DisplayContext } from "../app/display-settings";
-import type { OpenFilesContext } from "../app/open-files";
+import type { LayerContext } from "../app/layer-operations";
 import type { PreviewProgram } from "../app/preview-layer-effects";
 import type { ViewContext } from "../app/view";
-import type { ConversionProgress } from "../datasource/conversion-dto";
-import type { ViewerStatus } from "./viewer-status";
 import type { ErrorLog } from "./useErrorLog";
-import type { Layers } from "./useLayers";
+import type { FileOpen } from "./useFileOpen";
 import type { OpfsStorage } from "./useOpfsStorage";
 import type { PointCloudTools } from "./usePointCloudTools";
 import type { SectionViewHook } from "./useSectionView";
 import type { TempDirSetting } from "./useTempDir";
+import type { ViewerStatus } from "./viewer-status";
 
-export type CopcViewerState = Pick<
-  Layers,
-  | "layers"
-  | "selectedLayerId"
-  | "selectedLayer"
-  | "selectedLayerIds"
-  | "selectLayer"
-  | "toggleLayerSelection"
-  | "selectLayerRange"
-  | "setLayerVisible"
-  | "setLayerColorMode"
-  | "setLayerPointShape"
-  | "setLayerPointSize"
-  | "focusLayer"
-  | "removeLayer"
-  | "addMeasurement"
-> &
-  Pick<PointCloudTools, "toolProgress" | "toolContext"> &
-  Pick<SectionViewHook, "sectionView" | "sectionContext"> & {
-    status: ViewerStatus;
-    display: DisplayContext;
-    errors: ErrorLog;
-    opfs: OpfsStorage;
-    tempDirSetting: TempDirSetting;
-    viewContext: ViewContext;
-    fileOpenContext: OpenFilesContext;
-    preview: PreviewProgram;
-    conversionProgress: ConversionProgress | null;
-    convertingFileName: string | null;
-    copyConversionBreakdownText: () => Promise<boolean>;
-    isBrowser: boolean;
-    pickPoint: (cssX: number, cssY: number) => Promise<{ point: [number, number, number]; refined: boolean } | null>;
-    getViewSnapshot: () => { viewProj: number[]; up: readonly [number, number, number] } | null;
-  };
+export interface CopcViewerState {
+  status: ViewerStatus;
+  fileOpen: FileOpen;
+  layers: LayerContext;
+  preview: PreviewProgram;
+  tools: PointCloudTools;
+  section: SectionViewHook;
+  display: DisplayContext;
+  viewContext: ViewContext;
+  errors: ErrorLog;
+  opfs: OpfsStorage;
+  tempDirSetting: TempDirSetting;
+  isBrowser: boolean;
+  pickPoint: (cssX: number, cssY: number) => Promise<{ point: [number, number, number]; refined: boolean } | null>;
+  getViewSnapshot: () => { viewProj: number[]; up: readonly [number, number, number] } | null;
+}

@@ -7,7 +7,8 @@ import { createCanvasTools } from "../../app/canvas-tools";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { createPreviewProgram } from "../../app/preview-layer-effects";
 import type { ViewerLayer } from "../../state/layers";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
+import { layerSelection, type LayerSelection } from "../../app/layer-operations";
 import { DtmButton } from "../toolbar/buttons/DtmButton";
 import { FilterButton } from "../toolbar/buttons/FilterButton";
 import { MeasureButton } from "../toolbar/buttons/MeasureButton";
@@ -37,24 +38,14 @@ function mount(node: ReactNode) {
   };
 }
 
-const COPC = { id: "layer-1", name: "a.copc.laz", visible: true, sourcePath: "C:/a.copc.laz", info: { hasColor: true } } as unknown as ViewerLayer;
-const PREVIEW = { id: "preview-4", name: "beer.laz", visible: true, provisional: true, cloudId: -1, info: { hasColor: true } } as unknown as ViewerLayer;
+const COPC = fakeCloudLayer("layer-1", { sourcePath: "C:/a.copc.laz" });
+const PREVIEW = fakeCloudLayer("preview-4", { name: "beer.laz", provisional: true, cloudId: -1 });
 
-function viewerSelecting(...selected: ViewerLayer[]): CopcViewerState {
-  return {
-    status: { kind: "converting" },
-    layers: [COPC, PREVIEW],
-    selectedLayerId: selected[0]?.id ?? null,
-    selectedLayer: selected[0] ?? null,
-    selectedLayerIds: selected.map((l) => l.id),
-    toolProgress: null,
-    selectLayer: vi.fn(),
-    toggleLayerSelection: vi.fn(),
-    selectLayerRange: vi.fn(),
-    setLayerVisible: vi.fn(),
-    removeLayer: vi.fn(),
-    focusLayer: vi.fn(),
-  } as unknown as CopcViewerState;
+function selecting(...selected: ViewerLayer[]) {
+  const { layers } = layersWithFakeRenderer(COPC, PREVIEW);
+  layers.state.set({ layers: [COPC, PREVIEW], selectedLayerId: selected[0].id });
+  layers.extraSelectedIds.set(selected.map((l) => l.id));
+  return { layers, selection: layerSelection(layers.state.get(), layers.extraSelectedIds.get()) };
 }
 
 const tools = createCanvasTools({
@@ -65,19 +56,19 @@ const tools = createCanvasTools({
   getToolContext: () => ({}) as PointCloudToolsContext,
 });
 
-function layerTools(viewer: CopcViewerState): ReactNode {
+function layerTools(selection: LayerSelection): ReactNode {
   return (
     <>
-      <MeasureButton kind="distance" viewer={viewer} tools={tools} />
-      <MeasureButton kind="height" viewer={viewer} tools={tools} />
-      <MeasureButton kind="area" viewer={viewer} tools={tools} />
-      <SelectPointsButton viewer={viewer} tools={tools} />
-      <SectionButton viewer={viewer} tools={tools} />
-      <RasterizeButton viewer={viewer} onOpen={vi.fn()} />
-      <ThinButton viewer={viewer} onOpen={vi.fn()} />
-      <FilterButton viewer={viewer} onOpen={vi.fn()} />
-      <DtmButton viewer={viewer} onOpen={vi.fn()} />
-      <MergeLayersButton viewer={viewer} />
+      <MeasureButton kind="distance" selection={selection} tools={tools} />
+      <MeasureButton kind="height" selection={selection} tools={tools} />
+      <MeasureButton kind="area" selection={selection} tools={tools} />
+      <SelectPointsButton selection={selection} toolRunning={false} tools={tools} />
+      <SectionButton selection={selection} toolRunning={false} tools={tools} />
+      <RasterizeButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
+      <ThinButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
+      <FilterButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
+      <DtmButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
+      <MergeLayersButton selection={selection} toolRunning={false} toolContext={{} as PointCloudToolsContext} />
     </>
   );
 }
@@ -92,7 +83,7 @@ function buttonsByLabel(): Map<string, HTMLButtonElement> {
 
 describe("the preview layer in the layer list (PF-1c AC-4, AC-8)", () => {
   it("marks only the provisional layer with 下見", () => {
-    const cleanup = mount(<LayerList viewer={viewerSelecting(PREVIEW)} />);
+    const cleanup = mount(<LayerList layers={selecting(PREVIEW).layers} preview={previewWithoutRuns()} status={{ kind: "converting" }} />);
     const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]')];
     expect(rows.map((row) => row.querySelector('[data-testid="layer-preview-badge"]')?.textContent ?? null)).toEqual([null, "下見"]);
     cleanup();
@@ -101,7 +92,7 @@ describe("the preview layer in the layer list (PF-1c AC-4, AC-8)", () => {
 
 describe("the layer tools while a preview is selected (PF-1c AC-4, AC-8)", () => {
   it("greys out every tool that works from layers and says it waits for the conversion", () => {
-    const cleanup = mount(layerTools(viewerSelecting(PREVIEW)));
+    const cleanup = mount(layerTools(selecting(PREVIEW).selection));
     const buttons = buttonsByLabel();
     for (const label of TOOL_LABELS) {
       expect(buttons.get(label)?.disabled, label).toBe(true);
@@ -111,7 +102,7 @@ describe("the layer tools while a preview is selected (PF-1c AC-4, AC-8)", () =>
   });
 
   it("greys out merging when the preview is one of the selected layers", () => {
-    const cleanup = mount(<MergeLayersButton viewer={viewerSelecting(COPC, PREVIEW)} />);
+    const cleanup = mount(<MergeLayersButton selection={selecting(COPC, PREVIEW).selection} toolRunning={false} toolContext={{} as PointCloudToolsContext} />);
     const button = buttonsByLabel().get("合成");
     expect(button?.disabled).toBe(true);
     expect(button?.title).toBe(PREVIEW_BLOCKS_TOOL_TITLE);
@@ -119,7 +110,7 @@ describe("the layer tools while a preview is selected (PF-1c AC-4, AC-8)", () =>
   });
 
   it("leaves the tools usable when a converted layer is selected", () => {
-    const cleanup = mount(layerTools(viewerSelecting(COPC)));
+    const cleanup = mount(layerTools(selecting(COPC).selection));
     const buttons = buttonsByLabel();
     for (const label of TOOL_LABELS.filter((l) => l !== "合成")) {
       expect(buttons.get(label)?.disabled, label).toBe(false);
@@ -129,7 +120,7 @@ describe("the layer tools while a preview is selected (PF-1c AC-4, AC-8)", () =>
   });
 
   it("keeps the display settings (着色・見た目) usable for the preview", () => {
-    const cleanup = mount(<LayerActions viewer={viewerSelecting(PREVIEW)} />);
+    const cleanup = mount(<LayerActions layers={selecting(PREVIEW).layers} preview={previewWithoutRuns()} />);
     const buttons = buttonsByLabel();
     expect(buttons.get("着色")?.disabled).toBe(false);
     expect(buttons.get("見た目")?.disabled).toBe(false);

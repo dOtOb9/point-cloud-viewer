@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { openFiles } from "../../app/open-files";
 import { useCopcViewer } from "../../state/useCopcViewer";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { useTheme } from "../../state/useTheme";
 import { useFileDrop } from "../../state/useFileDrop";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
@@ -44,6 +45,7 @@ function layerPanelStartsOpen(): boolean {
 
 export function AppShell() {
   const [canvasRef, viewer] = useCopcViewer();
+  const selection = useLayerSelection(viewer.layers);
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
@@ -54,11 +56,11 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [thinFilterDialog, setThinFilterDialog] = useState<"thin" | "filter" | null>(null);
   const [dtmDialogOpen, setDtmDialogOpen] = useState(false);
-  const raster = useRasterWindow(viewer.toolContext);
-  const dragging = useFileDrop((items) => openFiles(viewer.fileOpenContext, items));
+  const raster = useRasterWindow(viewer.tools.toolContext);
+  const dragging = useFileDrop((items) => openFiles(viewer.fileOpen.fileOpenContext, items));
   const [conversionDialogOpen, setConversionDialogOpen] = useState(false);
   const [toolDialogOpen, setToolDialogOpen] = useState(true);
-  const toolRunning = viewer.toolProgress !== null;
+  const toolRunning = viewer.tools.toolProgress !== null;
   const [prevToolRunning, setPrevToolRunning] = useState(toolRunning);
   if (prevToolRunning !== toolRunning) {
     setPrevToolRunning(toolRunning);
@@ -92,7 +94,7 @@ export function AppShell() {
   }
 
   const openRunningOrDone = viewer.status.kind !== "error" && viewer.status.kind !== "idle";
-  const conversionFinished = viewer.selectedLayer?.conversionBreakdownText != null && openRunningOrDone;
+  const conversionFinished = selection.selectedLayer?.conversionBreakdownText != null && openRunningOrDone;
   const conversionDialogVisible = conversionDialogOpen && (viewer.status.kind === "converting" || conversionFinished);
 
   const closeErrorDialog = () => {
@@ -105,18 +107,21 @@ export function AppShell() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       <ViewerPanel canvasRef={canvasRef} />
-      <MeasureOverlay viewer={viewer} tools={canvasTools} canvasRef={canvasRef} />
-      <SectionLineOverlay viewer={viewer} canvasRef={canvasRef} />
+      <MeasureOverlay layers={viewer.layers} tools={canvasTools} canvasRef={canvasRef} />
+      <SectionLineOverlay layers={viewer.layers} section={viewer.section} getViewSnapshot={viewer.getViewSnapshot} canvasRef={canvasRef} />
       <MeasureHud tools={canvasTools} glassEnabled={glassEnabled} />
-      <LayerToolOverlay viewer={viewer} tools={canvasTools} canvasRef={canvasRef} glassEnabled={glassEnabled} />
+      <LayerToolOverlay tools={canvasTools} canvasRef={canvasRef} glassEnabled={glassEnabled} />
 
       <Toolbar
-        viewer={viewer}
+        status={viewer.status}
+        fileOpen={viewer.fileOpen}
+        layers={viewer.layers}
+        tools={viewer.tools}
         glassEnabled={glassEnabled}
         onOpenSettings={() => setSettingsOpen(true)}
         canvasTools={canvasTools}
         onOpenRaster={() => {
-          const layer = selectedPointCloudLayer(viewer);
+          const layer = selectedPointCloudLayer(selection);
           if (layer) void openRasterWindow(raster.context, layer.id);
         }}
         onOpenThin={() => setThinFilterDialog("thin")}
@@ -125,10 +130,25 @@ export function AppShell() {
         pluginHost={pluginHost}
       />
 
-      <LayerPanel viewer={viewer} open={layerOpen} onToggleOpen={() => setLayerOpen((v) => !v)} glassEnabled={glassEnabled} />
+      <LayerPanel
+        layers={viewer.layers}
+        preview={viewer.preview}
+        status={viewer.status}
+        display={viewer.display}
+        toolContext={viewer.tools.toolContext}
+        isBrowser={viewer.isBrowser}
+        open={layerOpen}
+        onToggleOpen={() => setLayerOpen((v) => !v)}
+        glassEnabled={glassEnabled}
+      />
 
       <StatusBar
-        viewer={viewer}
+        status={viewer.status}
+        fileOpen={viewer.fileOpen}
+        layers={viewer.layers}
+        display={viewer.display}
+        toolProgress={viewer.tools.toolProgress}
+        errorHistory={viewer.errors.errorHistory}
         glassEnabled={glassEnabled}
         onOpenErrorLog={() => setErrorDialogMode("history")}
         onOpenConversion={() => setConversionDialogOpen(true)}
@@ -142,7 +162,10 @@ export function AppShell() {
         onClose={() => setSettingsOpen(false)}
         theme={theme}
         update={update}
-        viewer={viewer}
+        display={viewer.display}
+        opfs={viewer.opfs}
+        tempDirSetting={viewer.tempDirSetting}
+        isBrowser={viewer.isBrowser}
       />
 
       {dragging && (
@@ -153,16 +176,16 @@ export function AppShell() {
         </div>
       )}
 
-      <SectionDialog viewer={viewer} tools={canvasTools} />
-      <SectionPanel viewer={viewer} glassEnabled={glassEnabled} />
-      <RasterWindow viewer={viewer} holder={raster} />
-      {thinFilterDialog === "thin" && <ThinDialog viewer={viewer} onClose={() => setThinFilterDialog(null)} />}
-      {thinFilterDialog === "filter" && <FilterDialog viewer={viewer} onClose={() => setThinFilterDialog(null)} />}
-      {dtmDialogOpen && <DtmDialog viewer={viewer} onClose={() => setDtmDialogOpen(false)} />}
-      <ToolProgressDialog viewer={viewer} open={toolDialogOpen} onCollapse={() => setToolDialogOpen(false)} />
+      <SectionDialog layers={viewer.layers} tools={canvasTools} />
+      <SectionPanel layers={viewer.layers} section={viewer.section} glassEnabled={glassEnabled} />
+      <RasterWindow layers={viewer.layers} toolRunning={toolRunning} holder={raster} />
+      {thinFilterDialog === "thin" && <ThinDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setThinFilterDialog(null)} />}
+      {thinFilterDialog === "filter" && <FilterDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setThinFilterDialog(null)} />}
+      {dtmDialogOpen && <DtmDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setDtmDialogOpen(false)} />}
+      <ToolProgressDialog tools={viewer.tools} open={toolDialogOpen} onCollapse={() => setToolDialogOpen(false)} />
       <PluginDialogs host={pluginHost} />
 
-      <ConversionDialog viewer={viewer} open={conversionDialogVisible} onClose={() => setConversionDialogOpen(false)} />
+      <ConversionDialog status={viewer.status} fileOpen={viewer.fileOpen} open={conversionDialogVisible} onClose={() => setConversionDialogOpen(false)} />
       <PreviewRemovalDialog preview={viewer.preview} />
 
       <UpdateNotice update={update} glassEnabled={glassEnabled} />

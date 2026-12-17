@@ -1,5 +1,10 @@
 import type { CSSProperties } from "react";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { DisplayContext } from "../../app/display-settings";
+import type { LayerContext } from "../../app/layer-operations";
+import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
+import type { PreviewProgram } from "../../app/preview-layer-effects";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import type { ViewerStatus } from "../../state/viewer-status";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
 import { LayerActions } from "./LayerActions";
@@ -11,18 +16,24 @@ import { useTransitionMount } from "../common/useTransitionMount";
 const PANEL_EXIT_MS = 220;
 
 interface Props {
-  viewer: CopcViewerState;
+  layers: LayerContext;
+  preview: PreviewProgram;
+  status: ViewerStatus;
+  display: DisplayContext;
+  toolContext: PointCloudToolsContext;
+  isBrowser: boolean;
   open: boolean;
   onToggleOpen: () => void;
   glassEnabled: boolean;
 }
 
-export function LayerPanel({ viewer, open, onToggleOpen, glassEnabled }: Props) {
+export function LayerPanel({ layers, preview, status, display, toolContext, isBrowser, open, onToggleOpen, glassEnabled }: Props) {
   const narrow = useNarrowViewport();
+  const { selectedLayer } = useLayerSelection(layers);
   const tree = (
     <div className="flex flex-col gap-1">
       <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー</h3>
-      <LayerList viewer={viewer} />
+      <LayerList layers={layers} preview={preview} status={status} />
     </div>
   );
 
@@ -40,10 +51,10 @@ export function LayerPanel({ viewer, open, onToggleOpen, glassEnabled }: Props) 
       {tree}
       <div className="flex flex-col gap-1">
         <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー情報</h3>
-        <LayerInfoSection viewer={viewer} />
+        <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />
       </div>
-      <LayerActions viewer={viewer} />
-      <LayerStatsDetails display={viewer.display} nodeCount={viewer.selectedLayer?.nodeCount ?? 0} />
+      <LayerActions layers={layers} preview={preview} />
+      <LayerStatsDetails display={display} nodeCount={selectedLayer?.nodeCount ?? 0} />
     </section>
   );
 

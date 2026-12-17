@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { roundedText } from "../../app/number-input";
-import { filterLayer } from "../../app/point-cloud-tools";
+import { filterLayer, type PointCloudToolsContext } from "../../app/point-cloud-tools";
 import {
   THIN_FILTER_PRESETS,
   defaultSorSearchRadius,
@@ -10,7 +10,8 @@ import {
   type FilterMethod,
 } from "../../app/thin-filter";
 import { lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
-import type { CopcViewerState } from "../../state/useCopcViewer";
+import type { LayerContext } from "../../app/layer-operations";
+import { useLayerSelection } from "../../state/useLayerSelection";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
 import { Dialog } from "../dialogs/Dialog";
@@ -23,9 +24,9 @@ const METHODS: { value: FilterMethod; label: string; note: string }[] = [
   { value: "sor", label: "SOR（統計）", note: "（近傍までの距離が全体より大きく外れた点を消す）" },
 ];
 
-export function FilterDialog({ viewer, onClose }: { viewer: CopcViewerState; onClose: () => void }) {
+export function FilterDialog({ layers, toolContext, onClose }: { layers: LayerContext; toolContext: PointCloudToolsContext; onClose: () => void }) {
   const [display] = useDisplayUnit();
-  const layer = selectedPointCloudLayer(viewer);
+  const layer = selectedPointCloudLayer(useLayerSelection(layers));
   const units = lengthUnitsFor(layer?.info.crs, display);
   const unitText = units.horizontalToMeter === null ? UNKNOWN_UNIT_NOTE : unitSymbol(display);
 
@@ -42,7 +43,7 @@ export function FilterDialog({ viewer, onClose }: { viewer: CopcViewerState; onC
   const confirm = () => {
     if (layer === null || values === null) return;
     onClose();
-    void filterLayer(viewer.toolContext, layer.id, filterRequestFor(values, units));
+    void filterLayer(toolContext, layer.id, filterRequestFor(values, units));
   };
 
   return (
