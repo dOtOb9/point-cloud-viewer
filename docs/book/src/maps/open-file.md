@@ -12,7 +12,7 @@
 |   useState             --> status, setStatus
 |   useErrorLog          --> reportError
 |   useLayers            --> commitLayers, layersStateRef, nextLayerId
-|   useDisplaySettings   --> isMobile, pointShape
+|   useDisplayContext    --> isMobile, pointShape
 |   useTempDir           --> tempDir
 |   useOpfsStorage       --> refreshOpfsStorageInfo
 |

@@ -10,7 +10,7 @@ React を知らず、`<canvas>` と `DataSource` だけを受け取ります。�
 
 [`PointCloudRenderer`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-cloud-renderer.ts) クラスがオーケストレーション役です。`requestAnimationFrame`・
 カメラ・統計・点予算の自動調整（止まったら上限まで上げる HQ-2 を含む）の呼び出し、ノードローダーとの接続を持ち、
-`src/state/` の hook（`useRendererLifecycle`・`useDisplaySettings`・`useLayers` など）が使う唯一の入り口（公開 API）になっています。
+`src/state/` の hook（`useRendererLifecycle`・`useLayers` など）と `src/app/` の関数が使う唯一の入り口（公開 API）になっています。
 実際に WebGPU の API を叩くことはせず、毎フレーム「今何を描くか」を
 `gpu-resources.ts` に渡すだけです。毎フレームの手順は[毎フレームの描画](../flows/render-frame.md)に番号つきで書きました。
 

@@ -2,7 +2,7 @@
 
 ## 何をするか
 
-ツールバーの「設定」で開く設定の一覧と、各ページの値が、どの hook の setter を通って renderer（または別の場所）に届くか、
+ツールバーの「設定」で開く設定の一覧と、各ページの値が、どの関数を通って renderer（または別の場所）に届くか、
 そしてどれが localStorage に**保存される**かをまとめます。設定の値の多くは**保存されません**（再起動すると端末ごとの既定値に戻る）。
 
 ## 入口
@@ -14,9 +14,9 @@
 1. `SettingsModal` — 一覧は「アイコン＋名前のボタン」だけ。ボタンを押すと一覧を閉じて、その項目専用のダイアログ（`settings/pages/*.tsx`）を開く。
    一覧と専用ダイアログは同時に開かない。どちらを開いているかは `settings-nav.ts` の `settingsNavReducer` が持ち、出す項目は `visibleSettingsPages` が決める
    （一時フォルダはデスクトップだけ、保存領域は Web だけ）。設定を開くたびに一覧から始める（`useLayoutEffect` で `reset`）。
-2. 各ページ（`settings/pages/*.tsx`）— 共通の枠 `SettingsPageDialog.tsx`（タイトルと「戻る」）に、`viewer.setXxx(...)` を呼ぶ入力を載せるだけ。
-3. `viewer.setXxx` の実体は `src/state/useDisplaySettings.ts` の setter（`useCopcViewer` が `display.setXxx` を `CopcViewerState` に入れて渡している）。
-   どれも「React の state を更新する」と「`rendererRef.current?.setXxx(...)` で renderer に伝える」を対で行う。
+2. 各ページ（`settings/pages/*.tsx`）— 共通の枠 `SettingsPageDialog.tsx`（タイトルと「戻る」）に、入力を載せるだけ。描画の設定のページは `display`（`viewer.display`）だけを受け取り、`useStore(display.settings)` で値を読み、`setXxx(display, 値)` を呼ぶ。
+3. `setXxx` は `src/app/display-settings.ts` の普通の関数（`setGridEnabled(display, enabled)` など）。
+   どれも「`display.settings` のストアを変える」と「`display.getRenderer()?.setXxx(...)` で renderer に伝える」を対で行う。
 4. renderer は次のフレームから新しい値を使う（[毎フレームの描画](./render-frame.md)）。
 
 ### 設定の一覧
@@ -24,7 +24,7 @@
 | 項目 | ページ | 呼ぶ関数 | 届く先 | 保存 |
 |---|---|---|---|---|
 | テーマ | `ThemeDialog` | `theme.setPreference`（`useTheme.ts`） | `<html data-theme>` | localStorage `pcv-theme-preference` |
-| アニメーション | `AnimationDialog` | `viewer.setAnimationEnabled`（`useDisplaySettings`） | `renderer.setAnimationEnabled` と `<html data-motion>`（`applyMotionAttribute`） | localStorage `pcv-animation-enabled`（`motion-setting.ts`） |
+| アニメーション | `AnimationDialog` | `setAnimationEnabled`（`src/app/display-settings.ts`。下の描画の設定も同じファイル） | `renderer.setAnimationEnabled` と `<html data-motion>`（`applyMotionAttribute`） | localStorage `pcv-animation-enabled`（`motion-setting.ts`） |
 | 背景・グリッド | `BackgroundDialog` | `setBackgroundMode`／`setGridEnabled` | `renderer.setBackgroundMode`／`setGridEnabled`（`sky.ts`・`ground-grid.ts`） | なし |
 | 点予算（自動調整） | `PointBudgetDialog` | `setPointBudget`／`setAutoPointBudgetEnabled` | `renderer.setPointBudget`（呼ぶと自動調整が止まる）／`setAutoPointBudgetEnabled` | なし |
 | 読み込み優先（中央優先度） | `LoadPriorityDialog` | `setCenterPriorityStrength`／`setMinCenterPriorityWeight` | `renderer.setCenterPriorityStrength`／`setMinCenterPriorityWeight` | なし |
@@ -39,7 +39,7 @@
 
 ### 端末ごとの既定値
 
-`useDisplaySettings` の初期値と renderer のコンストラクタの初期値は、どちらも `defaultRenderSettings(readDeviceProfileInput())`（`src/renderer/device-profile.ts`）から来る。
+`createDisplayContext` に渡す初期値（`src/state/useDisplayContext.ts`）と renderer のコンストラクタの初期値は、どちらも `defaultRenderSettings(readDeviceProfileInput())`（`src/renderer/device-profile.ts`）から来る。
 モバイル判定（`navigator.deviceMemory` とタッチ主体か）で、点予算の初期値と上限・レンダースケール・点の形・EDL・ガラス表現を一箇所で決める。
 同じ純粋関数を同じ入力で呼ぶので、握手なしで一致する。だから、**保存しない設定は再起動で端末の既定値に戻る**。
 
@@ -55,7 +55,8 @@
 
 | もの | 持ち主 |
 |---|---|
-| 点予算・背景・グリッド・EDL・アニメーション・レンダースケール・点の形・中央優先度・`stats` | `useDisplaySettings` |
+| 点予算・背景・グリッド・EDL・アニメーション・レンダースケール・中央優先度 | `viewer.display.settings`（ストア。`src/app/display-settings.ts`） |
+| `stats`（500ms ごとの統計） | `viewer.display.stats`（同上） |
 | テーマ | `useTheme`（`AppShell` が呼ぶ。`SettingsModal` へ props） |
 | 更新確認 | `useUpdateCheck`（同上） |
 | 表示単位 | `useDisplayUnit`（hook ではなくモジュールのストア） |
@@ -68,10 +69,10 @@
 - [ADR-0009](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0009-adaptive-render-settings.md)（手動設定を常に自動より優先）、
   [ADR-0017](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0017-ui-shell-ribbon.md)（設定を「アイコンの一覧＋1項目1ダイアログ」にした）、
   [R2-ui-components.md](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/R2-ui-components.md)。
-- 新しい設定を足す手順: ① `useDisplaySettings` に state と setter（renderer を呼ぶ）② 型と説明は `useDisplaySettings` の `DisplaySettings` に書く ③ `viewer-types.ts` の `CopcViewerState` の `Pick<DisplaySettings, ...>` に名前を足し、`useCopcViewer` の `state` に追加
+- 新しい設定を足す手順: ① `src/app/display-settings.ts` の `DisplaySettings` に項目を、`createDisplayContext` に初期値を足し、ストアを変えて renderer を呼ぶ関数を書く ② `DisplayRenderer` に renderer のメソッド名を足す
   ③ `settings/pages/` に 1 ファイル、`SettingsModal.tsx` の `PAGE_BUTTONS` と `settings-nav.ts` の `SettingsPageId`・`visibleSettingsPages` に追加。保存したいなら localStorage を `try/catch` で。
 - 点予算は、手で変えると自動調整が止まる。UI が 500ms 遅れて気づくと「勝手に切り替わった」ように見えるため、`setPointBudget` は UI 側でも自動調整のフラグを先に下ろす。
-  自動調整が変えた値は `stats` 経由で UI に写る（`onStats`）。
+  自動調整が変えた値は `stats` 経由で UI に写る（`receiveStats`）。
 - レンダースケールに `devicePixelRatio` を掛けない（掛けるとモバイルの既定 0.5 が実質 1.0 になる。`render-scale.ts` 冒頭）。
 - localStorage は読み書きとも `try/catch`。プライベートウィンドウやサイトデータのブロックで例外になる。
 - 中央優先度の下限を 0 にすると、点予算が厳しいとき画面端のノードが選ばれなくなる（飢餓防止が効かない）。設定画面の説明文に書いてある。

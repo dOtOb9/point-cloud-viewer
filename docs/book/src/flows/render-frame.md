@@ -48,15 +48,15 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
    - ノードごとに `options.nodeStyle(node)`（= `PointCloudRenderer.nodeStyleOf` が**ノードのキーの前置きからレイヤーを引いて**点の形と大きさを返す）で
      丸/四角のパイプラインを選び、点の大きさは `sizePx × renderScale`。着色はノードの bind group が指すレイヤーの uniform バッファが決める。
 10. `updateStats(toDraw, time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。
-    `useDisplaySettings.onStats` が `stats` と、自動調整で変わった点予算を React 側へ写す。
+    `src/app/display-settings.ts` の `receiveStats` が `stats` と、自動調整で変わった点予算を `viewer.display` のストアへ写す。
 
 ## 状態の持ち場所
 
 | もの | 持ち主 |
 |---|---|
 | カメラ・点予算の実値・キャッシュ・ローダー・各レイヤー（`RendererLayer`）・直近のフレーム（`LastFrame`） | `PointCloudRenderer`（React は持たない） |
-| 画面に出す点予算・fps などのコピー（`stats`） | `useDisplaySettings`（`onStats` で 500ms ごとに更新） |
-| 点予算・背景・グリッド・EDL・レンダースケールなどの設定値 | `useDisplaySettings` が React 側に持ち、setter で renderer に流す（[設定と単位](./settings.md)） |
+| 画面に出す点予算・fps などのコピー（`stats`） | `viewer.display.stats`（`receiveStats` が 500ms ごとに更新。読むのはステータスバーと詳細統計だけ） |
+| 点予算・背景・グリッド・EDL・レンダースケールなどの設定値 | `viewer.display.settings` のストア。`src/app/display-settings.ts` の関数が renderer に流す（[設定と単位](./settings.md)） |
 | レイヤーごとの着色・点の形・大きさ | renderer の `RendererLayer.colorMode`・`style`。UI 側の写しは `useLayers`（[レイヤー操作](./layers.md)） |
 
 ## 関連と落とし穴

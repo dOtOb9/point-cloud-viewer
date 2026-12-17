@@ -20,10 +20,10 @@
    結果が `status: "done"` で `supported: false` なら、`AppShell` は全体を
    `src/ui/shell/UnsupportedDeviceScreen.tsx` に差し替えて終わる（WebGL2 には落とさない。ADR-0002）。
 4. `src/state/useCopcViewer.ts` の `useCopcViewer` — 関心ごとごとの hook を**決まった順に**呼んで組み立てる:
-   `useErrorLog` → `useDisplaySettings` → `useRendererLifecycle` → `useLayers` → `useOpfsStorage` → `useTempDir` →
+   `useErrorLog` → `useDisplayContext` → `useRendererLifecycle` → `useLayers` → `useOpfsStorage` → `useTempDir` →
    `useFileOpen`（`OpenFilesContext` を作る） → `usePointCloudTools`。
-   `rendererRef`・`sourceRef` はここで作る（`useDisplaySettings` が `rendererRef` を、`useRendererLifecycle` が
-   `useDisplaySettings` の `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている）。
+   `rendererRef`・`sourceRef` はここで作る（`useDisplayContext` が `rendererRef` を、`useRendererLifecycle` が
+   `display` に統計を書く `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている）。
    `OpenFilesContext` は `sourceRef`・`rendererRef` を、開く操作が呼ばれた時点でゲッター越しに読むので、5. より前に作ってよい。
 5. `src/state/useRendererLifecycle.ts` の `useRendererLifecycle` — マウント時の effect（一度だけ）で次をする。
    - `new PointCloudRenderer(canvas)` を作り `rendererRef` に入れる。
@@ -31,14 +31,14 @@
      `new WebSource()`（`src/datasource/web.ts`。中で Web Worker を一本作る）を選び `sourceRef` に入れる。
      **この二択をするのはここだけ**。
    - 保存済みのアニメーション設定を `renderer.setAnimationEnabled` で反映する。
-   - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `display.onStats`）、`renderer.onGpuErrorReported`、
+   - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `receiveStats(display, stats)`）、`renderer.onGpuErrorReported`、
      `renderer.onNodeLoadErrorReported`（後ろの二つは `reportError` へ。[エラーの流れ](./errors.md)）。
    - `renderer.init()` が成功したら `renderer.start()`。失敗したら `setError(String(e))`。
    - `window` の `resize` を購読し `renderer.resize(...)` を呼ぶ。アンマウントで `renderer.dispose()`。
 6. `src/renderer/point-cloud-renderer.ts` の `PointCloudRenderer` のコンストラクタ — `defaultRenderSettings(readDeviceProfileInput())`
    （`src/renderer/device-profile.ts`）で、モバイル判定・レンダースケール・点の形・EDL・点予算の既定値を決める。
    `NodeCache`・`NodeLoader`・`GpuResources` を作る（`NodeLoader` は一つで全レイヤーを扱う）。
-   同じ関数を `useDisplaySettings` も呼ぶので、初期値は握手なしで一致する。
+   同じ関数を `useDisplayContext` も呼ぶので、初期値は握手なしで一致する。
 7. `PointCloudRenderer.init()` → `src/renderer/gpu-resources.ts` の `GpuResources.init()`（中の `setupDevice()`）—
    `navigator.gpu.requestAdapter()` → `requestDevice()` → `canvas.getContext("webgpu")`。`device.onuncapturederror`
    と `device.lost` の監視をここで張る。パイプラインの生成は `initWithErrorScope` で一つずつ囲み、
@@ -55,7 +55,7 @@
 | `rendererRef`・`sourceRef` | `useCopcViewer` が作り、`useRendererLifecycle` が中身を入れる |
 | `status`・`error` | `useCopcViewer`（ほぼ全部の hook が書くため、組み立てファイルに残してある） |
 | WebGPU 対応の判定 | `useWebGpuSupport`（`AppShell` だけが使う） |
-| 端末ごとの既定値 | `useDisplaySettings` の `deviceProfileDefaults` |
+| 端末ごとの既定値 | `useDisplayContext` の `deviceDefaults` |
 
 ## 関連と落とし穴
 

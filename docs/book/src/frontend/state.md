@@ -17,7 +17,7 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 ここに残してあるものは次のとおりです。
 
 - `status` — ほぼ全部の hook が書くため（hook に入れても同じ引数を持ち回るだけ）。型は `viewer-status.ts` の判別共用体 `ViewerStatus`（`idle`／`opening`／`converting`／`ready`／`error`。`error` だけが `message` を持つ）。読む側は `isFileOpenBusy`・`openButtonLabel`・`statusErrorMessage`・`isOpenRunningOrDone` を使う。変換中のファイル名と進捗は、`converting` になる前や `ready` になった後にも読まれるため、共用体に入れず `useFileOpen` の `useState` が持つ（`openFiles` が `OpenFilesContext` 越しに書く）。
-- `rendererRef`・`sourceRef` — `useDisplaySettings` が `rendererRef` を、`useRendererLifecycle` が `useDisplaySettings` の `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている。
+- `rendererRef`・`sourceRef` — `useDisplayContext` が `rendererRef` を、`useRendererLifecycle` が `display` に統計を書く `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている。
 - `toolLock`（`{ running: boolean }`。`useCopcViewer.ts` が `useState` で一度だけ作る素のオブジェクト）— 点群ツール同士の排他にだけ使う（`src/app/point-cloud-tools.ts`・`src/app/raster-window.ts`）。開く処理は読まない（RF-3。デスクトップのツールの進捗は `tool-progress` で別に届く）。`openLock` と同じ考え方。
 - `pickPoint`・`getViewSnapshot` — renderer への 15 行ほどの素通し。
 - `CopcViewerState` に使う型の再エクスポート（`src/ui` が renderer／datasource の型に届くには state を通す、という規約のため）。
@@ -25,8 +25,9 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 ### `viewer.xxx` から実装へ辿る
 
 `CopcViewerState`（[`viewer-types.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/state/viewer-types.ts)）は、フィールドを自分では宣言せず、
-各 hook の interface から `Pick<Layers, "layers" | ...> & Pick<DisplaySettings, ...> & ...` で選んで束ねています。
-**フィールドの型と説明文は、それを作る hook の interface に1回だけ**書かれています（`useLayers.ts` の `Layers`、`useDisplaySettings.ts` の `DisplaySettings` など。開く操作の `fileOpenContext` などは、フックではなく `viewer-types.ts` に直接書いてある）。
+各 hook の interface から `Pick<Layers, "layers" | ...> & ...` で選んで束ねています。
+関心ごとの塊へ順に移していて（RF-6）、描画の設定は `viewer.display`（`src/app/display-settings.ts` の `DisplayContext`）の1つにまとまっています。
+**フィールドの型と説明文は、それを作る hook の interface に1回だけ**書かれています（`useLayers.ts` の `Layers`、`useErrorLog.ts` の `ErrorLog` など。開く操作の `fileOpenContext` などは、フックではなく `viewer-types.ts` に直接書いてある）。
 `viewer-types.ts` に直接書いてあるのは、`useCopcViewer` 自身が作る `status`・`isBrowser`・`pickPoint`・`getViewSnapshot` と、`useFileOpen` 由来の `fileOpenContext`・`conversionProgress`・`convertingFileName`、それに `copyConversionBreakdownText` です。
 
 ただし開く操作は、`viewer.xxx` を通さず、UI が `src/app/open-files.ts` の関数を直接 import して呼びます。
@@ -64,7 +65,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `viewer-status.ts` | `ViewerStatus`（開く・変換する状態の判別共用体）と、それを読むヘルパー。純粋関数 | `isFileOpenBusy` ほか |
 | `useRendererLifecycle.ts` | `PointCloudRenderer` と `TauriSource`／`WebSource` の生成・コールバック接続・リサイズ・破棄 | `useRendererLifecycle(refs, callbacks)` |
 | `useErrorLog.ts` | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError`（`GpuErrorLog` を包む） | `useErrorLog()` |
-| `useDisplaySettings.ts` | 点予算・自動調整・背景・グリッド・EDL・アニメーション・レンダースケール・点の形・中央優先度・`stats`・端末の既定値 | `useDisplaySettings(rendererRef)` |
+| `useDisplayContext.ts` | 端末の既定値を読み、描画の設定と統計のストア `DisplayContext` を1つ作る。設定を変える関数は `src/app/display-settings.ts` | `useDisplayContext({ rendererRef })` |
 | `useLayers.ts` | レイヤー一覧と選択、レイヤーごとの操作（表示・着色・形・大きさ・移動・削除）、計測レイヤー | `useLayers(deps)` |
 | `useFileOpen.ts` | 変換の進捗・変換元の名前の `useState`、`openLock`、`src/app/open-files.ts` の関数に渡す `OpenFilesContext` を作って返すだけ（約50行） | `useFileOpen(inputs)` |
 | `useSectionView.ts` | 2D の断面図パネルの state（開いているレイヤー・点・表示・パネルの大きさ・なぞっている線 `trace`）と `SectionViewContext`（手順は `src/app/section-view.ts`。[カット・断面・合成](../flows/point-cloud-tools.md)の 3-D） | `useSectionView(inputs)` |
@@ -111,7 +112,7 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 | renderer の中の実際の状態（カメラ・点予算の実値・各レイヤーの描画状態） | `PointCloudRenderer`。React 側の値は写しで、`stats` 経由（500ms ごと）か setter で同期する |
 | エラー | `useErrorLog`（出口は `reportError`）と、`useCopcViewer` の `error` |
 | 変換の途中経過 | `useFileOpen` の state（`openFiles` が書く） |
-| 端末ごとの既定値 | `defaultRenderSettings(readDeviceProfileInput())`（`src/renderer/device-profile.ts`）。`useDisplaySettings` と `PointCloudRenderer` のコンストラクタが同じ純粋関数を同じ入力で呼ぶので、握手なしで一致する |
+| 端末ごとの既定値 | `defaultRenderSettings(readDeviceProfileInput())`（`src/renderer/device-profile.ts`）。`useDisplayContext` と `PointCloudRenderer` のコンストラクタが同じ純粋関数を同じ入力で呼ぶので、握手なしで一致する |
 | 保存される設定 | テーマ・アニメーション・単位・更新確認・一時フォルダ（[設定と単位](../flows/settings.md)）。ほかは保存されない |
 
 ## まず読むファイル
