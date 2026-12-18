@@ -14,7 +14,7 @@
 
 ## 入口
 
-`src/state/useErrorLog.ts` の `useErrorLog()` が返す `reportError`。`useCopcViewer` が一度だけ作り、他の hook にはこの関数が渡される。
+`src/state/useErrorLog.ts` の `useErrorLog()` が返す `reportError`（本体は `src/app/error-log.ts` の `createErrorLog`）。`useCopcViewer` が一度だけ作り、他の hook にはこの関数が渡される。
 
 ## 発生源ごとの流れ
 
@@ -70,7 +70,7 @@
 
 ## 表示まで
 
-1. `src/state/useErrorLog.ts` の `reportError` — `GpuErrorLog.report(message, undefined, source)`（`src/renderer/gpu-error-log.ts`。**直前と同じメッセージは件数を増やすだけ**にして、毎フレームの連投を抑える）。
+1. `src/app/error-log.ts` の `createErrorLog` が作る `reportError` — `GpuErrorLog.report(message, undefined, source)`（`src/renderer/gpu-error-log.ts`。**直前と同じメッセージは件数を増やすだけ**にして、毎フレームの連投を抑える）。
    `gpuErrors` に現在の一覧を、`errorHistory` に `mergeErrorHistory`（`src/state/error-history.ts`）で履歴を入れる。
 2. `src/ui/shell/AppShell.tsx` — 前回の `gpuErrors.length`・`error` と比べ、増えたら `setErrorDialogMode("current")`（描画中に前回値と比べる書き方で、effect の中の `setState` を避けている）。
 3. `src/ui/dialogs/ErrorDialog.tsx` — `source`（`gpu`／`node-read`／`conversion`／`crs`／`tool`）で見出しを出し分け、本文はそのまま、同じエラーが続いたら「N 回発生」。
@@ -82,7 +82,7 @@
 
 | もの | 持ち主 |
 |---|---|
-| `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError` | `useErrorLog`（`GpuErrorLog` を ref に持ち、変わるたびに一覧のコピーを state に入れる） |
+| `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError` | `src/app/error-log.ts` の `createErrorLog`（`GpuErrorLog` を1つ持ち、変わるたびに今の一覧と履歴をストアに入れる。RF-13）。`useErrorLog` は一度だけ作って `useStore` で読む |
 | `status`（エラー文は `kind: "error"` の `message`） | `useCopcViewer` |
 | ダイアログの開閉・モード（`current`／`history`） | `AppShell` |
 | 連投の抑制・件数の集計 | `GpuErrorLog`（`src/renderer/gpu-error-log.ts`。WebGPU にも React にも依存しない純粋なクラス） |

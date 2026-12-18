@@ -63,7 +63,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `viewer-types.ts` | `CopcViewerState`（塊だけの interface）。型だけ | （型） |
 | `viewer-status.ts` | `ViewerStatus`（開く・変換する状態の判別共用体）と、それを読むヘルパー。純粋関数 | `isFileOpenBusy` ほか |
 | `useRendererLifecycle.ts` | `PointCloudRenderer` と `TauriSource`／`WebSource` の生成・コールバック接続・リサイズ・破棄 | `useRendererLifecycle(refs, callbacks)` |
-| `useErrorLog.ts` | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError`（`GpuErrorLog` を包む） | `useErrorLog()` |
+| `useErrorLog.ts` | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError`（`src/app/error-log.ts` の `createErrorLog` を一度だけ作り、ストアを読む） | `useErrorLog()` |
 | `useDisplayContext.ts` | 端末の既定値を読み、描画の設定と統計のストア `DisplayContext` を1つ作る。設定を変える関数は `src/app/display-settings.ts` | `useDisplayContext({ rendererRef })` |
 | `useLayerContext.ts` | レイヤーの `LayerContext` を1回だけ作る（一覧・選択・操作・計測レイヤーは `src/app/layer-operations.ts`） | `useLayerContext(inputs)` |
 | `useLayerSelection.ts` | `LayerContext` のストアを読み、一覧と選択（`LayerSelection`）を返す1行の hook | `useLayerSelection(layers)` |
