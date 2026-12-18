@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  checkForUpdateIfEnabled,
+  createUpdateCheckContext,
+  dismissUpdate,
+  openLatestRelease,
+  setUpdateCheckEnabled,
+  stopUpdateChecks,
+  updateStatus,
+  type UpdateStatus,
+} from "../app/update-check";
 import { fetchLatestRelease, type LatestRelease } from "../datasource/update-check";
-import { isNewerVersion } from "../datasource/version-compare";
 import { getAppVersion, openReleasePage } from "../datasource/tauri";
 import { saveSettingIfStorageAllows } from "./setting-storage";
+import { useStore } from "./useStore";
 
 const STORAGE_KEY = "pcv-update-check-enabled";
 
@@ -13,8 +23,6 @@ function readStoredEnabled(): boolean {
     return true;
   }
 }
-
-export type UpdateStatus = "disabled" | "checking" | "none" | "available" | "dismissed";
 
 export interface UpdateCheckState {
   status: UpdateStatus;
@@ -27,60 +35,31 @@ export interface UpdateCheckState {
 }
 
 export function useUpdateCheck(): UpdateCheckState {
-  const [enabled, setEnabledState] = useState(() => readStoredEnabled());
-  const [phase, setPhase] = useState<"checking" | "done">("checking");
-  const [dismissed, setDismissed] = useState(false);
-  const [latest, setLatest] = useState<LatestRelease | null>(null);
-  const [currentVersion, setCurrentVersion] = useState<string | null>(null);
-
-  const checkingEnabled = !import.meta.env.DEV && enabled;
-
+  const [ctx] = useState(() =>
+    createUpdateCheckContext(
+      {
+        checkingAllowed: !import.meta.env.DEV,
+        getAppVersion,
+        fetchLatestRelease,
+        openReleasePage,
+        saveEnabled: (enabled) => saveSettingIfStorageAllows(() => localStorage.setItem(STORAGE_KEY, String(enabled))),
+      },
+      readStoredEnabled(),
+    ),
+  );
   useEffect(() => {
-    if (!checkingEnabled) return;
+    void checkForUpdateIfEnabled(ctx);
+    return () => stopUpdateChecks(ctx);
+  }, [ctx]);
+  const model = useStore(ctx.state);
 
-    let cancelled = false;
-
-    (async () => {
-      setPhase("checking");
-      setDismissed(false);
-
-      const [version, release] = await Promise.all([getAppVersion(), fetchLatestRelease()]);
-      if (cancelled) return;
-
-      setCurrentVersion(version);
-      setLatest(release && isNewerVersion(version, release.tagName) ? release : null);
-      setPhase("done");
-    })().catch(() => {
-      if (!cancelled) setPhase("done");
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [checkingEnabled]);
-
-  const status: UpdateStatus = !checkingEnabled
-    ? "disabled"
-    : phase === "checking"
-      ? "checking"
-      : dismissed
-        ? "dismissed"
-        : latest
-          ? "available"
-          : "none";
-
-  const setEnabled = useCallback((v: boolean) => {
-    setEnabledState(v);
-    saveSettingIfStorageAllows(() => localStorage.setItem(STORAGE_KEY, String(v)));
-  }, []);
-
-  const dismiss = useCallback(() => {
-    setDismissed(true);
-  }, []);
-
-  const openRelease = useCallback(async () => {
-    if (latest) await openReleasePage(latest.htmlUrl);
-  }, [latest]);
-
-  return { status, latest, currentVersion, enabled, setEnabled, dismiss, openRelease };
+  return {
+    status: updateStatus(model, ctx.checkingAllowed),
+    latest: model.latest,
+    currentVersion: model.currentVersion,
+    enabled: model.enabled,
+    setEnabled: (enabled) => setUpdateCheckEnabled(ctx, enabled),
+    dismiss: () => dismissUpdate(ctx),
+    openRelease: () => openLatestRelease(ctx),
+  };
 }
