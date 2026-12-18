@@ -41,7 +41,7 @@
 
 1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
 2. `src-tauri/src/tools.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `conversion.rs` の `resolve_spill_dir` + `redirect_os_temp_dir`(変換と共通)。
-3. 同 `run_tool` — 同時に1つだけ(`ConversionState` にキャンセルフラグを持つ。変換中なら「別の変換またはツールの処理が進行中です」)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
+3. 同 `run_tool` — 同時に1つだけ(`ConversionState::begin` で変換と同じ枠を取る。変換中なら「別の変換またはツールの処理が進行中です」。逆にツールの実行中に変換が要るファイルを開いても、同じ文で断る。F17)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
 4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path_and_timings`
    1. `ExtractFilter::validate`(頂点が3つ以上・数値が有限、など)。
    2. ヘッダーだけ `las::Reader` で読み、`StreamingLayout` と出力メタデータ(`write_metadata::copc_write_metadata_from_source_header`)を作る(`merge.rs` と同じ関数)。

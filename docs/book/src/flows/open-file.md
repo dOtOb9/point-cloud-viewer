@@ -101,6 +101,6 @@ Web は、LAS/LAZ だけなら `startMultiConversion`（属性をすべて残す
 - 変換の結果（内訳・ダウンロード）は `PrepareOutcome.ready.conversion` で**値として**返り、`addOpenedLayer` の引数でそのレイヤーに付く。
   以前は完了ハンドラが ref に預けて `openFile(出力, true)` を呼び直していたため、順序を間違えると内訳が消える不具合があった（2026-10-08）。今は預ける場所そのものが無い。
 - デスクトップのイベント（`conversion-progress` など）には変換の識別子が付かない。同時に2つの変換を走らせると、最初の完了イベントで両方の待ちが解決してしまう。
-  Rust は2つ目を拒まず、キャンセルのフラグを上書きする（`ConversionState`）ので、`openFiles` の中で断る（R13。開くボタンもドロップも同じ関数を通る）。ただしツールの実行（`src/app/point-cloud-tools.ts`）は `openLock` を取らない（代わりに `toolLock` で同時に1つだけにしている）（これまでどおり）。
+  `openFiles` の中で断る（R13。開くボタンもドロップも同じ関数を通る）。Rust の側も、変換かツールが動いている間に始めようとした変換を「別の変換またはツールの処理が進行中です」で断る（`ConversionState::begin`、F17）。ツールの実行（`src/app/point-cloud-tools.ts`）は `openLock` を取らないので、ツールの実行中に変換が要るファイルを開くと、この Rust の断りがエラーとして出る。
 - E2E が使う `data-testid`（`open-button`・`conversion-breakdown`・`download-link`・`viewer-error`）は、UI を作り直しても付け直すこと。
 - ファイル選択は OS のダイアログとドロップだけ（パスを人に打たせない。所有者の要件）。

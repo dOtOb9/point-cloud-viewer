@@ -94,7 +94,7 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 | `compute_section_line` | 断面線。`pcv_core::section_line` を呼ぶ |
 | `save_tool_file`・`save_text_file` | 結果のファイル・文字列を、選んだ場所に保存する |
 
-点群を読むコマンドは `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけ(`ConversionState` のフラグを共有するので、変換中はツールを動かせない)。
+点群を読むコマンドは `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけです。変換とツールは `ConversionState::begin` で同じ枠を取り、枠が埋まっていれば後から来た方を「別の変換またはツールの処理が進行中です」で断ります（F17。ツールの実行中に変換が要るファイルを開いた場合も断る）。枠は `RunningJob` が持ち、処理が終わるか panic して `RunningJob` が捨てられると空きます。
 panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput` など)で返します。
 出力先は一時フォルダ配下の `pcv-tools/`(`tool_output_path`)です。流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
