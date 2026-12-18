@@ -343,6 +343,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pcv-import"
+version = "0.1.0"
+dependencies = [
+ "byteorder",
+ "copc-writer",
+ "e57",
+ "las",
+ "pcd-rs",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "pcv-wasm"
 version = "0.1.0"
 dependencies = [
@@ -355,6 +367,7 @@ dependencies = [
  "las",
  "pcd-rs",
  "pcv-core",
+ "pcv-import",
  "serde",
  "serde-wasm-bindgen",
  "tempfile",

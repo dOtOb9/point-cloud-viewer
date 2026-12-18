@@ -19,14 +19,7 @@ use crate::stats::BytesReadCounter;
 
 const READ_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct RawPoint {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-    pub color: [u16; 3],
-    pub intensity: u16,
-}
+pub(crate) use pcv_import::RawPoint;
 
 fn to_js_error<E: std::fmt::Display>(err: E) -> JsValue {
     JsValue::from_str(&err.to_string())
@@ -203,7 +196,7 @@ impl WasmPointFileConverter {
             .ok_or_else(|| JsValue::from_str("finishは既に呼ばれている"))?;
         let reader = spill.finalize().map_err(to_js_error)?;
         let bounds = reader.bounds();
-        let (scale, offset) = crate::pcd_import::choose_scale_offset(bounds.min, bounds.max);
+        let (scale, offset) = pcv_import::scale::choose_scale_offset(bounds.min, bounds.max);
 
         let mut metadata = CopcWriteMetadata::default();
         metadata.scale = Some(scale);

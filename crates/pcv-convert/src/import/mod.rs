@@ -5,7 +5,6 @@ pub mod merge;
 pub mod pcd;
 pub mod ply;
 mod point;
-mod scale;
 
 use std::io::{Read, Seek};
 use std::path::Path;

@@ -78,7 +78,7 @@ pub(crate) fn run_import<S: PointSource>(
 
     let reader = spill.finalize().map_err(ImportError::Copc)?;
     let bounds = reader.bounds();
-    let (scale, offset) = super::scale::choose_scale_offset(bounds.min, bounds.max);
+    let (scale, offset) = pcv_import::scale::choose_scale_offset(bounds.min, bounds.max);
 
     let crs_known = crs_wkt.is_some();
     let mut metadata = CopcWriteMetadata::default();

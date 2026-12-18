@@ -1,31 +1,8 @@
 use copc_writer::CopcWriteMetadata;
+use pcv_import::write_metadata::{copc_write_metadata_with_wkt, decode_wkt_bytes};
 
 pub fn copc_write_metadata_from_source_header(header: &las::Header) -> CopcWriteMetadata {
-    let transforms = header.transforms();
-    let creation_date = header.date().map(|date| {
-        let year = date.format("%Y").to_string().parse().unwrap_or(0);
-        let day = date.format("%j").to_string().parse().unwrap_or(0);
-        (day, year)
-    });
-
-    let mut metadata = CopcWriteMetadata::default();
-    metadata.wkt_crs = header.get_wkt_crs_bytes().map(decode_wkt_bytes);
-    metadata.file_source_id = header.file_source_id();
-    metadata.guid = *header.guid().as_bytes();
-    metadata.creation_date = creation_date;
-    metadata.gps_standard_time = header.gps_time_type().is_standard();
-    metadata.scale = Some((transforms.x.scale, transforms.y.scale, transforms.z.scale));
-    metadata.offset = Some((
-        transforms.x.offset,
-        transforms.y.offset,
-        transforms.z.offset,
-    ));
-    metadata
-}
-
-fn decode_wkt_bytes(bytes: &[u8]) -> String {
-    let trimmed = bytes.split(|&b| b == 0).next().unwrap_or(bytes);
-    String::from_utf8_lossy(trimmed).into_owned()
+    copc_write_metadata_with_wkt(header, header.get_wkt_crs_bytes().map(decode_wkt_bytes))
 }
 
 #[cfg(test)]

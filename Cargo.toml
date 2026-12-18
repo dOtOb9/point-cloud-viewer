@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pcv-core", "crates/pcv-convert", "src-tauri"]
+members = ["crates/pcv-core", "crates/pcv-convert", "crates/pcv-import", "src-tauri"]
 exclude = ["vendor", "crates/pcv-wasm"]
 
 [workspace.package]

@@ -1,0 +1,16 @@
+[package]
+name = "pcv-import"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["dOtOb9"]
+repository = "https://github.com/dOtOb9/point-cloud-viewer"
+description = "PLY・PCD・E57 の点を1点ずつ取り出す読み込み。デスクトップ(pcv-convert)と Web(pcv-wasm)の両方が使う。rayon・copc-writer には依存しない(RF-7)"
+
+[dependencies]
+byteorder = "1"
+copc-writer = { version = "0.9.0", default-features = false }
+e57 = "=0.11.13"
+las = { version = "0.10", default-features = false }
+pcd-rs = "0.13.0"
+thiserror = "2"

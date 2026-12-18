@@ -1,28 +1,10 @@
 use copc_writer::CopcWriteMetadata;
+use pcv_import::write_metadata::copc_write_metadata_with_wkt;
 
 use crate::crs_override::resolved_wkt_crs_for_header;
 
 pub fn copc_write_metadata_from_source_header(header: &las::Header) -> CopcWriteMetadata {
-    let transforms = header.transforms();
-    let creation_date = header.date().map(|date| {
-        let year = date.format("%Y").to_string().parse().unwrap_or(0);
-        let day = date.format("%j").to_string().parse().unwrap_or(0);
-        (day, year)
-    });
-
-    let mut metadata = CopcWriteMetadata::default();
-    metadata.wkt_crs = resolved_wkt_crs_for_header(header);
-    metadata.file_source_id = header.file_source_id();
-    metadata.guid = *header.guid().as_bytes();
-    metadata.creation_date = creation_date;
-    metadata.gps_standard_time = header.gps_time_type().is_standard();
-    metadata.scale = Some((transforms.x.scale, transforms.y.scale, transforms.z.scale));
-    metadata.offset = Some((
-        transforms.x.offset,
-        transforms.y.offset,
-        transforms.z.offset,
-    ));
-    metadata
+    copc_write_metadata_with_wkt(header, resolved_wkt_crs_for_header(header))
 }
 
 #[cfg(test)]

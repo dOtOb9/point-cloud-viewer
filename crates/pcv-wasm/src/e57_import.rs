@@ -1,6 +1,7 @@
 use std::io::{Read, Seek};
 
-use e57::{CartesianCoordinate, E57Reader, PointCloud, PointCloudReaderSimple};
+use e57::{E57Reader, PointCloud, PointCloudReaderSimple};
+use pcv_import::e57::raw_point_from_e57;
 
 use crate::point_file_import::RawPoint;
 
@@ -64,27 +65,9 @@ impl<R: Read + Seek + 'static> E57Stream<R> {
                 continue;
             };
             let point = point.map_err(|e| format!("E57の点を読めない: {e}"))?;
-            let CartesianCoordinate::Valid { x, y, z } = point.cartesian else {
-                continue;
-            };
-            let color = point
-                .color
-                .map(|c| {
-                    [
-                        normalize_unit_to_u16(c.red),
-                        normalize_unit_to_u16(c.green),
-                        normalize_unit_to_u16(c.blue),
-                    ]
-                })
-                .unwrap_or([0, 0, 0]);
-            let intensity = point.intensity.map(normalize_unit_to_u16).unwrap_or(0);
-            return Ok(Some(RawPoint {
-                x,
-                y,
-                z,
-                color,
-                intensity,
-            }));
+            if let Some(raw) = raw_point_from_e57(point) {
+                return Ok(Some(raw));
+            }
         }
     }
 }
@@ -95,10 +78,6 @@ impl<R: Read + Seek + 'static> Drop for E57Stream<R> {
         // SAFETY: `self.reader` came from `Box::into_raw` in `open`, the iterator that borrowed it was just dropped, and `Drop` runs once.
         drop(unsafe { Box::from_raw(self.reader) });
     }
-}
-
-fn normalize_unit_to_u16(value: f32) -> u16 {
-    (value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16
 }
 
 #[cfg(test)]

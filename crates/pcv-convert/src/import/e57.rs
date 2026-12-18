@@ -1,6 +1,7 @@
 use std::io::{Read, Seek};
 
-use e57::{CartesianCoordinate, E57Reader};
+use e57::E57Reader;
+use pcv_import::e57::raw_point_from_e57;
 
 use super::point::{PointSource, RawPoint};
 use super::ImportError;
@@ -43,36 +44,11 @@ impl<R: Read + Seek> PointSource for E57Source<R> {
         for pc in &self.pointclouds {
             let mut pc_reader = self.reader.pointcloud_simple(pc)?;
             for point in &mut pc_reader {
-                let point = point?;
-                let CartesianCoordinate::Valid { x, y, z } = point.cartesian else {
-                    continue;
-                };
-
-                let color = point
-                    .color
-                    .map(|c| {
-                        [
-                            normalize_unit_to_u16(c.red),
-                            normalize_unit_to_u16(c.green),
-                            normalize_unit_to_u16(c.blue),
-                        ]
-                    })
-                    .unwrap_or([0, 0, 0]);
-                let intensity = point.intensity.map(normalize_unit_to_u16).unwrap_or(0);
-
-                visit(RawPoint {
-                    x,
-                    y,
-                    z,
-                    color,
-                    intensity,
-                })?;
+                if let Some(raw) = raw_point_from_e57(point?) {
+                    visit(raw)?;
+                }
             }
         }
         Ok(())
     }
-}
-
-fn normalize_unit_to_u16(value: f32) -> u16 {
-    (value.clamp(0.0, 1.0) * 65535.0).round() as u16
 }
