@@ -76,7 +76,7 @@
    - Web: `WebSource.readSectionProfile` → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
    - Rust の本体は `crates/pcv-core/src/profile.rs` `read_section_profile`。ノードを1つずつ読み、**返す点は最大 200 万点**(既定)。点数が上限以下なら全部、超えるなら `(s, z)` の細かい格子(セルは上限以下)の1セルに最初の1点だけ残す。メモリは上限×12 B(約 24 MB)で、点数に比例しません(テスト: `never_returns_more_than_the_cap_and_still_covers_the_whole_section`)。
    - バッファの形は `src/datasource/section-profile.ts`(24 B のヘッダー + 1点 12 B: f32 s, f32 z, u8 r, g, b, 分類)。RGB があれば RGB、無ければ分類の色(`classificationToColor`)で塗る。
-3. 状態は `src/state/useSectionView.ts`(`useState` だけ。開いているレイヤー・点・表示(拡大と位置)・パネルの大きさ)。表示が `null` の間は「全部が入るように自動で合わせる」(`effectiveSectionView`)。
+3. 状態は `src/app/section-view.ts` の `SectionViewContext.state`(小さなストア。開いているレイヤー・点・表示(拡大と位置)・パネルの大きさ)。`src/state/useSectionView.ts` は `createSectionViewContext` で一度だけ作り、`useStore` で読むだけ。手順の関数はストアの `get()` で最新を読むので、描き直しの前に続けて届いたポインタやホイールの動きも、前の動きの結果から計算する(RF-13)。表示が `null` の間は「全部が入るように自動で合わせる」(`effectiveSectionView`)。
 4. 描画は `src/renderer/section-2d.ts`(React を使わない)。点を `ImageData` に直接書き(`fillSectionPixels`)、軸・目盛り・単位(m / ft。計測と同じ換算)を Canvas 2D で重ねる。縦と横の倍率は同じ(縦の強調は無い)。
 5. 操作は `src/ui/section/SectionPanel.tsx` が `section-view.ts` の関数に渡すだけ。ホイールとピンチは `zoomAt`、右ボタンのドラッグ・右ボタンの長押し・2本指のドラッグは `panBy`(計算は `src/app/section-math.ts`)。ブラウザの右クリックメニューは出さない。
    右クリック(動かさず短く)・1本指の長押しは GL と傾斜角を出します(下の 7)。線のなぞり修正は下の 8 です。
