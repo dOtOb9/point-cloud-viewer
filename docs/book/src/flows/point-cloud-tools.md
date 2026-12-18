@@ -22,7 +22,7 @@
 | 合成(ツールバーの「合成」) | `src/ui/toolbar/buttons/MergeLayersButton.tsx` の `onClick` → `mergeSelectedLayers(toolContext)` |
 
 `extractFromLayer` / `mergeSelectedLayers` / `cancelTool` の実体は `src/app/point-cloud-tools.ts` の普通の関数です(R13 の `openFiles` と同じ形。F12 で飛べる)。
-読む物・変える物は全部、第1引数のコンテキスト(`PointCloudToolsContext`)で受け取ります。コンテキストは `src/state/usePointCloudTools.ts`(進捗の `useState` を持つ橋渡しのフック)が作り、`useCopcViewer.ts` が `viewer.tools.toolContext` として公開し、ボタンやダイアログは `toolContext` だけを受け取ります。
+読む物・変える物は全部、第1引数のコンテキスト(`PointCloudToolsContext`)で受け取ります。コンテキストは `src/state/usePointCloudTools.ts`(進捗の `useState` を持つ橋渡しのフック)が最初の描画で一度だけ作り(RF-13。一時フォルダと追加の選択は `getTempDir`・`getExtraSelectedIds` で呼んだ時点の値を読む)、`useCopcViewer.ts` が `viewer.tools.toolContext` として公開し、ボタンやダイアログは `toolContext` だけを受け取ります。
 
 ## 3. 流れ
 

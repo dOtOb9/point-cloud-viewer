@@ -22,7 +22,7 @@ v
 |
 |   useState --> conversionProgress, convertingFileName
 |   useState --> openLock { busy }                           (*2)
-|   => fileOpenContext  (rebuilt on every render)
+|   => fileOpenContext  (built once, on the first render)
 |
 |   viewer.fileOpen.fileOpenContext
 v
@@ -75,7 +75,7 @@ v
 
 ### (2) どこで束ねられるか
 
-`useFileOpen` が、(1) の値を `OpenFilesContext`（`fileOpenContext`）という1つのオブジェクトに束ねます。
+`useFileOpen` が、(1) の値を `OpenFilesContext`（`fileOpenContext`）という1つのオブジェクトに、最初の描画で一度だけ束ねます。一時フォルダは変わるので、値ではなく `getTempDir` を渡し、`openFiles` が呼んだ時点の値を読みます（RF-13）。
 `useFileOpen` 自身が持っているのは、変換の進捗・変換中のファイル名・`openLock` の3つだけです。
 UI は `fileOpenContext` を受け取り、`openFiles` に渡します。
 

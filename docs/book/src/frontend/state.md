@@ -51,8 +51,8 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 - 隠れた状態は持たない。共有する可変なものは `ctx.openLock` だけで、渡していることが見える。クラスにするのは、長く生きる資源を持つ物（`PointCloudRenderer`・`WebSource`）だけ。
 - テストは React 無しで書ける（`src/app/open-files.test.ts`。偽の `DataSource` と偽のレンダラー）。
 
-使われ方: `useFileOpen.ts`（フック）が、描画のたびに `OpenFilesContext`（`{ getSource, getRenderer, setStatus, reportError, addLayerToList, ... }` の普通のオブジェクト）を作る。
-`useCopcViewer.ts` がそれを `viewer.fileOpen.fileOpenContext` として出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗の state と `PointCloudToolsContext`（`viewer.tools.toolContext`）を作るだけ。UI は `openFiles(fileOpenContext, ...)` を直接呼ぶ。
+使われ方: `useFileOpen.ts`（フック）が、最初の描画で一度だけ `OpenFilesContext`（`{ getSource, getRenderer, setStatus, reportError, addLayerToList, ... }` の普通のオブジェクト）を作る。
+`useCopcViewer.ts` がそれを `viewer.fileOpen.fileOpenContext` として出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗の state と、一度だけ作る `PointCloudToolsContext`（`viewer.tools.toolContext`）を返すだけ。どちらの文脈も、変わる値（一時フォルダ・追加の選択）は `getTempDir`・`getExtraSelectedIds` で呼んだ時点の値を読む（RF-13）。UI は `openFiles(fileOpenContext, ...)` を直接呼ぶ。
 レイヤー一覧は `LayerContext` のストアにあり、`openFiles` には `addLayerToList`・`nextLayerId` の形で渡している。
 
 ## hook の一覧（1ファイル1関心事）
@@ -71,7 +71,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `useSectionView.ts` | 2D の断面図パネルの `SectionViewContext` を `createSectionViewContext` で一度だけ作り、そのストア（開いているレイヤー・点・表示・パネルの大きさ・なぞっている線 `trace`）を `useStore` で読む（手順は `src/app/section-view.ts`。[カット・断面・合成](../flows/point-cloud-tools.md)の 3-D） | `useSectionView(inputs)` |
 | `usePointCloudTools.ts` | ツールの進捗の state と `PointCloudToolsContext`（手順は `src/app/point-cloud-tools.ts`。カット・断面・合成を「新しいレイヤーを作る」形で実行。ADR-0018） | `usePointCloudTools(inputs)` |
 | `useOpfsStorage.ts` | Web の保存領域の使用量と掃除（設定ページ用） | `useOpfsStorage()` |
-| `useTempDir.ts` | デスクトップの一時フォルダ設定（localStorage）と `supportsCustomTempDir` | `useTempDir()` |
+| `useTempDir.ts` | デスクトップの一時フォルダ設定（ストアに持ち、localStorage に保存。文脈には `getTempDir` を渡す）と `supportsCustomTempDir` | `useTempDir()` |
 | `error-history.ts` | 純粋: 現在のエラー一覧を履歴に統合 | `mergeErrorHistory` |
 | `device-meta.ts` | 純粋: 内訳テキストに付ける端末情報（ファイル名の取り出しは `src/datasource/file-name.ts`、容量不足の文は `prepare-outcome.ts`） | `currentDeviceMeta` |
 | `stats-summary.ts` | 純粋: バックエンドのコンソールへ送る統計1行 | `formatStatsSummary` |
