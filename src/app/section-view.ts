@@ -6,6 +6,7 @@ import {
   type SectionPoints,
 } from "../datasource/section-profile";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
+import { createStore, type Store } from "./store";
 import { findLayer, type LayersState } from "../state/layers";
 import type { SectionGroundLine } from "../datasource/section-line";
 import {
@@ -74,22 +75,37 @@ export function newSectionGesture(): SectionGesture {
   return { pointers: new Map(), multiTouch: false, trace: null };
 }
 
-export interface SectionViewContext extends SectionViewState {
+export const INITIAL_SECTION_VIEW_STATE: SectionViewState = {
+  openLayerId: null,
+  points: NO_SECTION_POINTS,
+  loading: false,
+  view: null,
+  panelSize: { width: 0, height: 0 },
+  cursorS: null,
+  groundLevel: null,
+  trace: null,
+  enlarged: false,
+};
+
+export interface SectionViewContext {
+  state: Store<SectionViewState>;
   getSource: () => DataSource | null;
   getLayersState: () => LayersState;
   reportError: (message: string, source?: GpuErrorSource) => void;
-  setOpenLayerId: (id: string | null) => void;
-  setPoints: (points: SectionPoints) => void;
-  setLoading: (loading: boolean) => void;
-  setView: (view: SectionView | null) => void;
-  setPanelSize: (size: Size) => void;
-  setCursorS: (s: number | null) => void;
-  setGroundLevel: (reading: GroundLevelReading | null) => void;
-  setTrace: (points: ProfilePoint[] | null) => void;
-  setEnlarged: (enlarged: boolean) => void;
   setSectionLineHistory: (layerId: string, history: History<SectionGroundLine>) => void;
   token: { generation: number };
   gesture: SectionGesture;
+}
+
+export function createSectionViewContext(
+  deps: Pick<SectionViewContext, "getSource" | "getLayersState" | "reportError" | "setSectionLineHistory">,
+  initial: SectionViewState = INITIAL_SECTION_VIEW_STATE,
+): SectionViewContext {
+  return { ...deps, state: createStore(initial), token: { generation: 0 }, gesture: newSectionGesture() };
+}
+
+function patchSection(ctx: SectionViewContext, patch: Partial<SectionViewState>): void {
+  ctx.state.set({ ...ctx.state.get(), ...patch });
 }
 
 export async function openSectionPanel(ctx: SectionViewContext, layerId: string): Promise<void> {
@@ -100,38 +116,31 @@ export async function openSectionPanel(ctx: SectionViewContext, layerId: string)
     return;
   }
   const generation = ++ctx.token.generation;
-  ctx.setOpenLayerId(layerId);
-  ctx.setCursorS(null);
-  ctx.setGroundLevel(null);
-  ctx.setPoints(NO_SECTION_POINTS);
-  ctx.setView(null);
-  ctx.setLoading(true);
+  patchSection(ctx, { openLayerId: layerId, cursorS: null, groundLevel: null, points: NO_SECTION_POINTS, view: null, loading: true });
   try {
     const line: SectionLineInput = { a: layer.section.a, b: layer.section.b, up: layer.section.up };
     const points = await source.tools.readSectionProfile(layer.cloudId, line, DEFAULT_SECTION_POINT_CAP);
     if (ctx.token.generation !== generation) return;
-    ctx.setPoints(points);
-    ctx.setLoading(false);
+    patchSection(ctx, { points, loading: false });
   } catch (e) {
     if (ctx.token.generation !== generation) return;
     ctx.reportError(`断面図の点を読めませんでした: ${e instanceof Error ? e.message : String(e)}`, "tool");
-    ctx.setOpenLayerId(null);
-    ctx.setLoading(false);
+    patchSection(ctx, { openLayerId: null, loading: false });
   }
 }
 
 export function followSelectedLayer(ctx: SectionViewContext, selectedLayerId: string | null): void {
   const layer = selectedLayerId === null ? undefined : findLayer(ctx.getLayersState().layers, selectedLayerId);
   if (!layer || !layer.section) {
-    if (ctx.openLayerId !== null) closeSectionPanel(ctx);
+    if (ctx.state.get().openLayerId !== null) closeSectionPanel(ctx);
     return;
   }
-  if (ctx.openLayerId === layer.id) return;
+  if (ctx.state.get().openLayerId === layer.id) return;
   void openSectionPanel(ctx, layer.id);
 }
 
 export function toggleSectionEnlarged(ctx: SectionViewContext): void {
-  ctx.setEnlarged(!ctx.enlarged);
+  patchSection(ctx, { enlarged: !ctx.state.get().enlarged });
 }
 
 export function closeSectionPanel(ctx: SectionViewContext): void {
@@ -139,14 +148,16 @@ export function closeSectionPanel(ctx: SectionViewContext): void {
   ctx.gesture.pointers.clear();
   ctx.gesture.multiTouch = false;
   ctx.gesture.trace = null;
-  ctx.setTrace(null);
-  ctx.setEnlarged(false);
-  ctx.setOpenLayerId(null);
-  ctx.setCursorS(null);
-  ctx.setGroundLevel(null);
-  ctx.setPoints(NO_SECTION_POINTS);
-  ctx.setView(null);
-  ctx.setLoading(false);
+  patchSection(ctx, {
+    trace: null,
+    enlarged: false,
+    openLayerId: null,
+    cursorS: null,
+    groundLevel: null,
+    points: NO_SECTION_POINTS,
+    view: null,
+    loading: false,
+  });
 }
 
 export function effectiveSectionView(state: Pick<SectionViewState, "view" | "panelSize" | "points">): SectionView {
@@ -155,12 +166,12 @@ export function effectiveSectionView(state: Pick<SectionViewState, "view" | "pan
 }
 
 export function setSectionPanelSize(ctx: SectionViewContext, size: Size): void {
-  if (size.width === ctx.panelSize.width && size.height === ctx.panelSize.height) return;
-  ctx.setPanelSize(size);
+  if (size.width === ctx.state.get().panelSize.width && size.height === ctx.state.get().panelSize.height) return;
+  patchSection(ctx, { panelSize: size });
 }
 
 export function resetSectionView(ctx: SectionViewContext): void {
-  ctx.setView(null);
+  patchSection(ctx, { view: null });
 }
 
 const WHEEL_DELTA_MODE_LINE = 1;
@@ -179,7 +190,7 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
 }
 
 export function zoomSectionWheel(ctx: SectionViewContext, cursor: ScreenPoint, deltaY: number, deltaMode: number): void {
-  ctx.setView(zoomAt(effectiveSectionView(ctx), cursor, wheelZoomFactor(deltaY, deltaMode)));
+  patchSection(ctx, { view: zoomAt(effectiveSectionView(ctx.state.get()), cursor, wheelZoomFactor(deltaY, deltaMode)) });
 }
 
 export interface SectionPointer {
@@ -236,8 +247,8 @@ export function sectionPointerMove(ctx: SectionViewContext, p: SectionPointer): 
       { x: touches[0].x, y: touches[0].y },
       { x: touches[1].x, y: touches[1].y },
     ]);
-    const zoomed = zoomAt(effectiveSectionView(ctx), step.center, step.zoomFactor);
-    ctx.setView(panBy(zoomed, step.dx, step.dy));
+    const zoomed = zoomAt(effectiveSectionView(ctx.state.get()), step.center, step.zoomFactor);
+    patchSection(ctx, { view: panBy(zoomed, step.dx, step.dy) });
     return;
   }
 
@@ -248,7 +259,7 @@ export function sectionPointerMove(ctx: SectionViewContext, p: SectionPointer): 
   if (tracked.button !== RIGHT_BUTTON) return;
   const kind = classifyRightPress({ durationMs: p.timeMs - tracked.startTimeMs, movedPx: tracked.movedPx });
   if (kind !== "pan") return;
-  ctx.setView(panBy(effectiveSectionView(ctx), p.x - tracked.anchorX, p.y - tracked.anchorY));
+  patchSection(ctx, { view: panBy(effectiveSectionView(ctx.state.get()), p.x - tracked.anchorX, p.y - tracked.anchorY) });
   tracked.anchorX = p.x;
   tracked.anchorY = p.y;
 }
@@ -279,8 +290,8 @@ export function sectionPointerCancel(ctx: SectionViewContext, p: SectionPointer)
 }
 
 function openLineState(ctx: SectionViewContext) {
-  if (ctx.openLayerId === null) return null;
-  const layer = findLayer(ctx.getLayersState().layers, ctx.openLayerId);
+  if (ctx.state.get().openLayerId === null) return null;
+  const layer = findLayer(ctx.getLayersState().layers, ctx.state.get().openLayerId);
   const line = layer?.section?.line;
   if (!layer || !line) return null;
   return { layerId: layer.id, line };
@@ -291,23 +302,23 @@ function extendTrace(ctx: SectionViewContext, pointerId: number, tracked: Tracke
   if (gesture.trace && gesture.trace.pointerId !== pointerId) return;
   if (!gesture.trace) {
     if (!openLineState(ctx)) return;
-    const view = effectiveSectionView(ctx);
+    const view = effectiveSectionView(ctx.state.get());
     gesture.trace = { pointerId, points: [screenToSection(view, tracked.startX, tracked.startY)] };
   }
-  gesture.trace.points.push(screenToSection(effectiveSectionView(ctx), tracked.x, tracked.y));
-  ctx.setTrace([...gesture.trace.points]);
+  gesture.trace.points.push(screenToSection(effectiveSectionView(ctx.state.get()), tracked.x, tracked.y));
+  patchSection(ctx, { trace: [...gesture.trace.points] });
 }
 
 function discardTrace(ctx: SectionViewContext): void {
   if (!ctx.gesture.trace) return;
   ctx.gesture.trace = null;
-  ctx.setTrace(null);
+  patchSection(ctx, { trace: null });
 }
 
 function commitTrace(ctx: SectionViewContext): void {
   const trace = ctx.gesture.trace;
   ctx.gesture.trace = null;
-  ctx.setTrace(null);
+  patchSection(ctx, { trace: null });
   const found = openLineState(ctx);
   if (!trace || !found) return;
   const present = found.line.history.present;
@@ -339,16 +350,16 @@ function touchPointers(gesture: SectionGesture): TrackedPointer[] {
 }
 
 export function sectionPointerLeave(ctx: SectionViewContext): void {
-  ctx.setCursorS(null);
+  patchSection(ctx, { cursorS: null });
 }
 
 function setCursorFromScreen(ctx: SectionViewContext, x: number): void {
-  ctx.setCursorS(screenToSection(effectiveSectionView(ctx), x, 0).s);
+  patchSection(ctx, { cursorS: screenToSection(effectiveSectionView(ctx.state.get()), x, 0).s });
 }
 
 function openGroundLine(ctx: SectionViewContext) {
-  if (ctx.openLayerId === null) return null;
-  const layer = findLayer(ctx.getLayersState().layers, ctx.openLayerId);
+  if (ctx.state.get().openLayerId === null) return null;
+  const layer = findLayer(ctx.getLayersState().layers, ctx.state.get().openLayerId);
   const pairs = layer?.section?.line?.history.present.points;
   if (!layer || !pairs) return null;
   return { line: groundLineToProfile(pairs), crs: layer.info.crs };
@@ -357,13 +368,13 @@ function openGroundLine(ctx: SectionViewContext) {
 export function showGroundLevelAt(ctx: SectionViewContext, x: number): void {
   const found = openGroundLine(ctx);
   if (!found) {
-    ctx.setGroundLevel(null);
+    patchSection(ctx, { groundLevel: null });
     return;
   }
   const horizontal = found.crs?.horizontalUnitToMeter ?? null;
   const vertical = found.crs?.verticalUnitToMeter ?? null;
   const halfWindow = horizontal === null ? SLOPE_HALF_WINDOW_M : SLOPE_HALF_WINDOW_M / horizontal;
   const verticalPerHorizontal = horizontal === null || vertical === null ? 1 : vertical / horizontal;
-  const s = screenToSection(effectiveSectionView(ctx), x, 0).s;
-  ctx.setGroundLevel(groundLevelAt(found.line, s, halfWindow, verticalPerHorizontal));
+  const s = screenToSection(effectiveSectionView(ctx.state.get()), x, 0).s;
+  patchSection(ctx, { groundLevel: groundLevelAt(found.line, s, halfWindow, verticalPerHorizontal) });
 }

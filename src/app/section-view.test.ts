@@ -8,7 +8,8 @@ import {
   closeSectionPanel,
   effectiveSectionView,
   followSelectedLayer,
-  newSectionGesture,
+  createSectionViewContext,
+  INITIAL_SECTION_VIEW_STATE,
   openSectionPanel,
   redoSectionLine,
   resetSectionLineToComputed,
@@ -60,32 +61,15 @@ interface Harness {
 function makeHarness(initialLayers: ViewerLayer[] = [sectionLayer()], source: DataSource | null = fakeDataSource(tools)): Harness {
   let layers = initialLayers;
   const errors: Array<[string, string | undefined]> = [];
-  const ctx: SectionViewContext = {
-    openLayerId: null,
-    points: NO_SECTION_POINTS,
-    loading: false,
-    view: null,
-    panelSize: { width: 400, height: 300 },
-    cursorS: null,
-    groundLevel: null,
-    trace: null,
-    enlarged: false,
-    getSource: () => source,
-    getLayersState: () => ({ layers, selectedLayerId: null }),
-    reportError: (message, src) => errors.push([message, src]),
-    setOpenLayerId: (id) => void (ctx.openLayerId = id),
-    setPoints: (p) => void (ctx.points = p),
-    setLoading: (l) => void (ctx.loading = l),
-    setView: (v) => void (ctx.view = v),
-    setPanelSize: (s) => void (ctx.panelSize = s),
-    setCursorS: (s) => void (ctx.cursorS = s),
-    setGroundLevel: (g) => void (ctx.groundLevel = g),
-    setTrace: (points) => void (ctx.trace = points),
-    setEnlarged: (e) => void (ctx.enlarged = e),
-    setSectionLineHistory: (id, history) => void (layers = setLayerSectionLineHistoryInList(layers, id, history)),
-    token: { generation: 0 },
-    gesture: newSectionGesture(),
-  };
+  const ctx = createSectionViewContext(
+    {
+      getSource: () => source,
+      getLayersState: () => ({ layers, selectedLayerId: null }),
+      reportError: (message, src) => errors.push([message, src]),
+      setSectionLineHistory: (id, history) => void (layers = setLayerSectionLineHistoryInList(layers, id, history)),
+    },
+    { ...INITIAL_SECTION_VIEW_STATE, panelSize: { width: 400, height: 300 } },
+  );
   return { ctx, errors };
 }
 
@@ -94,13 +78,13 @@ describe("openSectionPanel", () => {
     tools.readSectionProfile.mockResolvedValueOnce(POINTS);
     const { ctx, errors } = makeHarness();
     const done = openSectionPanel(ctx, "sec");
-    expect(ctx.openLayerId).toBe("sec");
-    expect(ctx.loading).toBe(true);
+    expect(ctx.state.get().openLayerId).toBe("sec");
+    expect(ctx.state.get().loading).toBe(true);
     await done;
     expect(tools.readSectionProfile).toHaveBeenCalledWith(7, { a: [0, 0, 0], b: [100, 0, 0], up: [0, 0, 1] }, 2_000_000);
-    expect(ctx.points).toBe(POINTS);
-    expect(ctx.loading).toBe(false);
-    expect(ctx.view).toBeNull();
+    expect(ctx.state.get().points).toBe(POINTS);
+    expect(ctx.state.get().loading).toBe(false);
+    expect(ctx.state.get().view).toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -109,8 +93,8 @@ describe("openSectionPanel", () => {
     const { ctx, errors } = makeHarness();
     await openSectionPanel(ctx, "sec");
     expect(errors).toEqual([["断面図の点を読めませんでした: 読めない", "tool"]]);
-    expect(ctx.openLayerId).toBeNull();
-    expect(ctx.loading).toBe(false);
+    expect(ctx.state.get().openLayerId).toBeNull();
+    expect(ctx.state.get().loading).toBe(false);
   });
 
   it("refuses a layer without section information", async () => {
@@ -118,7 +102,7 @@ describe("openSectionPanel", () => {
     const { ctx, errors } = makeHarness([plain]);
     await openSectionPanel(ctx, "p");
     expect(errors).toHaveLength(1);
-    expect(ctx.openLayerId).toBeNull();
+    expect(ctx.state.get().openLayerId).toBeNull();
     expect(tools.readSectionProfile).not.toHaveBeenCalled();
   });
 
@@ -130,8 +114,8 @@ describe("openSectionPanel", () => {
     closeSectionPanel(ctx);
     finish(POINTS);
     await done;
-    expect(ctx.openLayerId).toBeNull();
-    expect(ctx.points).toBe(NO_SECTION_POINTS);
+    expect(ctx.state.get().openLayerId).toBeNull();
+    expect(ctx.state.get().points).toBe(NO_SECTION_POINTS);
   });
 
   it("drops an older read when a newer one was started", async () => {
@@ -143,36 +127,36 @@ describe("openSectionPanel", () => {
     await openSectionPanel(ctx, "sec");
     finishOld(POINTS);
     await older;
-    expect(ctx.points.count).toBe(99);
+    expect(ctx.state.get().points.count).toBe(99);
   });
 });
 
 describe("view", () => {
   it("fits all points into the panel until the user moves the view", () => {
     const { ctx } = makeHarness();
-    ctx.points = POINTS;
-    expect(effectiveSectionView(ctx)).toEqual(fitView(ctx.panelSize, POINTS.sRange, POINTS.zRange, 40));
+    ctx.state.set({ ...ctx.state.get(), points: POINTS });
+    expect(effectiveSectionView(ctx.state.get())).toEqual(fitView(ctx.state.get().panelSize, POINTS.sRange, POINTS.zRange, 40));
   });
 
   it("keeps the user's view on resize, and 全体表示 goes back to the fit", () => {
     const { ctx } = makeHarness();
-    ctx.points = POINTS;
+    ctx.state.set({ ...ctx.state.get(), points: POINTS });
     const mine: SectionView = { scale: 2, offsetX: 5, offsetY: 6 };
-    ctx.view = mine;
+    ctx.state.set({ ...ctx.state.get(), view: mine });
     setSectionPanelSize(ctx, { width: 500, height: 200 });
-    expect(ctx.panelSize).toEqual({ width: 500, height: 200 });
-    expect(ctx.view).toBe(mine);
+    expect(ctx.state.get().panelSize).toEqual({ width: 500, height: 200 });
+    expect(ctx.state.get().view).toBe(mine);
     resetSectionView(ctx);
-    expect(ctx.view).toBeNull();
+    expect(ctx.state.get().view).toBeNull();
   });
 
   it("zooms about the cursor with the wheel: the point under the cursor stays", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 2, offsetX: 10, offsetY: 100 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 2, offsetX: 10, offsetY: 100 } });
     const cursor = { x: 50, y: 60 };
     const before = { s: (cursor.x - 10) / 2, z: (100 - cursor.y) / 2 };
     zoomSectionWheel(ctx, cursor, -100, 0);
-    const view = ctx.view as SectionView;
+    const view = ctx.state.get().view as SectionView;
     expect(view.scale).toBeGreaterThan(2);
     expect((cursor.x - view.offsetX) / view.scale).toBeCloseTo(before.s);
     expect((view.offsetY - cursor.y) / view.scale).toBeCloseTo(before.z);
@@ -193,47 +177,47 @@ function pointer(id: number, type: string, button: number, x: number, y: number,
 describe("mouse", () => {
   it("pans with a right-button drag, including the first few pixels", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 0 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 0 } });
     sectionPointerDown(ctx, pointer(1, "mouse", 2, 100, 100, 0));
     sectionPointerMove(ctx, pointer(1, "mouse", 2, 103, 100, 10));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
     sectionPointerMove(ctx, pointer(1, "mouse", 2, 110, 95, 20));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 10, offsetY: -5 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 10, offsetY: -5 });
     sectionPointerMove(ctx, pointer(1, "mouse", 2, 120, 95, 30));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 20, offsetY: -5 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 20, offsetY: -5 });
     sectionPointerUp(ctx, pointer(1, "mouse", 2, 120, 95, 40));
     expect(ctx.gesture.pointers.size).toBe(0);
   });
 
   it("pans after a long press even if the first movement is small", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 0 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 0 } });
     sectionPointerDown(ctx, pointer(1, "mouse", 2, 100, 100, 0));
     sectionPointerMove(ctx, pointer(1, "mouse", 2, 102, 100, 400));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 2, offsetY: 0 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 2, offsetY: 0 });
   });
 
   it("does not pan with the left button, and a short right press is a click that moves nothing", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 0 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 0 } });
     sectionPointerDown(ctx, pointer(1, "mouse", 0, 100, 100, 0));
     sectionPointerMove(ctx, pointer(1, "mouse", 0, 150, 100, 10));
     sectionPointerUp(ctx, pointer(1, "mouse", 0, 150, 100, 20));
     sectionPointerDown(ctx, pointer(2, "mouse", 2, 100, 100, 100));
     sectionPointerUp(ctx, pointer(2, "mouse", 2, 100, 100, 150));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
   });
 });
 
 describe("touch", () => {
   it("pinches about the midpoint and pans with two fingers", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 0 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 0 } });
     sectionPointerDown(ctx, pointer(1, "touch", 0, 100, 100, 0));
     sectionPointerDown(ctx, pointer(2, "touch", 0, 200, 100, 0));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 50, 100, 10));
     sectionPointerMove(ctx, pointer(2, "touch", 0, 250, 100, 10));
-    const view = ctx.view as SectionView;
+    const view = ctx.state.get().view as SectionView;
     expect(view.scale).toBeCloseTo(2, 5);
     expect(Math.abs((50 - view.offsetX) / view.scale - 100)).toBeLessThan(5);
     expect(Math.abs((250 - view.offsetX) / view.scale - 200)).toBeLessThan(5);
@@ -241,10 +225,10 @@ describe("touch", () => {
 
   it("does not move the view with one moving finger (that is the trace of G2-5)", () => {
     const { ctx } = makeHarness();
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 0 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 0 } });
     sectionPointerDown(ctx, pointer(1, "touch", 0, 100, 100, 0));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 160, 100, 10));
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
   });
 
   it("forgets a cancelled pointer", () => {
@@ -271,8 +255,8 @@ describe("ground level (G2-6) and cursor (G2-8)", () => {
   function openedHarness(unit: number | null, withLine = true) {
     const layer = withLine ? layerWithLine(unit) : { ...layerWithLine(unit), section: { ...sectionLayer().section! } };
     const h = makeHarness([layer]);
-    h.ctx.openLayerId = "sec";
-    h.ctx.view = { scale: 1, offsetX: 0, offsetY: 100 };
+    h.ctx.state.set({ ...h.ctx.state.get(), openLayerId: "sec" });
+    h.ctx.state.set({ ...h.ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 100 } });
     return h;
   }
 
@@ -280,47 +264,47 @@ describe("ground level (G2-6) and cursor (G2-8)", () => {
     const { ctx } = openedHarness(1);
     sectionPointerDown(ctx, pointer(1, "mouse", 2, 75, 50, 0));
     sectionPointerUp(ctx, pointer(1, "mouse", 2, 75, 50, 50));
-    expect(ctx.groundLevel!.z).toBeCloseTo(35);
-    expect(ctx.groundLevel!.slopeDegrees).toBeCloseTo(45);
+    expect(ctx.state.get().groundLevel!.z).toBeCloseTo(35);
+    expect(ctx.state.get().groundLevel!.slopeDegrees).toBeCloseTo(45);
   });
 
   it("a one-finger long press does the same", () => {
     const { ctx } = openedHarness(1);
     sectionPointerDown(ctx, pointer(1, "touch", 0, 25, 50, 0));
     sectionPointerUp(ctx, pointer(1, "touch", 0, 25, 50, 700));
-    expect(ctx.groundLevel!.z).toBeCloseTo(10);
-    expect(ctx.groundLevel!.slopeDegrees).toBeCloseTo(0);
+    expect(ctx.state.get().groundLevel!.z).toBeCloseTo(10);
+    expect(ctx.state.get().groundLevel!.slopeDegrees).toBeCloseTo(0);
   });
 
   it("uses a 1 m window in a feet file (1 ft = 0.3048 m)", () => {
     const { ctx } = openedHarness(0.3048);
     showGroundLevelAt(ctx, 50);
     const half = 1 / 0.3048;
-    expect(ctx.groundLevel!.slopePercent).toBeCloseTo(50);
+    expect(ctx.state.get().groundLevel!.slopePercent).toBeCloseTo(50);
     expect(half).toBeGreaterThan(3);
   });
 
   it("clears the reading outside the line and when the layer has no line", () => {
     const { ctx } = openedHarness(1);
-    ctx.groundLevel = { s: 1, z: 1, slopeDegrees: 0, slopePercent: 0 };
+    ctx.state.set({ ...ctx.state.get(), groundLevel: { s: 1, z: 1, slopeDegrees: 0, slopePercent: 0 } });
     showGroundLevelAt(ctx, 150);
-    expect(ctx.groundLevel).toBeNull();
+    expect(ctx.state.get().groundLevel).toBeNull();
     const none = openedHarness(1, false);
-    none.ctx.groundLevel = { s: 1, z: 1, slopeDegrees: 0, slopePercent: 0 };
+    none.ctx.state.set({ ...none.ctx.state.get(), groundLevel: { s: 1, z: 1, slopeDegrees: 0, slopePercent: 0 } });
     showGroundLevelAt(none.ctx, 20);
-    expect(none.ctx.groundLevel).toBeNull();
+    expect(none.ctx.state.get().groundLevel).toBeNull();
   });
 
   it("follows the mouse with cursorS and forgets it on leave and close", () => {
     const { ctx } = openedHarness(1);
     sectionPointerMove(ctx, pointer(1, "mouse", 0, 42, 10, 0));
-    expect(ctx.cursorS).toBeCloseTo(42);
+    expect(ctx.state.get().cursorS).toBeCloseTo(42);
     sectionPointerLeave(ctx);
-    expect(ctx.cursorS).toBeNull();
+    expect(ctx.state.get().cursorS).toBeNull();
     sectionPointerMove(ctx, pointer(1, "mouse", 0, 42, 10, 0));
     closeSectionPanel(ctx);
-    expect(ctx.cursorS).toBeNull();
-    expect(ctx.groundLevel).toBeNull();
+    expect(ctx.state.get().cursorS).toBeNull();
+    expect(ctx.state.get().groundLevel).toBeNull();
   });
 });
 
@@ -331,8 +315,8 @@ describe("tracing the section line (G2-5)", () => {
     const base = sectionLayer();
     const section = withLine ? { ...base.section!, line: { original: LINE, history: newHistory(LINE) } } : base.section!;
     const h = makeHarness([{ ...base, info: { crs: null }, section } as unknown as ViewerLayer]);
-    h.ctx.openLayerId = "sec";
-    h.ctx.view = { scale: 1, offsetX: 0, offsetY: 100 };
+    h.ctx.state.set({ ...h.ctx.state.get(), openLayerId: "sec" });
+    h.ctx.state.set({ ...h.ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 100 } });
     const line = () => h.ctx.getLayersState().layers[0].section!.line;
     return { ...h, line };
   }
@@ -362,13 +346,13 @@ describe("tracing the section line (G2-5)", () => {
     sectionPointerDown(ctx, pointer(1, "mouse", 0, 40, 70, 0));
     sectionPointerMove(ctx, pointer(1, "mouse", 0, 50, 70, 10));
     sectionPointerMove(ctx, pointer(1, "mouse", 0, 60, 80, 20));
-    expect(ctx.trace).toEqual([
+    expect(ctx.state.get().trace).toEqual([
       { s: 40, z: 30 },
       { s: 50, z: 30 },
       { s: 60, z: 20 },
     ]);
     sectionPointerUp(ctx, pointer(1, "mouse", 0, 60, 80, 30));
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
   });
 
   it("(b) a left click that does not move leaves the history alone", () => {
@@ -376,7 +360,7 @@ describe("tracing the section line (G2-5)", () => {
     const before = line()!.history;
     dragMouse(ctx, 0, [[40, 70], [42, 71]]);
     expect(line()!.history).toBe(before);
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     dragMouse(ctx, 0, [[40, 70]]);
     expect(line()!.history).toBe(before);
   });
@@ -385,13 +369,13 @@ describe("tracing the section line (G2-5)", () => {
     const { ctx, line } = traceHarness();
     const before = line()!.history;
     dragMouse(ctx, 2, [[100, 100], [110, 95], [120, 95]]);
-    expect(ctx.view).toEqual({ scale: 1, offsetX: 20, offsetY: 95 });
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().view).toEqual({ scale: 1, offsetX: 20, offsetY: 95 });
+    expect(ctx.state.get().trace).toBeNull();
     expect(line()!.history).toBe(before);
-    ctx.view = { scale: 1, offsetX: 0, offsetY: 100 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 1, offsetX: 0, offsetY: 100 } });
     sectionPointerDown(ctx, pointer(2, "mouse", 2, 25, 50, 200));
     sectionPointerUp(ctx, pointer(2, "mouse", 2, 25, 50, 250));
-    expect(ctx.groundLevel!.z).toBeCloseTo(10);
+    expect(ctx.state.get().groundLevel!.z).toBeCloseTo(10);
     expect(line()!.history).toBe(before);
   });
 
@@ -400,10 +384,10 @@ describe("tracing the section line (G2-5)", () => {
     sectionPointerDown(ctx, pointer(1, "touch", 0, 40, 70, 0));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 50, 70, 10));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 60, 70, 20));
-    expect(ctx.trace).toHaveLength(3);
+    expect(ctx.state.get().trace).toHaveLength(3);
     sectionPointerUp(ctx, pointer(1, "touch", 0, 60, 70, 30));
     expect(pairs(line()!.history.present.points)).toEqual([0, 10, 40, 30, 50, 30, 60, 30, 100, 60]);
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
   });
 
   it("(d) a second finger throws the trace away, and lifting the fingers pushes nothing", () => {
@@ -411,14 +395,14 @@ describe("tracing the section line (G2-5)", () => {
     const before = line()!.history;
     sectionPointerDown(ctx, pointer(1, "touch", 0, 40, 70, 0));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 50, 70, 10));
-    expect(ctx.trace).not.toBeNull();
+    expect(ctx.state.get().trace).not.toBeNull();
     sectionPointerDown(ctx, pointer(2, "touch", 0, 200, 70, 20));
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     sectionPointerMove(ctx, pointer(1, "touch", 0, 60, 70, 30));
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     sectionPointerUp(ctx, pointer(2, "touch", 0, 200, 70, 40));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 70, 70, 50));
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     sectionPointerUp(ctx, pointer(1, "touch", 0, 70, 70, 60));
     expect(line()!.history).toBe(before);
   });
@@ -429,7 +413,7 @@ describe("tracing the section line (G2-5)", () => {
     sectionPointerDown(ctx, pointer(1, "touch", 0, 40, 70, 0));
     sectionPointerMove(ctx, pointer(1, "touch", 0, 60, 70, 10));
     sectionPointerCancel(ctx, pointer(1, "touch", 0, 60, 70, 20));
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     expect(line()!.history).toBe(before);
   });
 
@@ -472,13 +456,13 @@ describe("tracing the section line (G2-5)", () => {
   it("(f) without a line, tracing and the buttons do nothing", () => {
     const { ctx, line } = traceHarness(false);
     dragMouse(ctx, 0, [[40, 70], [60, 70]]);
-    expect(ctx.trace).toBeNull();
+    expect(ctx.state.get().trace).toBeNull();
     undoSectionLine(ctx);
     redoSectionLine(ctx);
     resetSectionLineToComputed(ctx);
     expect(line()).toBeUndefined();
     const closed = traceHarness();
-    closed.ctx.openLayerId = null;
+    closed.ctx.state.set({ ...closed.ctx.state.get(), openLayerId: null });
     const before = closed.line()!.history;
     dragMouse(closed.ctx, 0, [[40, 70], [60, 70]]);
     undoSectionLine(closed.ctx);
@@ -495,8 +479,8 @@ describe("the panel follows the selected layer (G2-T14)", () => {
     tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
-    expect(ctx.openLayerId).toBe("sec");
-    await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
+    expect(ctx.state.get().openLayerId).toBe("sec");
+    await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
     expect(tools.readSectionProfile).toHaveBeenCalledTimes(1);
   });
 
@@ -505,30 +489,30 @@ describe("the panel follows the selected layer (G2-T14)", () => {
     for (const next of ["p", null, "gone"]) {
       const { ctx } = makeHarness(layers());
       followSelectedLayer(ctx, "sec");
-      await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
+      await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
       toggleSectionEnlarged(ctx);
       followSelectedLayer(ctx, next);
-      expect(ctx.openLayerId).toBeNull();
-      expect(ctx.enlarged).toBe(false);
-      expect(ctx.points).toBe(NO_SECTION_POINTS);
+      expect(ctx.state.get().openLayerId).toBeNull();
+      expect(ctx.state.get().enlarged).toBe(false);
+      expect(ctx.state.get().points).toBe(NO_SECTION_POINTS);
     }
   });
 
   it("(b) with nothing open, a non-section selection does nothing", () => {
     const { ctx } = makeHarness(layers());
-    ctx.view = { scale: 2, offsetX: 1, offsetY: 1 };
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 2, offsetX: 1, offsetY: 1 } });
     followSelectedLayer(ctx, "p");
-    expect(ctx.openLayerId).toBeNull();
-    expect(ctx.view).toEqual({ scale: 2, offsetX: 1, offsetY: 1 });
+    expect(ctx.state.get().openLayerId).toBeNull();
+    expect(ctx.state.get().view).toEqual({ scale: 2, offsetX: 1, offsetY: 1 });
   });
 
   it("(c) moving from one section layer to another opens the other", async () => {
     tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
-    await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
+    await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
     followSelectedLayer(ctx, "sec2");
-    expect(ctx.openLayerId).toBe("sec2");
+    expect(ctx.state.get().openLayerId).toBe("sec2");
     await vi.waitFor(() => expect(tools.readSectionProfile).toHaveBeenCalledTimes(2));
     expect(tools.readSectionProfile.mock.calls[1][0]).toBe(8);
   });
@@ -538,7 +522,7 @@ describe("the panel follows the selected layer (G2-T14)", () => {
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
     followSelectedLayer(ctx, "sec");
-    await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
+    await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
     followSelectedLayer(ctx, "sec");
     expect(tools.readSectionProfile).toHaveBeenCalledTimes(1);
   });
@@ -547,15 +531,15 @@ describe("the panel follows the selected layer (G2-T14)", () => {
     tools.readSectionProfile.mockResolvedValue(POINTS);
     const { ctx } = makeHarness(layers());
     followSelectedLayer(ctx, "sec");
-    await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
-    expect(ctx.enlarged).toBe(false);
+    await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
+    expect(ctx.state.get().enlarged).toBe(false);
     toggleSectionEnlarged(ctx);
-    expect(ctx.enlarged).toBe(true);
+    expect(ctx.state.get().enlarged).toBe(true);
     toggleSectionEnlarged(ctx);
-    expect(ctx.enlarged).toBe(false);
+    expect(ctx.state.get().enlarged).toBe(false);
     toggleSectionEnlarged(ctx);
     closeSectionPanel(ctx);
-    expect(ctx.enlarged).toBe(false);
+    expect(ctx.state.get().enlarged).toBe(false);
   });
 
   it("(e) a section layer opened again after a close starts shrunk", async () => {
@@ -565,7 +549,7 @@ describe("the panel follows the selected layer (G2-T14)", () => {
     toggleSectionEnlarged(ctx);
     followSelectedLayer(ctx, null);
     followSelectedLayer(ctx, "sec");
-    expect(ctx.enlarged).toBe(false);
-    await vi.waitFor(() => expect(ctx.points).toBe(POINTS));
+    expect(ctx.state.get().enlarged).toBe(false);
+    await vi.waitFor(() => expect(ctx.state.get().points).toBe(POINTS));
   });
 });
