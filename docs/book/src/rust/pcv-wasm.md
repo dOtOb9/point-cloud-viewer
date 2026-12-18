@@ -111,7 +111,7 @@ LAS/LAZ を含む結合では、x・y・z・色・強度だけを引き継ぎま
 LAS/LAZ だけの選択はこの経路を通らず、従来の `WasmConverter::open_next_file` の結合が使われます(あちらは属性をすべて残すため)。
 
 以前は PCD 専用の `WasmPcdConverter` クラスがありましたが、読み元の `PcdStream` に縮めて、この1つのクラスにまとめました(使われなくなったクラスと Worker の分岐を残さないため)。
-PLY・PCD・E57 の読み込みは `crates/pcv-convert/src/import/` を**意図的に複製**しています(`pcv-wasm` は別ワークスペースで、`pcv-convert` に依存すると `rayon` が wasm32 のビルドに混入するため)。
+PLY・PCD・E57 の読み込みの本体は `crates/pcv-import` で、デスクトップ版と共通です([pcv-import](./pcv-import.md))。`ply_import.rs`・`pcd_import.rs` は、それを包んでエラーを前からの Web の文に写すだけです。
 
 E57 の `e57` クレートは、点を返すイテレータが `E57Reader` を借用します。`feed` の呼び出しをまたいでイテレータを持つには
 自己参照になるため、`E57Stream` は reader を `Box::into_raw` で生ポインタにし、`Drop` で「イテレータ、reader」の順に解放します

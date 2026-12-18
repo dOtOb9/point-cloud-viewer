@@ -25,7 +25,7 @@
 - import:         E57/PLY/PCDの取り込み(M4-9。中間のLASは作らない)
   M4-17 で、形式が混ざった複数ファイルの結合(import/merge.rs)も加わった
 - stage_timings:  段階ごとの所要時間(M4-12)
-- write_metadata: 元のLASヘッダーからCopcWriteMetadataを組み立てる
+- write_metadata: 元のLASヘッダーからCopcWriteMetadataを組み立てる(本体は pcv-import。ここは CRS の上書きを解決して渡すだけ)
 - crs_override:   元ヘッダーのCRSからWKT文字列を解決する
 - copc_detect:    拡張子ではなくヘッダーでCOPCかどうかを判定する
 - cache:          同じファイルを二度変換しない(単一ファイル・複数ファイルの指紋)
@@ -142,11 +142,11 @@ M4-4 の最初の設計は「いったんプレーンな LAS に書き出す」�
 
 | 形式 | 使用クレート | 備考 |
 |---|---|---|
-| [E57](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/import/e57.rs) | `e57` 0.11.13 | 姿勢適用・強度/色の正規化を標準で行う |
-| [PLY](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/import/ply.rs) | 自前実装 | 候補の `ply-rs` は保守が止まっており依存も多いため見送り、自前実装にした |
-| [PCD](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/import/pcd.rs) | `pcd-rs` 0.13.0 | binary_compressed（LZF 圧縮）にも対応 |
+| [E57](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/import/e57.rs)（1点の変換は [`pcv-import`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-import/src/e57.rs)） | `e57` 0.11.13 | 姿勢適用・強度/色の正規化を標準で行う |
+| [PLY](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-import/src/ply.rs)（`pcv-import`） | 自前実装 | 候補の `ply-rs` は保守が止まっており依存も多いため見送り、自前実装にした |
+| [PCD](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-import/src/pcd.rs)（`pcv-import`） | `pcd-rs` 0.13.0 | binary_compressed（LZF 圧縮）にも対応 |
 
-[`scale.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/import/scale.rs) は、座標の値域から LAS の scale/offset（mm 以下の精度を狙う）を
+`pcv-import` の [`scale.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-import/src/scale.rs) は、座標の値域から LAS の scale/offset（mm 以下の精度を狙う）を
 選ぶ純粋関数です。CRS は推測せず「不明」のままです。色・強度の値域の扱いは形式ごとに異なり、
 [ADR-0008 の M4-4 の追記](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0008-formats-and-crs.md#追記2026-09-25-e57--ply--pcd--las-の実装m4-4) にあります。PCD の `binary_compressed` だけが展開後の大きさの2倍のメモリを使うことは、
 [M4-9 の追記の「例外: PCDの`binary_compressed`」](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0008-formats-and-crs.md#例外-pcdのbinary_compressed) にあります。
@@ -178,10 +178,7 @@ LAS/LAZ を点のストリームとして読む `import/las.rs`（`LasSource`）
 テスト `tests/import_merge_memory_is_bounded.rs` が、アロケーターでピークのヒープ量を数え、同じ点数の単一ファイルの取り込みと
 ほぼ同じ（差が 5MB 未満）であることを確かめます。
 
-Web 版も PCD・PLY・E57 を取り込めます。`crates/pcv-wasm/src/` の `pcd_import.rs`・`ply_import.rs`・`e57_import.rs` に、
-それぞれの読み込みを**意図的に複製**しています
-（`pcv-wasm` が別ワークスペースで、`pcv-convert` に依存すると `rayon` が wasm32 のビルドに混入するため）。
-片方を直したらもう片方も直します。
+Web 版も PCD・PLY・E57 を取り込めます。読み込みの本体は、デスクトップ版と同じ `crates/pcv-import` です（[pcv-import](./pcv-import.md)。RF-7 で写しを無くした）。
 
 ## まず読むファイル
 
