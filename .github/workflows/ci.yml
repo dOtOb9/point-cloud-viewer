@@ -44,6 +44,11 @@ jobs:
       - name: "規約1: pcv-core が wasm32 でビルドできる"
         run: cargo build -p pcv-core --target wasm32-unknown-unknown
 
+      - name: "RF-7: pcv-import が wasm32 でビルドでき、Web の wasm に rayon が入らない"
+        run: |
+          cargo build -p pcv-import --target wasm32-unknown-unknown
+          if cargo tree --manifest-path crates/pcv-wasm/Cargo.toml --target wasm32-unknown-unknown -i rayon; then exit 1; fi
+
   rust:
     runs-on: windows-latest
     steps:
