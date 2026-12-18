@@ -125,7 +125,7 @@ function layerRules(patterns, extraSyntax = []) {
     const { message } = pattern;
     const literal = selectorLiteral(pattern);
     for (const condition of staticStringIs("source", literal)) syntax.push({ selector: `ImportExpression${condition}`, message });
-    syntax.push({ selector: `TSImportType[argument.literal.value=${literal}]`, message });
+    syntax.push({ selector: `TSImportType[source.value=${literal}]`, message });
     for (const condition of staticStringIs("arguments.0", literal)) {
       syntax.push({ selector: `CallExpression[callee.name="require"]${condition}`, message });
     }

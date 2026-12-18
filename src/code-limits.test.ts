@@ -89,7 +89,7 @@ describe("which typing check a key uses", () => {
     for (const path of ["src/ui/layers/layer-delete-key.ts", "src/app/canvas-tools.ts"]) {
       const text = FILES.find(([p]) => p === path)?.[1] ?? "";
       expect(text, path).toContain("isFormControl(");
-      expect(text, path).not.toContain("isTypingTarget(");
+      expect(text, path).not.toMatch(/\bisTypingTarget\b/);
     }
   });
   it("the view keys are harmless plugin shortcuts, which the host checks with isTypingTarget", () => {
