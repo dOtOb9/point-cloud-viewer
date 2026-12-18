@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
-import { GpuErrorLog, type GpuErrorEntry, type GpuErrorSource } from "../renderer/gpu-error-log";
-import { mergeErrorHistory } from "./error-history";
+import { useState } from "react";
+import { createErrorLog } from "../app/error-log";
+import type { GpuErrorEntry, GpuErrorSource } from "../renderer/gpu-error-log";
+import { useStore } from "./useStore";
 
 export interface ErrorLog {
   gpuErrors: GpuErrorEntry[];
@@ -10,21 +11,7 @@ export interface ErrorLog {
 }
 
 export function useErrorLog(): ErrorLog {
-  const logRef = useRef(new GpuErrorLog());
-  const [gpuErrors, setGpuErrors] = useState<GpuErrorEntry[]>([]);
-  const [errorHistory, setErrorHistory] = useState<GpuErrorEntry[]>([]);
-
-  const reportError = useCallback((message: string, source?: GpuErrorSource) => {
-    logRef.current.report(message, undefined, source);
-    const current = logRef.current.list();
-    setGpuErrors(current);
-    setErrorHistory((previous) => mergeErrorHistory(previous, current));
-  }, []);
-
-  const dismissGpuError = useCallback((id: number) => {
-    logRef.current.dismiss(id);
-    setGpuErrors(logRef.current.list());
-  }, []);
-
-  return { gpuErrors, errorHistory, reportError, dismissGpuError };
+  const [log] = useState(createErrorLog);
+  const { current, history } = useStore(log.state);
+  return { gpuErrors: current, errorHistory: history, reportError: log.reportError, dismissGpuError: log.dismissGpuError };
 }
