@@ -1,21 +1,14 @@
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
+import type { ViewState } from "../plugin-api";
 import { DEFAULT_PROJECTION_MODE, type ProjectionMode } from "../renderer/projection";
 import type { ViewPresetId } from "../renderer/view-presets";
 import { isMeasureLayer, type ViewerLayer } from "../state/layers";
 import { createStore, type Store } from "./store";
 
-export type { ProjectionMode, ViewPresetId };
-
 export type ViewRenderer = Pick<PointCloudRenderer, "setViewPreset" | "fitAll" | "setProjectionMode">;
 
-export interface ViewerViewState {
-  readonly projection: ProjectionMode;
-  readonly preset: ViewPresetId | null;
-  readonly rendererHasLayers: boolean;
-}
-
 export interface ViewContext {
-  state: Store<ViewerViewState>;
+  state: Store<ViewState>;
   pointCloud: Store<boolean>;
   renderer: Store<ViewRenderer | null>;
 }
@@ -24,13 +17,13 @@ export type ViewStats = Pick<RenderStats, "viewPreset" | "layerCount">;
 
 export function createViewContext(): ViewContext {
   return {
-    state: createStore<ViewerViewState>({ projection: DEFAULT_PROJECTION_MODE, preset: null, rendererHasLayers: false }),
+    state: createStore<ViewState>({ projection: DEFAULT_PROJECTION_MODE, preset: null, rendererHasLayers: false }),
     pointCloud: createStore(false),
     renderer: createStore<ViewRenderer | null>(null),
   };
 }
 
-function changeViewState(ctx: ViewContext, change: Partial<ViewerViewState>): void {
+function changeViewState(ctx: ViewContext, change: Partial<ViewState>): void {
   const current = ctx.state.get();
   const next = { ...current, ...change };
   const same = next.projection === current.projection && next.preset === current.preset && next.rendererHasLayers === current.rendererHasLayers;

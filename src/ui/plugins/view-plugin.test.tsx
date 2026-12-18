@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { attachViewRenderer, createViewContext, detachViewRenderer, syncViewWithLayers, syncViewWithStats, type ViewContext } from "../../app/view";
 import type { PluginHostCore, ShortcutKeyEvent } from "../../core/plugin-host";
-import { VIEW_PRESET_IDS as API_VIEW_PRESET_IDS } from "../../plugin-api";
+import { VIEW_PRESET_IDS as API_VIEW_PRESET_IDS, type ProjectionMode as ApiProjectionMode, type ViewPresetId as ApiViewPresetId } from "../../plugin-api";
 import { viewPlugin } from "../../plugins/view";
-import { VIEW_PRESET_IDS } from "../../renderer/view-presets";
+import type { ProjectionMode } from "../../renderer/projection";
+import { VIEW_PRESET_IDS, type ViewPresetId } from "../../renderer/view-presets";
 import type { ViewerLayer } from "../../state/layers";
 import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
@@ -371,6 +372,11 @@ describe("pcv.view: the projection survives the renderer being made again (F11)"
 describe("pcv.view names the same viewpoints as the renderer", () => {
   it("the plugin API's viewpoints are the renderer's", () => {
     expect(API_VIEW_PRESET_IDS).toEqual(VIEW_PRESET_IDS);
+  });
+
+  it("the plugin API's viewpoint and projection types are the renderer's", () => {
+    expectTypeOf<ApiViewPresetId>().toEqualTypeOf<ViewPresetId>();
+    expectTypeOf<ApiProjectionMode>().toEqualTypeOf<ProjectionMode>();
   });
 });
 
