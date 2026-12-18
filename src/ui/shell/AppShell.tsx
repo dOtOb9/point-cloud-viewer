@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { openFiles } from "../../app/open-files";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { useTheme } from "../../state/useTheme";
@@ -58,7 +57,7 @@ export function AppShell() {
   const [thinFilterDialog, setThinFilterDialog] = useState<"thin" | "filter" | null>(null);
   const [dtmDialogOpen, setDtmDialogOpen] = useState(false);
   const raster = useRasterWindow(viewer.tools.toolContext);
-  const dragging = useFileDrop((items) => openFiles(viewer.fileOpen.fileOpenContext, items));
+  const dragging = useFileDrop(viewer.fileOpen.fileOpenContext);
   const [conversionDialogOpen, setConversionDialogOpen] = useState(false);
   const [toolDialogOpen, setToolDialogOpen] = useState(true);
   const toolRunning = viewer.tools.toolProgress !== null;
