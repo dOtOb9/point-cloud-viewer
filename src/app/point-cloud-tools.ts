@@ -24,8 +24,8 @@ export interface PointCloudToolsContext {
   getSource: () => DataSource | null;
   getLayersState: () => LayersState;
   getViewUp: () => readonly [number, number, number];
-  extraSelectedIds: string[];
-  tempDir: string | null;
+  getExtraSelectedIds: () => readonly string[];
+  getTempDir: () => string | null;
   isMobile: boolean;
   addOpenedLayer: (path: string, name: string, section?: SectionInfo) => Promise<{ layerId: string }>;
   setSectionLine: (layerId: string, line: SectionGroundLine) => void;
@@ -44,7 +44,7 @@ function reportToolMessage(ctx: PointCloudToolsContext, message: string): void {
 }
 
 export function toolOptionsFor(ctx: PointCloudToolsContext, onProgress: (progress: ToolProgress) => void): ToolOptions {
-  return { tempDir: ctx.tempDir, isMobile: ctx.isMobile, onProgress };
+  return { tempDir: ctx.getTempDir(), isMobile: ctx.isMobile, onProgress };
 }
 
 export function hideSourceLayers(ctx: PointCloudToolsContext, sourceLayerIds: readonly string[]): void {
@@ -158,7 +158,7 @@ export async function mergeSelectedLayers(ctx: PointCloudToolsContext): Promise<
   const current = ctx.getLayersState();
   const sources = toolSourceLayers(
     current.layers,
-    effectiveSelectedIds(current.layers, current.selectedLayerId, ctx.extraSelectedIds),
+    effectiveSelectedIds(current.layers, current.selectedLayerId, ctx.getExtraSelectedIds()),
   );
   if (sources.length < 2) {
     reportToolMessage(ctx, "合成するには点群のレイヤーを2つ以上選んでください（Ctrl か Shift を押しながらクリック）");

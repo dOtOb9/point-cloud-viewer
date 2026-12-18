@@ -159,7 +159,7 @@ function makeHarness(): Harness {
     setConvertingFileName: () => {},
     addLayerToList: (layer) => layers.push(layer),
     nextLayerId: () => `layer-${nextId++}`,
-    tempDir: null,
+    getTempDir: () => null,
     isMobile: false,
     pointShape: "square",
     refreshOpfsStorageInfo: async () => {},

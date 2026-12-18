@@ -29,7 +29,7 @@ export interface OpenFilesContext {
   setConvertingFileName: (name: string) => void;
   addLayerToList: (layer: ViewerLayer) => void;
   nextLayerId: () => string;
-  tempDir: string | null;
+  getTempDir: () => string | null;
   isMobile: boolean;
   pointShape: PointShape;
   refreshOpfsStorageInfo: () => Promise<void>;
@@ -81,7 +81,7 @@ async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[
 
   try {
     const outcome = await source.prepareToOpen(items, {
-      tempDir: ctx.tempDir,
+      tempDir: ctx.getTempDir(),
       isMobile: ctx.isMobile,
       onConverting: () => {
         ctx.preview.dispatch({ type: "conversionStarted" });

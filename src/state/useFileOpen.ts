@@ -7,12 +7,11 @@ import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type FileOpenInputs = Pick<
   OpenFilesContext,
-  "setStatus" | "reportError" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo" | "preview"
+  "setStatus" | "reportError" | "isMobile" | "pointShape" | "refreshOpfsStorageInfo" | "preview" | "getTempDir"
 > & {
   layers: LayerContext;
   rendererRef: RefObject<PointCloudRenderer | null>;
   sourceRef: RefObject<DataSource | null>;
-  tempDir: string | null;
 };
 
 export interface FileOpen {
@@ -24,9 +23,8 @@ export interface FileOpen {
 export function useFileOpen(inputs: FileOpenInputs): FileOpen {
   const [conversionProgress, setConversionProgress] = useState<ConversionProgress | null>(null);
   const [convertingFileName, setConvertingFileName] = useState<string | null>(null);
-  const [openLock] = useState(() => ({ busy: false }));
 
-  const fileOpenContext: OpenFilesContext = {
+  const [fileOpenContext] = useState<OpenFilesContext>(() => ({
     getSource: () => inputs.sourceRef.current,
     getRenderer: () => inputs.rendererRef.current,
     setStatus: inputs.setStatus,
@@ -35,12 +33,12 @@ export function useFileOpen(inputs: FileOpenInputs): FileOpen {
     setConvertingFileName,
     addLayerToList: (layer) => addLayerToList(inputs.layers, layer),
     nextLayerId: () => nextLayerId(inputs.layers),
-    tempDir: inputs.tempDir,
+    getTempDir: inputs.getTempDir,
     isMobile: inputs.isMobile,
     pointShape: inputs.pointShape,
     refreshOpfsStorageInfo: inputs.refreshOpfsStorageInfo,
-    openLock,
+    openLock: { busy: false },
     preview: inputs.preview,
-  };
+  }));
   return { fileOpenContext, conversionProgress, convertingFileName };
 }

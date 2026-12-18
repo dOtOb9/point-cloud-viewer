@@ -52,8 +52,8 @@ function makeHarness(layers: ViewerLayer[]) {
     getSource: () => fakeDataSource(tools),
     getLayersState: () => ({ layers, selectedLayerId: layers[0]?.id ?? null }),
     getViewUp: () => [0, 0, 1],
-    extraSelectedIds: [],
-    tempDir: null,
+    getExtraSelectedIds: () => [],
+    getTempDir: () => null,
     isMobile: false,
     addOpenedLayer: async (path, name) => {
       opened.push([path, name]);

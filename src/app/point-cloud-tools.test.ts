@@ -41,6 +41,7 @@ interface Harness {
   focused: string[];
   hidden: string[];
   sectionLines: Array<[string, SectionGroundLine]>;
+  setTempDir: (dir: string | null) => void;
 }
 
 function makeHarness(layers: ViewerLayer[], selectedLayerId: string | null, extraSelectedIds: string[] = []): Harness {
@@ -52,12 +53,13 @@ function makeHarness(layers: ViewerLayer[], selectedLayerId: string | null, extr
   const hidden: string[] = [];
   const sectionLines: Array<[string, SectionGroundLine]> = [];
   const source = fakeDataSource(tools);
+  let tempDir: string | null = null;
   const ctx: PointCloudToolsContext = {
     getSource: () => source,
     getLayersState: () => ({ layers, selectedLayerId }),
     getViewUp: () => [0, 0, 1],
-    extraSelectedIds,
-    tempDir: null,
+    getExtraSelectedIds: () => extraSelectedIds,
+    getTempDir: () => tempDir,
     isMobile: false,
     addOpenedLayer: async (path, name) => {
       opened.push([path, name]);
@@ -75,7 +77,7 @@ function makeHarness(layers: ViewerLayer[], selectedLayerId: string | null, extr
     reportError: (message, src) => errors.push([message, src]),
     toolLock: { running: false },
   };
-  return { ctx, statuses, errors, progresses, opened, focused, hidden, sectionLines };
+  return { ctx, statuses, errors, progresses, opened, focused, hidden, sectionLines, setTempDir: (dir) => void (tempDir = dir) };
 }
 
 function result(warnings: string[] = []): ToolResult {
@@ -102,7 +104,7 @@ describe("extractFromLayer", () => {
       return result();
     });
     const h = makeHarness([pointCloudLayer("a", "地形")], "a");
-    h.ctx.tempDir = "D:/scratch";
+    h.setTempDir("D:/scratch");
     await extractFromLayer(h.ctx, "a", FILTER, "カット");
     expect(tools.extractToCopc).toHaveBeenCalledWith("a.copc.laz", FILTER, expect.objectContaining({ tempDir: "D:/scratch" }));
     expect(h.progresses).toEqual([
@@ -264,7 +266,7 @@ describe("mergeSelectedLayers", () => {
     tools.mergeCopcs.mockResolvedValueOnce(result());
     const h = makeHarness([pointCloudLayer("a", "A"), pointCloudLayer("b", "B")], "b", ["a", "b"]);
     h.ctx.isMobile = true;
-    h.ctx.tempDir = "D:/scratch";
+    h.setTempDir("D:/scratch");
     await mergeSelectedLayers(h.ctx);
     expect(tools.mergeCopcs).toHaveBeenLastCalledWith(
       ["a.copc.laz", "b.copc.laz"],
