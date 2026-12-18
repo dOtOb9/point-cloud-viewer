@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -74,25 +74,13 @@ async fn run_tool<T: Send + 'static>(
     state: &ConversionState,
     work: impl FnOnce(AtomicCancel) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    {
-        let mut guard = state
-            .0
-            .lock()
-            .map_err(|_| "内部状態が壊れています".to_string())?;
-        if guard.is_some() {
-            return Err("別の変換またはツールの処理が進行中です".to_string());
-        }
-        *guard = Some(cancel_flag.clone());
-    }
-    let cancel = AtomicCancel(cancel_flag);
+    let job = state.begin()?;
+    let cancel = AtomicCancel(job.cancel_flag());
     let joined = tauri::async_runtime::spawn_blocking(move || {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(cancel)))
     })
     .await;
-    if let Ok(mut guard) = state.0.lock() {
-        *guard = None;
-    }
+    drop(job);
     match joined {
         Ok(Ok(result)) => result,
         Ok(Err(panic)) => {

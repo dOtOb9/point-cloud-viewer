@@ -98,8 +98,68 @@ pub struct ConversionFailedEvent {
     pub cancelled: bool,
 }
 
+type RunningSlot = Arc<Mutex<Option<Arc<AtomicBool>>>>;
+
+pub const BUSY_MESSAGE: &str = "別の変換またはツールの処理が進行中です";
+
 #[derive(Default)]
-pub struct ConversionState(pub Mutex<Option<Arc<AtomicBool>>>);
+pub struct ConversionState(RunningSlot);
+
+pub struct RunningJob {
+    slot: RunningSlot,
+    cancel_flag: Arc<AtomicBool>,
+}
+
+impl ConversionState {
+    pub fn begin(&self) -> Result<RunningJob, String> {
+        let mut running = self
+            .0
+            .lock()
+            .map_err(|_| "内部状態が壊れています".to_string())?;
+        if running.is_some() {
+            return Err(BUSY_MESSAGE.to_string());
+        }
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        *running = Some(cancel_flag.clone());
+        Ok(RunningJob {
+            slot: self.0.clone(),
+            cancel_flag,
+        })
+    }
+
+    pub fn cancel(&self) -> Result<(), String> {
+        let running = self
+            .0
+            .lock()
+            .map_err(|_| "内部状態が壊れています".to_string())?;
+        match running.as_ref() {
+            Some(flag) => {
+                flag.store(true, Ordering::Relaxed);
+                Ok(())
+            }
+            None => Err("進行中の変換が無い".to_string()),
+        }
+    }
+}
+
+impl RunningJob {
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel_flag.clone()
+    }
+}
+
+impl Drop for RunningJob {
+    fn drop(&mut self) {
+        if let Ok(mut running) = self.slot.lock() {
+            if running
+                .as_ref()
+                .is_some_and(|flag| Arc::ptr_eq(flag, &self.cancel_flag))
+            {
+                *running = None;
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -138,14 +198,7 @@ pub fn supports_custom_temp_dir() -> bool {
 
 #[tauri::command]
 pub fn cancel_las_conversion(state: State<ConversionState>) -> Result<(), String> {
-    let guard = state.0.lock().expect("ConversionState mutex poisoned");
-    match guard.as_ref() {
-        Some(flag) => {
-            flag.store(true, Ordering::Relaxed);
-            Ok(())
-        }
-        None => Err("進行中の変換が無い".to_string()),
-    }
+    state.cancel()
 }
 
 #[tauri::command]
@@ -244,6 +297,7 @@ pub fn start_multi_las_conversion(
         });
     }
 
+    let job = state.begin()?;
     let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
     redirect_os_temp_dir(&spill_dir);
     std::fs::create_dir_all(&spill_dir).map_err(|e| {
@@ -262,14 +316,9 @@ pub fn start_multi_las_conversion(
         });
     }
 
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    *state
-        .0
-        .lock()
-        .map_err(|_| "ConversionState mutex poisoned".to_string())? = Some(cancel_flag.clone());
-
     let app_for_thread = app.clone();
     spawn_guarded_conversion(app.clone(), move || {
+        let cancel_flag = job.cancel_flag();
         run_merge_conversion_thread(
             app_for_thread,
             fs_paths,
@@ -278,6 +327,7 @@ pub fn start_multi_las_conversion(
             fingerprint,
             cancel_flag,
         );
+        drop(job);
     });
 
     Ok(ConversionOutcome::Converting {
@@ -471,6 +521,7 @@ fn decide_and_start(
         });
     }
 
+    let job = state.begin()?;
     let spill_dir = resolve_spill_dir(app, temp_dir_override.as_deref())?;
     redirect_os_temp_dir(&spill_dir);
     std::fs::create_dir_all(&spill_dir).map_err(|e| {
@@ -489,11 +540,6 @@ fn decide_and_start(
         });
     }
 
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    *state
-        .0
-        .lock()
-        .map_err(|_| "ConversionState mutex poisoned".to_string())? = Some(cancel_flag.clone());
     let conversion_id = next_conversion_id();
 
     let import_format = import::detect_format(path_for_naming);
@@ -506,6 +552,7 @@ fn decide_and_start(
     let app_for_thread = app.clone();
     let output_for_thread = output_path.clone();
     spawn_guarded_conversion(app.clone(), move || {
+        let cancel_flag = job.cancel_flag();
         run_conversion_thread(
             app_for_thread,
             open_for_convert,
@@ -517,6 +564,7 @@ fn decide_and_start(
             source_format_label,
             conversion_id,
         );
+        drop(job);
     });
 
     Ok(ConversionOutcome::Converting { conversion_id })
@@ -730,6 +778,49 @@ mod tests {
         let finished = run_guarded(|| panic!("boom"), |m| reported = Some(m));
         assert!(!finished);
         assert_eq!(reported.as_deref(), Some("内部エラー(panic): boom"));
+    }
+
+    #[test]
+    fn a_second_job_is_refused_while_one_is_running() {
+        let state = ConversionState::default();
+        let _running = state.begin().expect("first job starts");
+        assert_eq!(state.begin().err().as_deref(), Some(BUSY_MESSAGE));
+    }
+
+    #[test]
+    fn a_finished_job_frees_the_slot() {
+        let state = ConversionState::default();
+        drop(state.begin().expect("first job starts"));
+        let _next = state.begin().expect("next job starts");
+        assert_eq!(state.cancel(), Ok(()));
+    }
+
+    #[test]
+    fn cancel_without_a_running_job_is_an_error() {
+        let state = ConversionState::default();
+        assert!(state.cancel().is_err());
+    }
+
+    #[test]
+    fn cancel_sets_the_flag_of_the_running_job() {
+        let state = ConversionState::default();
+        let running = state.begin().expect("job starts");
+        state.cancel().expect("cancel succeeds");
+        assert!(running.cancel_flag().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_job_that_panics_frees_the_slot() {
+        let state = ConversionState::default();
+        let running = state.begin().expect("job starts");
+        run_guarded(
+            move || {
+                let _held = running;
+                panic!("boom");
+            },
+            |_| {},
+        );
+        assert!(state.begin().is_ok());
     }
 
     #[test]
