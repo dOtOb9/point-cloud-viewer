@@ -9,7 +9,7 @@
 (1) where the values are born                      src/state/useCopcViewer.ts
 |
 |   useRendererLifecycle --> rendererRef, sourceRef          (*1)
-|   useState             --> status, setStatus
+|   createStore          --> status, setStatus
 |   useErrorLog          --> reportError
 |   useLayerContext      --> layers (LayerContext)
 |   useDisplayContext    --> isMobile, pointShape

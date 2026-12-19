@@ -16,7 +16,7 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 
 ここに残してあるものは次のとおりです。
 
-- `status` — ほぼ全部の hook が書くため（hook に入れても同じ引数を持ち回るだけ）。型は `viewer-status.ts` の判別共用体 `ViewerStatus`（`idle`／`opening`／`converting`／`ready`／`error`。`error` だけが `message` を持つ）。読む側は `isFileOpenBusy`・`openButtonLabel`・`statusErrorMessage`・`isOpenRunningOrDone` を使う。変換中のファイル名と進捗は、`converting` になる前や `ready` になった後にも読まれるため、共用体に入れず `useFileOpen` の `useState` が持つ（`openFiles` が `OpenFilesContext` 越しに書く）。
+- `status` — ほぼ全部の hook が書くため（hook に入れても同じ引数を持ち回るだけ）。`useCopcViewer` が一度だけ作るストアに置き、`setStatus` はその `set` を渡す（RF-13）。型は `viewer-status.ts` の判別共用体 `ViewerStatus`（`idle`／`opening`／`converting`／`ready`／`error`。`error` だけが `message` を持つ）。読む側は `isFileOpenBusy`・`openButtonLabel`・`statusErrorMessage`・`isOpenRunningOrDone` を使う。変換中のファイル名と進捗は、`converting` になる前や `ready` になった後にも読まれるため、共用体に入れず `useFileOpen` の `useState` が持つ（`openFiles` が `OpenFilesContext` 越しに書く）。
 - `rendererRef`・`sourceRef` — `useDisplayContext` が `rendererRef` を、`useRendererLifecycle` が `display` に統計を書く `onStats` を必要とする循環を、ref を組み立て側で作ることで避けている。
 - `toolLock`（`{ running: boolean }`。`useCopcViewer.ts` が `useState` で一度だけ作る素のオブジェクト）— 点群ツール同士の排他にだけ使う（`src/app/point-cloud-tools.ts`・`src/app/raster-window.ts`）。開く処理は読まない（RF-3。デスクトップのツールの進捗は `tool-progress` で別に届く）。`openLock` と同じ考え方。
 - `pickPoint`・`getViewSnapshot` — renderer への 15 行ほどの素通し。
