@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { addOpenedLayer } from "../app/open-files";
+import { createStore } from "../app/store";
 import { followSelectedLayer } from "../app/section-view";
 import { createViewContext, syncViewWithLayers } from "../app/view";
 import { receiveFrameStats } from "../app/frame-stats";
@@ -16,6 +17,7 @@ import { usePointCloudTools } from "./usePointCloudTools";
 import { usePreviewProgram } from "./usePreviewProgram";
 import { useRendererLifecycle } from "./useRendererLifecycle";
 import { useSectionView } from "./useSectionView";
+import { useStore } from "./useStore";
 import { useTempDir } from "./useTempDir";
 import type { CopcViewerState } from "./viewer-types";
 import type { ViewerStatus } from "./viewer-status";
@@ -26,8 +28,10 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PointCloudRenderer | null>(null);
   const sourceRef = useRef<DataSource | null>(null);
-  const [status, setStatus] = useState<ViewerStatus>({ kind: "idle" });
-  const setInitError = useCallback((message: string) => setStatus({ kind: "error", message }), []);
+  const [statusStore] = useState(() => createStore<ViewerStatus>({ kind: "idle" }));
+  const [setInitError] = useState(() => (message: string) => statusStore.set({ kind: "error", message }));
+  const status = useStore(statusStore);
+  const setStatus = statusStore.set;
   const [toolLock] = useState(() => ({ running: false }));
   const [viewContext] = useState(createViewContext);
 
@@ -36,7 +40,9 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
   const layers = useLayerContext({
     rendererRef,
     sourceRef,
-    lastLayerRemoved: () => setStatus((prev) => (prev.kind === "ready" ? { kind: "idle" } : prev)),
+    lastLayerRemoved: () => {
+      if (statusStore.get().kind === "ready") setStatus({ kind: "idle" });
+    },
     reportError: errorLog.reportError,
   });
   const selection = useLayerSelection(layers);
