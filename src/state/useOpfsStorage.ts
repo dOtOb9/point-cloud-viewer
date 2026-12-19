@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import {
   cleanupStaleScratchDirs,
   clearAllCachedConversions,
@@ -8,17 +8,11 @@ import {
   isPersisted,
   removeCachedConversionEntry,
   removeScratchDirByName,
-  type OpfsUsageBreakdown,
 } from "../datasource/opfs";
 import { isTauriEnvironment } from "../datasource/environment";
 import { createBlockedCleanupStore, type StorageCleanupContext } from "../app/storage-cleanup";
-
-export interface OpfsStorageInfo {
-  quotaBytes: number;
-  usageBytes: number;
-  persisted: boolean;
-  breakdown: OpfsUsageBreakdown;
-}
+import { createStorageInfoContext, refreshStorageInfo, requestPersistentStorage, type OpfsStorageInfo } from "../app/storage-info";
+import { useStore } from "./useStore";
 
 export interface OpfsStorage {
   opfsStorageInfo: OpfsStorageInfo | null;
@@ -28,36 +22,16 @@ export interface OpfsStorage {
 }
 
 export function useOpfsStorage(reportError: StorageCleanupContext["reportError"]): OpfsStorage {
-  const [opfsStorageInfo, setOpfsStorageInfo] = useState<OpfsStorageInfo | null>(null);
-
-  const refreshOpfsStorageInfo = useCallback(async () => {
-    if (isTauriEnvironment()) return;
-    try {
-      const [estimate, breakdown, persisted] = await Promise.all([
-        estimateQuota(),
-        getOpfsUsageBreakdown(),
-        isPersisted(),
-      ]);
-      setOpfsStorageInfo({ quotaBytes: estimate.quota, usageBytes: estimate.usage, persisted, breakdown });
-    } catch (e: unknown) {
-      console.error("refreshOpfsStorageInfo failed", e);
-    }
-  }, []);
-
-  const requestOpfsPersistentStorage = useCallback(async () => {
-    if (!isTauriEnvironment()) {
-      try {
-        await ensurePersistentStorage(navigator.storage);
-      } catch (e: unknown) {
-        console.error("ensurePersistentStorage failed", e);
-      }
-    }
-    await refreshOpfsStorageInfo();
-  }, [refreshOpfsStorageInfo]);
-
-  const [blockedByConversion] = useState(createBlockedCleanupStore);
-  const storageCleanupContext = useMemo<StorageCleanupContext>(
-    () => ({
+  const [storage] = useState(() => {
+    const info = createStorageInfoContext({
+      hasOpfs: !isTauriEnvironment(),
+      estimateQuota,
+      getUsageBreakdown: getOpfsUsageBreakdown,
+      isPersisted,
+      askToPersist: () => ensurePersistentStorage(navigator.storage),
+    });
+    const refreshOpfsStorageInfo = () => refreshStorageInfo(info);
+    const storageCleanupContext: StorageCleanupContext = {
       lockManager: navigator.locks,
       removeAllScratchDirs: cleanupStaleScratchDirs,
       removeScratchDir: removeScratchDirByName,
@@ -65,15 +39,20 @@ export function useOpfsStorage(reportError: StorageCleanupContext["reportError"]
       removeCachedConversion: removeCachedConversionEntry,
       refreshStorageInfo: refreshOpfsStorageInfo,
       reportError,
-      blockedByConversion,
-    }),
-    [refreshOpfsStorageInfo, reportError, blockedByConversion],
-  );
-
+      blockedByConversion: createBlockedCleanupStore(),
+    };
+    return {
+      info,
+      refreshOpfsStorageInfo,
+      requestOpfsPersistentStorage: () => requestPersistentStorage(info),
+      storageCleanupContext,
+    };
+  });
+  const opfsStorageInfo = useStore(storage.info.state);
   return {
     opfsStorageInfo,
-    refreshOpfsStorageInfo,
-    requestOpfsPersistentStorage,
-    storageCleanupContext,
+    refreshOpfsStorageInfo: storage.refreshOpfsStorageInfo,
+    requestOpfsPersistentStorage: storage.requestOpfsPersistentStorage,
+    storageCleanupContext: storage.storageCleanupContext,
   };
 }
