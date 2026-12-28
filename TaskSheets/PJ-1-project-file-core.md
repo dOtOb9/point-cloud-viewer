@@ -93,4 +93,112 @@ ZIP、JSON、SHA-256 の依存は点群の表示や解析には要らない。`p
 
 ## 記録
 
-まだない。
+### 実装の記録 R1（2026-12-28）
+
+`crates/pcv-project` を作った。画面、Tauri のコマンド、Web の Worker、`pcv-core`、`pcv-convert` は変えていない。
+
+#### 作った物
+
+| ファイル | 中身 |
+|---|---|
+| `src/manifest.rs` | `ProjectManifest` の型、中身の検査、知らない項目を集める処理 |
+| `src/write.rs` | `write_project`。1 MiB のバッファで点群を書き写し、SHA-256 を計算して、最後に `project.json` を書く |
+| `src/read.rs` | `read_project`。点群ごとの位置と長さ、知らない項目の一覧を返す |
+| `src/zip_end.rs` | ZIP の終わりの記録を、`zip` に渡す前に調べる |
+| `src/range_reader.rs` | `RangeReader` |
+| `src/error.rs` | `ProjectError`。理由ごとに種類を分けた |
+
+`Cargo.toml` の `members` と `Cargo.lock`、`.github/workflows/ci.yml` の `invariants` ジョブ、`TaskSheets/ARCHITECTURE.md` のクレートの一覧も直した。
+
+#### 選んだ方法と、採らなかった案
+
+- `sha256` は `Option` にした。`None` なら書きながら計算して埋め、値があれば書き写した中身と比べる。空の文字列を「未計算」にする案は、型から意味が読めないので採らなかった
+- 知らない項目は読んだ JSON と、型に読み込んでから書き戻した JSON を比べて見つける。`serde_ignored` は使わなかった。`kind` で分ける型の中の項目を拾えないと考えたためだが、これは試していない（推定）
+- `zip` は目次の件数を見てメモリを確保するので、先に自分で終わりの記録を読み、件数と大きさを確かめる。ZIP の読み書きそのものは `zip` に任せる
+- `serde_json` には `float_roundtrip` を付けた。計測の座標を書いた値のまま読み戻すためである
+- 保存に失敗するか中止すると、出力先には書きかけのデータが残る。新しいファイルに書いて置き換える手順は段階2で作る
+
+#### テストの名前
+
+| AC | ファイル | テスト |
+|---|---|---|
+| 1 | `tests/round_trip.rs` | `two_point_clouds_and_three_measurements_come_back_unchanged` |
+| 2 | `tests/round_trip.rs` | `a_point_cloud_inside_a_project_opens_like_the_standalone_copc` |
+| 2（実データ） | `tests/real_data.rs` | `a_real_copc_inside_a_project_matches_the_standalone_file` |
+| 3 | `tests/round_trip.rs` | `range_reader_stays_inside_its_range` |
+| 4 | `tests/round_trip.rs` | `the_largest_read_does_not_grow_with_a_ten_times_larger_point_cloud` |
+| 5 | `tests/round_trip.rs` | `reading_a_project_does_not_read_point_cloud_bytes`、`reading_a_project_with_a_short_manifest_does_not_read_point_cloud_bytes` |
+| 6 | `tests/broken_files.rs` | 17 件 |
+| 7 | `tests/round_trip.rs` | `a_hash_that_differs_from_the_copied_bytes_stops_the_save` |
+| 8 | `tests/large.rs` | `an_entry_over_4_gib_and_a_copc_behind_it_come_back` |
+| 上限 | `tests/round_trip.rs` | `a_project_with_100000_measurement_points_fits_under_the_manifest_limit` |
+
+#### 実行したコマンドと結果
+
+`cargo test -p pcv-project` は、`broken_files` が 17 件、`round_trip` が 13 件通った。`large` と `real_data` の各1件は `#[ignore]` である。
+
+`cargo build -p pcv-project --target wasm32-unknown-unknown` は通った。wasm では実行していない。CI は push していないので走っていない。
+
+`npm run check:all` は終了コード 0 で、一覧は次のとおりだった。vitest は 160 ファイルの 2,073 件が通り、40 件は飛ばされた。
+
+```
+OK     typecheck
+OK     lint
+OK     check:circular
+OK     check:docs
+OK     check:comments
+OK     check:wasm-paths
+OK     vitest
+OK     cargo fmt (workspace)
+OK     cargo clippy (workspace)
+OK     cargo fmt (vendor/copc-writer)
+OK     cargo fmt (pcv-wasm)
+OK     cargo clippy (pcv-wasm)
+OK     cargo test (pcv-wasm)
+```
+
+`node scripts/check-task-sheet.mjs 374ea48` は、このシートには指摘を出さず、`ADR-0026` に足した改訂の節を「コーディネーターの部分の変更」として落ちる（終了コード 1）。ADR-0026 は本文に AC の一覧があるので、この検査がタスクシートとして扱う。改訂の節はこのタスクの指示で足したので、そのままにした。
+
+4 GiB を超える項目（AC-8）の結果は次のとおりである。
+
+```
+cargo test -p pcv-project --release --test large -- --ignored --nocapture
+project file: 4362096357 bytes
+second point cloud starts at byte 4362076302
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.36s
+```
+
+使ったディスクは一時フォルダの案件ファイル 4,362,096,357 バイトと、小さな COPC 1つである。入力の 4 GiB はメモリ上で作るので、ディスクを使わない。始める前の C: の空きは `df -B1 /c` で 189,551,054,848 バイトだった。一時フォルダはテストの終了時に消える。時間は1回だけ測り、P コアには固定していない。
+
+実データ（AC-2）でも次のように確かめた。
+
+```
+PCV_PROJECT_TEST_COPC=C:\rust\point-cloud-viewer\data\autzen-classified.copc.laz
+PCV_PROJECT_TEST_OUTPUT=<worktree>\data\pj-1-autzen.pcvproj
+cargo test -p pcv-project --release --test real_data -- --ignored --nocapture
+278 nodes and 10653336 points match
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.93s
+```
+
+できた案件ファイルを .NET の `ZipFile` で開くと、`layers/a.copc.laz`（81,123,042 バイト）と `project.json`（1,024 バイト）が並んだ。
+
+検査を一時的に外して、テストが落ちることも確かめた。
+
+| 外した物 | 落ちたテスト |
+|---|---|
+| `project.json` を空白で埋める処理 | `reading_a_project_with_a_short_manifest_does_not_read_point_cloud_bytes` |
+| 重なりの検査 | `an_entry_overlapping_another_is_refused` |
+| 同じ名前の検査 | `two_entries_with_one_name_are_refused` |
+| 終わりの記録の検査 | `a_cut_off_file_is_refused`、`a_directory_claiming_too_many_entries_is_refused_before_it_is_read` |
+
+#### 確かめていないこと
+
+- エクスプローラーで開くこと（下の「所有者の確認手順」）
+- Web のブラウザ、Android、wasm の中での実行
+- 4 GiB を超える項目を、他の ZIP のソフトで開くこと
+- 目次の確認を通ったファイルで、`zip` が手前の別の終わりの記録に戻らないこと。`zip` 9.10.1 のソースを読んで条件を合わせたが、その形のファイルを作るテストはない
+- メモリの最大量。上限の大きさの `project.json` を読むときの量は測っていない
+
+#### 所有者の確認手順
+
+`<worktree>` は `C:\rust\point-cloud-viewer\.claude\worktrees\pj-1` である。`data\pj-1-autzen.pcvproj` の拡張子を `.zip` に変えてエクスプローラーで開き、`layers` の中の COPC と `project.json` が見えることを確かめる。`data` はコミットしないので、worktree を消すと一緒に消える。
