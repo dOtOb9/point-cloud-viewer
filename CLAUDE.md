@@ -93,8 +93,8 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
 | `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
 | `map-mode-button` | `src/plugins/map/view/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
-| `map-permission-allow`・`map-permission-deny` | `src/plugins/map/view/PermissionBody.tsx` | 地理院地図の通信を許可する・しないボタン |
-| `fixed-layer-row` | `src/ui/plugins/PluginFixedLayers.tsx` | レイヤー欄の「地理院地図」の行。E2E はチェックボックスを読み上げ用の名前「地理院地図を表示」で探す |
+| `map-permission-allow`・`map-permission-deny` | `src/plugins/map/view/PermissionCard.tsx` | 地理院地図の通信を許可する・しないボタン |
+| `background-card` | `src/ui/plugins/PluginBackgrounds.tsx` | 「背景」の欄の「地理院地図」のカード。E2E はスイッチを読み上げ用の名前「地理院地図を表示」で探す |
 | `map-credit`・`map-notice` | `src/plugins/map/view/BackgroundCredit.tsx` | 地図の出典と、地図を重ねられない理由の文 |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |

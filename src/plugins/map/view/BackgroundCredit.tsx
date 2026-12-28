@@ -1,6 +1,7 @@
 import type { Program } from "../../../plugin-api";
 import { GSI_TILE_LIST_URL } from "../gsi-tiles";
-import { isBackgroundShown, noticeOf, type MapModel, type MapMsg } from "../model";
+import { isBackgroundShown, isPermissionAsked, noticeOf, type MapModel, type MapMsg } from "../model";
+import { PermissionCard } from "./PermissionCard";
 import { useMapModel } from "./useMapModel";
 
 const BAR_CLASS = "flex items-center gap-3 rounded-lg bg-white/90 px-3 py-1.5 text-xs text-slate-800 shadow";
@@ -21,6 +22,7 @@ export function BackgroundCredit({ program }: { program: Program<MapModel, MapMs
           )}
         </div>
       )}
+      {isPermissionAsked(model) && <PermissionCard program={program} />}
       {shown && (
         <div className={BAR_CLASS} data-testid="map-credit">
           <span>

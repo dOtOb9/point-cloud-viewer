@@ -8,7 +8,7 @@ import type { ViewerStatus } from "../../state/viewer-status";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
 import type { PluginHostCore } from "../../core/plugin-host";
-import { PluginFixedLayers } from "../plugins/PluginFixedLayers";
+import { PluginBackgrounds } from "../plugins/PluginBackgrounds";
 import { LayerActions } from "./LayerActions";
 import { LayerInfoSection } from "./LayerInfoSection";
 import { LayerList } from "./LayerList";
@@ -37,7 +37,6 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
     <div className="flex flex-col gap-1">
       <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー</h3>
       <LayerList layers={layers} preview={preview} status={status} />
-      {openLayers.length > 0 && <PluginFixedLayers host={pluginHost} />}
     </div>
   );
 
@@ -53,6 +52,12 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
       className={`pointer-events-auto flex w-72 max-w-[38vw] flex-col gap-4 overflow-y-auto rounded-2xl p-4 text-sm shadow-lg ${glassSurfaceClass(glassEnabled)} ${narrow ? "!w-full !max-w-none !rounded-none" : ""}`}
     >
       {tree}
+      {openLayers.length > 0 && (
+        <div className="flex flex-col gap-2 empty:hidden">
+          <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">背景</h3>
+          <PluginBackgrounds host={pluginHost} />
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー情報</h3>
         <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />

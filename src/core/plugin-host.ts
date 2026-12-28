@@ -20,8 +20,8 @@ import {
   PLUGIN_API_VERSION,
   type CornerItem,
   type DialogSpec,
-  type FixedLayer,
-  type FixedLayerHandle,
+  type Background,
+  type BackgroundHandle,
   type MapApi,
   type PcvPlugin,
   type PluginHost,
@@ -47,7 +47,7 @@ export interface PluginHostState {
   readonly ribbon: readonly Registered<RibbonItem>[];
   readonly status: readonly Registered<StatusItem>[];
   readonly corners: readonly Registered<CornerItem>[];
-  readonly fixedLayers: readonly Registered<FixedLayer>[];
+  readonly backgrounds: readonly Registered<Background>[];
   readonly dialogs: readonly Registered<DialogSpec>[];
   readonly shortcuts: readonly Registered<Shortcut>[];
 }
@@ -77,14 +77,14 @@ export interface PluginHostCore {
   deactivateAll(): void;
   report(source: string, error: unknown): void;
   clickRibbonItem(entry: Registered<RibbonItem>): void;
-  changeFixedLayerVisible(entry: Registered<FixedLayer>, visible: boolean): void;
+  changeBackgroundVisible(entry: Registered<Background>, visible: boolean): void;
   closeDialog(key: number): void;
   handleKeyDown(event: ShortcutKeyEvent): void;
 }
 
 export const APP_SHORTCUT_KEYS: readonly string[] = ["Delete", "Enter", "Escape", "Tab"];
 
-const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], fixedLayers: [], dialogs: [], shortcuts: [] };
+const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], backgrounds: [], dialogs: [], shortcuts: [] };
 
 const REFUSED_HANDLE: ShortcutHandle = { setEnabled: () => {} };
 
@@ -148,10 +148,10 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
     return { setEnabled: (enabled) => setEnabled(list, key, enabled) };
   }
 
-  function fixedLayerHandle(key: number): FixedLayerHandle {
+  function backgroundHandle(key: number): BackgroundHandle {
     return {
       update: (changed) =>
-        change((s) => ({ ...s, fixedLayers: s.fixedLayers.map((e) => (e.key === key ? { ...e, item: { ...e.item, ...changed } } : e)) })),
+        change((s) => ({ ...s, backgrounds: s.backgrounds.map((e) => (e.key === key ? { ...e, item: { ...e.item, ...changed } } : e)) })),
     };
   }
 
@@ -161,7 +161,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
         ribbon: withoutPlugin(s.ribbon, pluginId),
         status: withoutPlugin(s.status, pluginId),
         corners: withoutPlugin(s.corners, pluginId),
-        fixedLayers: withoutPlugin(s.fixedLayers, pluginId),
+        backgrounds: withoutPlugin(s.backgrounds, pluginId),
         dialogs: withoutPlugin(s.dialogs, pluginId),
         shortcuts: withoutPlugin(s.shortcuts, pluginId),
       };
@@ -169,7 +169,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
         next.ribbon === s.ribbon &&
         next.status === s.status &&
         next.corners === s.corners &&
-        next.fixedLayers === s.fixedLayers &&
+        next.backgrounds === s.backgrounds &&
         next.dialogs === s.dialogs &&
         next.shortcuts === s.shortcuts;
       return unchanged ? s : next;
@@ -283,7 +283,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       },
       status: { add: (item) => void register("status", pluginId, item) },
       corners: { add: (item) => void register("corners", pluginId, item) },
-      fixedLayers: { add: (layer) => fixedLayerHandle(register("fixedLayers", pluginId, layer)) },
+      backgrounds: { add: (background) => backgroundHandle(register("backgrounds", pluginId, background)) },
       shortcuts: { add: (shortcut) => addShortcut(pluginId, shortcut) },
       errors: { report },
       layers: layersFor(pluginId),
@@ -359,7 +359,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       if (!isEnabled(entry.item)) return;
       runReported(entry.pluginId, () => entry.item.onClick());
     },
-    changeFixedLayerVisible(entry, visible) {
+    changeBackgroundVisible(entry, visible) {
       if (!isEnabled(entry.item)) return;
       runReported(entry.pluginId, () => entry.item.onVisibleChange(visible));
     },

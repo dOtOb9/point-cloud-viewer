@@ -6,7 +6,7 @@ import { fakeViewRenderer } from "../../app/fake-view-renderer";
 import { attachViewRenderer, createViewContext, isMapMode, setViewProjection } from "../../app/view";
 import { mapPlugin } from "../../plugins/map";
 import { PluginCornerItems } from "./PluginCornerItems";
-import { PluginFixedLayers } from "./PluginFixedLayers";
+import { PluginBackgrounds } from "./PluginBackgrounds";
 import { usePluginHost } from "./usePluginHost";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,7 +31,7 @@ function shownMap({ hasPointCloud, layerPanelOpen = false }: { hasPointCloud: bo
     return (
       <>
         <PluginCornerItems host={host} layerPanelOpen={layerPanelOpen} />
-        <PluginFixedLayers host={host} />
+        <PluginBackgrounds host={host} />
       </>
     );
   }
@@ -44,18 +44,18 @@ function shownMap({ hasPointCloud, layerPanelOpen = false }: { hasPointCloud: bo
 describe("the map plugin's button", () => {
   it("always shows a drawing of the view it switches to", () => {
     const { button, press } = shownMap({ hasPointCloud: true });
-    const drawing = () => button.querySelector("svg")?.getAttribute("data-testid");
-    expect([drawing(), button.title]).toEqual(["map-sketch", "地図"]);
+    const drawing = () => button.querySelector("[data-testid]")?.getAttribute("data-testid");
+    expect([drawing(), button.title]).toEqual(["sketch-2d", "2D"]);
     press();
-    expect([drawing(), button.title]).toEqual(["terrain-sketch", "3D"]);
+    expect([drawing(), button.title]).toEqual(["sketch-3d", "3D"]);
     press();
-    expect([drawing(), button.title]).toEqual(["map-sketch", "地図"]);
+    expect([drawing(), button.title]).toEqual(["sketch-2d", "2D"]);
   });
 
-  it("has no text on it, only a name for screen readers", () => {
+  it("is named after the view it switches to", () => {
     const { button } = shownMap({ hasPointCloud: true });
-    expect(button.textContent).toBe("");
-    expect(button.getAttribute("aria-label")).toBe("地図");
+    expect(button.textContent).toBe("2D");
+    expect(button.getAttribute("aria-label")).toBe("2D");
   });
 
   it("cannot be pressed without a point cloud, and says why", () => {
@@ -77,7 +77,7 @@ describe("the map plugin's button", () => {
     const { view, button, press } = shownMap({ hasPointCloud: true });
     press();
     act(() => setViewProjection(view, "perspective"));
-    expect(button.title).toBe("地図");
+    expect(button.title).toBe("2D");
   });
 
   it("gives way to the open layer panel on a narrow screen", () => {
@@ -86,15 +86,13 @@ describe("the map plugin's button", () => {
   });
 });
 
-describe("the map's row in the layer list", () => {
-  it("offers only a checkbox, and says why it cannot be used when the points have no coordinate system", async () => {
+describe("the map's card in the layer panel", () => {
+  it("offers only a switch, and says why it cannot be used when the points have no coordinate system", async () => {
     const { view, renderer, container } = shownMap({ hasPointCloud: false });
     renderer.shownMapAreas.mockReturnValue([{ minX: 0, minY: 0, maxX: 1, maxY: 1, unitsPerPixel: 1 }]);
     await act(async () => view.pointCloud.set(true));
-    const row = container.querySelector("[data-testid=fixed-layer-row]")!;
-    const checkbox = row.querySelector("input")!;
-    expect([...row.querySelectorAll("button, input, a")]).toEqual([checkbox]);
-    expect([checkbox.disabled, checkbox.checked]).toEqual([true, false]);
-    expect(row.textContent).toContain("座標系が分からない");
+    const card = container.querySelector("[data-testid=background-card]") as HTMLButtonElement;
+    expect([card.getAttribute("role"), card.getAttribute("aria-checked"), card.disabled]).toEqual(["switch", "false", true]);
+    expect(card.textContent).toContain("座標系が分からない");
   });
 });

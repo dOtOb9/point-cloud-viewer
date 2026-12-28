@@ -1,8 +1,14 @@
-interface SketchPoint {
+interface ScenePoint {
+  east: number;
+  north: number;
+  height: number;
+  color: string;
+}
+
+interface Drawn {
   x: number;
   y: number;
-  depth: number;
-  color: string;
+  farness: number;
 }
 
 export interface DotGroup {
@@ -41,26 +47,30 @@ function groundHeight(east: number, north: number): number {
   return 5 * Math.exp(-((east + 0.3) ** 2 + (north - 0.3) ** 2) * 2) + 1.5 * Math.sin(east * 3 + north * 2);
 }
 
-function project(east: number, north: number, height: number): Omit<SketchPoint, "color"> {
-  return { x: 56 + (east - north) * 26, y: 53 - (east + north) * 12 - height, depth: east + north };
+function seenFromTheSide({ east, north, height }: ScenePoint): Drawn {
+  return { x: 72 + (east - north) * 20, y: 55 - (east + north) * 10 - height * 0.95, farness: east + north };
+}
+
+function seenFromAbove({ east, north, height }: ScenePoint): Drawn {
+  return { x: 78 + east * 28, y: 36 - north * 28, farness: -height };
 }
 
 function shade(colors: readonly string[], share: number): string {
   return colors[Math.max(0, Math.min(colors.length - 1, Math.floor(share * colors.length)))];
 }
 
-function groundPoints(): SketchPoint[] {
+function groundPoints(): ScenePoint[] {
   return Array.from({ length: GROUND_STEPS * GROUND_STEPS }, (_, index) => {
     const column = index % GROUND_STEPS;
     const row = Math.floor(index / GROUND_STEPS);
     const east = ((column + scatter(index, 1)) / GROUND_STEPS) * 2 - 1;
     const north = ((row + scatter(index, 2)) / GROUND_STEPS) * 2 - 1;
     const height = groundHeight(east, north);
-    return { ...project(east, north, height), color: shade(GROUND_COLORS, (height + 1.5) / 8 + scatter(index, 3) * 0.3) };
+    return { east, north, height, color: shade(GROUND_COLORS, (height + 1.5) / 8 + scatter(index, 3) * 0.3) };
   });
 }
 
-function treePoints(tree: Tree, treeIndex: number): SketchPoint[] {
+function treePoints(tree: Tree, treeIndex: number): ScenePoint[] {
   return Array.from({ length: POINTS_PER_TREE }, (_, index) => {
     const seed = treeIndex * POINTS_PER_TREE + index;
     const rise = 1 - Math.sqrt(scatter(seed, 4));
@@ -69,20 +79,24 @@ function treePoints(tree: Tree, treeIndex: number): SketchPoint[] {
     const east = tree.east + Math.cos(angle) * reach;
     const north = tree.north + Math.sin(angle) * reach;
     const height = groundHeight(tree.east, tree.north) + tree.height * (0.15 + 0.85 * rise);
-    return { ...project(east, north, height), color: shade(TREE_COLORS, rise * 0.9 + scatter(seed, 7) * 0.25) };
+    return { east, north, height, color: shade(TREE_COLORS, rise * 0.9 + scatter(seed, 7) * 0.25) };
   });
 }
 
-function groupDots(points: readonly SketchPoint[]): DotGroup[] {
+function groupDots(points: readonly ScenePoint[], draw: (point: ScenePoint) => Drawn): DotGroup[] {
+  const drawn = points.map((point) => ({ ...draw(point), color: point.color })).sort((a, b) => b.farness - a.farness);
+  const pointsPerBand = Math.ceil(drawn.length / DEPTH_BANDS);
   const groups = new Map<string, DotGroup>();
-  const band = (point: SketchPoint) => Math.floor(((point.depth + 2.6) / 5.2) * DEPTH_BANDS);
-  for (const point of [...points].sort((a, b) => band(b) - band(a))) {
-    const key = `${band(point)} ${point.color}`;
-    const group = groups.get(key) ?? { color: point.color, path: "" };
-    group.path += `M${point.x.toFixed(1)} ${point.y.toFixed(1)}h0`;
+  drawn.forEach(({ x, y, color }, index) => {
+    const key = `${Math.floor(index / pointsPerBand)} ${color}`;
+    const group = groups.get(key) ?? { color, path: "" };
+    group.path += `M${x.toFixed(1)} ${y.toFixed(1)}h0`;
     groups.set(key, group);
-  }
+  });
   return [...groups.values()];
 }
 
-export const TERRAIN_DOTS: readonly DotGroup[] = groupDots([...groundPoints(), ...TREES.flatMap(treePoints)]);
+const FOREST: readonly ScenePoint[] = [...groundPoints(), ...TREES.flatMap(treePoints)];
+
+export const FOREST_FROM_THE_SIDE: readonly DotGroup[] = groupDots(FOREST, seenFromTheSide);
+export const FOREST_FROM_ABOVE: readonly DotGroup[] = groupDots(FOREST, seenFromAbove);

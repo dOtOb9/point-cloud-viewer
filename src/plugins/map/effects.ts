@@ -1,4 +1,4 @@
-import type { DialogHandle, Dispatch, PluginHost, ViewNode } from "../../plugin-api";
+import type { Dispatch, PluginHost } from "../../plugin-api";
 import { fetchStandardMap } from "./gsi-tiles";
 import type { MapEffects, MapMsg } from "./model";
 import { createTileLoading, followView, hideTiles, retryNow, type TileLoading } from "./tile-loading";
@@ -13,9 +13,8 @@ interface Background {
   timer: ReturnType<typeof setInterval>;
 }
 
-export function createMapEffects(host: PluginHost, mayRequest: () => boolean, renderPermission: () => ViewNode): MapEffects {
+export function createMapEffects(host: PluginHost, mayRequest: () => boolean): MapEffects {
   let background: Background | null = null;
-  let dialog: DialogHandle | null = null;
 
   function startBackground(dispatch: Dispatch<MapMsg>): void {
     stopBackground();
@@ -57,18 +56,6 @@ export function createMapEffects(host: PluginHost, mayRequest: () => boolean, re
     },
     retry: () => {
       if (background) retryNow(background.loading);
-    },
-    askPermission: (dispatch) => {
-      dialog = host.dialogs.open({
-        title: "背景に地理院地図を表示しますか？",
-        width: "normal",
-        render: renderPermission,
-        onClose: () => dispatch({ type: "permissionDialogClosed" }),
-      });
-    },
-    closePermissionDialog: () => {
-      dialog?.close();
-      dialog = null;
     },
     savePermission: (chosen) => () => host.settings.write(PERMISSION_SETTING, chosen),
     saveVisible: (visible) => () => host.settings.write(VISIBLE_SETTING, String(visible)),

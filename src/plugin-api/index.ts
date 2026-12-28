@@ -35,16 +35,17 @@ export interface CornerItem {
   render(): ViewNode;
 }
 
-export interface FixedLayer {
+export interface Background {
   name: string;
   visible: boolean;
   enabled?: boolean;
-  disabledReason?: string;
+  note?: string;
+  picture(): ViewNode;
   onVisibleChange(visible: boolean): void;
 }
 
-export interface FixedLayerHandle {
-  update(change: Partial<Pick<FixedLayer, "visible" | "enabled" | "disabledReason">>): void;
+export interface BackgroundHandle {
+  update(change: Partial<Pick<Background, "visible" | "enabled" | "note">>): void;
 }
 
 export type DialogWidth = "normal" | "narrow";
@@ -145,7 +146,7 @@ export interface PluginHost {
   dialogs: { open(dialog: DialogSpec): DialogHandle };
   status: { add(item: StatusItem): void };
   corners: { add(item: CornerItem): void };
-  fixedLayers: { add(layer: FixedLayer): FixedLayerHandle };
+  backgrounds: { add(background: Background): BackgroundHandle };
   shortcuts: { add(shortcut: Shortcut): ShortcutHandle };
   errors: { report(source: string, error: unknown): void };
   layers: LayersApi;

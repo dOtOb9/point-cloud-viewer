@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
 import { createViewContext } from "../../app/view";
 import { createPluginHost, type PluginHostCore, type PluginHostState } from "../../core/plugin-host";
+import { PluginBackgrounds } from "./PluginBackgrounds";
 import { PluginCornerItems } from "./PluginCornerItems";
 import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
@@ -32,6 +33,7 @@ function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; report
         <PluginStatusItems host={host} />
       </div>
       <PluginCornerItems host={host} layerPanelOpen={false} />
+      <PluginBackgrounds host={host} />
       <PluginDialogs host={host} />
     </div>
   );
@@ -284,19 +286,17 @@ function throwingRender(): never {
   throw new Error("render failed");
 }
 
-type WithoutPluginRender = "shortcuts" | "fixedLayers";
-const WITHOUT_PLUGIN_RENDER: readonly string[] = ["shortcuts", "fixedLayers"] satisfies WithoutPluginRender[];
-
-const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, WithoutPluginRender>, (host: PluginHost) => void> = {
+const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, (host: PluginHost) => void> = {
   ribbon: (host) => void host.ribbon.add({ group: "view", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
   status: (host) => host.status.add({ render: throwingRender }),
   corners: (host) => host.corners.add({ place: "bottomLeft", render: throwingRender }),
+  backgrounds: (host) => void host.backgrounds.add({ name: "壊れた背景", visible: true, picture: throwingRender, onVisibleChange: () => {} }),
   dialogs: (host) => void host.dialogs.open({ title: "壊れたダイアログ", render: throwingRender }),
 };
 
 describe("a plugin UI that throws leaves nothing behind, in every place the host draws", () => {
   it("covers every drawn list of the host state (a new place must be added here)", () => {
-    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext() }).getState()).filter((k) => !WITHOUT_PLUGIN_RENDER.includes(k));
+    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext() }).getState()).filter((k) => k !== "shortcuts");
     expect(drawn.sort()).toEqual(Object.keys(THROWING_UI_BY_PLACE).sort());
   });
 
