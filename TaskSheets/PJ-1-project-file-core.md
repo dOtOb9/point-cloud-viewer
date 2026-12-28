@@ -289,3 +289,57 @@ RP R1 の判定は CHANGES_REQUESTED だった。作業役の直しと再発防�
 ### 監査の記録 RP R2
 
 RP R2 の判定は APPROVED だった（指摘なし）。監査役は `d14a394` で `npm run check:all`、`cargo test -p pcv-project`、4 GiB と実データの `#[ignore]` のテストを実行し、すべて通った。
+
+### 監査の記録 PR R1
+
+PR #17 の PR と CI の監査の判定は APPROVED だった（must 0、should 3、nit 2）。CI は全ジョブが成功した。
+
+| 指摘 | 重さ | 要点 |
+|---|---|---|
+| F-1 | should | `project.json` がちょうど上限の大きさだと、CRC が調べられない |
+| F-2 | should | 外してもテストが落ちない検査が 13 か所ある |
+| F-3 | should | メインが直す |
+| N-1、N-2 | nit | メインが直す |
+
+### 実装の記録 PR R1（2026-12-29）
+
+F-1 は、`read_manifest_bytes` の読み取りの打ち切りを `MAX_MANIFEST_BYTES + 1` にした。大きさは手前で検査している。監査役の再現と同じ入力のテストは、直す前は落ち、直した後は通った。`print_peak_memory_at_the_manifest_limit` にちょうど上限の大きさの入力を足し、直す前後で 9 件の最大量がすべて同じであることを確かめた。ちょうど上限の入力は 33,555,272 バイトだった。
+
+F-2 は、src の断る検査を全部並べ、1つずつ外して `cargo test -p pcv-project` を実行した。ZIP64 の入力は、小さな ZIP の終わりを ZIP64 の形に書き換えて作る（`tests/zip_end_records.rs`）。
+
+| ファイル | 外した検査 | 落ちるテスト |
+|---|---|---|
+| zip_end.rs | 22 バイト未満、終わりの記録の署名 | `a_cut_off_file_is_refused` |
+| zip_end.rs | コメントの長さ | `a_comment_length_without_a_comment_is_refused` |
+| zip_end.rs | ZIP64 の分岐と、その3つの条件 | `a_zip64_end_of_the_file_is_accepted_whichever_field_is_saturated` |
+| zip_end.rs | 分割 ZIP の2つの番号 | `a_split_zip_is_refused` |
+| zip_end.rs | ZIP64 の終わりの記録を置く場所がない | `a_zip64_locator_with_no_room_for_its_record_is_refused` |
+| zip_end.rs | ZIP64 の位置の記録の3項目、終わりの記録の4項目 | `a_broken_zip64_locator_or_record_is_refused` |
+| zip_end.rs | 件数の上限、目次の大きさの上限 | `*_too_many_entries_*`、`a_directory_over_the_byte_limit_is_refused` |
+| zip_end.rs | 2つの件数の一致 | `fewer_entries_on_this_disk_than_in_the_archive_are_refused` |
+| zip_end.rs | 目次の位置と大きさ | `a_broken_zip64_locator_or_record_is_refused` |
+| zip_end.rs | 件数が目次を超える、目次の終わりの位置 | `a_directory_count_that_differs_from_the_directory_is_refused` |
+| read.rs | 同じ名前、暗号化、圧縮、2つの大きさ、範囲外、重なり | 検査ごとの `*_is_refused` |
+| read.rs | `project.json` がない、上限超え、終端まで読む、指す項目がない | 検査ごとの `*_is_refused` |
+| parse.rs | UTF-8、format、version、整数でない version、知らない kind、sha256 がない | 検査ごとのテスト |
+| manifest.rs | format と version（書く側） | `another_format_or_version_is_refused_before_writing` |
+| manifest.rs | ID の重複、`file` の重複、sha256 の長さと文字 | 検査ごとの `*_refused` |
+| manifest.rs | `layers/`、空、`.`、`..`、`/`、`\`、NUL、255 バイト | `a_file_outside_layers_is_refused` ほか2件 |
+| manifest.rs | `point_size`、`up`、点の有限 | `a_number_that_is_not_finite_is_refused_before_writing` |
+| manifest.rs | 単位の倍率（呼び出し、0 より大きい、有限） | `a_unit_factor_*` |
+| write.rs | 項目の数、元がない、使われない元、大きさ、取り消し、ハッシュ | 検査ごとのテスト |
+| range_reader.rs | 範囲の桁あふれ、先頭より前への移動 | `range_reader_stays_inside_its_range` |
+
+次の3つは、外してもテストが落ちず、別の場所が同じ入力を断るので消した。
+
+| 消した検査 | 代わりに断る場所 | 固定するテスト |
+|---|---|---|
+| 目次の件数が 0 | `project.json` がないことの検査。件数 0 で大きさが合わない入力は、目次の終わりの位置の検査が断る（エラーの種類は `InvalidZip` に変わる） | `a_zip_without_project_json_is_refused` |
+| 目次の署名 | zip 9.10.1 が目次を読むときに、件数の分の署名を調べる | `a_broken_central_header_signature_is_refused`（ZIP64 の形も） |
+| 文書の後ろの余り（`deserializer.end()`） | `format` と `version` を先に読む `serde_json::from_str`。レイヤーは値1つを切り出して読む | `anything_after_the_document_is_refused` |
+
+次の3つは一覧に含めない。`Option` や `Result` を扱うための分岐で、そこへ来る入力を作れないため、外して確かめていない。`data_start` が分からない項目、書き写しの途中で元がない場合、`project.json` の書き出しの失敗である。
+
+4 GiB のテストの時間は、実行ごとに 16.36、37.35、17.39、22.80、41.12 秒だった。P コアに固定せず、1回ずつ測った値である。
+
+直しの後の `cargo test -p pcv-project` は、`src` の 2 件、`broken_files` の 48 件、`manifest_memory` の 2 件、`round_trip` の 16 件、`zip_end_records` の 8 件が通った。`npm run check:all` は全項目が OK で、wasm32 のビルドと `check:docs` も通った。`#[ignore]` のテストは、4 GiB（21.08 秒、案件ファイル 4,362,096,357 バイト）と実データ（278 ノード、10,653,336 点が一致）を1回ずつ実行した。
