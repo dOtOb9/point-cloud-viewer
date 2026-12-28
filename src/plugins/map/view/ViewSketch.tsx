@@ -1,4 +1,4 @@
-import { FOREST_FROM_ABOVE, FOREST_FROM_THE_SIDE, type DotGroup } from "./terrain-points";
+import { SCENE_FROM_ABOVE, SCENE_FROM_THE_SIDE, type DotGroup } from "./scene-points";
 
 const LABEL_CLASS = "absolute left-1.5 top-0.5 text-xl font-extrabold leading-tight text-white [text-shadow:0_0_4px_#0d1420,0_0_4px_#0d1420] md:left-2.5 md:top-1 md:text-3xl";
 
@@ -19,9 +19,9 @@ function ViewSketch({ label, dots, testId }: { label: string; dots: readonly Dot
 }
 
 export function Sketch2d() {
-  return <ViewSketch label="2D" dots={FOREST_FROM_ABOVE} testId="sketch-2d" />;
+  return <ViewSketch label="2D" dots={SCENE_FROM_ABOVE} testId="sketch-2d" />;
 }
 
 export function Sketch3d() {
-  return <ViewSketch label="3D" dots={FOREST_FROM_THE_SIDE} testId="sketch-3d" />;
+  return <ViewSketch label="3D" dots={SCENE_FROM_THE_SIDE} testId="sketch-3d" />;
 }
