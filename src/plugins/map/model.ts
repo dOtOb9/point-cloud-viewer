@@ -56,7 +56,7 @@ export function isPermissionAsked(model: MapModel): boolean {
 }
 
 function showBackground(model: MapModel, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
-  return [{ ...model, permission: "allowed", visible: true }, [effects.savePermission("allowed"), effects.saveVisible(true), effects.retry]];
+  return [{ ...model, permission: "allowed", visible: true, requestError: null }, [effects.savePermission("allowed"), effects.saveVisible(true), effects.retry]];
 }
 
 function hideBackground(model: MapModel, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {

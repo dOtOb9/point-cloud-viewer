@@ -58,6 +58,9 @@ export async function followView(loading: TileLoading): Promise<void> {
       loading.wanted = withoutDuplicates(covers.flatMap((cover) => cover.tiles));
       loading.map.showTiles(loading.wanted);
       loading.onCoverage(coverageOf(epsg, covers[0]));
+    } catch (error) {
+      loading.shownView = "";
+      throw error;
     } finally {
       loading.findingTiles = false;
     }

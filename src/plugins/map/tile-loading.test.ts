@@ -153,6 +153,16 @@ describe("loading the background map", () => {
     }
   });
 
+  it("asks for the tiles of the same view again after finding them failed", async () => {
+    const { loading, map, images, onCoverage } = setUp();
+    vi.mocked(map.tilesCovering).mockRejectedValueOnce(new Error("worker failed"));
+    await expect(followView(loading)).rejects.toThrow("worker failed");
+    await followView(loading);
+    await settle();
+    expect(onCoverage).toHaveBeenCalledWith("ok");
+    expect(images.size).toBe(3);
+  });
+
   it("tells why there is no map: no coordinate system, or one it does not know", async () => {
     const unsupported = setUp({ supported: false, count: 0 });
     await followView(unsupported.loading);

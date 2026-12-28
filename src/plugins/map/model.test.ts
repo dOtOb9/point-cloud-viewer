@@ -115,6 +115,11 @@ describe("what the map says when there is no background", () => {
     expect(at({})).toBeNull();
   });
 
+  it("does not show an old failure when the map is switched on again", () => {
+    const [shownAgain] = run(covered("allowed"), HIDDEN, { type: "requestEnded", error: "offline" }, SHOWN);
+    expect(noticeOf(shownAgain)).toBeNull();
+  });
+
   it("leaves the coordinate system to the card in 3D", () => {
     expect(at({ open: false, coverage: "noCrs" })).toBeNull();
     expect(cardState({ ...withCloud("allowed"), coverage: "noCrs" })).toEqual({
