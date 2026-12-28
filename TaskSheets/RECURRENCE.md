@@ -390,5 +390,5 @@ PF-0 は 4 ラウンドかかった。指摘は 3 つの根本原因に集まる
 | R1 F-3 終わりの記録の件数を減らしても開いた。ADR には「件数が食い違うと開かない」と書いていた | should | 検査は、終わりの記録の値どうしの不等式（件数 × 46 ≤ 大きさ）だけで、実際の目次と比べていなかった。ADR の文に対応するテストを置かなかった | テスト: `a_directory_count_that_differs_from_the_directory_is_refused`（件数を 2 から 1 と 3 に変える）。目次の終わりの比較を外すと落ちた。決まり: F-2 と同じ行（ADR に書いた条件も検査ごとのテストで固定される） | 直し: `80228d2`。決まり: `2fed02d` |
 | R1 M-1 隠した計測が、開き直すと表示された | must（メイン） | ADR の例をそのまま型にした。画面の `ViewerLayer` が持つ欄（`src/state/layers.ts`）を並べて、保存する・しないを決めていなかった | テスト: `two_point_clouds_and_three_measurements_come_back_unchanged` に非表示の計測を入れた。`visible` を書き出さないように壊すと落ちた。決まり: AGENTS.md「保存の形式を決めるときは、保存する側の型の欄を全部並べ、欄ごとに保存する・しないを ADR に書く」。`ViewerLayer` との突き合わせを機械でするテストは、対応づけのコードができる段階2まで置けない | 直し: `279329f`。決まり: `2fed02d` |
 
-- 限界（F-1）: メモリのテストは 2 つの形だけを見る。別の悪い形は、`print_peak_memory_at_the_manifest_limit` を手で走らせないと分からない。wasm の量はテストしない
+- 限界（F-1）: メモリのテストは 2 つの形だけを見る。別の悪い形は `print_peak_memory_at_the_manifest_limit` を手で走らせないと分からない。wasm の量はテストしない
 - 限界（F-5）: `Io` のエラーは `std::io::Error` のままで、長さを切らない。`ShortText` を使わずに別の型（`PathBuf` など）で外の文字列を持つ種類は、テストが見逃す
