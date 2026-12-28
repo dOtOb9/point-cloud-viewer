@@ -10,6 +10,5 @@ export function fakeViewRenderer() {
     setProjectionMode: vi.fn(),
     enterMapView: vi.fn(() => FAKE_PLACE_BEFORE_MAP),
     leaveMapView: vi.fn(),
-    captureThumbnail: vi.fn((): string | null => "data:image/jpeg;base64,shot"),
   };
 }

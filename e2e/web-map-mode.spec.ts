@@ -30,11 +30,12 @@ test("左下のボタンで地図モードに入り、もう一度押すと前�
     await expect(viewStatus).toContainText("平行投影");
     await expect(viewStatus).toContainText("上");
     await expect(mapButton).toHaveAccessibleName("3D");
-    await expect(mapButton.locator("img")).toHaveAttribute("src", /^data:image\/jpeg/);
+    await expect(mapButton.getByTestId("terrain-sketch")).toBeVisible();
 
     await mapButton.click();
     await expect(viewStatus).toHaveText(statusBefore, { useInnerText: true });
     await expect(mapButton).toHaveAccessibleName("地図");
+    await expect(mapButton.getByTestId("map-sketch")).toBeVisible();
     await expect(page.getByTestId("viewer-error")).toHaveCount(0);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });

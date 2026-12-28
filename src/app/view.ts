@@ -8,7 +8,7 @@ import { createStore, type Store } from "./store";
 
 export type ViewRenderer = Pick<
   PointCloudRenderer,
-  "setViewPreset" | "fitAll" | "setProjectionMode" | "enterMapView" | "leaveMapView" | "captureThumbnail"
+  "setViewPreset" | "fitAll" | "setProjectionMode" | "enterMapView" | "leaveMapView"
 >;
 
 export interface ViewBeforeMap {
@@ -18,11 +18,7 @@ export interface ViewBeforeMap {
 
 export interface MapModeState {
   before: ViewBeforeMap | null;
-  thumbnail3d: string | null;
-  thumbnailMap: string | null;
 }
-
-const THUMBNAIL_PX = 144;
 
 export interface ViewContext {
   state: Store<ViewState>;
@@ -38,7 +34,7 @@ export function createViewContext(): ViewContext {
     state: createStore<ViewState>({ projection: DEFAULT_PROJECTION_MODE, preset: null, rendererHasLayers: false }),
     pointCloud: createStore(false),
     renderer: createStore<ViewRenderer | null>(null),
-    map: createStore<MapModeState>({ before: null, thumbnail3d: null, thumbnailMap: null }),
+    map: createStore<MapModeState>({ before: null }),
   };
 }
 
@@ -84,27 +80,24 @@ function forgetMapMode(ctx: ViewContext): void {
   const map = ctx.map.get();
   if (!map.before) return;
   changeViewState(ctx, { projection: map.before.projection });
-  ctx.map.set({ ...map, before: null });
+  ctx.map.set({ before: null });
 }
 
 export function enterMapMode(ctx: ViewContext): void {
   const renderer = ctx.renderer.get();
-  const map = ctx.map.get();
-  if (!renderer || isMapMode(map)) return;
-  const thumbnail3d = renderer.captureThumbnail(THUMBNAIL_PX);
+  if (!renderer || isMapMode(ctx.map.get())) return;
   const before = { projection: ctx.state.get().projection, place: renderer.enterMapView() };
   applyProjection(ctx, "orthographic");
-  ctx.map.set({ ...map, before, thumbnail3d });
+  ctx.map.set({ before });
 }
 
 function leaveMapModeTo(ctx: ViewContext, place: PlaceBeforeMapView | null): void {
   const renderer = ctx.renderer.get();
   const map = ctx.map.get();
   if (!renderer || !map.before) return;
-  const thumbnailMap = renderer.captureThumbnail(THUMBNAIL_PX);
   renderer.leaveMapView(place);
   applyProjection(ctx, map.before.projection);
-  ctx.map.set({ ...map, before: null, thumbnailMap });
+  ctx.map.set({ before: null });
 }
 
 export function leaveMapMode(ctx: ViewContext): void {

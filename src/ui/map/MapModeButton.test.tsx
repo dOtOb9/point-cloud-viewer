@@ -20,16 +20,14 @@ function shownButton({ hasPointCloud }: { hasPointCloud: boolean }) {
 }
 
 describe("the button that switches between the map and 3D", () => {
-  it("shows the drawn map first, then the picture of the 3D view, then the picture of the map", () => {
-    const { renderer, button, press } = shownButton({ hasPointCloud: true });
-    renderer.captureThumbnail.mockReturnValueOnce("data:3d").mockReturnValueOnce("data:map");
-    expect(button.querySelector("[data-testid=map-sketch]")).not.toBeNull();
-    expect(button.title).toBe("地図");
+  it("always shows a drawing of the view it switches to", () => {
+    const { button, press } = shownButton({ hasPointCloud: true });
+    const drawing = () => button.querySelector("svg")?.getAttribute("data-testid");
+    expect([drawing(), button.title]).toEqual(["map-sketch", "地図"]);
     press();
-    expect(button.querySelector("img")?.getAttribute("src")).toBe("data:3d");
-    expect(button.title).toBe("3D");
+    expect([drawing(), button.title]).toEqual(["terrain-sketch", "3D"]);
     press();
-    expect(button.querySelector("img")?.getAttribute("src")).toBe("data:map");
+    expect([drawing(), button.title]).toEqual(["map-sketch", "地図"]);
   });
 
   it("has no text on it, only a name for screen readers", () => {

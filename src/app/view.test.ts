@@ -9,7 +9,6 @@ import {
   focusLayerFacing,
   hasPointCloudLayer,
   isMapMode,
-  leaveMapMode,
   setViewProjection,
   showViewPreset,
   syncViewWithLayers,
@@ -173,17 +172,6 @@ describe("the map mode", () => {
     toggleMapMode(ctx);
     toggleMapMode(ctx);
     expect(ctx.state.get().projection).toBe("orthographic");
-  });
-
-  it("takes the picture of the 3D view before the camera turns, and of the map before it turns back", () => {
-    const { ctx, renderer } = attachedContext();
-    renderer.captureThumbnail.mockReturnValueOnce("3d").mockReturnValueOnce("map");
-    enterMapMode(ctx);
-    expect(renderer.captureThumbnail.mock.invocationCallOrder[0]).toBeLessThan(renderer.enterMapView.mock.invocationCallOrder[0]);
-    expect(ctx.map.get().thumbnail3d).toBe("3d");
-    leaveMapMode(ctx);
-    expect(renderer.captureThumbnail.mock.invocationCallOrder[1]).toBeLessThan(renderer.leaveMapView.mock.invocationCallOrder[0]);
-    expect(ctx.map.get().thumbnailMap).toBe("map");
   });
 
   it("entering twice keeps the first place", () => {

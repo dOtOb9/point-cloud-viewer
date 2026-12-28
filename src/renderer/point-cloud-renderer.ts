@@ -45,7 +45,6 @@ import {
   type RendererLayer,
 } from "./layer-table";
 import type { LayerInput } from "./layer-input";
-import { canvasThumbnail, centredSquare, squareAroundCloud } from "./thumbnail";
 
 export type { LayerStats, RenderStats } from "./render-stats";
 export type { LayerInput } from "./layer-input";
@@ -330,16 +329,6 @@ export class PointCloudRenderer {
     if (!goBackTo || goBackTo.focusedLayerId !== this.focusedLayerId) return;
     this.camera.target = [...goBackTo.target];
     this.camera.distance = goBackTo.distance;
-  }
-
-  captureThumbnail(sizePx: number): string | null {
-    const frame = this.lastFrame;
-    if (!frame) return null;
-    this.gpu.drawFrame(frame.viewProj, this.canvas.width, this.canvas.height, stillCached(this.lastDrawn, this.cache), frame.drawOptions);
-    const { width, height } = this.canvas;
-    const cloud = visibleCloudBounds(this.layers);
-    const part = cloud ? squareAroundCloud(frame.viewProj, cloud, width, height) : centredSquare(width, height);
-    return canvasThumbnail(this.canvas, part, sizePx);
   }
 
   setViewPreset(id: ViewPresetId): boolean {
