@@ -42,12 +42,13 @@
 1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
 2. `src-tauri/src/tools.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `conversion.rs` の `resolve_spill_dir` + `redirect_os_temp_dir`(変換と共通)。
 3. 同 `run_tool` — 同時に1つだけ(`ConversionState::begin` で変換と同じ枠を取る。変換中なら「別の変換またはツールの処理が進行中です」。逆にツールの実行中に変換が要るファイルを開いても、同じ文で断る。F17)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
-4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path_and_timings`
+4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path`(CP-1)
    1. `ExtractFilter::validate`(頂点が3つ以上・数値が有限、など)。
    2. ヘッダーだけ `las::Reader` で読み、`StreamingLayout` と出力メタデータ(`write_metadata::copc_write_metadata_from_source_header`)を作る(`merge.rs` と同じ関数)。
-   3. `pcv_core::extract::ExtractPoints::new` — 元の COPC の hierarchy から、条件と交わりうるノードだけを選ぶ(`ExtractFilter::may_intersect`。**保守的**で、迷ったら読む。最終判定は点ごとの `contains`)。
-   4. 最初の1点を、書き出しを始める前に取る。0点なら出力を作らず `ExtractError::EmptySelection`(「選んだ範囲に点がありません」)。
-   5. 以降は `write_streaming_with_cancel_and_timings`(copc-writer)にイテレータごと渡す。この先は[変換の中身](./conversion.md)の 3-A step 5 以降と同じ(spill → LOD の分割 → 圧縮 → 書き出し)。
+   3. `select_nodes` — 元の COPC の hierarchy から、条件と交わりうるノードだけを選ぶ(`ExtractFilter::may_intersect`。**保守的**で、迷ったら読む。最終判定は点ごとの `contains`)。
+   4. `cut_nodes_until_done` — 最大8スレッドで、ノードを1つずつ受け取って `NodeCutter::cut` に渡す。全部の点が条件に合うノードは圧縮されたまま写し、一部だけ合うノードは残す点を圧縮し直す。
+   5. 残るノードが1つも無ければ、出力を作らず `ExtractError::EmptySelection`(「選んだ範囲に点がありません」)。
+   6. `copc_writer::write_copc_from_nodes` — 元の八分木の形とノードの番号のまま書き出す。一時ファイルは使わない。
 5. 合成: `crates/pcv-convert/src/merge.rs` `merge_paths_and_timings`(複数ファイルの変換と同じ関数。COPC も `las::Reader` が LAZ として読める)。`summarize_headers_lenient` の CRS の扱いは[変換の中身](./conversion.md)の 3-C を見てください。
 6. `ToolOutput { output_path, point_count, warnings }` を返す。合成の `point_count` は申告点数の合計(`declared_points_total`)。
 
@@ -124,8 +125,9 @@
 ## 4. データの形・メモリとディスクの上限
 
 - 条件の形(`ExtractFilter`): 画面の多角形は `{ kind: "screenPolygon", viewProj(16要素・列優先), polygonNdc }`、板は `{ kind: "orientedBox", center, axes(単位ベクトル3本), halfExtents }`。座標はファイルの実座標(f64)。TS の型は `src/datasource/tools.ts`、Rust の型は `crates/pcv-core/src/extract.rs`(camelCase の JSON から読む)。
-- 読み側が同時に抱える点は**1ノード分**(`max_points_per_node` が上限、既定100,000)。ノード数・点の総数には比例しません。テスト: `crates/pcv-convert/src/extract.rs` の `buffer_is_bounded_by_largest_node`。
-- 実測(`TaskSheets/L2-layer-tools.md` の L2-C。**別の重い変換が同時に動いている状態**の数字で、速度として読まないこと):
+- デスクトップのカット・断面が同時に抱える量は**バイト数で制限**しています(`byte_budget.rs`。デスクトップ 256 MiB、Android 64 MiB)。点の総数には比例しません。テスト: `crates/pcv-convert/src/extract.rs` の `held_bytes_do_not_grow_with_the_point_count`。Web は1ノード分です。
+- 今の方式の実測は `TaskSheets/CP-1-cut-copies-nodes.md` にあります。
+- CP-1 より前の方式の実測(`TaskSheets/L2-layer-tools.md` の L2-C。**別の重い変換が同時に動いている状態**の数字で、速度として読まないこと):
   - `autzen-classified.copc.laz`(10,653,336点)から 1,156,505 点を抽出: 278ノード中47を読み、1.58秒、メモリ(private)のピーク 30.4 MiB。
   - 渋谷の合成(347,797,138点)から 154,661,111 点を抽出: 6462ノード中2943を読み、421.4秒、メモリ(private)のピーク 274.3 MiB(全点を持てば約6GB の見積もり)。ワーキングセットは 9,577 MiB まで上がったが、これは spill の mmap のページキャッシュと見られる(未検証)。
 - 書き出し側の上限は[変換の中身](./conversion.md)の表と同じ(copc-writer を共有)。

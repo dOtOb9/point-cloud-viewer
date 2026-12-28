@@ -115,10 +115,11 @@ M4-14 でアプリ（`src-tauri` の `start_multi_las_conversion`）からも呼
 
 ## `extract.rs`: 条件に合う点だけを新しい COPC にする
 
-[`src/extract.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/extract.rs) の `extract_path_and_timings` が、`pcv_core::extract::ExtractPoints`
-（条件と交わるノードだけを読むイテレータ）を `write_streaming_with_cancel_and_timings` に渡します。
-0点なら出力を作らず `ExtractError::EmptySelection` です。読み側は1ノードぶんしか抱えないので、
-メモリは点数に比例しません（テスト `buffer_is_bounded_by_largest_node`）。
+[`src/extract.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/extract.rs) の `extract_path` が、条件と交わるノードだけを
+最大8スレッドで読みます。全部の点が条件に合うノードは圧縮されたまま写し、一部だけ合うノードは残す点を圧縮し直します。
+八分木は作り直さず、`copc_writer::write_copc_from_nodes` が元の形のまま書き出します。
+0点なら出力を作らず `ExtractError::EmptySelection` です。同時に抱える量は `byte_budget.rs` がバイト数で制限するので、
+メモリは点数に比例しません（テスト `held_bytes_do_not_grow_with_the_point_count`）。
 
 ## `raster.rs`: COPC をラスタ化する(G1)
 
