@@ -220,13 +220,6 @@ describe("check-comments: which files are checked", () => {
   });
 });
 
-describe("check-comments: code under docs is still code", () => {
-  it("checks the video tools scripts that CM-3 has to clean", () => {
-    expect(isCheckedFile("docs/video/tools/render.mjs")).toBe(true);
-    expect(isCheckedFile("docs/video/tools/lib/captions.mjs")).toBe(true);
-  });
-});
-
 describe("check-comments: the baseline only goes down", () => {
   const comment = (line) => ({ line, preview: "// x" });
 

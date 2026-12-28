@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": ["scripts/**/*.{ts,mjs,cjs}"],
-  "ignore": ["src/wasm/**", "docs/video/**"],
+  "ignore": ["src/wasm/**"],
   "ignoreDependencies": ["playwright"]
 }

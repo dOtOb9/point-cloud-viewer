@@ -1,0 +1,9 @@
+[project]
+name = "point-cloud-viewer-docs-tools"
+version = "0.0.0"
+description = "Python environment for the yomiyasu checks on Japanese documents"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+package = false

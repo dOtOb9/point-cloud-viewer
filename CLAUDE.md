@@ -117,6 +117,8 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
   そのままだと Windows が E コアに回し、同じ処理が3〜4倍遅くなる（`TaskSheets/BENCH-measurement-cores.md`）
 - E2E/画面確認で preview サーバーを立てるときは `PCV_E2E_PORT` で空いているポートを使い、終わったら自分が立てたプロセスだけを止める（コマンドラインを確かめてから）。全 node/cmd/chrome の一括終了は禁止（理由と使い方は ADR-0016）
 - 点群データは worktree に無い（gitignore）。`C:\rust\point-cloud-viewer\data\` を絶対パスで読む
+- `yomiyasu` の検査のスクリプトは、このリポジトリの Python で動かす。スキルの手順の `python3` を `uv run --project tools/yomiyasu python` に読み替える
+  （スクリプトはスキルのフォルダの絶対パスで指定する）。Python の設定と `.venv` は `tools/yomiyasu/` にまとめ、ルートには置かない。PC 全体の Python には頼らない
 - コミットメッセージの1行目は「絵文字 + 種類 + 本文」にする（所有者の決定 2026-10-17。それより前のコミットは書き換えない）。
   例: `♻️ refactor: 中継するだけの App を消す`。種類と絵文字は次の対応に揃える。scope を付けるときは `📝 docs(book): ...`
   | 種類 | 絵文字 | | 種類 | 絵文字 |
