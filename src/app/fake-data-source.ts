@@ -31,6 +31,7 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
     cancelConversion: notExpected("cancelConversion"),
     readNode: notExpected("readNode"),
     close: notExpected("close"),
+    mapTilesCovering: notExpected("mapTilesCovering"),
     reportToBackendConsole: notExpected("reportToBackendConsole"),
   };
 }

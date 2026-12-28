@@ -1,5 +1,6 @@
 import type { CloudInfoDto, HierarchyNodeDto } from "./copc-dto";
 import type { ConversionProgressDto, ConversionStageBreakdownDto } from "./conversion-dto";
+import type { MapTileCover, MapView } from "./DataSource";
 import type { ExtractFilter } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmRequest } from "./dtm";
@@ -117,6 +118,7 @@ export type WorkerRequest =
   | RasterPreviewOpenRequest
   | RasterPreviewRenderRequest
   | RasterPreviewCloseRequest
+  | MapTilesRequest
   | ExtractStartRequest
   | ThinStartRequest
   | FilterStartRequest
@@ -227,6 +229,7 @@ export type WorkerResponse =
   | ToolFailedResponse
   | RasterDoneResponse
   | RasterPreviewOpenResponse
+  | MapTilesResponse
   | RasterPreviewImageResponse
   | RasterPreviewClosedResponse
   | OpenResponse
@@ -425,6 +428,22 @@ export function buildRasterPreviewRenderRequest(id: number, sessionId: number, o
 
 export function buildRasterPreviewCloseRequest(id: number, sessionId: number): RasterPreviewCloseRequest {
   return { type: "rasterPreviewClose", id, sessionId };
+}
+
+export interface MapTilesRequest {
+  type: "mapTiles";
+  id: number;
+  view: MapView;
+}
+
+export interface MapTilesResponse {
+  type: "map-tiles-result";
+  id: number;
+  cover: MapTileCover;
+}
+
+export function buildMapTilesRequest(id: number, view: MapView): MapTilesRequest {
+  return { type: "mapTiles", id, view };
 }
 
 export interface RasterPreviewOpenResponse {
