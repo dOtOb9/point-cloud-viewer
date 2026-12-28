@@ -134,7 +134,7 @@ export function AppShell() {
         pluginHost={pluginHost}
       />
 
-      <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} />
+      <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} sectionPanelOpen={viewer.section.sectionView.openLayerId !== null} />
 
       <StatusBar
         status={viewer.status}

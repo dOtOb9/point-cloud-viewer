@@ -30,7 +30,7 @@ function shownMap({ hasPointCloud, layerPanelOpen = false }: { hasPointCloud: bo
     const host = usePluginHost(PLUGINS, { reportError: () => {}, view });
     return (
       <>
-        <PluginCornerItems host={host} layerPanelOpen={layerPanelOpen} />
+        <PluginCornerItems host={host} layerPanelOpen={layerPanelOpen} sectionPanelOpen={false} />
         <PluginBackgrounds host={host} />
       </>
     );

@@ -32,7 +32,7 @@ function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; report
       <div data-testid="status-slot">
         <PluginStatusItems host={host} />
       </div>
-      <PluginCornerItems host={host} layerPanelOpen={false} />
+      <PluginCornerItems host={host} layerPanelOpen={false} sectionPanelOpen={false} />
       <PluginBackgrounds host={host} />
       <PluginDialogs host={host} />
     </div>
