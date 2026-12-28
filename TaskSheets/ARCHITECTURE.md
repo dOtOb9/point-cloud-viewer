@@ -15,7 +15,6 @@
 ```
 point-cloud-viewer/
 ├─ TaskSheets/            設計判断(ADR)と作業記録
-├─ docs/book/             設計書（mdBook。処理の流れ・入口つき）
 ├─ crates/
 │   ├─ pcv-core/          COPC読込・octree走査・解析アルゴリズム（抽出・断面線・DTM・ラスタ・間引きなど）
 │   │                     → Tauri を知らない。wasm にもコンパイルできる

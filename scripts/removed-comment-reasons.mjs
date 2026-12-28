@@ -10,7 +10,7 @@ const USAGE = `usage: node scripts/removed-comment-reasons.mjs <base-ref> [--hea
 (because, so that, never, must, ため, ので, 避け, 未検証, 実測, ...). Each one must be moved to a name, a test name or the
 "移した理由" table of the task sheet before the comment goes (CM-0). Code files are lexed like check-comments;
 .yml / .toml / .ps1 / .gitattributes are read by their "#" lines.
---docs: lines of the design documents (docs/book, TaskSheets/ADR-*.md, ARCHITECTURE.md, CLAUDE.md, AGENTS.md) that send
+--docs: lines of the design documents (TaskSheets/ADR-*.md, ARCHITECTURE.md, CLAUDE.md, AGENTS.md) that send
 the reader to a comment in the code. Comments are being removed (CLAUDE.md), so such a line points at nothing.`;
 
 const REASON_WORDS =
@@ -66,7 +66,7 @@ export function removedCommentsWithReasons(baseText, headText, fileName) {
   return commentsOf(baseText, fileName).filter(({ body }) => !stillThere.has(normalized(body)) && hasReasonWord(body));
 }
 
-const DOCS_THAT_MAY_POINT_AT_COMMENTS = /^(docs\/book\/.*\.md|TaskSheets\/ADR-.*\.md|TaskSheets\/ARCHITECTURE\.md|CLAUDE\.md|AGENTS\.md)$/;
+const DOCS_THAT_MAY_POINT_AT_COMMENTS = /^(TaskSheets\/ADR-.*\.md|TaskSheets\/ARCHITECTURE\.md|CLAUDE\.md|AGENTS\.md)$/;
 
 const MENTIONS_A_COMMENT = /コメント|comment/i;
 const NAMES_CODE = /\.(ts|tsx|js|mjs|cjs|rs|wgsl|ya?ml|toml|ps1)\b|冒頭|先頭|コード中|コードコメント|モジュール/;

@@ -71,17 +71,6 @@ jobs:
         env:
           GITHUB_PAGES_BUILD: "true"
 
-      - name: mdBookの導入
-        uses: peaceiris/actions-mdbook@v2
-        with:
-          mdbook-version: "latest"
-      - name: 本をビルドする
-        run: mdbook build docs/book
-      - name: 本をアプリの成果物の book/ 以下に配置する
-        run: |
-          mkdir -p dist/book
-          cp -r docs/book/book/. dist/book/
-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

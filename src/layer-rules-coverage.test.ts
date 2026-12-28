@@ -71,7 +71,7 @@ async function restrictedImportRegexes(filePath: string): Promise<string[]> {
   return patterns.map((p) => p.regex);
 }
 
-const DOCS = import.meta.glob(["../CLAUDE.md", "../TaskSheets/ARCHITECTURE.md", "../docs/book/src/conventions.md"], {
+const DOCS = import.meta.glob(["../CLAUDE.md", "../TaskSheets/ARCHITECTURE.md"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -97,18 +97,9 @@ function numberedItem(text: string, heading: string, convention: number): string
   return out.join("\n");
 }
 
-function bookSection(text: string, convention: number): string {
-  const lines = text.split("\n");
-  const start = lines.findIndex((line) => line.startsWith(`## 規約${convention}:`));
-  if (start < 0) return "";
-  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  return lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
-}
-
 const CONVENTION_TEXTS: Array<[string, (convention: number) => string]> = [
   ["CLAUDE.md", (n) => numberedItem(readLf("CLAUDE.md"), "## 規約", n)],
   ["TaskSheets/ARCHITECTURE.md", (n) => numberedItem(readLf("TaskSheets/ARCHITECTURE.md"), "## 守る規約", n)],
-  ["docs/book/src/conventions.md", (n) => bookSection(readLf("docs/book/src/conventions.md"), n)],
 ];
 
 describe("every import rule of the numbered conventions is in the table below", () => {
