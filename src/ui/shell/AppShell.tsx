@@ -27,7 +27,6 @@ import { ConversionDialog } from "../dialogs/ConversionDialog";
 import { ErrorDialog } from "../dialogs/ErrorDialog";
 import { glassSurfaceClass } from "../common/glass";
 import { LayerPanel } from "../layers/LayerPanel";
-import { MapModeButton } from "../map/MapModeButton";
 import { Toolbar } from "../toolbar/Toolbar";
 import { SettingsModal } from "../settings/SettingsModal";
 import { StatusBar } from "../status/StatusBar";
@@ -35,6 +34,7 @@ import { UnsupportedDeviceScreen } from "./UnsupportedDeviceScreen";
 import { UpdateNotice } from "../status/UpdateNotice";
 import { builtinPlugins } from "../../plugins/builtin";
 import { usePluginHost } from "../plugins/usePluginHost";
+import { PluginCornerItems } from "../plugins/PluginCornerItems";
 import { PluginDialogs } from "../plugins/PluginDialogs";
 import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
 import { hasConvertingPreview } from "../../app/preview-layer";
@@ -132,7 +132,7 @@ export function AppShell() {
         glassEnabled={glassEnabled}
       />
 
-      <MapModeButton view={viewer.viewContext} layerPanelOpen={layerOpen} />
+      <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} />
 
       <StatusBar
         status={viewer.status}

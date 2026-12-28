@@ -159,7 +159,7 @@ point-cloud-viewer/
 | 断面線・断面図 | 実装済み（G2）: `crates/pcv-core/src/section_line*`・`profile*`、`src/app/section-*.ts`、`src/ui/section/`。CSV・DXF の書き出しまで |
 | ラスタ・DTM・間引き・フィルタ | 実装済み（G1）: 点群をラスタ（GeoTIFF）にする、布シミュレーション（CSF）の DTM と LandXML、LOD の間引き・外れ値のフィルタ。`crates/pcv-core`（`raster/`・`dtm/`・`csf.rs`・`thin.rs`・`outlier.rs`）と、`pcv-convert`・`pcv-wasm`・`src-tauri/src/conversion.rs` |
 | 視点（TP-1） | 実装済み: 平行投影・定位置の視点（`src/renderer/projection.ts`・`view-presets.ts`）。画面・キー・状態は組み込みプラグイン `pcv.view`（`src/plugins/view/`、PL-1）、レンダラへ渡す手順とビューアごとの文脈は `src/app/view.ts`。[TP-trendpoint-parity.md](./TP-trendpoint-parity.md) |
-| 地図モード（MP-1） | 段階 1 を実装済み: 真上からの平行投影と、左下の切り替えボタン（`src/app/view.ts` の `toggleMapMode`、`src/ui/map/MapModeButton.tsx`）。背景地図は未実装 |
+| 地図モード（MP-1） | 段階 1 を実装済み: 真上からの平行投影と、左下の切り替えボタン（`src/app/view.ts` の `enterMapMode`、組み込みプラグイン `pcv.map`（`src/plugins/map/`））。背景地図は未実装 |
 
 ## TEA とプラグインの土台（PL-0 で入った物）
 

@@ -177,10 +177,11 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - **ステータスバーのプラグインの場所**: プラグインの項目を、fps の後（視点の文があった場所）に描く。中身が何も描かないとき（点群が無いとき）は包む `span` を `empty:hidden` で消し、空の項目の間隔が残らないようにした
 - 口の一覧: `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`
 
-## 改訂（MP-1、2026-12-28）: 地図モードはコアに書く
+## 改訂（MP-1、2026-12-28）: 地図モードをプラグイン `pcv.map` にする
 
-地図モード（[MP-1](./MP-1-map-mode.md)）は、組み込みの機能をプラグインの API で書く決まりの例外として、コアに書いた。
+地図モード（[MP-1](./MP-1-map-mode.md)）を `src/plugins/map/` に置いた。はじめはコアに書いたが、所有者の決定（2026-12-28「出来ればPluginとして分離したい」）で移した。そのために口を2つ足した。
 
-- いまの `src/plugin-api/index.ts` には、画面の隅にボタンを置く口も、背景を描く口もない。使う機能が1つしかない段階で口を決めると、あとで形を変えることになる
-- 切り替えの手順は `src/app/view.ts` に、ボタンは `src/ui/map/MapModeButton.tsx` に置いた。プラグインから視点や投影を変えたとき（`view.showPreset`・`view.setProjection`）は、ホストが呼ぶ `src/app/view.ts` の関数の中で地図モードを終える
-- 同じ場所にボタンを置きたい機能や、背景を描きたい機能がもう1つ出たら、口を足してプラグインに移すかを決め直す
+- **`corners`**: 画面の左下か右下に部品を置く。置き場所の余白と、スマホでレイヤー欄を開いているあいだ隠すことは、殻の `src/ui/plugins/PluginCornerItems.tsx` が受け持つ
+- **`map`**: 地図モードに入る・出る・購読する。カメラを真上に向ける処理と、別の視点を選んだら地図を終える処理は、コアの `src/app/view.ts` に残した。`view.showPreset` からも地図を終える必要があり、プラグインの中だけでは決められないためである
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`shortcuts`・`errors`・`layers`・`view`・`map`・`program`

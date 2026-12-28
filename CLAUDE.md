@@ -92,7 +92,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `view-presets` | `src/plugins/view/view/ViewDialogBody.tsx` | 視点のダイアログの、視点のボタンの並び。表示を待つ |
 | `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
 | `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
-| `map-mode-button` | `src/ui/map/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
+| `map-mode-button` | `src/plugins/map/view/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |
 | `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`dtm-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |

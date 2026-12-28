@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
 import { createViewContext } from "../../app/view";
 import { createPluginHost, type PluginHostCore, type PluginHostState } from "../../core/plugin-host";
+import { PluginCornerItems } from "./PluginCornerItems";
 import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
 import { PluginStatusItems } from "./PluginStatusItems";
@@ -30,6 +31,7 @@ function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; report
       <div data-testid="status-slot">
         <PluginStatusItems host={host} />
       </div>
+      <PluginCornerItems host={host} layerPanelOpen={false} />
       <PluginDialogs host={host} />
     </div>
   );
@@ -285,6 +287,7 @@ function throwingRender(): never {
 const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, (host: PluginHost) => void> = {
   ribbon: (host) => void host.ribbon.add({ group: "view", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
   status: (host) => host.status.add({ render: throwingRender }),
+  corners: (host) => host.corners.add({ place: "bottomLeft", render: throwingRender }),
   dialogs: (host) => void host.dialogs.open({ title: "壊れたダイアログ", render: throwingRender }),
 };
 

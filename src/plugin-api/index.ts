@@ -28,6 +28,13 @@ export interface StatusItem {
   render(): ViewNode;
 }
 
+export type CornerPlace = "bottomLeft" | "bottomRight";
+
+export interface CornerItem {
+  place: CornerPlace;
+  render(): ViewNode;
+}
+
 export type DialogWidth = "normal" | "narrow";
 
 export interface DialogSpec {
@@ -82,14 +89,23 @@ export interface ViewApi {
   setProjection(mode: ProjectionMode): void;
 }
 
+export interface MapApi {
+  isOpen(): boolean;
+  subscribe(listener: () => void): () => void;
+  open(): void;
+  close(): void;
+}
+
 export interface PluginHost {
   ribbon: { add(item: RibbonItem): RibbonHandle };
   dialogs: { open(dialog: DialogSpec): DialogHandle };
   status: { add(item: StatusItem): void };
+  corners: { add(item: CornerItem): void };
   shortcuts: { add(shortcut: Shortcut): ShortcutHandle };
   errors: { report(source: string, error: unknown): void };
   layers: LayersApi;
   view: ViewApi;
+  map: MapApi;
   program<Model, Msg>(init: Model, update: Update<Model, Msg>, effectFailed: EffectFailed<Msg>): Program<Model, Msg>;
 }
 

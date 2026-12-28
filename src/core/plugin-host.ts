@@ -1,10 +1,12 @@
 import { createStore } from "../app/store";
 import { createProgram } from "../app/tea";
 import { isFormControl, isTypingTarget } from "../app/typing-target";
-import { fitAllView, setViewProjection, showViewPreset, type ViewContext } from "../app/view";
+import { enterMapMode, fitAllView, isMapMode, leaveMapMode, setViewProjection, showViewPreset, type ViewContext } from "../app/view";
 import {
   PLUGIN_API_VERSION,
+  type CornerItem,
   type DialogSpec,
+  type MapApi,
   type PcvPlugin,
   type PluginHost,
   type RibbonGroup,
@@ -27,6 +29,7 @@ export interface Registered<T> {
 export interface PluginHostState {
   readonly ribbon: readonly Registered<RibbonItem>[];
   readonly status: readonly Registered<StatusItem>[];
+  readonly corners: readonly Registered<CornerItem>[];
   readonly dialogs: readonly Registered<DialogSpec>[];
   readonly shortcuts: readonly Registered<Shortcut>[];
 }
@@ -61,7 +64,7 @@ export interface PluginHostCore {
 
 export const APP_SHORTCUT_KEYS: readonly string[] = ["Delete", "Enter", "Escape", "Tab"];
 
-const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], dialogs: [], shortcuts: [] };
+const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], dialogs: [], shortcuts: [] };
 
 const REFUSED_HANDLE: ShortcutHandle = { setEnabled: () => {} };
 
@@ -130,10 +133,12 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       const next = {
         ribbon: withoutPlugin(s.ribbon, pluginId),
         status: withoutPlugin(s.status, pluginId),
+        corners: withoutPlugin(s.corners, pluginId),
         dialogs: withoutPlugin(s.dialogs, pluginId),
         shortcuts: withoutPlugin(s.shortcuts, pluginId),
       };
-      const unchanged = next.ribbon === s.ribbon && next.status === s.status && next.dialogs === s.dialogs && next.shortcuts === s.shortcuts;
+      const unchanged =
+        next.ribbon === s.ribbon && next.status === s.status && next.corners === s.corners && next.dialogs === s.dialogs && next.shortcuts === s.shortcuts;
       return unchanged ? s : next;
     });
   }
@@ -199,6 +204,15 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
     };
   }
 
+  function mapFor(pluginId: string): MapApi {
+    return {
+      isOpen: () => isMapMode(deps.view.map.get()),
+      subscribe: (listener) => subscribeReported(pluginId, deps.view.map.subscribe, listener),
+      open: () => enterMapMode(deps.view),
+      close: () => leaveMapMode(deps.view),
+    };
+  }
+
   function hostFor(pluginId: string): PluginHost {
     return {
       ribbon: { add: (item) => enabledHandle("ribbon", register("ribbon", pluginId, item)) },
@@ -209,10 +223,12 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
         },
       },
       status: { add: (item) => void register("status", pluginId, item) },
+      corners: { add: (item) => void register("corners", pluginId, item) },
       shortcuts: { add: (shortcut) => addShortcut(pluginId, shortcut) },
       errors: { report },
       layers: layersFor(pluginId),
       view: viewFor(pluginId),
+      map: mapFor(pluginId),
       program: (init, update, effectFailed) =>
         createProgram(init, update, {
           effectFailed(error) {

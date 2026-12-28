@@ -13,6 +13,10 @@ interface SubscribingPart {
 }
 
 const SUBSCRIBING_PARTS: Record<string, SubscribingPart> = {
+  map: {
+    subscribe: (host, listener) => host.map.subscribe(listener),
+    change: (view) => view.map.set({ ...view.map.get() }),
+  },
   layers: {
     subscribe: (host, listener) => void host.layers.subscribe(listener),
     change: (view) => view.pointCloud.set(!view.pointCloud.get()),

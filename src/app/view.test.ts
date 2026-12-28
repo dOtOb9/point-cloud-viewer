@@ -9,11 +9,11 @@ import {
   focusLayerFacing,
   hasPointCloudLayer,
   isMapMode,
+  leaveMapMode,
   setViewProjection,
   showViewPreset,
   syncViewWithLayers,
   syncViewWithStats,
-  toggleMapMode,
 } from "./view";
 import { fakeCloudLayer, layersWithFakeRenderer } from "./fake-layers";
 import type { ViewerLayer } from "../state/layers";
@@ -156,10 +156,10 @@ describe("syncViewWithStats (the current viewpoint comes from the renderer stats
 describe("the map mode", () => {
   it("shows the map in parallel projection and goes back to the place and the projection from before", () => {
     const { ctx, renderer } = attachedContext();
-    toggleMapMode(ctx);
+    enterMapMode(ctx);
     expect(isMapMode(ctx.map.get())).toBe(true);
     expect(renderer.setProjectionMode).toHaveBeenLastCalledWith("orthographic");
-    toggleMapMode(ctx);
+    leaveMapMode(ctx);
     expect(isMapMode(ctx.map.get())).toBe(false);
     expect(renderer.leaveMapView).toHaveBeenLastCalledWith(FAKE_PLACE_BEFORE_MAP);
     expect(renderer.setProjectionMode).toHaveBeenLastCalledWith("perspective");
@@ -169,8 +169,8 @@ describe("the map mode", () => {
   it("goes back to the parallel projection when that was used before", () => {
     const { ctx } = attachedContext();
     setViewProjection(ctx, "orthographic");
-    toggleMapMode(ctx);
-    toggleMapMode(ctx);
+    enterMapMode(ctx);
+    leaveMapMode(ctx);
     expect(ctx.state.get().projection).toBe("orthographic");
   });
 
@@ -227,7 +227,7 @@ describe("the map mode", () => {
 
   it("does nothing before the renderer exists", () => {
     const ctx = createViewContext();
-    toggleMapMode(ctx);
+    enterMapMode(ctx);
     expect(isMapMode(ctx.map.get())).toBe(false);
   });
 });

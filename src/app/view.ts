@@ -108,11 +108,6 @@ export function leaveMapModeForAnotherView(ctx: ViewContext): void {
   leaveMapModeTo(ctx, null);
 }
 
-export function toggleMapMode(ctx: ViewContext): void {
-  if (isMapMode(ctx.map.get())) leaveMapMode(ctx);
-  else enterMapMode(ctx);
-}
-
 export function setViewProjection(ctx: ViewContext, mode: ProjectionMode): void {
   leaveMapMode(ctx);
   applyProjection(ctx, mode);
