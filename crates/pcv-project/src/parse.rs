@@ -63,7 +63,6 @@ struct Tag {
 
 pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<(ProjectManifest, UnknownFields)> {
     let json = std::str::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
-    check_is_object(json)?;
     check_format_and_version(json)?;
 
     let mut unknown = UnknownFields::default();
@@ -89,14 +88,6 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<(ProjectManifest, UnknownFi
     Ok((manifest, unknown))
 }
 
-fn check_is_object(json: &str) -> Result<()> {
-    if json.trim_start().starts_with('{') {
-        Ok(())
-    } else {
-        Err(invalid("オブジェクトでない値がある".to_string()))
-    }
-}
-
 fn check_format_and_version(json: &str) -> Result<()> {
     let header: Header = serde_json::from_str(json).map_err(|e| invalid(e.to_string()))?;
     let format = header
@@ -116,7 +107,6 @@ fn check_format_and_version(json: &str) -> Result<()> {
 }
 
 fn read_layer(json: &str, location: &str, unknown: &mut UnknownFields) -> Result<Layer> {
-    check_is_object(json)?;
     let tag: Tag = serde_json::from_str(json).map_err(|e| invalid(e.to_string()))?;
     let consumed = Some(LAYER_KIND_KEY);
     match tag.kind.as_str() {
