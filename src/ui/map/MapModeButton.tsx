@@ -5,7 +5,7 @@ import { MapSketch } from "./MapSketch";
 import { TerrainSketch } from "./TerrainSketch";
 
 const NARROW_PLACE = "bottom-[7.25rem] z-[4] h-14 w-14";
-const WIDE_PLACE = "bottom-[4.5rem] z-10 h-[4.5rem] w-[4.5rem]";
+const WIDE_PLACE = "bottom-[4.5rem] z-10 h-[5.5rem] w-36";
 
 export function MapModeButton({ view, layerPanelOpen }: { view: ViewContext; layerPanelOpen: boolean }) {
   const narrow = useNarrowViewport();

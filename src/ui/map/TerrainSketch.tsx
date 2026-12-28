@@ -1,19 +1,19 @@
 export function TerrainSketch() {
   return (
-    <svg viewBox="0 0 72 72" className="h-full w-full" aria-hidden="true" data-testid="terrain-sketch">
-      <rect width="72" height="72" fill="#1e2a3a" />
-      <path d="M6 40L36 56V66L6 50Z" fill="#6b4f35" />
-      <path d="M66 40L36 56V66L66 50Z" fill="#8a6844" />
-      <path d="M6 40C14 34 18 14 28 14C38 14 40 30 48 32C56 33 60 36 66 40L36 56Z" fill="#7fb069" />
-      <path d="M28 14C38 14 40 30 48 32C56 33 60 36 66 40L36 56C38 42 34 24 28 14Z" fill="#5c8f4c" />
-      <g fill="none" stroke="#d5e8c4" strokeWidth="1.2" strokeLinecap="round">
-        <path d="M20 22C24 27 32 28 37 23" />
-        <path d="M15 31C22 38 36 39 44 31" />
+    <svg viewBox="0 0 112 72" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden="true" data-testid="terrain-sketch">
+      <rect width="112" height="72" fill="#1e2a3a" />
+      <path d="M22 42L56 57V67L22 52Z" fill="#6b4f35" />
+      <path d="M90 42L56 57V67L90 52Z" fill="#8a6844" />
+      <path d="M22 42C31 35 35 11 46 11C57 11 59 30 68 33C77 35 83 38 90 42L56 57Z" fill="#7fb069" />
+      <path d="M46 11C57 11 59 30 68 33C77 35 83 38 90 42L56 57C58 43 53 22 46 11Z" fill="#5c8f4c" />
+      <g fill="none" stroke="#d5e8c4" strokeWidth="1.3" strokeLinecap="round">
+        <path d="M37 20C42 25 51 26 56 21" />
+        <path d="M32 30C40 38 56 39 64 31" />
       </g>
       <g fill="#2f6b3a">
-        <path d="M50 24L55 37H45Z" />
-        <path d="M58 29L62 40H54Z" />
-        <path d="M22 34L26 45H18Z" />
+        <path d="M70 23L76 38H64Z" />
+        <path d="M80 29L85 42H75Z" />
+        <path d="M39 34L44 47H34Z" />
       </g>
     </svg>
   );
