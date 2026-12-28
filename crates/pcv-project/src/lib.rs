@@ -6,7 +6,7 @@ mod read;
 mod write;
 mod zip_end;
 
-pub use error::{ProjectError, Result};
+pub use error::{ProjectError, Result, ShortText};
 pub use manifest::{
     CreatedFrom, Display, Layer, LayerCrs, Measurement, MeasurementDisplay, MeasurementKind,
     MeasurementLayer, PointCloudLayer, ProjectManifest, FORMAT_NAME, FORMAT_VERSION,

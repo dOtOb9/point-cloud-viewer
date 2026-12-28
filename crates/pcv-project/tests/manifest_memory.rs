@@ -151,12 +151,30 @@ fn print_peak_memory_at_the_manifest_limit() {
             repeated_to_max_size(&format!(r#"{HEAD}"layers":["#), |_| "0".to_string(), "]}"),
         ),
     ];
-    for (name, json) in cases {
+    let huge = "\u{7f}".repeat(MAX_MANIFEST_BYTES as usize - 1024);
+    let huge_values = [
+        (
+            "a huge string where visible belongs",
+            format!(
+                r#"{HEAD}"layers":[{{"id":"m","kind":"measurement","name":"n","display":{{"visible":"{huge}"}}}}]}}"#
+            ),
+        ),
+        (
+            "a huge file",
+            format!(
+                r#"{HEAD}"layers":[{{"id":"a","kind":"pointCloud","name":"n","file":"{huge}","pointCount":1,"display":{{"visible":true,"colorMode":"rgb","pointShape":"round","pointSize":4}}}}]}}"#
+            ),
+        ),
+    ];
+    for (name, json) in cases.into_iter().chain(huge_values) {
         let (peak, refused) = peak_bytes_of_reading(&json);
+        let outcome = match refused {
+            Some(message) => format!("refused with {} bytes of text", message.len()),
+            None => "read".to_string(),
+        };
         println!(
-            "{name}: {} bytes of project.json, peak {peak} bytes, {}",
-            json.len(),
-            refused.unwrap_or_else(|| "read".to_string())
+            "{name}: {} bytes of project.json, peak {peak} bytes, {outcome}",
+            json.len()
         );
     }
 }

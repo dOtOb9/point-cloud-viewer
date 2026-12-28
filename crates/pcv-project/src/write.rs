@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::error::{ProjectError, Result};
+use crate::error::{ProjectError, Result, ShortText};
 use crate::manifest::{
     check_manifest, manifest_to_json, Layer, PointCloudLayer, ProjectManifest, MAX_MANIFEST_BYTES,
 };
@@ -43,7 +43,7 @@ pub fn write_project<W: Write + Seek>(
         let position = sources
             .iter()
             .position(|source| source.layer_id == cloud.id)
-            .ok_or_else(|| ProjectError::MissingSource(cloud.id.clone()))?;
+            .ok_or_else(|| ProjectError::MissingSource(ShortText::new(&cloud.id)))?;
         let source = sources.swap_remove(position);
         zip.start_file(cloud.file.as_str(), stored_options().large_file(true))?;
         let actual = copy_and_hash(
@@ -75,7 +75,7 @@ fn check_sources(manifest: &ProjectManifest, sources: &[PointCloudSource<'_>]) -
     }
     for cloud in manifest.point_clouds() {
         if !sources.iter().any(|source| source.layer_id == cloud.id) {
-            return Err(ProjectError::MissingSource(cloud.id.clone()));
+            return Err(ProjectError::MissingSource(ShortText::new(&cloud.id)));
         }
     }
     let mut unmatched: Vec<&str> = manifest.point_clouds().map(|c| c.id.as_str()).collect();
@@ -83,7 +83,7 @@ fn check_sources(manifest: &ProjectManifest, sources: &[PointCloudSource<'_>]) -
         let position = unmatched
             .iter()
             .position(|id| *id == source.layer_id)
-            .ok_or_else(|| ProjectError::UnusedSource(source.layer_id.clone()))?;
+            .ok_or_else(|| ProjectError::UnusedSource(ShortText::new(&source.layer_id)))?;
         unmatched.swap_remove(position);
     }
     Ok(())
@@ -138,9 +138,9 @@ fn copy_and_hash(
 fn record_hash(cloud: &mut PointCloudLayer, actual: String) -> Result<()> {
     match &cloud.sha256 {
         Some(expected) if *expected != actual => Err(ProjectError::HashMismatch {
-            layer_id: cloud.id.clone(),
-            expected: expected.clone(),
-            actual,
+            layer_id: ShortText::new(&cloud.id),
+            expected: ShortText::new(expected),
+            actual: ShortText::new(actual),
         }),
         _ => {
             cloud.sha256 = Some(actual);

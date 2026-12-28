@@ -437,6 +437,119 @@ fn more_point_clouds_than_the_entry_limit_are_refused_before_writing() {
     );
 }
 
+fn assert_short(error: &ProjectError) {
+    let length = error.to_string().len();
+    assert!(length <= 1024, "the error text is {length} bytes");
+}
+
+fn measurement_json(id: &str, visible: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","kind":"measurement","name":"n","display":{{"visible":{visible}}},
+        "measurement":{{"kind":"distance","up":[0,0,1],"points":[]}}}}"#
+    )
+}
+
+const ALMOST_THE_MANIFEST_LIMIT: usize = MAX_MANIFEST_BYTES as usize - 1024;
+
+#[test]
+fn a_huge_wrong_value_gives_a_short_error_that_still_says_what_was_expected() {
+    let value = format!(r#""{}""#, "\u{7f}".repeat(ALMOST_THE_MANIFEST_LIMIT));
+    let error = open_with_layers(&[measurement_json("m", &value)], FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidManifest(_)));
+    assert_short(&error);
+    assert!(error.to_string().contains("expected a boolean"), "{error}");
+}
+
+#[test]
+fn a_huge_file_gives_a_short_error() {
+    let file = "a".repeat(ALMOST_THE_MANIFEST_LIMIT);
+    let layer = cloud_json("a", &file, &hash_field(&"0".repeat(64)));
+    let error = open_with_layers(&[layer], FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidLayerPath(_)));
+    assert_short(&error);
+}
+
+#[test]
+fn a_huge_layer_id_gives_short_errors() {
+    let id = "長".repeat(100_000);
+    let twice = [measurement_json(&id, "true"), measurement_json(&id, "true")];
+    assert_short(&open_with_layers(&twice, FIRST).unwrap_err());
+
+    let layers = manifest(vec![cloud_layer(&id)]);
+    let mut without_hash = layers.clone();
+    let mut with_wrong_hash = layers;
+    for (project, sha256) in [
+        (&mut without_hash, None),
+        (&mut with_wrong_hash, Some("0".repeat(64))),
+    ] {
+        let Some(Layer::PointCloud(cloud)) = project.layers.first_mut() else {
+            panic!("a point cloud layer");
+        };
+        cloud.file = FIRST.to_string();
+        cloud.sha256 = sha256;
+    }
+    let save = |project: &pcv_project::ProjectManifest, source_ids: &[&str]| {
+        let mut readers: Vec<&[u8]> = vec![b"points"; source_ids.len()];
+        let sources = source_ids
+            .iter()
+            .zip(&mut readers)
+            .map(|(layer_id, reader)| PointCloudSource {
+                layer_id: layer_id.to_string(),
+                reader,
+            })
+            .collect();
+        write_project(Cursor::new(Vec::new()), project, sources, &mut |_| {
+            ControlFlow::Continue(())
+        })
+        .expect_err("the save should be refused")
+    };
+    let missing = save(&without_hash, &[]);
+    assert!(matches!(missing, ProjectError::MissingSource(_)));
+    assert_short(&missing);
+    let unused = save(&without_hash, &[&id, &id]);
+    assert!(matches!(unused, ProjectError::UnusedSource(_)));
+    assert_short(&unused);
+    let mismatch = save(&with_wrong_hash, &[&id]);
+    assert!(matches!(mismatch, ProjectError::HashMismatch { .. }));
+    assert_short(&mismatch);
+}
+
+#[test]
+fn huge_entry_names_give_short_errors() {
+    let first = "名".repeat(20_000);
+    let second = "前".repeat(20_000);
+    let entries: [(&str, &[u8]); 3] = [
+        (&first, &[1; 500]),
+        (&second, &[2; 500]),
+        ("project.json", EMPTY_PROJECT.as_bytes()),
+    ];
+    let project = zip_of(&entries);
+
+    let mut overlapping = project.clone();
+    set_size(&mut overlapping, &first, 100_000);
+    set_size(&mut overlapping, &second, 500);
+    let error = error_of(&overlapping);
+    assert!(
+        matches!(
+            error,
+            ProjectError::OverlappingEntries { .. } | ProjectError::EntryOutOfRange(_)
+        ),
+        "{error}"
+    );
+    assert_short(&error);
+
+    let mut compressed = project;
+    let header = central_header(&compressed, &first);
+    patch(
+        &mut compressed,
+        header + COMPRESSION_METHOD,
+        &8u16.to_le_bytes(),
+    );
+    let error = error_of(&compressed);
+    assert!(matches!(error, ProjectError::CompressedEntry(_)));
+    assert_short(&error);
+}
+
 #[test]
 fn no_single_damaged_byte_causes_a_panic() {
     let project = two_clouds();

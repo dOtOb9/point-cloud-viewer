@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{ProjectError, Result};
+use crate::error::{ProjectError, Result, ShortText};
 
 pub const FORMAT_NAME: &str = "pcv-project";
 pub const FORMAT_VERSION: u32 = 1;
@@ -173,7 +173,7 @@ fn check_layer_file(file: &str) -> Result<()> {
     if is_direct_child && file.len() <= MAX_LAYER_FILE_BYTES {
         Ok(())
     } else {
-        Err(ProjectError::InvalidLayerPath(file.to_string()))
+        Err(ProjectError::InvalidLayerPath(ShortText::new(file)))
     }
 }
 
@@ -210,5 +210,5 @@ pub(crate) fn manifest_to_json(manifest: &ProjectManifest) -> Result<Vec<u8>> {
 }
 
 pub(crate) fn invalid(message: String) -> ProjectError {
-    ProjectError::InvalidManifest(message)
+    ProjectError::InvalidManifest(ShortText::new(message))
 }

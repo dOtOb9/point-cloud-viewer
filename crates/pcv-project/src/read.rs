@@ -4,7 +4,7 @@ use std::io::{Read, Seek};
 use zip::read::{ArchiveOffset, Config};
 use zip::{CompressionMethod, ZipArchive};
 
-use crate::error::{ProjectError, Result};
+use crate::error::{ProjectError, Result, ShortText};
 use crate::manifest::{ProjectManifest, MAX_MANIFEST_BYTES};
 use crate::parse::{parse_manifest, UnknownFields};
 use crate::zip_end::check_end_records;
@@ -59,7 +59,7 @@ pub fn read_project<R: Read + Seek>(mut reader: R) -> Result<ProjectContents> {
         .map(|cloud| {
             let entry = by_name
                 .get(cloud.file.as_bytes())
-                .ok_or_else(|| ProjectError::MissingEntry(cloud.file.clone()))?;
+                .ok_or_else(|| ProjectError::MissingEntry(ShortText::new(&cloud.file)))?;
             Ok(PointCloudRange {
                 layer_id: cloud.id.clone(),
                 offset: entry.data_start,
@@ -81,7 +81,7 @@ fn read_entries<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Vec<Entry
     for index in 0..archive.len() {
         let file = archive.by_index_raw(index)?;
         let name = file.name_raw().to_vec();
-        let shown_name = String::from_utf8_lossy(&name).into_owned();
+        let shown_name = ShortText::new(String::from_utf8_lossy(&name));
         if file.encrypted() {
             return Err(ProjectError::EncryptedEntry(shown_name));
         }
@@ -90,12 +90,14 @@ fn read_entries<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Vec<Entry
         }
         let length = file.compressed_size();
         if file.size() != length {
-            return Err(ProjectError::InvalidZip(format!(
+            return Err(ProjectError::InvalidZip(ShortText::new(format!(
                 "無圧縮なのに2つの大きさが違う: {shown_name}"
-            )));
+            ))));
         }
         let data_start = file.data_start().ok_or_else(|| {
-            ProjectError::InvalidZip(format!("項目の位置が分からない: {shown_name}"))
+            ProjectError::InvalidZip(ShortText::new(format!(
+                "項目の位置が分からない: {shown_name}"
+            )))
         })?;
         let fits = data_start
             .checked_add(length)
@@ -121,8 +123,8 @@ fn reject_overlaps(entries: &[Entry]) -> Result<()> {
         let (first, second) = (pair[0], pair[1]);
         if first.data_start + first.length > second.header_start {
             return Err(ProjectError::OverlappingEntries {
-                first: String::from_utf8_lossy(&first.name).into_owned(),
-                second: String::from_utf8_lossy(&second.name).into_owned(),
+                first: ShortText::new(String::from_utf8_lossy(&first.name)),
+                second: ShortText::new(String::from_utf8_lossy(&second.name)),
             });
         }
     }
@@ -143,6 +145,10 @@ fn read_manifest_bytes<R: Read + Seek>(
     let mut bytes = Vec::with_capacity(entry.length as usize);
     file.take(MAX_MANIFEST_BYTES)
         .read_to_end(&mut bytes)
-        .map_err(|e| ProjectError::InvalidZip(format!("project.json の中身が壊れている: {e}")))?;
+        .map_err(|e| {
+            ProjectError::InvalidZip(ShortText::new(format!(
+                "project.json の中身が壊れている: {e}"
+            )))
+        })?;
     Ok(bytes)
 }

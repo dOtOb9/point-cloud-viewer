@@ -1,6 +1,6 @@
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::error::{ProjectError, Result};
+use crate::error::{ProjectError, Result, ShortText};
 
 pub const MAX_ENTRIES: u64 = 10_000;
 pub const MAX_CENTRAL_DIRECTORY_BYTES: u64 = 4 * 1024 * 1024;
@@ -153,5 +153,5 @@ fn u64_at<const N: usize>(bytes: &[u8; N], at: usize) -> u64 {
 }
 
 fn broken(message: &str) -> ProjectError {
-    ProjectError::InvalidZip(message.to_string())
+    ProjectError::InvalidZip(ShortText::new(message))
 }
