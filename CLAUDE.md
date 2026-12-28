@@ -75,6 +75,7 @@
 `playwright.config.ts`・`e2e/web-conversion.spec.ts`（[ADR-0016](./TaskSheets/ADR-0016-e2e-web-conversion.md)）が、
 Web版の変換の流れを実ブラウザで確かめるのに次の`data-testid`を使っている。
 `e2e/web-view-button.spec.ts`（CM-F14）は、点群を開いた後に視点のボタンが押せ、視点を選ぶとステータスが変わることを確かめるのに使っている。
+`e2e/web-map-mode.spec.ts`（MP-1）は、地図モードに入って元の視点に戻れることを確かめる。
 `e2e/web-tools.spec.ts`（RF-10）は、間引き・フィルタ・合成・カット・断面・DTM・ラスタ化が Web 版で最後まで動くことを確かめる。
 `e2e/web-worker-recovery.spec.ts`（RF-9）は、Worker のスクリプトの読み込みに1回失敗しても点群が開けることを確かめる（ファイル名が `copc.worker` で始まることを使っている）。
 これらのテストは、変換の後に出るダイアログを `data-testid` でなく役割と文言（`role="dialog"` の見出し「変換が完了しました」と「閉じる」のボタン）で探して閉じるので、その文言を変えるときも E2E を一緒に直す。
@@ -91,6 +92,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `view-presets` | `src/plugins/view/view/ViewDialogBody.tsx` | 視点のダイアログの、視点のボタンの並び。表示を待つ |
 | `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
 | `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
+| `map-mode-button` | `src/ui/map/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |
 | `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`dtm-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |
