@@ -87,7 +87,7 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
   }
 
   return (
-    <div className="pointer-events-none absolute bottom-14 left-3 top-28 z-10">
+    <div className="pointer-events-none absolute bottom-[9.75rem] left-3 top-28 z-10">
       {mounted && <div className="absolute left-0 top-0 flex max-h-full">{panelBody}</div>}
 
       <button

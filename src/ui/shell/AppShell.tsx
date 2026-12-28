@@ -27,6 +27,7 @@ import { ConversionDialog } from "../dialogs/ConversionDialog";
 import { ErrorDialog } from "../dialogs/ErrorDialog";
 import { glassSurfaceClass } from "../common/glass";
 import { LayerPanel } from "../layers/LayerPanel";
+import { MapModeButton } from "../map/MapModeButton";
 import { Toolbar } from "../toolbar/Toolbar";
 import { SettingsModal } from "../settings/SettingsModal";
 import { StatusBar } from "../status/StatusBar";
@@ -130,6 +131,8 @@ export function AppShell() {
         onToggleOpen={() => setLayerOpen((v) => !v)}
         glassEnabled={glassEnabled}
       />
+
+      <MapModeButton view={viewer.viewContext} layerPanelOpen={layerOpen} />
 
       <StatusBar
         status={viewer.status}
