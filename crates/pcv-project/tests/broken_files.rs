@@ -390,7 +390,10 @@ fn a_measurement_without_its_visibility_is_refused() {
 
 #[test]
 fn an_unknown_layer_kind_is_refused() {
-    let layer = r#"{"id":"s","kind":"section","name":"n"}"#.to_string();
+    let measurement = measurement_json("s", "true");
+    assert!(open_with_layers(std::slice::from_ref(&measurement), FIRST).is_ok());
+    let layer = measurement.replacen(r#""kind":"measurement""#, r#""kind":"section""#, 1);
+    assert_ne!(layer, measurement);
     let error = open_with_layers(&[layer], FIRST).unwrap_err();
     assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
 }
