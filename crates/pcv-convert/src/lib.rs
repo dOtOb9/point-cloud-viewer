@@ -3,6 +3,7 @@ pub mod octree;
 pub mod point;
 pub mod writer;
 
+mod byte_budget;
 pub mod cache;
 pub mod copc_detect;
 pub mod crs_override;

@@ -112,20 +112,15 @@ pub async fn extract_copc(
         })
         .unwrap_or_else(|| "extract".to_string());
     let output = tool_output_path(&app, temp_dir.as_deref(), &format!("{stem}-extract"))?;
-    let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
-    redirect_os_temp_dir(&spill_dir);
     let on_progress = tool_progress(&app);
     run_tool(&state, move |cancel| {
-        let mut timings = ConversionStageTimings::default();
-        let summary = pcv_convert::extract::extract_path_and_timings(
+        let summary = pcv_convert::extract::extract_path(
             Path::new(&path),
-            filter,
+            &filter,
             &output,
-            &spill_dir,
-            &CopcWriterParams::default(),
+            pcv_convert::extract::ExtractLimits::default(),
             &cancel,
             on_progress,
-            &mut timings,
         )
         .map_err(|e| {
             if e.is_cancelled() {

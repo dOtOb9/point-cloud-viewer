@@ -1,15 +1,27 @@
+use std::fs::File;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::Mutex;
 
-use copc_core::{CancelCheck, StreamingLayout};
-use copc_reader::CopcReader;
-use copc_writer::{write_streaming_with_cancel_and_timings, CopcWriterParams};
-use pcv_core::extract::{ExtractFilter, ExtractPoints, ExtractStats};
+use copc_core::{CancelCheck, StreamingLayout, VoxelKey};
+use copc_reader::{CopcFile, CopcReader, NodeChunk};
+use copc_writer::{
+    write_copc_from_nodes, CopcWriteMetadata, FinishedNode, LasTransform, NativeScratchFs,
+    NodeEncoder, OctreeShape,
+};
+use laz::las::selective::DecompressionSelection;
+use pcv_core::extract::ExtractFilter;
+use pcv_core::voxel_bounds;
 
-use crate::stage_timings::ConversionStageTimings;
+use crate::byte_budget::{ByteBudget, HeldBytes};
 use crate::streaming::ReadProgress;
 use crate::write_metadata::copc_write_metadata_from_source_header;
+
+const MAX_WORKERS: usize = 8;
+const FINISHED_NODES_WAITING_PER_WORKER: usize = 2;
+const COPIES_OF_A_NODE_HELD_AT_ONCE: u64 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExtractError {
@@ -46,100 +58,340 @@ impl ExtractError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExtractSummary {
-    pub point_count: u64,
-    pub stats: ExtractStats,
+pub struct ExtractLimits {
+    pub workers: usize,
+    pub memory_budget_bytes: u64,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn extract_path_and_timings<F>(
+impl Default for ExtractLimits {
+    fn default() -> Self {
+        let memory_budget_mib: u64 = if cfg!(target_os = "android") { 64 } else { 256 };
+        Self {
+            workers: std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+                .min(MAX_WORKERS),
+            memory_budget_bytes: memory_budget_mib * 1024 * 1024,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExtractSummary {
+    pub point_count: u64,
+    pub nodes_total: usize,
+    pub nodes_read: usize,
+    pub nodes_copied: usize,
+    pub nodes_recompressed: usize,
+    pub points_scanned: u64,
+    pub peak_held_bytes: u64,
+}
+
+struct SelectedNodes {
+    keys: Vec<VoxelKey>,
+    nodes_total: usize,
+    candidate_points: u64,
+}
+
+struct NodeCutter<'a> {
+    file: CopcFile,
+    filter: &'a ExtractFilter,
+    encoder: NodeEncoder,
+    transform: LasTransform,
+    chunks_can_be_copied: bool,
+}
+
+struct NodeSource {
+    reader: CopcReader<BufReader<File>>,
+    remaining: std::vec::IntoIter<VoxelKey>,
+}
+
+enum CutNode {
+    Copied(FinishedNode),
+    Recompressed(FinishedNode),
+    Empty,
+}
+
+struct CutResult<'a> {
+    points_scanned: u64,
+    node: CutNode,
+    held: HeldBytes<'a>,
+}
+
+pub fn extract_path<F>(
     source: &Path,
-    filter: ExtractFilter,
+    filter: &ExtractFilter,
     output: &Path,
-    spill_dir: &Path,
-    params: &CopcWriterParams,
+    limits: ExtractLimits,
     cancel: &(dyn CancelCheck + Sync),
     mut on_progress: F,
-    timings: &mut ConversionStageTimings,
 ) -> Result<ExtractSummary, ExtractError>
 where
-    F: FnMut(ReadProgress) + Send,
+    F: FnMut(ReadProgress),
 {
     filter.validate().map_err(ExtractError::Filter)?;
-
-    let header_reader =
-        las::Reader::from_path(source).map_err(|source_err| ExtractError::OpenHeader {
-            path: source.to_path_buf(),
-            source: source_err,
-        })?;
-    let layout = StreamingLayout::from_las_header(header_reader.header());
-    let metadata = copc_write_metadata_from_source_header(header_reader.header());
-    drop(header_reader);
-
-    let copc_reader = CopcReader::from_path(source).map_err(|e| ExtractError::Open {
+    let (layout, metadata) = read_output_description(source)?;
+    let reader = CopcReader::from_path(source).map_err(|e| ExtractError::Open {
         path: source.to_path_buf(),
         source: e,
     })?;
-    let mut points = ExtractPoints::new(copc_reader, filter).map_err(ExtractError::Read)?;
+    let octree = OctreeShape::from(reader.copc_info());
+    let cutter = NodeCutter::new(reader.file().clone(), filter, &layout, &metadata)
+        .map_err(ExtractError::Read)?;
+    let selected = select_nodes(reader.file(), filter);
+    let total_points = selected.candidate_points;
+    let node_source = Mutex::new(NodeSource {
+        reader,
+        remaining: selected.keys.into_iter(),
+    });
 
-    let last_stats = Arc::new(Mutex::new(points.stats()));
-    let last_stats_in_callback = Arc::clone(&last_stats);
-    points.set_node_callback(Box::new(move |stats: &ExtractStats| {
-        if let Ok(mut guard) = last_stats_in_callback.lock() {
-            *guard = *stats;
-        }
-        cancel.check()?;
-        on_progress(ReadProgress {
-            points_read: stats.points_scanned,
-            total_points: stats.candidate_points,
-        });
-        Ok(())
-    }));
-
-    let first = match points.next() {
-        None => return Err(ExtractError::EmptySelection),
-        Some(Err(e)) => return Err(ExtractError::Read(e)),
-        Some(Ok(record)) => record,
+    let budget = ByteBudget::new(limits.memory_budget_bytes);
+    let stopped = AtomicBool::new(false);
+    let workers = limits.workers.max(1);
+    let (sender, receiver) = sync_channel(workers * FINISHED_NODES_WAITING_PER_WORKER);
+    let mut summary = ExtractSummary {
+        nodes_total: selected.nodes_total,
+        ..ExtractSummary::default()
     };
-    let written = Arc::new(AtomicU64::new(0));
-    let written_in_iter = Arc::clone(&written);
-    let all_points = std::iter::once(Ok(first))
-        .chain(points)
-        .inspect(move |item| {
-            if item.is_ok() {
-                written_in_iter.fetch_add(1, Ordering::Relaxed);
-            }
-        });
 
-    let mut ingest = copc_writer::IngestStageTimings::default();
-    let mut post = copc_writer::PostProcessStageTimings::default();
-    write_streaming_with_cancel_and_timings(
-        output,
-        layout,
-        all_points,
-        params,
-        &metadata,
-        spill_dir,
-        cancel,
-        Some(&mut ingest),
-        Some(&mut post),
-    )
-    .map_err(ExtractError::Write)?;
-    *timings = ConversionStageTimings::from_parts(ingest, post);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let sender = sender.clone();
+            let (cutter, node_source, budget, stopped) = (&cutter, &node_source, &budget, &stopped);
+            scope.spawn(move || {
+                cut_nodes_until_done(cutter, node_source, budget, cancel, stopped, &sender)
+            });
+        }
+        drop(sender);
 
-    let mut stats = last_stats.lock().map(|guard| *guard).map_err(|_| {
-        ExtractError::Read(copc_core::Error::InvalidInput("統計の取得に失敗".into()))
+        let mut finished = receiver
+            .into_iter()
+            .filter_map(|result| match result {
+                Err(e) => Some(Err(e)),
+                Ok(cut) => {
+                    let node = count_cut_node(cut, &mut summary);
+                    on_progress(ReadProgress {
+                        points_read: summary.points_scanned,
+                        total_points,
+                    });
+                    node.map(Ok)
+                }
+            })
+            .peekable();
+
+        match finished.next_if(|first| first.is_err()) {
+            Some(Err(e)) => return Err(ExtractError::Read(e)),
+            _ if finished.peek().is_none() => return Err(ExtractError::EmptySelection),
+            _ => {}
+        }
+        let output_dir = output.parent().unwrap_or(Path::new("."));
+        write_copc_from_nodes(
+            &NativeScratchFs::new(output_dir),
+            output,
+            &layout,
+            &metadata,
+            octree,
+            finished,
+        )
+        .map_err(ExtractError::Write)
     })?;
-    let point_count = written.load(Ordering::Relaxed);
-    stats.points_matched = point_count;
-    Ok(ExtractSummary { point_count, stats })
+
+    summary.peak_held_bytes = budget.peak();
+    Ok(summary)
+}
+
+fn read_output_description(
+    source: &Path,
+) -> Result<(StreamingLayout, CopcWriteMetadata), ExtractError> {
+    let reader = las::Reader::from_path(source).map_err(|e| ExtractError::OpenHeader {
+        path: source.to_path_buf(),
+        source: e,
+    })?;
+    Ok((
+        StreamingLayout::from_las_header(reader.header()),
+        copc_write_metadata_from_source_header(reader.header()),
+    ))
+}
+
+fn select_nodes(file: &CopcFile, filter: &ExtractFilter) -> SelectedNodes {
+    let mut selected = SelectedNodes {
+        keys: Vec::new(),
+        nodes_total: 0,
+        candidate_points: 0,
+    };
+    for entry in file.hierarchy_entries() {
+        if !entry.has_point_data() {
+            continue;
+        }
+        selected.nodes_total += 1;
+        let (min, max) = voxel_bounds(entry.key, file.copc_info());
+        if filter.may_intersect(min, max) {
+            selected.candidate_points += u64::try_from(entry.point_count).unwrap_or(0);
+            selected.keys.push(entry.key);
+        }
+    }
+    selected
+}
+
+fn count_cut_node(cut: CutResult<'_>, summary: &mut ExtractSummary) -> Option<FinishedNode> {
+    drop(cut.held);
+    summary.nodes_read += 1;
+    summary.points_scanned += cut.points_scanned;
+    let node = match cut.node {
+        CutNode::Copied(node) => {
+            summary.nodes_copied += 1;
+            node
+        }
+        CutNode::Recompressed(node) => {
+            summary.nodes_recompressed += 1;
+            node
+        }
+        CutNode::Empty => return None,
+    };
+    summary.point_count += node.point_count() as u64;
+    Some(node)
+}
+
+fn cut_nodes_until_done<'a>(
+    cutter: &NodeCutter<'_>,
+    node_source: &Mutex<NodeSource>,
+    budget: &'a ByteBudget,
+    cancel: &(dyn CancelCheck + Sync),
+    stopped: &AtomicBool,
+    results: &SyncSender<copc_core::Result<CutResult<'a>>>,
+) {
+    while !stopped.load(Ordering::Relaxed) {
+        let result = cancel
+            .check()
+            .and_then(|()| cut_next_node(cutter, node_source, budget));
+        let Some(result) = result.transpose() else {
+            return;
+        };
+        let failed = result.is_err();
+        if results.send(result).is_err() || failed {
+            stopped.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn cut_next_node<'a>(
+    cutter: &NodeCutter<'_>,
+    node_source: &Mutex<NodeSource>,
+    budget: &'a ByteBudget,
+) -> copc_core::Result<Option<CutResult<'a>>> {
+    let (chunk, held) = {
+        let mut source = node_source.lock().map_err(|_| {
+            copc_core::Error::InvalidData("another extraction thread panicked".into())
+        })?;
+        let Some(key) = source.remaining.next() else {
+            return Ok(None);
+        };
+        let held = budget.hold(cutter.bytes_needed_for(key));
+        (source.reader.read_node_chunk(key)?, held)
+    };
+    Ok(Some(CutResult {
+        points_scanned: chunk.point_count as u64,
+        node: cutter.cut(chunk)?,
+        held,
+    }))
+}
+
+impl<'a> NodeCutter<'a> {
+    fn new(
+        file: CopcFile,
+        filter: &'a ExtractFilter,
+        layout: &StreamingLayout,
+        metadata: &CopcWriteMetadata,
+    ) -> copc_core::Result<Self> {
+        let transform = metadata.transform().ok_or_else(|| {
+            copc_core::Error::InvalidData("the source has no LAS scale and offset".into())
+        })?;
+        let encoder = NodeEncoder::new(layout, transform)?;
+        let source_record_length = usize::from(file.header().point_data_record_length);
+        if source_record_length != encoder.record_length() {
+            return Err(copc_core::Error::Unsupported(format!(
+                "point record is {source_record_length} bytes, expected {}",
+                encoder.record_length()
+            )));
+        }
+        let chunks_can_be_copied = encoder.accepts_chunks_compressed_with(file.laszip_vlr());
+        Ok(Self {
+            file,
+            filter,
+            encoder,
+            transform,
+            chunks_can_be_copied,
+        })
+    }
+
+    fn bytes_needed_for(&self, key: VoxelKey) -> u64 {
+        let Some(entry) = self.file.hierarchy().get(&key) else {
+            return 0;
+        };
+        let compressed = u64::try_from(entry.byte_size).unwrap_or(0);
+        let records = u64::try_from(entry.point_count)
+            .unwrap_or(0)
+            .saturating_mul(self.encoder.record_length() as u64);
+        compressed
+            .saturating_add(records)
+            .saturating_mul(COPIES_OF_A_NODE_HELD_AT_ONCE)
+    }
+
+    fn cut(&self, chunk: NodeChunk) -> copc_core::Result<CutNode> {
+        let header_fields = DecompressionSelection::base()
+            .decompress_z()
+            .decompress_gps_time();
+        let positions = self.file.decompress_chunk(&chunk, header_fields)?;
+        let kept = positions
+            .chunks_exact(self.encoder.record_length())
+            .filter(|record| self.keeps(record))
+            .count();
+        if kept == 0 {
+            return Ok(CutNode::Empty);
+        }
+        if kept == chunk.point_count && self.chunks_can_be_copied {
+            return self
+                .encoder
+                .copy_chunk(chunk.key, &positions, chunk.bytes)
+                .map(CutNode::Copied);
+        }
+        drop(positions);
+
+        let mut records = self
+            .file
+            .decompress_chunk(&chunk, DecompressionSelection::all())?;
+        self.keep_only_matching_records(&mut records);
+        self.encoder
+            .compress(chunk.key, &records)
+            .map(CutNode::Recompressed)
+    }
+
+    fn keeps(&self, record: &[u8]) -> bool {
+        let (x, y, z) = self.transform.position(record);
+        self.filter.contains([x, y, z])
+    }
+
+    fn keep_only_matching_records(&self, records: &mut Vec<u8>) {
+        let length = self.encoder.record_length();
+        let mut kept_bytes = 0;
+        for start in (0..records.len()).step_by(length) {
+            if self.keeps(&records[start..start + length]) {
+                records.copy_within(start..start + length, kept_bytes);
+                kept_bytes += length;
+            }
+        }
+        records.truncate(kept_bytes);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use std::sync::Arc;
+
     use copc_core::NeverCancel;
+    use copc_writer::CopcWriterParams;
     use pcv_core::extract::OrientedBox;
     use pcv_core::CopcFile;
 
@@ -172,6 +424,8 @@ mod tests {
                         y: 2000.0 + f64::from(iy),
                         z: 30.0 + f64::from(iz),
                         intensity: (n & 0xFFFF) as u16,
+                        return_number: 1,
+                        number_of_returns: 1,
                         classification: las::point::Classification::new((n % 5) as u8)
                             .expect("classification"),
                         gps_time: Some(f64::from(n)),
@@ -228,17 +482,13 @@ mod tests {
         filter: ExtractFilter,
         output: &Path,
     ) -> Result<ExtractSummary, ExtractError> {
-        let spill = tempfile::tempdir().expect("spill");
-        let mut timings = ConversionStageTimings::default();
-        extract_path_and_timings(
+        extract_path(
             source,
-            filter,
+            &filter,
             output,
-            spill.path(),
-            &CopcWriterParams::new(500),
+            ExtractLimits::default(),
             &NeverCancel,
             |_| {},
-            &mut timings,
         )
     }
 
@@ -300,7 +550,7 @@ mod tests {
         let output = dir.path().join("out.copc.laz");
         let summary = run(&source, filter, &output).expect("extract");
         assert_eq!(summary.point_count, 5 * 5 * 20);
-        assert!(summary.stats.nodes_read < summary.stats.nodes_total);
+        assert!(summary.nodes_read < summary.nodes_total);
     }
 
     #[test]
@@ -311,10 +561,9 @@ mod tests {
         let output = dir.path().join("out.copc.laz");
         let summary = run(&source, filter, &output).expect("extract");
         assert_eq!(summary.point_count, 27);
-        let s = summary.stats;
+        let s = summary;
         assert!(s.nodes_total > 4, "expects several nodes: {s:?}");
         assert!(s.nodes_read < s.nodes_total, "read every node: {s:?}");
-        assert_eq!(s.nodes_read, s.nodes_selected);
         assert!(s.points_scanned < 8000);
     }
 
@@ -340,49 +589,161 @@ mod tests {
         assert!(matches!(err, ExtractError::EmptySelection));
     }
 
+    fn everything() -> ExtractFilter {
+        box_filter([0.0, 0.0, 0.0], [10_000.0, 10_000.0, 10_000.0])
+    }
+
+    fn records_by_node(path: &Path) -> std::collections::BTreeMap<VoxelKey, Vec<Vec<u8>>> {
+        let mut reader = CopcReader::from_path(path).expect("open");
+        let file = reader.file().clone();
+        let length = usize::from(file.header().point_data_record_length);
+        file.hierarchy_entries()
+            .filter(|entry| entry.has_point_data())
+            .map(|entry| {
+                let chunk = reader.read_node_chunk(entry.key).expect("chunk");
+                let records = file
+                    .decompress_chunk(&chunk, DecompressionSelection::all())
+                    .expect("decompress");
+                let records = records.chunks_exact(length).map(<[u8]>::to_vec).collect();
+                (entry.key, records)
+            })
+            .collect()
+    }
+
     #[test]
-    fn buffer_is_bounded_by_largest_node() {
+    fn output_holds_exactly_the_matching_records_in_their_source_nodes() {
         let dir = tempfile::tempdir().expect("tempdir");
         let source = make_copc(dir.path(), 20, 500);
-        let filter = box_filter([0.0, 0.0, 0.0], [10_000.0, 10_000.0, 10_000.0]);
         let output = dir.path().join("out.copc.laz");
-        let summary = run(&source, filter, &output).expect("extract");
-        assert_eq!(summary.point_count, 8000);
+        let filter = box_filter([1000.0, 2000.0, 30.0], [1012.0, 2012.0, 45.0]);
+        let summary = run(&source, filter.clone(), &output).expect("extract");
+        assert!(summary.nodes_copied > 0, "{summary:?}");
+        assert!(summary.nodes_recompressed > 0, "{summary:?}");
 
-        let reader = CopcReader::from_path(&source).expect("open source");
-        let largest_node = reader
-            .file()
-            .hierarchy_entries()
-            .filter(|e| e.has_point_data())
-            .map(|e| e.point_count)
-            .max()
-            .expect("nodes") as usize;
-        let s = summary.stats;
-        assert!(s.nodes_read > 8, "enough nodes: {s:?}");
-        assert_eq!(s.max_buffered_points, largest_node);
-        assert!(s.max_buffered_points <= 500, "{s:?}");
-        assert!(s.max_buffered_points * 10 < 8000);
+        let header = *CopcReader::from_path(&source).expect("open").header();
+        let transform = LasTransform {
+            scale: (
+                header.x_scale_factor,
+                header.y_scale_factor,
+                header.z_scale_factor,
+            ),
+            offset: (header.x_offset, header.y_offset, header.z_offset),
+        };
+        let mut expected = records_by_node(&source);
+        for records in expected.values_mut() {
+            records.retain(|record| {
+                let (x, y, z) = transform.position(record);
+                filter.contains([x, y, z])
+            });
+        }
+        expected.retain(|_, records| !records.is_empty());
+        assert_eq!(records_by_node(&output), expected);
+    }
+
+    #[test]
+    fn header_counts_returns_of_the_kept_points() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = make_copc(dir.path(), 20, 500);
+        let output = dir.path().join("out.copc.laz");
+        let filter = box_filter([1000.0, 2000.0, 30.0], [1012.0, 2012.0, 45.0]);
+        let summary = run(&source, filter, &output).expect("extract");
+        let reader = las::Reader::from_path(&output).expect("las header");
+        let header = reader.header();
+        assert_eq!(header.number_of_points(), summary.point_count);
+        assert_eq!(
+            header.number_of_points_by_return(1),
+            Some(summary.point_count)
+        );
+    }
+
+    #[test]
+    fn ancestors_without_points_are_kept_as_empty_hierarchy_entries() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = make_copc(dir.path(), 20, 50);
+        let output = dir.path().join("out.copc.laz");
+        let corner = box_filter([1018.5, 2018.5, 48.5], [1019.5, 2019.5, 49.5]);
+        assert_eq!(
+            run(&source, corner, &output).expect("extract").point_count,
+            1
+        );
+        let reader = CopcReader::from_path(&output).expect("open");
+        for entry in reader.file().hierarchy_entries() {
+            if entry.key.level == 0 {
+                continue;
+            }
+            let parent = VoxelKey {
+                level: entry.key.level - 1,
+                x: entry.key.x >> 1,
+                y: entry.key.y >> 1,
+                z: entry.key.z >> 1,
+            };
+            assert!(reader.file().hierarchy().contains_key(&parent));
+        }
+        CopcFile::open(&output).expect("pcv-core open");
+    }
+
+    #[test]
+    fn held_bytes_do_not_grow_with_the_point_count() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let limits = ExtractLimits {
+            workers: 4,
+            memory_budget_bytes: 100_000,
+        };
+        for side in [10, 30] {
+            let case = dir.path().join(side.to_string());
+            std::fs::create_dir_all(&case).expect("mkdir");
+            let source = make_copc(&case, side, 200);
+            let summary = extract_path(
+                &source,
+                &everything(),
+                &case.join("out.copc.laz"),
+                limits,
+                &NeverCancel,
+                |_| {},
+            )
+            .expect("extract");
+            assert_eq!(summary.point_count, u64::from(side).pow(3));
+            assert!(
+                summary.peak_held_bytes <= limits.memory_budget_bytes,
+                "{summary:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_budget_smaller_than_one_node_still_finishes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = make_copc(dir.path(), 10, 200);
+        let limits = ExtractLimits {
+            workers: 4,
+            memory_budget_bytes: 1,
+        };
+        let summary = extract_path(
+            &source,
+            &everything(),
+            &dir.path().join("out.copc.laz"),
+            limits,
+            &NeverCancel,
+            |_| {},
+        )
+        .expect("extract");
+        assert_eq!(summary.point_count, 1000);
     }
 
     #[test]
     fn reports_progress_per_node() {
         let dir = tempfile::tempdir().expect("tempdir");
         let source = make_copc(dir.path(), 10, 200);
-        let filter = box_filter([0.0, 0.0, 0.0], [10_000.0, 10_000.0, 10_000.0]);
         let output = dir.path().join("out.copc.laz");
-        let spill = tempfile::tempdir().expect("spill");
         let calls = Arc::new(Mutex::new(Vec::<ReadProgress>::new()));
         let calls_in = Arc::clone(&calls);
-        let mut timings = ConversionStageTimings::default();
-        extract_path_and_timings(
+        extract_path(
             &source,
-            filter,
+            &everything(),
             &output,
-            spill.path(),
-            &CopcWriterParams::new(200),
+            ExtractLimits::default(),
             &NeverCancel,
             move |p| calls_in.lock().expect("lock").push(p),
-            &mut timings,
         )
         .expect("extract");
         let calls = calls.lock().expect("lock");
@@ -402,19 +763,14 @@ mod tests {
         }
         let dir = tempfile::tempdir().expect("tempdir");
         let source = make_copc(dir.path(), 10, 200);
-        let filter = box_filter([0.0, 0.0, 0.0], [10_000.0, 10_000.0, 10_000.0]);
         let output = dir.path().join("out.copc.laz");
-        let spill = tempfile::tempdir().expect("spill");
-        let mut timings = ConversionStageTimings::default();
-        let err = extract_path_and_timings(
+        let err = extract_path(
             &source,
-            filter,
+            &everything(),
             &output,
-            spill.path(),
-            &CopcWriterParams::new(200),
+            ExtractLimits::default(),
             &CancelNow,
             |_| {},
-            &mut timings,
         )
         .expect_err("cancelled");
         assert!(err.is_cancelled(), "{err}");
@@ -443,7 +799,7 @@ mod tests {
         let b = make_copc(&b_dir, 5, 100);
         let output = dir.path().join("merged.copc.laz");
         let spill = tempfile::tempdir().expect("spill");
-        let mut timings = ConversionStageTimings::default();
+        let mut timings = crate::stage_timings::ConversionStageTimings::default();
         let summary = crate::merge::merge_paths_and_timings(
             vec![a, b],
             &output,
