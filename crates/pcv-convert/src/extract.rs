@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::BufReader;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
@@ -154,6 +155,7 @@ where
         ..ExtractSummary::default()
     };
 
+    let mut reading_failed = false;
     std::thread::scope(|scope| {
         for _ in 0..workers {
             let sender = sender.clone();
@@ -167,7 +169,10 @@ where
         let mut finished = receiver
             .into_iter()
             .filter_map(|result| match result {
-                Err(e) => Some(Err(e)),
+                Err(e) => {
+                    reading_failed = true;
+                    Some(Err(e))
+                }
                 Ok(cut) => {
                     let node = count_cut_node(cut, &mut summary);
                     on_progress(ReadProgress {
@@ -185,15 +190,21 @@ where
             _ => {}
         }
         let output_dir = output.parent().unwrap_or(Path::new("."));
-        write_copc_from_nodes(
+        let written = write_copc_from_nodes(
             &NativeScratchFs::new(output_dir),
             output,
             &layout,
             &metadata,
             octree,
             finished,
-        )
-        .map_err(ExtractError::Write)
+        );
+        written.map_err(|e| {
+            if reading_failed {
+                ExtractError::Read(e)
+            } else {
+                ExtractError::Write(e)
+            }
+        })
     })?;
 
     summary.peak_held_bytes = budget.peak();
@@ -263,7 +274,7 @@ fn cut_nodes_until_done<'a>(
     while !stopped.load(Ordering::Relaxed) {
         let result = cancel
             .check()
-            .and_then(|()| cut_next_node(cutter, node_source, budget));
+            .and_then(|()| cut_next_node_catching_panic(cutter, node_source, budget));
         let Some(result) = result.transpose() else {
             return;
         };
@@ -272,6 +283,26 @@ fn cut_nodes_until_done<'a>(
             stopped.store(true, Ordering::Relaxed);
         }
     }
+}
+
+fn cut_next_node_catching_panic<'a>(
+    cutter: &NodeCutter<'_>,
+    node_source: &Mutex<NodeSource>,
+    budget: &'a ByteBudget,
+) -> copc_core::Result<Option<CutResult<'a>>> {
+    catch_unwind(AssertUnwindSafe(|| {
+        cut_next_node(cutter, node_source, budget)
+    }))
+    .unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        Err(copc_core::Error::InvalidData(format!(
+            "内部エラー(panic): {message}"
+        )))
+    })
 }
 
 fn cut_next_node<'a>(
@@ -638,6 +669,59 @@ mod tests {
         }
         expected.retain(|_, records| !records.is_empty());
         assert_eq!(records_by_node(&output), expected);
+    }
+
+    #[test]
+    fn nodes_in_another_compression_format_are_recompressed_with_the_same_points() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = make_copc(dir.path(), 10, 200);
+        let (layout, metadata) = read_output_description(&source).expect("header");
+        let mut reader = CopcReader::from_path(&source).expect("open");
+        let filter = everything();
+        let mut cutter =
+            NodeCutter::new(reader.file().clone(), &filter, &layout, &metadata).expect("cutter");
+        cutter.chunks_can_be_copied = false;
+        let chunk = reader.read_node_chunk(VoxelKey::root()).expect("chunk");
+        let point_count = chunk.point_count;
+        let CutNode::Recompressed(node) = cutter.cut(chunk).expect("cut") else {
+            panic!("the node was not recompressed");
+        };
+        assert_eq!(node.point_count(), point_count);
+    }
+
+    #[test]
+    fn a_node_that_cannot_be_read_is_reported_as_a_read_error_and_leaves_no_output() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = make_copc(dir.path(), 20, 500);
+        let last_node = *CopcReader::from_path(&source)
+            .expect("open")
+            .file()
+            .hierarchy_entries()
+            .filter(|entry| entry.has_point_data())
+            .last()
+            .expect("nodes");
+        let mut bytes = std::fs::read(&source).expect("read");
+        let start = usize::try_from(last_node.offset).expect("offset");
+        let length = usize::try_from(last_node.byte_size).expect("size");
+        bytes[start + 30..start + length].fill(0xFF);
+        std::fs::write(&source, bytes).expect("write");
+
+        let output = dir.path().join("out.copc.laz");
+        let limits = ExtractLimits {
+            workers: 1,
+            ..ExtractLimits::default()
+        };
+        let err = extract_path(
+            &source,
+            &everything(),
+            &output,
+            limits,
+            &NeverCancel,
+            |_| {},
+        )
+        .expect_err("broken node");
+        assert!(matches!(err, ExtractError::Read(_)), "{err}");
+        assert!(!output.exists());
     }
 
     #[test]
