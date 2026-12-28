@@ -132,7 +132,6 @@ fn read_object<'a, T: Deserialize<'a>>(
         }
     })
     .map_err(|e| invalid(e.to_string()))?;
-    deserializer.end().map_err(|e| invalid(e.to_string()))?;
     Ok(value)
 }
 

@@ -111,6 +111,7 @@ fn a_file_outside_layers_is_refused() {
         "layers\\a.copc.laz",
         "layers/..\\a.copc.laz",
         "layers/",
+        "layers/.",
         "project.json",
     ] {
         let error = error_of_manifest(&manifest_json_with_file(file));
@@ -119,6 +120,118 @@ fn a_file_outside_layers_is_refused() {
             "{file}: {error}"
         );
     }
+}
+
+#[test]
+fn a_name_that_only_the_writer_could_pass_is_refused_before_writing() {
+    for file in ["a.copc.laz", "layers/.", "layers/a\0"] {
+        let mut layer = cloud_layer("a");
+        if let Layer::PointCloud(cloud) = &mut layer {
+            cloud.file = file.to_string();
+        }
+        let error = refused_before_writing(vec![layer]);
+        assert!(
+            matches!(error, ProjectError::InvalidLayerPath(_)),
+            "{file:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_number_that_is_not_finite_is_refused_before_writing() {
+    for wrong in [f64::NAN, f64::INFINITY] {
+        let mut cloud = cloud_layer("a");
+        if let Layer::PointCloud(cloud) = &mut cloud {
+            cloud.display.point_size = wrong;
+        }
+        let mut up = measurement_layer("m", MeasurementKind::Distance, Vec::new());
+        let point = measurement_layer("m", MeasurementKind::Distance, vec![[0.0, wrong, 0.0]]);
+        if let Layer::Measurement(layer) = &mut up {
+            layer.measurement.up[2] = wrong;
+        }
+        for (case, layer) in [("point size", cloud), ("up", up), ("point", point)] {
+            let error = refused_before_writing(vec![layer]);
+            assert!(
+                matches!(error, ProjectError::InvalidManifest(_)),
+                "{case} {wrong}: {error}"
+            );
+            assert!(error.to_string().contains("有限"), "{case}: {error}");
+        }
+    }
+}
+
+#[test]
+fn another_format_or_version_is_refused_before_writing() {
+    let save = |project: &pcv_project::ProjectManifest| {
+        let mut output = Cursor::new(Vec::new());
+        let error = write_project(&mut output, project, Vec::new(), &mut |_| {
+            ControlFlow::Continue(())
+        })
+        .expect_err("the save should be refused");
+        assert!(output.into_inner().is_empty());
+        error
+    };
+    let mut other_format = manifest(Vec::new());
+    other_format.format = "other".to_string();
+    let error = save(&other_format);
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+
+    let mut newer = manifest(Vec::new());
+    newer.version = 2;
+    let error = save(&newer);
+    assert!(
+        matches!(error, ProjectError::UnsupportedVersion(2)),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_missing_source_is_refused_before_any_point_cloud_is_copied() {
+    let mut first: &[u8] = b"points";
+    let sources = vec![PointCloudSource {
+        layer_id: "a".to_string(),
+        reader: &mut first,
+    }];
+    let mut output = Cursor::new(Vec::new());
+    let layers = manifest(vec![cloud_layer("a"), cloud_layer("b")]);
+    let error = write_project(&mut output, &layers, sources, &mut |_| {
+        ControlFlow::Continue(())
+    })
+    .expect_err("the save should be refused");
+    assert!(matches!(error, ProjectError::MissingSource(_)), "{error}");
+    assert!(output.into_inner().is_empty());
+}
+
+#[test]
+fn a_project_of_another_format_is_not_reported_as_a_newer_version() {
+    let error = error_of_manifest(r#"{"format":"other","version":2}"#);
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+}
+
+#[test]
+fn a_version_that_is_not_an_integer_is_named_in_the_error() {
+    let json = EMPTY_PROJECT.replacen(r#""version":1"#, r#""version":"1""#, 1);
+    let error = error_of_manifest(&json);
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    assert!(
+        error.to_string().contains("version が整数ではない"),
+        "{error}"
+    );
+}
+
+#[test]
+fn bytes_that_are_not_utf8_are_refused() {
+    let mut json = EMPTY_PROJECT.as_bytes().to_vec();
+    let at = EMPTY_PROJECT.find(r#""n""#).expect("the name") + 1;
+    json[at] = 0xff;
+    let error = error_of(&zip_of(&[("project.json", &json)]));
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+}
+
+#[test]
+fn anything_after_the_document_is_refused() {
+    let error = error_of_manifest(&format!("{EMPTY_PROJECT} {{}}"));
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
 }
 
 #[test]
