@@ -10,23 +10,13 @@ import {
   type MapTileQuad,
 } from "./map-tile-layout";
 import type { Mat4 } from "./mat4";
+import { createSmallerLevels, type SmallerLevels } from "./smaller-levels";
 import mapTilesWgsl from "./shaders/map-tiles.wgsl?raw";
 
 const TILE_TEXTURE_FORMAT: GPUTextureFormat = "rgba8unorm";
 const BYTES_PER_VERTEX = FLOATS_PER_VERTEX * 4;
 const BYTES_BEFORE_UV = 16;
 const MAX_ANISOTROPY = 8;
-
-function copyWithSmallerLevels(device: GPUDevice, texture: GPUTexture, image: ImageBitmap): void {
-  device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
-  let larger: ImageBitmap | OffscreenCanvas = image;
-  for (let mipLevel = 1; mipLevel < texture.mipLevelCount; mipLevel++) {
-    const half: OffscreenCanvas = new OffscreenCanvas(Math.max(1, larger.width >> 1), Math.max(1, larger.height >> 1));
-    half.getContext("2d")?.drawImage(larger, 0, 0, half.width, half.height);
-    device.queue.copyExternalImageToTexture({ source: half }, { texture, mipLevel }, [half.width, half.height]);
-    larger = half;
-  }
-}
 
 interface StoredTile extends MapTileQuad {
   texture: GPUTexture;
@@ -36,6 +26,7 @@ interface StoredTile extends MapTileQuad {
 export class MapTilePass {
   private pipeline: GPURenderPipeline | null = null;
   private sampler: GPUSampler | null = null;
+  private smallerLevels: SmallerLevels | null = null;
   private vertexBuffer: GPUBuffer | null = null;
   private readonly stored = new Map<string, StoredTile>();
   private current: ReadonlySet<string> = new Set();
@@ -65,6 +56,7 @@ export class MapTilePass {
       depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: "always" },
     });
     this.sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", maxAnisotropy: MAX_ANISOTROPY });
+    this.smallerLevels = createSmallerLevels(device, TILE_TEXTURE_FORMAT);
     this.vertexBuffer = device.createBuffer({
       size: MAX_MAP_TILE_IMAGES * VERTICES_PER_TILE * BYTES_PER_VERTEX,
       usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -92,7 +84,8 @@ export class MapTilePass {
       format: TILE_TEXTURE_FORMAT,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    copyWithSmallerLevels(device, texture, image);
+    device.queue.copyExternalImageToTexture({ source: image }, { texture }, [image.width, image.height]);
+    this.smallerLevels?.fill(texture);
     const bindGroup = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
       entries: [
