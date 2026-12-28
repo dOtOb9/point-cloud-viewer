@@ -198,7 +198,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 - Web のブラウザ、Android、wasm の中での実行
 - 4 GiB を超える項目を、他の ZIP のソフトで開くこと
 - 目次の確認を通ったファイルで、`zip` が手前の別の終わりの記録に戻らないこと。`zip` 9.10.1 のソースを読んで条件を合わせたが、その形のファイルを作るテストはない
-- wasm で上限の大きさの `project.json` を読むときのメモリの量と時間
+- ブラウザで上限の大きさの `project.json` を読むときのメモリの量と時間（wasm を Node で動かした値は監査が測り、ADR-0026 の改訂に書いた）
 
 段階2で知っておくこと: デバッグビルドで保存中に I/O エラーが1回だけ起きると、`zip` の `Drop` にある `debug_assert` で panic することがある（監査の指摘。こちらでは再現していない）。
 
@@ -226,7 +226,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 `cargo build -p pcv-project --target wasm32-unknown-unknown` は通った。実データの案件ファイル `data\pj-1-autzen.pcvproj` は新しい形で作り直した。.NET の `ZipFile` で開くと、COPC と `project.json` があり、計測に `display` が入っていた。
 
-R2 の `npm run check:all` は、1回目に `vitest` だけが FAILED だった。このタスクで変えていない `src/app/preview-layer-sequences.test.ts` の2件が、5,000 ms のタイムアウトになった。同じコードでもう一度実行すると、上の一覧の全部が OK で、vitest は 2,073 件が通り 40 件が飛ばされた。1回目はほかの重いテストのすぐ後に走らせたので負荷が原因と考えるが、確かめていない。
+R2 の `npm run check:all` は1回目に `vitest` だけが FAILED だった。このタスクで変えていない `src/app/preview-layer-sequences.test.ts` の2件が5,000 ms のタイムアウトになった。同じコードでもう一度実行すると、上の一覧の全部が OK で、vitest は 2,073 件が通り 40 件が飛ばされた。1回目はほかの重いテストのすぐ後に走らせたので負荷が原因と考えるが、確かめていない。
 
 ### 監査の記録
 
@@ -239,3 +239,29 @@ R1 の判定は CHANGES_REQUESTED だった。
 | F-3 | should | 終わりの記録の件数を減らしても開く |
 | F-4 | nit | デバッグビルドで I/O エラーのあとに panic しうる |
 | M-1 | must（メイン） | 計測の表示・非表示が保存されない |
+
+### 監査の記録 R2
+
+R2 の判定は APPROVED だった（must 0、should 2、nit 1）。
+
+| 指摘 | 重さ | 要点 |
+|---|---|---|
+| F-5 | should | 上限内の入力で、エラーの文が 200 MB になる |
+| F-6 | should | `an_unknown_layer_kind_is_refused` が `kind` の検査を固定していない |
+| F-7 | nit | 項目の名前の重複を開かないことが、ADR に書かれていない |
+
+### 実装の記録 R3（監査の残りの指摘と再発防止策、2026-12-28）
+
+| 指摘 | 直した内容 |
+|---|---|
+| F-5 | `ProjectError` が持つ文字列を `ShortText` にした。200 文字を超えると、前の 150 文字と後ろの 50 文字を残して切る。`project.json` の型と読み書きの手順は変えていない |
+| F-6 | 正しい計測の JSON の `kind` だけを変えるテストにした。知らない `kind` を計測として読むように壊すと落ちた |
+| F-7 | ADR-0026 の改訂に1行足し、テスト `a_known_field_given_twice_is_refused` を置いた |
+
+再発防止策は `TaskSheets/RECURRENCE.md` の PJ-1 の節に書き、`AGENTS.md` の作業役の決まりに2行足した。
+
+長さを切る処理を外すと、`broken_files` の 4 件と `src/error.rs` の 1 件が落ちた。`ProjectError` に `String` を持つ種類を一時的に足すと、`no_error_variant_holds_an_unbounded_string` が落ちた。
+
+`cargo test -p pcv-project` は、`src` の 2 件、`broken_files` の 35 件、`manifest_memory` の 2 件、`round_trip` の 15 件が通った。`cargo build -p pcv-project --target wasm32-unknown-unknown` は通った。4 GiB と実データの `#[ignore]` のテストは点群を読み書きする経路を変えていないので、もう一度は実行していない。
+
+`npm run check:all` は、1回目に `vitest` だけが FAILED だった。このタスクで変えていない `src/app/preview-layer-sequences.test.ts` の 1 件が 5,000 ms のタイムアウトになった（5,451 ms）。同じコードでもう一度実行すると全部が OK で、vitest は 2,073 件が通り 40 件が飛ばされた。このテストは R2 でもタイムアウトしている。
