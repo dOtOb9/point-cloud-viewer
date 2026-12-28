@@ -52,17 +52,17 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
       className={`pointer-events-auto flex w-72 max-w-[38vw] flex-col gap-4 overflow-y-auto rounded-2xl p-4 text-sm shadow-lg ${glassSurfaceClass(glassEnabled)} ${narrow ? "!w-full !max-w-none !rounded-none" : ""}`}
     >
       {tree}
+      <div className="flex flex-col gap-1">
+        <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー情報</h3>
+        <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />
+      </div>
+      <LayerActions layers={layers} preview={preview} />
       {openLayers.length > 0 && (
         <div className="flex flex-col gap-2 empty:hidden">
           <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">背景</h3>
           <PluginBackgrounds host={pluginHost} />
         </div>
       )}
-      <div className="flex flex-col gap-1">
-        <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー情報</h3>
-        <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />
-      </div>
-      <LayerActions layers={layers} preview={preview} />
       <LayerStatsDetails display={display} nodeCount={selectedLayer?.nodeCount ?? 0} />
     </section>
   );
