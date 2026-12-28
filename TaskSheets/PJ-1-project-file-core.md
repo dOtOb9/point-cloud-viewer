@@ -101,7 +101,8 @@ ZIP、JSON、SHA-256 の依存は点群の表示や解析には要らない。`p
 
 | ファイル | 中身 |
 |---|---|
-| `src/manifest.rs` | `ProjectManifest` の型、中身の検査、知らない項目を集める処理 |
+| `src/manifest.rs` | `ProjectManifest` の型と中身の検査 |
+| `src/parse.rs` | `project.json` を型に読み、知らない項目の名前を集める処理（R2） |
 | `src/write.rs` | `write_project`。1 MiB のバッファで点群を書き写し、SHA-256 を計算して、最後に `project.json` を書く |
 | `src/read.rs` | `read_project`。点群ごとの位置と長さ、知らない項目の一覧を返す |
 | `src/zip_end.rs` | ZIP の終わりの記録を、`zip` に渡す前に調べる |
@@ -113,7 +114,7 @@ ZIP、JSON、SHA-256 の依存は点群の表示や解析には要らない。`p
 #### 選んだ方法と、採らなかった案
 
 - `sha256` は `Option` にした。`None` なら書きながら計算して埋め、値があれば書き写した中身と比べる。空の文字列を「未計算」にする案は、型から意味が読めないので採らなかった
-- 知らない項目は読んだ JSON と、型に読み込んでから書き戻した JSON を比べて見つける。`serde_ignored` は使わなかった。`kind` で分ける型の中の項目を拾えないと考えたためだが、これは試していない（推定）
+- 知らない項目は R1 では JSON の木を2つ作って比べていた。R2 で `serde_ignored` に変えた（下の R2）
 - `zip` は目次の件数を見てメモリを確保するので、先に自分で終わりの記録を読み、件数と大きさを確かめる。ZIP の読み書きそのものは `zip` に任せる
 - `serde_json` には `float_roundtrip` を付けた。計測の座標を書いた値のまま読み戻すためである
 - 保存に失敗するか中止すると、出力先には書きかけのデータが残る。新しいファイルに書いて置き換える手順は段階2で作る
@@ -128,14 +129,14 @@ ZIP、JSON、SHA-256 の依存は点群の表示や解析には要らない。`p
 | 3 | `tests/round_trip.rs` | `range_reader_stays_inside_its_range` |
 | 4 | `tests/round_trip.rs` | `the_largest_read_does_not_grow_with_a_ten_times_larger_point_cloud` |
 | 5 | `tests/round_trip.rs` | `reading_a_project_does_not_read_point_cloud_bytes`、`reading_a_project_with_a_short_manifest_does_not_read_point_cloud_bytes` |
-| 6 | `tests/broken_files.rs` | 17 件 |
+| 6 | `tests/broken_files.rs` | 30 件 |
 | 7 | `tests/round_trip.rs` | `a_hash_that_differs_from_the_copied_bytes_stops_the_save` |
 | 8 | `tests/large.rs` | `an_entry_over_4_gib_and_a_copc_behind_it_come_back` |
 | 上限 | `tests/round_trip.rs` | `a_project_with_100000_measurement_points_fits_under_the_manifest_limit` |
 
 #### 実行したコマンドと結果
 
-`cargo test -p pcv-project` は、`broken_files` が 17 件、`round_trip` が 13 件通った。`large` と `real_data` の各1件は `#[ignore]` である。
+R2 の後の結果を書く。`cargo test -p pcv-project` は、`broken_files` が 30 件、`manifest_memory` が 2 件、`round_trip` が 15 件通った。`large`、`real_data`、`manifest_memory` の各1件は `#[ignore]` である。
 
 `cargo build -p pcv-project --target wasm32-unknown-unknown` は通った。wasm では実行していない。CI は push していないので走っていない。
 
@@ -165,10 +166,10 @@ OK     cargo test (pcv-wasm)
 cargo test -p pcv-project --release --test large -- --ignored --nocapture
 project file: 4362096357 bytes
 second point cloud starts at byte 4362076302
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.36s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.35s
 ```
 
-使ったディスクは一時フォルダの案件ファイル 4,362,096,357 バイトと、小さな COPC 1つである。入力の 4 GiB はメモリ上で作るので、ディスクを使わない。始める前の C: の空きは `df -B1 /c` で 189,551,054,848 バイトだった。一時フォルダはテストの終了時に消える。時間は1回だけ測り、P コアには固定していない。
+使ったディスクは一時フォルダの案件ファイル 4,362,096,357 バイトと、小さな COPC 1つである。入力の 4 GiB はメモリ上で作るので、ディスクを使わない。始める前の C: の空きは `df -B1 /c` で 191,638,695,936 バイトだった。一時フォルダはテストの終了時に消える。時間は R1 で 16.36 秒、R2 で 37.35 秒だった。各1回で、P コアには固定していないので、差の原因は分からない。
 
 実データ（AC-2）でも次のように確かめた。
 
@@ -177,7 +178,7 @@ PCV_PROJECT_TEST_COPC=C:\rust\point-cloud-viewer\data\autzen-classified.copc.laz
 PCV_PROJECT_TEST_OUTPUT=<worktree>\data\pj-1-autzen.pcvproj
 cargo test -p pcv-project --release --test real_data -- --ignored --nocapture
 278 nodes and 10653336 points match
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.93s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.83s
 ```
 
 できた案件ファイルを .NET の `ZipFile` で開くと、`layers/a.copc.laz`（81,123,042 バイト）と `project.json`（1,024 バイト）が並んだ。
@@ -197,8 +198,44 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 - Web のブラウザ、Android、wasm の中での実行
 - 4 GiB を超える項目を、他の ZIP のソフトで開くこと
 - 目次の確認を通ったファイルで、`zip` が手前の別の終わりの記録に戻らないこと。`zip` 9.10.1 のソースを読んで条件を合わせたが、その形のファイルを作るテストはない
-- メモリの最大量。上限の大きさの `project.json` を読むときの量は測っていない
+- wasm で上限の大きさの `project.json` を読むときのメモリの量と時間
+
+段階2で知っておくこと: デバッグビルドで保存中に I/O エラーが1回だけ起きると、`zip` の `Drop` にある `debug_assert` で panic することがある（監査の指摘。こちらでは再現していない）。
 
 #### 所有者の確認手順
 
 `<worktree>` は `C:\rust\point-cloud-viewer\.claude\worktrees\pj-1` である。`data\pj-1-autzen.pcvproj` の拡張子を `.zip` に変えてエクスプローラーで開き、`layers` の中の COPC と `project.json` が見えることを確かめる。`data` はコミットしないので、worktree を消すと一緒に消える。
+
+### 実装の記録 R2（2026-12-28）
+
+監査の指摘を直した。
+
+| 指摘 | 直した内容 |
+|---|---|
+| F-1 | `project.json` を `serde_json::Value` にせず、型に直接読む。レイヤーは `RawValue` で借りて、1つずつ `kind` ごとの型に読む。知らない項目は `serde_ignored` で名前だけを集め、100 個と 16 KiB を上限にした。`unknown_fields` は `names` と `omitted` を持つ型に変えた |
+| F-2 | 検査ごとにテストを足した。`sha256`、ID、`file`、255 バイト、2つの大きさ、目次 4 MiB、書く側の2つの上限は、検査を1つずつ外すと対応するテストが落ちた。知らない `kind` のテストも足した |
+| F-3 | 目次を1項目ずつたどり、件数分を読んだ位置が目次の終わりと一致することを調べる |
+| F-4 | 直さない。上の「段階2で知っておくこと」に書いた |
+| M-1 | 計測のレイヤーに必須の `display.visible` を足した。往復のテストは非表示の計測を1つ含む |
+
+`project.json` の直下とレイヤーがオブジェクトかを先に調べる検査も一度足したが、外しても配列の入力は型の読み込みでエラーになったので消した。
+
+赤のテスト `manifest_memory.rs` は計測の JSON に `"display":{"visible":true}` を足し、2件とも `read_project` が Ok を返すことを確かめるようにした。M-1 の後は `display` がないとエラーになり、成功する読み取りのメモリを測れないためである。上限の 256 MiB は変えていない。
+
+メモリの最大量は ADR-0026 の改訂の表に書いた。監査の表にある知らない項目の入力は、指示で分かった `{"":0}` を並べる形と、名前がすべて違う形の2つで測った。
+
+`cargo build -p pcv-project --target wasm32-unknown-unknown` は通った。実データの案件ファイル `data\pj-1-autzen.pcvproj` は新しい形で作り直した。.NET の `ZipFile` で開くと、COPC と `project.json` があり、計測に `display` が入っていた。
+
+R2 の `npm run check:all` は、1回目に `vitest` だけが FAILED だった。このタスクで変えていない `src/app/preview-layer-sequences.test.ts` の2件が、5,000 ms のタイムアウトになった。同じコードでもう一度実行すると、上の一覧の全部が OK で、vitest は 2,073 件が通り 40 件が飛ばされた。1回目はほかの重いテストのすぐ後に走らせたので負荷が原因と考えるが、確かめていない。
+
+### 監査の記録
+
+R1 の判定は CHANGES_REQUESTED だった。
+
+| 指摘 | 重さ | 要点 |
+|---|---|---|
+| F-1 | must | 上限内の `project.json` でメモリが数 GB になる |
+| F-2 | should | 外してもテストが落ちない検査がある |
+| F-3 | should | 終わりの記録の件数を減らしても開く |
+| F-4 | nit | デバッグビルドで I/O エラーのあとに panic しうる |
+| M-1 | must（メイン） | 計測の表示・非表示が保存されない |
