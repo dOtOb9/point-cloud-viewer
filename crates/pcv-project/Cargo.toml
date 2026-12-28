@@ -1,0 +1,21 @@
+[package]
+name = "pcv-project"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "案件ファイル(.pcvproj)の読み書きと、中の点群を展開せずに読む読み手。tauri に依存しない(ADR-0026)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+thiserror = "2"
+zip = { version = "9.10.1", default-features = false }
+
+[dev-dependencies]
+copc-core = "0.9.0"
+copc-writer = "0.9.0"
+pcv-core = { path = "../pcv-core" }
+tempfile = "3"
