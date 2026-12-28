@@ -113,3 +113,13 @@ COPCのhierarchy `Entry`は、ノード1つぶんの点データが**ファイ�
 上流が同等の「1エントリだけ直接読む」APIを公開したら、`pcv-core`側をそちらに
 差し替えたうえでこのパッチ部分は消せる。1つめの変更（hierarchy offset）とは
 独立なので、片方だけ消すこともできる。
+
+## 3つめの変更: 圧縮されたままのノードと生レコードを取り出す（CP-1）
+
+カット（`crates/pcv-convert/src/extract.rs`）が、ノードを圧縮されたまま別の COPC へ写すために足した。
+
+- `CopcReader::read_node_chunk`: 1ノードの LAZ チャンクを、伸長せずに読む
+- `CopcFile::decompress_chunk`: チャンクを LAS の生レコードの並びに伸長する。`DecompressionSelection` で必要な項目だけを選べる
+- `CopcFile::laszip_vlr` を公開した。写せる圧縮形式かどうかを、書き出し側と比べるため
+
+上流が同等の API を公開したら消せる。

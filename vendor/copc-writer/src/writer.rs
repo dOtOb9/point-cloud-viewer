@@ -13,13 +13,12 @@ use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::time::Duration;
 
-use byteorder::{LittleEndian, WriteBytesExt};
 use copc_core::{
-    Bounds, CancelCheck, CopcInfo, Error, LasPointRecord, Result, StreamingLayout, VoxelKey,
+    Bounds, CancelCheck, CopcInfo, Entry, Error, LasPointRecord, Result, StreamingLayout, VoxelKey,
     MAX_EVLR_COUNT, MAX_VLR_COUNT,
 };
 use las::point::Format as LasFormat;
-use laz::LazVlrBuilder;
+use laz::{LazVlr, LazVlrBuilder};
 // 2026-10-07の緊急修正: `std::time::Instant::now()`はwasm32-unknown-unknownでは
 // panicする(`metadata.rs`冒頭のコメント参照)。`write_copc_from_spill_with_fs`
 // (pcv-wasmが呼ぶ本番の変換経路)は`stage_timings`に常に`None`を渡すので
@@ -43,14 +42,15 @@ use crate::lod::{cube_from_bounds, LodParams, RunTask};
 use crate::metadata::{
     CopcWriteMetadata, OutputLasMetadata, LASZIP_VLR_RECORD_ID, LASZIP_VLR_USER_ID,
 };
+use crate::node_copy::OctreeShape;
 use crate::node_pipeline::{write_chunks, NodeContext, PartitionClock};
 use crate::record::{LasTransform, LAS_XYZ_BYTES};
-use crate::scratch::ScratchFs;
+use crate::scratch::{ScratchFs, ScratchWriter};
 use crate::source::{record_from_fields, CopcPointFields, CopcPointSource};
 use crate::spill::{SpillReader, SpillWriter};
 use crate::validate::{
     quantize_xyz, scan_angle_to_las_scaled, validate_source_points,
-    validate_streaming_layout_supported, validate_write_setup,
+    validate_streaming_layout_supported, validate_write_setup, PointStats,
 };
 use crate::CANCEL_POLL_STRIDE;
 
@@ -552,7 +552,7 @@ fn write_copc_from_spill(
     cancel: &(dyn CancelCheck + Sync),
     metadata: &OutputLasMetadata,
     fs: &dyn ScratchFs,
-    mut stage_timings: Option<&mut PostProcessStageTimings>,
+    stage_timings: Option<&mut PostProcessStageTimings>,
     bounds_override: Option<Bounds>,
 ) -> Result<()> {
     cancel.check()?;
@@ -570,24 +570,10 @@ fn write_copc_from_spill(
     // Copy what is needed from the spill reader; the reader itself is handed
     // over to the LOD builder below and the spill file goes away with it.
     let layout = reader.layout().clone();
-    let has_color = layout.has_color;
     let bounds = bounds_override.unwrap_or_else(|| reader.bounds());
     let point_stats = reader.stats();
     let total_points = reader.len();
     let record_format = reader.format();
-    let point_format_id = if has_color { 7u8 } else { 6u8 };
-    let point_format =
-        LasFormat::new(point_format_id).map_err(|e| Error::Las(format!("point format: {e}")))?;
-    let extra_byte_count = layout.extra_bytes;
-    let point_record_length = point_format
-        .len()
-        .checked_add(extra_byte_count)
-        .ok_or_else(|| {
-            Error::InvalidInput(format!(
-                "point record length with {extra_byte_count} extra bytes exceeds LAS u16 range"
-            ))
-        })?;
-
     let (scale_x, scale_y, scale_z) = metadata.scale;
     let (offset_x, offset_y, offset_z) =
         metadata
@@ -617,12 +603,118 @@ fn write_copc_from_spill(
     let (center, halfsize) = cube_from_bounds(&bounds);
     cancel.check()?;
 
-    let header_write_start = Instant::now();
-    let var_vlr = LazVlrBuilder::default()
-        .with_point_format(point_format_id, extra_byte_count)
+    let transform = LasTransform {
+        scale: (scale_x, scale_y, scale_z),
+        offset: (offset_x, offset_y, offset_z),
+    };
+    let octree = OctreeShape {
+        center,
+        halfsize,
+        spacing: halfsize / 128.0,
+    };
+    write_copc_file(
+        path,
+        fs,
+        &layout,
+        metadata,
+        transform,
+        octree,
+        stage_timings,
+        |writer, var_vlr, point_record_length| {
+            // ADR-0019: partitioning the octree on disk, building small subtrees in
+            // memory and compressing the nodes are one pass now, and they overlap when
+            // there are several worker threads. The timings are wall-clock time:
+            // `lod_index_build` is the time during which at least one run was being
+            // partitioned on disk, `node_compression` is the rest of the pass (building
+            // subtrees in memory, compressing, writing the chunks).
+            let workers = subtree_workers(params);
+            let clock = PartitionClock::new();
+            let node_ctx = NodeContext {
+                lod: LodParams {
+                    max_points_per_node: params.max_points_per_node as usize,
+                    format: record_format,
+                    in_memory_run_bytes: params.memory_budget_bytes / (2 * workers as u64),
+                },
+                output_record_len: usize::from(point_record_length),
+                scale: transform.scale,
+                offset: transform.offset,
+                var_vlr,
+                cancel,
+                fs,
+                clock: &clock,
+            };
+            let root_task = RunTask {
+                key: VoxelKey::root(),
+                bounds: Bounds::cube(center, halfsize),
+                run: reader.into_run(),
+                counts: None,
+            };
+            let written = write_chunks(writer, &node_ctx, workers, root_task)?;
+            Ok(PointDataWritten {
+                hierarchy: written.hierarchy,
+                bounds,
+                stats: point_stats,
+                total_points: total_points as u64,
+                disk_partition_time: written.disk_partition_time,
+            })
+        },
+    )
+}
+
+pub(crate) struct PointDataWritten {
+    pub(crate) hierarchy: Vec<Entry>,
+    pub(crate) bounds: Bounds,
+    pub(crate) stats: PointStats,
+    pub(crate) total_points: u64,
+    pub(crate) disk_partition_time: Duration,
+}
+
+pub(crate) type CopcOutput = BufWriter<Box<dyn ScratchWriter>>;
+
+pub(crate) fn output_point_format_id(layout: &StreamingLayout) -> u8 {
+    if layout.has_color {
+        7
+    } else {
+        6
+    }
+}
+
+pub(crate) fn output_laz_vlr(layout: &StreamingLayout) -> Result<LazVlr> {
+    Ok(LazVlrBuilder::default()
+        .with_point_format(output_point_format_id(layout), layout.extra_bytes)
         .map_err(|e| Error::Las(format!("laz items: {e}")))?
         .with_variable_chunk_size()
-        .build();
+        .build())
+}
+
+pub(crate) fn output_record_length(layout: &StreamingLayout) -> Result<u16> {
+    let extra_byte_count = layout.extra_bytes;
+    LasFormat::new(output_point_format_id(layout))
+        .map_err(|e| Error::Las(format!("point format: {e}")))?
+        .len()
+        .checked_add(extra_byte_count)
+        .ok_or_else(|| {
+            Error::InvalidInput(format!(
+                "point record length with {extra_byte_count} extra bytes exceeds LAS u16 range"
+            ))
+        })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn write_copc_file(
+    path: &Path,
+    fs: &dyn ScratchFs,
+    layout: &StreamingLayout,
+    metadata: &OutputLasMetadata,
+    transform: LasTransform,
+    octree: OctreeShape,
+    mut stage_timings: Option<&mut PostProcessStageTimings>,
+    write_point_data: impl FnOnce(&mut CopcOutput, &LazVlr, u16) -> Result<PointDataWritten>,
+) -> Result<()> {
+    let header_write_start = Instant::now();
+    let point_format_id = output_point_format_id(layout);
+    let point_record_length = output_record_length(layout)?;
+    let var_vlr = output_laz_vlr(layout)?;
     let mut var_vlr_bytes = Vec::new();
     var_vlr
         .write_to(&mut var_vlr_bytes)
@@ -678,7 +770,7 @@ fn write_copc_from_spill(
     let output_writer = fs.create_output(path)?;
     let mut writer = BufWriter::with_capacity(COPC_OUTPUT_BUFFER_BYTES, output_writer);
 
-    let header = LasHeader {
+    let mut header = LasHeader {
         point_data_format: point_format_id | 0x80,
         point_record_length,
         offset_to_point_data,
@@ -690,14 +782,14 @@ fn write_copc_from_spill(
         generating_software: metadata.generating_software.clone(),
         creation_day_of_year: metadata.creation_day_of_year,
         creation_year: metadata.creation_year,
-        scale: (scale_x, scale_y, scale_z),
-        offset: (offset_x, offset_y, offset_z),
-        bounds,
+        scale: transform.scale,
+        offset: transform.offset,
+        bounds: Bounds::point(0.0, 0.0, 0.0),
         legacy_point_count: 0,
-        total_point_count: total_points as u64,
+        total_point_count: 0,
         offset_to_first_evlr: 0,
         number_of_evlrs,
-        extended_return_counts: point_stats.extended_return_counts,
+        extended_return_counts: [0; 15],
     };
     header.write(&mut writer)?;
 
@@ -743,38 +835,9 @@ fn write_copc_from_spill(
         timings.header_and_hierarchy_write += header_write_start.elapsed();
     }
 
-    // ADR-0019: partitioning the octree on disk, building small subtrees in
-    // memory and compressing the nodes are one pass now, and they overlap when
-    // there are several worker threads. The timings are wall-clock time:
-    // `lod_index_build` is the time during which at least one run was being
-    // partitioned on disk, `node_compression` is the rest of the pass (building
-    // subtrees in memory, compressing, writing the chunks).
     let node_phase_start = Instant::now();
-    let workers = subtree_workers(params);
-    let clock = PartitionClock::new();
-    let node_ctx = NodeContext {
-        lod: LodParams {
-            max_points_per_node: params.max_points_per_node as usize,
-            format: record_format,
-            in_memory_run_bytes: params.memory_budget_bytes / (2 * workers as u64),
-        },
-        output_record_len: usize::from(point_record_length),
-        scale: (scale_x, scale_y, scale_z),
-        offset: (offset_x, offset_y, offset_z),
-        var_vlr: &var_vlr,
-        cancel,
-        fs,
-        clock: &clock,
-    };
-    let root_task = RunTask {
-        key: VoxelKey::root(),
-        bounds: Bounds::cube(center, halfsize),
-        run: reader.into_run(),
-        counts: None,
-    };
-    let written = write_chunks(&mut writer, &node_ctx, workers, root_task)?;
-
-    let hierarchy = written.hierarchy;
+    let written = write_point_data(&mut writer, &var_vlr, point_record_length)?;
+    let hierarchy = &written.hierarchy;
     if let Some(timings) = stage_timings.as_mut() {
         let node_phase = node_phase_start.elapsed();
         timings.lod_index_build += written.disk_partition_time;
@@ -788,7 +851,7 @@ fn write_copc_from_spill(
     let root_hier_offset = hierarchy_evlr_start
         .checked_add(LAS_EVLR_HEADER_BYTES)
         .ok_or_else(|| Error::InvalidInput("hierarchy EVLR offset overflow".into()))?;
-    let mut hierarchy_pages = plan_hierarchy_pages(&hierarchy, VoxelKey::root())?;
+    let mut hierarchy_pages = plan_hierarchy_pages(hierarchy, VoxelKey::root())?;
     let hierarchy_end = assign_hierarchy_page_offsets(&mut hierarchy_pages, root_hier_offset)?;
     let hierarchy_body_size = hierarchy_end
         .checked_sub(root_hier_offset)
@@ -817,25 +880,27 @@ fn write_copc_from_spill(
         .seek(SeekFrom::Start(copc_info_payload_start))
         .map_err(|e| Error::io("seek COPC info payload", e))?;
     let info = CopcInfo {
-        center,
-        halfsize,
-        spacing: halfsize / 128.0,
+        center: octree.center,
+        halfsize: octree.halfsize,
+        spacing: octree.spacing,
         root_hier_offset,
         root_hier_size: hierarchy_pages.byte_size,
-        gpstime_min: point_stats.gpstime_min,
-        gpstime_max: point_stats.gpstime_max,
+        gpstime_min: written.stats.gpstime_min,
+        gpstime_max: written.stats.gpstime_max,
     };
     let info_bytes = info.write_le_bytes()?;
     writer
         .write_all(&info_bytes)
         .map_err(|e| Error::io("patch COPC info", e))?;
 
+    header.bounds = written.bounds;
+    header.total_point_count = written.total_points;
+    header.extended_return_counts = written.stats.extended_return_counts;
+    header.offset_to_first_evlr = hierarchy_evlr_start;
     writer
-        .seek(SeekFrom::Start(235))
-        .map_err(|e| Error::io("seek first EVLR offset", e))?;
-    writer
-        .write_u64::<LittleEndian>(hierarchy_evlr_start)
-        .map_err(|e| Error::io("patch first EVLR offset", e))?;
+        .seek(SeekFrom::Start(0))
+        .map_err(|e| Error::io("seek LAS header", e))?;
+    header.write(&mut writer)?;
 
     writer
         .flush()

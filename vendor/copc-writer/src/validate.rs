@@ -26,6 +26,18 @@ impl PointStats {
         }
     }
 
+    pub(crate) fn merge(&mut self, other: &Self) {
+        self.gpstime_min = self.gpstime_min.min(other.gpstime_min);
+        self.gpstime_max = self.gpstime_max.max(other.gpstime_max);
+        for (total, count) in self
+            .extended_return_counts
+            .iter_mut()
+            .zip(other.extended_return_counts)
+        {
+            *total += count;
+        }
+    }
+
     pub(crate) fn record(&mut self, index: usize, gps_time: f64, return_number: u8) -> Result<()> {
         if !gps_time.is_finite() {
             return Err(Error::InvalidInput(format!(

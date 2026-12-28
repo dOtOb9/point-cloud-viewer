@@ -25,7 +25,7 @@ use laz::LazVlr;
 pub use copc_core::{
     ColumnData, ColumnSelection, ColumnSpec, ColumnView, LasColumnBatch, LasDimension, ScalarType,
 };
-pub use points::{BoundsSelection, CopcReader, LodSelection, PointIter, PointQuery};
+pub use points::{BoundsSelection, CopcReader, LodSelection, NodeChunk, PointIter, PointQuery};
 #[cfg(feature = "http")]
 pub use range_read::HttpRangeReader;
 pub use range_read::RangeRead;
@@ -197,7 +197,7 @@ impl CopcFile {
         self.hierarchy.values()
     }
 
-    pub(crate) fn laszip_vlr(&self) -> &LazVlr {
+    pub fn laszip_vlr(&self) -> &LazVlr {
         &self.laszip_vlr
     }
 

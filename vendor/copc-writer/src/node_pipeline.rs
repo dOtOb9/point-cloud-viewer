@@ -52,9 +52,9 @@ use crate::CANCEL_POLL_STRIDE;
 
 /// One node, compressed as a standalone LAZ chunk.
 pub(crate) struct CompressedNode {
-    key: VoxelKey,
-    point_count: usize,
-    bytes: Vec<u8>,
+    pub(crate) key: VoxelKey,
+    pub(crate) point_count: usize,
+    pub(crate) bytes: Vec<u8>,
 }
 
 /// What one task produced: finished nodes, and runs that still need work.
@@ -226,7 +226,7 @@ impl NodeContext<'_> {
 
 /// Compress one node's raw points as a standalone variable-size LAZ chunk and
 /// return exactly the chunk bytes (no chunk-table offset, no chunk table).
-fn compress_standalone_chunk(raw_points: &[u8], var_vlr: &LazVlr) -> Result<Vec<u8>> {
+pub(crate) fn compress_standalone_chunk(raw_points: &[u8], var_vlr: &LazVlr) -> Result<Vec<u8>> {
     let mut cursor = std::io::Cursor::new(Vec::new());
     let mut compressor = LasZipCompressor::new(&mut cursor, var_vlr.clone())
         .map_err(|e| Error::Las(format!("chunk compressor: {e}")))?;
@@ -256,7 +256,7 @@ fn compress_standalone_chunk(raw_points: &[u8], var_vlr: &LazVlr) -> Result<Vec<
 
 /// Appends compressed chunks to the output and keeps the hierarchy entries
 /// and the LAZ chunk table.
-struct ChunkWriter<'w, W: Write + Seek> {
+pub(crate) struct ChunkWriter<'w, W: Write + Seek> {
     writer: &'w mut W,
     table_offset_position: u64,
     next_chunk_offset: u64,
@@ -267,7 +267,7 @@ struct ChunkWriter<'w, W: Write + Seek> {
 impl<'w, W: Write + Seek> ChunkWriter<'w, W> {
     /// Writes the placeholder for the chunk table offset that starts a LAZ
     /// point-data stream. `finish` patches it.
-    fn begin(writer: &'w mut W) -> Result<Self> {
+    pub(crate) fn begin(writer: &'w mut W) -> Result<Self> {
         let table_offset_position = writer
             .stream_position()
             .map_err(|e| Error::io("record chunk table offset position", e))?;
@@ -283,7 +283,7 @@ impl<'w, W: Write + Seek> ChunkWriter<'w, W> {
         })
     }
 
-    fn push(&mut self, node: CompressedNode) -> Result<()> {
+    pub(crate) fn push(&mut self, node: CompressedNode) -> Result<()> {
         self.writer
             .write_all(&node.bytes)
             .map_err(|e| Error::io("write LAZ chunk", e))?;
@@ -310,7 +310,7 @@ impl<'w, W: Write + Seek> ChunkWriter<'w, W> {
 
     /// Writes the chunk table, patches the table offset, and returns the
     /// hierarchy entries sorted by key.
-    fn finish(self, var_vlr: &LazVlr) -> Result<Vec<Entry>> {
+    pub(crate) fn finish(self, var_vlr: &LazVlr) -> Result<Vec<Entry>> {
         let chunk_table_position = self
             .writer
             .stream_position()
