@@ -1,6 +1,6 @@
-# CP-4: 断面図と断面線の読み込みを並列にする
+# CP-4: 断面図と断面線の読み込みを並列にする（デスクトップ版）
 
-- 元: [CP-0](./CP-0-processing-survey.md)。CP-3 の部品を使う
+- 元: [CP-0](./CP-0-processing-survey.md)。CP-3 の部品を使う。Web 版は読み込みを CP-10 で速くし、その間ノードが読めないことを CP-9 で直す
 
 ## 目的
 
@@ -8,7 +8,7 @@
 
 ## いまの形
 
-- `crates/pcv-core/src/profile.rs:195` の `read_section_profile` が全ノードを順に読んで点を断面に投影する。autzen 全体で 5.62 秒（Rust だけの実測）
+- `crates/pcv-core/src/profile.rs:195` の `read_section_profile` が全ノードを順に読んで点を断面に投影する。autzen 全体で 5.62 秒（Rust だけの実測。CP-10 の後に測り直す）
 - 点が上限を超えると、図の格子の各マスに最初に来た点だけを残す（同 180 行）。ノードの順番が変わると、残る点が変わる
 - 断面線（`crates/pcv-core/src/section_line.rs:404` の `read_nodes`）も1スレッドで、同じ範囲を「布の準備」と「分類」の2回読む。布の計算は DTM と同じ `csf.rs` を使う
 - どちらも `pcv-core` にあり、Web 版も同じ関数を使う。`pcv-core` は wasm でビルドするので、スレッドを使えない

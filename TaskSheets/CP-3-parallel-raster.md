@@ -1,6 +1,6 @@
-# CP-3: ラスタ化を並列に読む（共通の部品もここで作る）
+# CP-3: ラスタ化を並列に読む（デスクトップ版。共通の部品もここで作る）
 
-- 元: [CP-0](./CP-0-processing-survey.md)。CP-1 のマージの後に始める
+- 元: [CP-0](./CP-0-processing-survey.md)。[CP-10](./CP-10-decompress-needed-fields.md) の後に始める。Web 版のラスタ化は CP-10 で速くする
 
 ## 目的
 
@@ -11,7 +11,7 @@
 - `crates/pcv-convert/src/raster.rs:183` が、全ノードの点を1つのスレッドで読み、1点ずつ `CellAccumulator` に足す。プレビュー（`read_coarse_path`、87 行）も1スレッド
 - autzen の実測: 書き出し 7.09 秒・0.96 コア・210 MiB、プレビュー 1.23 秒・0.98 コア・89 MiB
 - `CellAccumulator`（`crates/pcv-core/src/raster/grid.rs`）の平均は `f64` の足し算なので、足す順番が変わると値の末尾が変わりうる
-- 伸長と、セルへの足し算の割合は測っていない
+- autzen の全項目の伸長は1スレッドで約 4.8 秒かかる（CP-10）。書き出しの 7.09 秒の多くを占める。値は CP-10 の後に測り直す
 
 ## 方針
 

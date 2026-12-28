@@ -1,6 +1,6 @@
-# CP-7: 変換と結合の読み取り側を速くする
+# CP-7: 変換と結合の読み取り側を速くする（デスクトップ版）
 
-- 元: [CP-0](./CP-0-processing-survey.md)
+- 元: [CP-0](./CP-0-processing-survey.md)。Web 版の変換は圧縮がいちばん長いので、[CP-12](./CP-12-web-compression-workers.md) で扱う
 
 ## 目的
 
