@@ -8,8 +8,8 @@ use copc_writer::{
     write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
 };
 use pcv_project::{
-    write_project, CreatedFrom, Display, Layer, LayerCrs, Measurement, MeasurementKind,
-    MeasurementLayer, PointCloudLayer, PointCloudSource, ProjectManifest,
+    write_project, CreatedFrom, Display, Layer, LayerCrs, Measurement, MeasurementDisplay,
+    MeasurementKind, MeasurementLayer, PointCloudLayer, PointCloudSource, ProjectManifest,
 };
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -119,6 +119,7 @@ pub fn measurement_layer(id: &str, kind: MeasurementKind, points: Vec<[f64; 3]>)
             operation: "measure".to_string(),
             layer_ids: vec!["a".to_string()],
         }),
+        display: MeasurementDisplay { visible: true },
         measurement: Measurement {
             kind,
             up: [0.0, 0.0, 1.0],

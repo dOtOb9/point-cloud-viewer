@@ -377,6 +377,18 @@ fn a_stored_entry_with_two_different_sizes_is_refused() {
 }
 
 #[test]
+fn a_measurement_without_its_visibility_is_refused() {
+    for display in ["", r#""display":{},"#] {
+        let layer = format!(
+            r#"{{"id":"m","kind":"measurement","name":"n",{display}
+            "measurement":{{"kind":"distance","up":[0,0,1],"points":[]}}}}"#
+        );
+        let error = open_with_layers(&[layer], FIRST).unwrap_err();
+        assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    }
+}
+
+#[test]
 fn an_unknown_layer_kind_is_refused() {
     let layer = r#"{"id":"s","kind":"section","name":"n"}"#.to_string();
     let error = open_with_layers(&[layer], FIRST).unwrap_err();

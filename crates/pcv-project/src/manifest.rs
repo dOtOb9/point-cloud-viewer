@@ -50,7 +50,13 @@ pub struct MeasurementLayer {
     pub id: String,
     pub name: String,
     pub created_from: Option<CreatedFrom>,
+    pub display: MeasurementDisplay,
     pub measurement: Measurement,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeasurementDisplay {
+    pub visible: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

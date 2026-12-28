@@ -35,7 +35,7 @@ fn two_point_clouds_and_three_measurements_come_back_unchanged() {
     let first = std::fs::read(write_copc(dir.path(), "a.copc.laz", 40, 0.0)).unwrap();
     let second = std::fs::read(write_copc(dir.path(), "b.copc.laz", 25, 5000.0)).unwrap();
     let awkward = [-12000.500000000002, -37800.2, 0.1 + 0.2];
-    let original = manifest(vec![
+    let mut original = manifest(vec![
         cloud_layer("a"),
         measurement_layer(
             "d",
@@ -54,6 +54,11 @@ fn two_point_clouds_and_three_measurements_come_back_unchanged() {
             vec![awkward, [1.0, 0.0, 0.0], [0.0, 1.0 / 3.0, 0.0]],
         ),
     ]);
+
+    let Some(Layer::Measurement(hidden)) = original.layers.get_mut(3) else {
+        panic!("the fourth layer is a measurement");
+    };
+    hidden.display.visible = false;
 
     let (project, written) = save(&original, &[("b", &second), ("a", &first)]);
     let contents = read_project(Cursor::new(&project)).unwrap();
@@ -423,7 +428,7 @@ fn a_project_with_100000_measurement_points_fits_under_the_manifest_limit() {
 fn unknown_fields_of_the_same_version_are_reported() {
     let json = r#"{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s","tags":[1],
         "layers":[{"id":"m","kind":"measurement","name":"n","color":"red",
-        "measurement":{"kind":"distance","up":[0,0,1],"points":[],"label":null}}]}"#;
+        "display":{"visible":false,"pointSize":1},"measurement":{"kind":"distance","up":[0,0,1],"points":[],"label":null}}]}"#;
     let project = zip_of(&[("project.json", json.as_bytes())]);
     let contents = read_project(Cursor::new(project)).unwrap();
     assert_eq!(contents.unknown_fields.omitted, 0);
@@ -431,7 +436,12 @@ fn unknown_fields_of_the_same_version_are_reported() {
     unknown.sort();
     assert_eq!(
         unknown,
-        ["layers[0].color", "layers[0].measurement.label", "tags"]
+        [
+            "layers[0].color",
+            "layers[0].display.pointSize",
+            "layers[0].measurement.label",
+            "tags"
+        ]
     );
 }
 
