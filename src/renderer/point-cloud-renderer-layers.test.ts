@@ -397,3 +397,37 @@ describe("PointCloudRenderer.addLayer camera", () => {
     expect([...renderer["camera"].target]).toEqual([50, 50, 50]);
   });
 });
+
+describe("PointCloudRenderer.shownMapAreas", () => {
+  it("lays the map under the layers that are shown, not under a hidden one far away", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reader = new ControlledReader();
+    addLayer(renderer, "shown", [cell("c0")], reader);
+    const areaOfTheShownLayer = renderer.shownMapAreas()[0];
+    renderer.addLayer("hidden", {
+      hierarchy: [cell("c0", undefined, 900_000, 900_001)],
+      readNode: reader.readNode,
+      boundsMin: [900_000, 900_000, -500],
+      boundsMax: [900_001, 900_001, -499],
+      colorMode: "intensity",
+      visible: false,
+    });
+    expect(renderer.shownMapAreas()[0]).toEqual(areaOfTheShownLayer);
+  });
+
+  it("keeps the map while every layer is hidden", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("c0")], new ControlledReader());
+    const areas = renderer.shownMapAreas();
+    renderer.setLayerVisible("a", false);
+    expect(areas).not.toEqual([]);
+    expect(renderer.shownMapAreas()).toEqual(areas);
+  });
+
+  it("asks for no map while the camera looks up from under the ground", () => {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    addLayer(renderer, "a", [cell("c0")], new ControlledReader());
+    vi.spyOn(renderer["camera"], "eye").mockReturnValue([0, 0, -1000]);
+    expect(renderer.shownMapAreas()).toEqual([]);
+  });
+});

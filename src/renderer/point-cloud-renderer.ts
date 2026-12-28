@@ -338,12 +338,18 @@ export class PointCloudRenderer {
     return upX === 0 && upY === 0 && upZ > 0;
   }
 
+  private groundInView(): ReturnType<typeof groundUnderClouds> {
+    const shown = visibleLayersOf(this.layers);
+    const ground = groundUnderClouds(shown.length > 0 ? shown : [...this.layers.byId.values()]);
+    if (!ground || !seesGroundFromAbove(this.projectionMode, this.camera.eye(), this.camera.target, ground.height)) return null;
+    return ground;
+  }
+
   private mapPlane(): MapPlane | null {
     if (!this.heightIsZ()) return null;
     if (this.camera.isMapView()) return { height: this.camera.target[2], within: null };
-    const ground = groundUnderClouds([...this.layers.byId.values()]);
-    if (!ground || !seesGroundFromAbove(this.projectionMode, this.camera.eye(), this.camera.target, ground.height)) return null;
-    return { height: ground.height, within: ground.around };
+    const ground = this.groundInView();
+    return ground && { height: ground.height, within: ground.around };
   }
 
   shownMapAreas(): ShownMapArea[] {
@@ -355,7 +361,7 @@ export class PointCloudRenderer {
     if (this.camera.isMapView()) {
       return [{ minX: x - halfWidth, minY: y - halfHeight, maxX: x + halfWidth, maxY: y + halfHeight, unitsPerPixel }];
     }
-    const ground = groundUnderClouds([...this.layers.byId.values()]);
+    const ground = this.groundInView();
     return ground ? mapAreasIn3d(ground.around, this.camera.target, Math.max(halfWidth, halfHeight), unitsPerPixel) : [];
   }
 
