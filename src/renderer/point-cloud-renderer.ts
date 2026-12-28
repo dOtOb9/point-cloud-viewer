@@ -45,9 +45,16 @@ import {
   type RendererLayer,
 } from "./layer-table";
 import type { LayerInput } from "./layer-input";
+import { canvasThumbnail, centredSquare, squareAroundCloud } from "./thumbnail";
 
 export type { LayerStats, RenderStats } from "./render-stats";
 export type { LayerInput } from "./layer-input";
+
+export interface PlaceBeforeMapView {
+  target: [number, number, number];
+  distance: number;
+  focusedLayerId: string | null;
+}
 
 const STATS_INTERVAL_MS = 500;
 
@@ -313,6 +320,28 @@ export class PointCloudRenderer {
     this.projectionMode = mode;
   }
 
+  enterMapView(): PlaceBeforeMapView {
+    this.camera.setMapView(true);
+    return { target: [...this.camera.target], distance: this.camera.distance, focusedLayerId: this.focusedLayerId };
+  }
+
+  leaveMapView(goBackTo: PlaceBeforeMapView | null): void {
+    this.camera.setMapView(false);
+    if (!goBackTo || goBackTo.focusedLayerId !== this.focusedLayerId) return;
+    this.camera.target = [...goBackTo.target];
+    this.camera.distance = goBackTo.distance;
+  }
+
+  captureThumbnail(sizePx: number): string | null {
+    const frame = this.lastFrame;
+    if (!frame) return null;
+    this.gpu.drawFrame(frame.viewProj, this.canvas.width, this.canvas.height, stillCached(this.lastDrawn, this.cache), frame.drawOptions);
+    const { width, height } = this.canvas;
+    const cloud = visibleCloudBounds(this.layers);
+    const part = cloud ? squareAroundCloud(frame.viewProj, cloud, width, height) : centredSquare(width, height);
+    return canvasThumbnail(this.canvas, part, sizePx);
+  }
+
   setViewPreset(id: ViewPresetId): boolean {
     const bounds = visibleFitBounds(this.layers);
     if (!bounds) return false;
@@ -414,6 +443,7 @@ export class PointCloudRenderer {
   resize(displayWidthCss: number, displayHeightCss: number): void {
     this.lastDisplayWidthCss = Math.max(1, displayWidthCss);
     this.lastDisplayHeightCss = Math.max(1, displayHeightCss);
+    this.camera.setViewportHeightCss(this.lastDisplayHeightCss);
     this.applyCanvasSize();
   }
 
@@ -462,6 +492,11 @@ export class PointCloudRenderer {
     const colorBuffer = this.ensureColorBuffer(layer);
     if (!colorBuffer) return;
     if (storeLoadedNode(layer, nodeKey, this.cache, () => this.gpu.createCachedNode(key, node, colorBuffer))) growIntensityRange(layer, node);
+  }
+
+  private shownBackground(): Pick<DrawFrameOptions, "backgroundMode" | "gridEnabled"> {
+    if (!this.camera.isMapView()) return { backgroundMode: this.backgroundMode, gridEnabled: this.gridEnabled };
+    return { backgroundMode: this.backgroundMode === "sky" ? "solid-dark" : this.backgroundMode, gridEnabled: false };
   }
 
   private renderOnce(time: number): void {
@@ -542,8 +577,7 @@ export class PointCloudRenderer {
     const drawOptions: DrawFrameOptions = {
       nowMs: time,
       fadeEnabled: this.motionEnabled(),
-      backgroundMode: this.backgroundMode,
-      gridEnabled: this.gridEnabled,
+      ...this.shownBackground(),
       ...this.gridPlacement,
       edlEnabled: this.edlEnabled,
       edlStrength: this.edlStrength,
@@ -586,7 +620,7 @@ export class PointCloudRenderer {
       cameraYaw: this.camera.yaw,
       cameraUpAxis: [...this.camera.getUpAxis()],
       cameraEye: this.camera.eye(),
-      viewPreset: matchViewPreset(this.camera.yaw, this.camera.pitch, this.camera.getUpAxis()),
+      viewPreset: this.camera.isMapView() ? "top" : matchViewPreset(this.camera.yaw, this.camera.pitch, this.camera.getUpAxis()),
       cameraAnimating: this.camera.isAnimating(),
       idleBoosting: this.autoBudget.idleBoost.boosting,
       autoPointBudgetEnabled: this.autoBudget.enabled,
