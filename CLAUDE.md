@@ -93,6 +93,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
 | `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
 | `map-mode-button` | `src/plugins/map/view/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
+| `sketch-2d`・`sketch-3d` | `src/plugins/map/view/ViewSketch.tsx` | 切り替えボタンの「2D」「3D」の絵。押した後に絵が替わることを見る |
 | `map-permission-allow`・`map-permission-deny` | `src/plugins/map/view/PermissionCard.tsx` | 地理院地図の通信を許可する・しないボタン |
 | `background-card` | `src/ui/plugins/PluginBackgrounds.tsx` | 「背景」の欄の「地理院地図」のカード。E2E はスイッチを読み上げ用の名前「地理院地図を表示」で探す |
 | `map-credit`・`map-notice` | `src/plugins/map/view/BackgroundCredit.tsx` | 地図の出典と、地図を重ねられない理由の文 |
