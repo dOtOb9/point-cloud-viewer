@@ -554,6 +554,19 @@ fn huge_entry_names_give_short_errors() {
 }
 
 #[test]
+fn a_known_field_given_twice_is_refused() {
+    let layer = measurement_json("m", "true");
+    let layer_id_twice = layer.replacen(r#""id":"m""#, r#""id":"m","id":"m""#, 1);
+    let error = open_with_layers(&[layer_id_twice], FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    for extra in [r#""id":"q","#, r#""layers":[],"#] {
+        let json = EMPTY_PROJECT.replacen('{', &format!("{{{extra}"), 1);
+        let error = error_of_manifest(&json);
+        assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    }
+}
+
+#[test]
 fn no_single_damaged_byte_causes_a_panic() {
     let project = two_clouds();
     for at in 0..project.len() {
