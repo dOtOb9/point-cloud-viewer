@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::error::{ProjectError, Result};
 
@@ -204,60 +203,6 @@ pub(crate) fn manifest_to_json(manifest: &ProjectManifest) -> Result<Vec<u8>> {
     serde_json::to_vec(manifest).map_err(|e| invalid(e.to_string()))
 }
 
-pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<(ProjectManifest, Vec<String>)> {
-    let written: Value = serde_json::from_slice(bytes).map_err(|e| invalid(e.to_string()))?;
-    check_format_and_version(&written)?;
-    let manifest = ProjectManifest::deserialize(&written).map_err(|e| invalid(e.to_string()))?;
-    check_manifest(&manifest)?;
-    if let Some(cloud) = manifest.point_clouds().find(|c| c.sha256.is_none()) {
-        return Err(invalid(format!("sha256 がない（レイヤー {}）", cloud.id)));
-    }
-    let understood = serde_json::to_value(&manifest).map_err(|e| invalid(e.to_string()))?;
-    let mut unknown_fields = Vec::new();
-    collect_unknown_fields(&written, &understood, "", &mut unknown_fields);
-    Ok((manifest, unknown_fields))
-}
-
-fn check_format_and_version(written: &Value) -> Result<()> {
-    if written.get("format").and_then(Value::as_str) != Some(FORMAT_NAME) {
-        return Err(invalid(format!("format が {FORMAT_NAME} ではない")));
-    }
-    match written.get("version").and_then(Value::as_u64) {
-        Some(version) if version == u64::from(FORMAT_VERSION) => Ok(()),
-        Some(version) => Err(ProjectError::UnsupportedVersion(version)),
-        None => Err(invalid("version が整数ではない".to_string())),
-    }
-}
-
-fn collect_unknown_fields(
-    written: &Value,
-    understood: &Value,
-    path: &str,
-    unknown: &mut Vec<String>,
-) {
-    match (written, understood) {
-        (Value::Object(written), Value::Object(understood)) => {
-            for (key, value) in written {
-                let child = if path.is_empty() {
-                    key.clone()
-                } else {
-                    format!("{path}.{key}")
-                };
-                match understood.get(key) {
-                    Some(known) => collect_unknown_fields(value, known, &child, unknown),
-                    None => unknown.push(child),
-                }
-            }
-        }
-        (Value::Array(written), Value::Array(understood)) => {
-            for (index, (value, known)) in written.iter().zip(understood).enumerate() {
-                collect_unknown_fields(value, known, &format!("{path}[{index}]"), unknown);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn invalid(message: String) -> ProjectError {
+pub(crate) fn invalid(message: String) -> ProjectError {
     ProjectError::InvalidManifest(message)
 }

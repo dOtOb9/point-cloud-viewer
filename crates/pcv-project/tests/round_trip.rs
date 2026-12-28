@@ -10,7 +10,8 @@ use common::{cloud_layer, manifest, measurement_layer, save, write_copc, zip_of}
 use pcv_core::CopcFile;
 use pcv_project::{
     read_project, write_project, Layer, MeasurementKind, PointCloudSource, ProjectError,
-    RangeReader, COPY_BUFFER_BYTES, MAX_MANIFEST_BYTES,
+    RangeReader, UnknownFields, COPY_BUFFER_BYTES, MAX_MANIFEST_BYTES, MAX_UNKNOWN_FIELD_NAMES,
+    MAX_UNKNOWN_FIELD_NAME_BYTES,
 };
 use sha2::{Digest, Sha256};
 
@@ -425,10 +426,66 @@ fn unknown_fields_of_the_same_version_are_reported() {
         "measurement":{"kind":"distance","up":[0,0,1],"points":[],"label":null}}]}"#;
     let project = zip_of(&[("project.json", json.as_bytes())]);
     let contents = read_project(Cursor::new(project)).unwrap();
-    let mut unknown = contents.unknown_fields;
+    assert_eq!(contents.unknown_fields.omitted, 0);
+    let mut unknown = contents.unknown_fields.names;
     unknown.sort();
     assert_eq!(
         unknown,
         ["layers[0].color", "layers[0].measurement.label", "tags"]
     );
+}
+
+#[test]
+fn unknown_fields_inside_point_cloud_objects_are_reported() {
+    let hash = "0".repeat(64);
+    let json = format!(
+        r#"{{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s","kind":"x",
+        "layers":[{{"id":"a","kind":"pointCloud","name":"n","file":"layers/a","sha256":"{hash}",
+        "pointCount":1,"crs":{{"epsg":1,"wkt":""}},"createdFrom":{{"operation":"o","layerIds":[],"at":1}},
+        "display":{{"visible":true,"colorMode":"rgb","pointShape":"round","pointSize":4,"kind":1}}}}]}}"#
+    );
+    let project = zip_of(&[("layers/a", b"points"), ("project.json", json.as_bytes())]);
+    let mut unknown = read_project(Cursor::new(project))
+        .unwrap()
+        .unknown_fields
+        .names;
+    unknown.sort();
+    assert_eq!(
+        unknown,
+        [
+            "kind",
+            "layers[0].createdFrom.at",
+            "layers[0].crs.wkt",
+            "layers[0].display.kind",
+        ]
+    );
+}
+
+fn unknown_fields_of(keys: &[String]) -> UnknownFields {
+    let extra: String = keys.iter().map(|key| format!(r#","{key}":0"#)).collect();
+    let json = format!(
+        r#"{{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s","layers":[]{extra}}}"#
+    );
+    let project = zip_of(&[("project.json", json.as_bytes())]);
+    read_project(Cursor::new(project)).unwrap().unknown_fields
+}
+
+#[test]
+fn only_so_many_unknown_field_names_are_kept_and_the_rest_are_counted() {
+    let keys: Vec<String> = (0..MAX_UNKNOWN_FIELD_NAMES + 7)
+        .map(|i| format!("x{i}"))
+        .collect();
+    let unknown = unknown_fields_of(&keys);
+    assert_eq!(unknown.names.len(), MAX_UNKNOWN_FIELD_NAMES);
+    assert_eq!(unknown.omitted, 7);
+
+    let long = "y".repeat(MAX_UNKNOWN_FIELD_NAME_BYTES);
+    let unknown = unknown_fields_of(&[long.clone(), "z".to_string()]);
+    assert_eq!(unknown.names, std::slice::from_ref(&long));
+    assert_eq!(unknown.omitted, 1);
+
+    let unknown = unknown_fields_of(&[format!("{long}y")]);
+    assert!(unknown.names.is_empty());
+    assert_eq!(unknown.omitted, 1);
+    assert!(!unknown.is_empty());
 }

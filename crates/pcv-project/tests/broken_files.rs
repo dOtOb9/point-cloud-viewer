@@ -63,6 +63,17 @@ fn an_unknown_version_is_refused() {
 }
 
 #[test]
+fn an_array_where_an_object_belongs_is_refused() {
+    let document = r#"["pcv-project",1]"#;
+    let layer = r#"{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s",
+        "layers":[["measurement"]]}"#;
+    for json in [document, layer] {
+        let error = error_of_manifest(json);
+        assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    }
+}
+
+#[test]
 fn a_zip_without_project_json_is_refused() {
     let error = error_of(&zip_of(&[(FIRST, b"points")]));
     assert!(matches!(error, ProjectError::MissingManifest), "{error}");

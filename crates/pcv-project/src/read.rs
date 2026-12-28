@@ -5,7 +5,8 @@ use zip::read::{ArchiveOffset, Config};
 use zip::{CompressionMethod, ZipArchive};
 
 use crate::error::{ProjectError, Result};
-use crate::manifest::{parse_manifest, ProjectManifest, MAX_MANIFEST_BYTES};
+use crate::manifest::{ProjectManifest, MAX_MANIFEST_BYTES};
+use crate::parse::{parse_manifest, UnknownFields};
 use crate::zip_end::check_end_records;
 use crate::MANIFEST_ENTRY_NAME;
 
@@ -20,7 +21,7 @@ pub struct PointCloudRange {
 pub struct ProjectContents {
     pub manifest: ProjectManifest,
     pub point_clouds: Vec<PointCloudRange>,
-    pub unknown_fields: Vec<String>,
+    pub unknown_fields: UnknownFields,
 }
 
 struct Entry {
@@ -139,7 +140,7 @@ fn read_manifest_bytes<R: Read + Seek>(
         });
     }
     let file = archive.by_index(entry.index)?;
-    let mut bytes = Vec::new();
+    let mut bytes = Vec::with_capacity(entry.length as usize);
     file.take(MAX_MANIFEST_BYTES)
         .read_to_end(&mut bytes)
         .map_err(|e| ProjectError::InvalidZip(format!("project.json の中身が壊れている: {e}")))?;
