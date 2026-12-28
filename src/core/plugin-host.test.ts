@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
 import { attachViewRenderer, createViewContext } from "../app/view";
+import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
 
 function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
@@ -509,7 +510,7 @@ describe("plugin host: layers and view", () => {
   function hostWithView() {
     const reported: string[] = [];
     const view = createViewContext();
-    const renderer = { setViewPreset: vi.fn(() => true), fitAll: vi.fn(() => true), setProjectionMode: vi.fn() };
+    const renderer = fakeViewRenderer();
     attachViewRenderer(view, renderer);
     const host = createPluginHost({ reportError: (message) => reported.push(message), view });
     let given: PluginHost | null = null;

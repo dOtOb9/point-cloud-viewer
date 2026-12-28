@@ -1,20 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
+import { FAKE_PLACE_BEFORE_MAP, fakeViewRenderer as fakeRenderer } from "./fake-view-renderer";
 import {
   attachViewRenderer,
   createViewContext,
   detachViewRenderer,
+  enterMapMode,
   fitAllView,
+  focusLayerFacing,
   hasPointCloudLayer,
+  isMapMode,
+  leaveMapMode,
   setViewProjection,
   showViewPreset,
   syncViewWithLayers,
   syncViewWithStats,
+  toggleMapMode,
 } from "./view";
+import { fakeCloudLayer, layersWithFakeRenderer } from "./fake-layers";
 import type { ViewerLayer } from "../state/layers";
-
-function fakeRenderer() {
-  return { setViewPreset: vi.fn(() => true), fitAll: vi.fn(() => true), setProjectionMode: vi.fn() };
-}
 
 function attachedContext() {
   const ctx = createViewContext();
@@ -148,5 +151,95 @@ describe("syncViewWithStats (the current viewpoint comes from the renderer stats
     setViewProjection(ctx, "orthographic");
     syncViewWithStats(ctx, { viewPreset: "left", layerCount: 1 });
     expect(ctx.state.get().projection).toBe("orthographic");
+  });
+});
+
+describe("the map mode", () => {
+  it("shows the map in parallel projection and goes back to the place and the projection from before", () => {
+    const { ctx, renderer } = attachedContext();
+    toggleMapMode(ctx);
+    expect(isMapMode(ctx.map.get())).toBe(true);
+    expect(renderer.setProjectionMode).toHaveBeenLastCalledWith("orthographic");
+    toggleMapMode(ctx);
+    expect(isMapMode(ctx.map.get())).toBe(false);
+    expect(renderer.leaveMapView).toHaveBeenLastCalledWith(FAKE_PLACE_BEFORE_MAP);
+    expect(renderer.setProjectionMode).toHaveBeenLastCalledWith("perspective");
+    expect(ctx.state.get().projection).toBe("perspective");
+  });
+
+  it("goes back to the parallel projection when that was used before", () => {
+    const { ctx } = attachedContext();
+    setViewProjection(ctx, "orthographic");
+    toggleMapMode(ctx);
+    toggleMapMode(ctx);
+    expect(ctx.state.get().projection).toBe("orthographic");
+  });
+
+  it("takes the picture of the 3D view before the camera turns, and of the map before it turns back", () => {
+    const { ctx, renderer } = attachedContext();
+    renderer.captureThumbnail.mockReturnValueOnce("3d").mockReturnValueOnce("map");
+    enterMapMode(ctx);
+    expect(renderer.captureThumbnail.mock.invocationCallOrder[0]).toBeLessThan(renderer.enterMapView.mock.invocationCallOrder[0]);
+    expect(ctx.map.get().thumbnail3d).toBe("3d");
+    leaveMapMode(ctx);
+    expect(renderer.captureThumbnail.mock.invocationCallOrder[1]).toBeLessThan(renderer.leaveMapView.mock.invocationCallOrder[0]);
+    expect(ctx.map.get().thumbnailMap).toBe("map");
+  });
+
+  it("entering twice keeps the first place", () => {
+    const { ctx, renderer } = attachedContext();
+    enterMapMode(ctx);
+    enterMapMode(ctx);
+    expect(renderer.enterMapView).toHaveBeenCalledTimes(1);
+  });
+
+  it("choosing another view leaves the map without going back first", () => {
+    const { ctx, renderer } = attachedContext();
+    enterMapMode(ctx);
+    showViewPreset(ctx, "front");
+    expect(isMapMode(ctx.map.get())).toBe(false);
+    expect(renderer.leaveMapView).toHaveBeenLastCalledWith(null);
+    expect(renderer.setViewPreset).toHaveBeenCalledWith("front");
+  });
+
+  it("choosing a projection leaves the map and uses that projection", () => {
+    const { ctx, renderer } = attachedContext();
+    enterMapMode(ctx);
+    setViewProjection(ctx, "perspective");
+    expect(isMapMode(ctx.map.get())).toBe(false);
+    expect(renderer.setProjectionMode).toHaveBeenLastCalledWith("perspective");
+  });
+
+  it("showing everything stays on the map", () => {
+    const { ctx } = attachedContext();
+    enterMapMode(ctx);
+    fitAllView(ctx);
+    expect(isMapMode(ctx.map.get())).toBe(true);
+  });
+
+  it("facing a cross-section leaves the map, and moving to a layer does not", () => {
+    const { ctx } = attachedContext();
+    const { layers } = layersWithFakeRenderer(fakeCloudLayer("layer-1"));
+    enterMapMode(ctx);
+    focusLayerFacing(ctx, layers, "layer-1");
+    expect(isMapMode(ctx.map.get())).toBe(true);
+    focusLayerFacing(ctx, layers, "layer-1", { yaw: 1, pitch: 0 });
+    expect(isMapMode(ctx.map.get())).toBe(false);
+  });
+
+  it("a renderer made again starts in 3D with the projection from before the map", () => {
+    const { ctx } = attachedContext();
+    enterMapMode(ctx);
+    detachViewRenderer(ctx);
+    const next = fakeRenderer();
+    attachViewRenderer(ctx, next);
+    expect(isMapMode(ctx.map.get())).toBe(false);
+    expect(next.setProjectionMode).toHaveBeenLastCalledWith("perspective");
+  });
+
+  it("does nothing before the renderer exists", () => {
+    const ctx = createViewContext();
+    toggleMapMode(ctx);
+    expect(isMapMode(ctx.map.get())).toBe(false);
   });
 });

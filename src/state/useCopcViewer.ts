@@ -86,6 +86,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     sourceRef,
     toolLock,
     layers,
+    viewContext,
     getTempDir: tempDirSetting.getTempDir,
     isMobile: deviceDefaults.isMobile,
     addOpenedLayer: (path, name, section) => addOpenedLayer(fileOpen.fileOpenContext, path, name, null, section),
