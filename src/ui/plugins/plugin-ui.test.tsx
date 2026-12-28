@@ -284,7 +284,10 @@ function throwingRender(): never {
   throw new Error("render failed");
 }
 
-const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, (host: PluginHost) => void> = {
+type WithoutPluginRender = "shortcuts" | "fixedLayers";
+const WITHOUT_PLUGIN_RENDER: readonly string[] = ["shortcuts", "fixedLayers"] satisfies WithoutPluginRender[];
+
+const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, WithoutPluginRender>, (host: PluginHost) => void> = {
   ribbon: (host) => void host.ribbon.add({ group: "view", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
   status: (host) => host.status.add({ render: throwingRender }),
   corners: (host) => host.corners.add({ place: "bottomLeft", render: throwingRender }),
@@ -293,7 +296,7 @@ const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, 
 
 describe("a plugin UI that throws leaves nothing behind, in every place the host draws", () => {
   it("covers every drawn list of the host state (a new place must be added here)", () => {
-    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext() }).getState()).filter((k) => k !== "shortcuts");
+    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext() }).getState()).filter((k) => !WITHOUT_PLUGIN_RENDER.includes(k));
     expect(drawn.sort()).toEqual(Object.keys(THROWING_UI_BY_PLACE).sort());
   });
 

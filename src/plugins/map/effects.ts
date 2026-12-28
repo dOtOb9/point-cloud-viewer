@@ -1,18 +1,19 @@
 import type { DialogHandle, Dispatch, PluginHost, ViewNode } from "../../plugin-api";
 import { fetchStandardMap } from "./gsi-tiles";
-import type { MapEffects, MapMsg, Permission } from "./model";
+import type { MapEffects, MapMsg } from "./model";
 import { createTileLoading, followView, hideTiles, retryNow, type TileLoading } from "./tile-loading";
 
 const FOLLOW_VIEW_INTERVAL_MS = 200;
 
 export const PERMISSION_SETTING = "gsi-permission";
+export const VISIBLE_SETTING = "gsi-visible";
 
 interface Background {
   loading: TileLoading;
   timer: ReturnType<typeof setInterval>;
 }
 
-export function createMapEffects(host: PluginHost, permission: () => Permission, renderPermission: () => ViewNode): MapEffects {
+export function createMapEffects(host: PluginHost, mayRequest: () => boolean, renderPermission: () => ViewNode): MapEffects {
   let background: Background | null = null;
   let dialog: DialogHandle | null = null;
 
@@ -21,7 +22,7 @@ export function createMapEffects(host: PluginHost, permission: () => Permission,
     const loading = createTileLoading({
       map: host.map,
       fetchTile: fetchStandardMap,
-      mayRequest: () => permission() === "allowed",
+      mayRequest,
       now: () => performance.now(),
       onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
       onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),
@@ -70,5 +71,6 @@ export function createMapEffects(host: PluginHost, permission: () => Permission,
       dialog = null;
     },
     savePermission: (chosen) => () => host.settings.write(PERMISSION_SETTING, chosen),
+    saveVisible: (visible) => () => host.settings.write(VISIBLE_SETTING, String(visible)),
   };
 }

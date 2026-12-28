@@ -191,7 +191,8 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 地理院地図の背景を `pcv.map` に足した。コアは地図の業者を知らず、プラグインが取ってきた画像を描くだけにする。
 
 - **`map` の `viewports`・`tilesCovering`・`showTiles`・`hasImage`・`addImage`・`clearTiles`**: 見えている範囲を読み（地図モードでは1つ、3D では周りと手前の2つ）、その範囲に要るタイルの番号と四隅を受け取り、画像を渡す。四隅の計算は `pcv-core`、描画と枚数の上限は `src/renderer/map-tile-pass.ts` が受け持つ。取りに行く URL、通信の許可、取り直しはプラグインにある
-- **`settings`**: プラグインごとの設定を文字列で読み書きする。鍵の前に `pcv-plugin:<プラグインの id>:` を付けるので、ほかのプラグインの値とは混ざらない。使い手は、通信の許可を覚える `pcv.map`
+- **`settings`**: プラグインごとの設定を文字列で読み書きする。鍵の前に `pcv-plugin:<プラグインの id>:` を付けるので、ほかのプラグインの値とは混ざらない。使い手は、通信の許可と表示の切り替えを覚える `pcv.map`
+- **`fixedLayers`**: レイヤー欄の下に、表示の切り替えだけができる行を置く。渡すのは名前、チェックの状態、使えない理由だけで、行はコア（`src/ui/plugins/PluginFixedLayers.tsx`）が描く。点群のレイヤーの一覧（`src/app/layer-operations.ts`）には入れない。入れると、削除・書き出し・ツールの入力・複数選択のすべてに「地図なら除く」という分岐が要るためである
 - 外部のプラグインの「権限」の節にある通信の制限は、組み込みのプラグインには掛けていない。`pcv.map` は `fetch` を直接呼ぶ
 
-- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`shortcuts`・`errors`・`layers`・`view`・`map`・`settings`・`program`
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`fixedLayers`・`shortcuts`・`errors`・`layers`・`view`・`map`・`settings`・`program`

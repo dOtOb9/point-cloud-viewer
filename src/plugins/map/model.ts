@@ -8,6 +8,7 @@ export interface MapModel {
   readonly pointCloud: boolean;
   readonly open: boolean;
   readonly permission: Permission;
+  readonly visible: boolean;
   readonly coverage: Coverage;
   readonly asking: boolean;
   readonly askedThisTime: boolean;
@@ -20,8 +21,7 @@ export type MapMsg =
   | { type: "buttonClicked" }
   | { type: "coverageChanged"; coverage: Coverage }
   | { type: "requestEnded"; error: string | null }
-  | { type: "showBackgroundClicked" }
-  | { type: "hideBackgroundClicked" }
+  | { type: "visibleChanged"; visible: boolean }
   | { type: "permissionAnswered"; allowed: boolean }
   | { type: "permissionDialogClosed" }
   | { type: "retryClicked" }
@@ -37,10 +37,19 @@ export interface MapEffects {
   askPermission: Effect<MapMsg>;
   closePermissionDialog: Effect<MapMsg>;
   savePermission(permission: Permission): Effect<MapMsg>;
+  saveVisible(visible: boolean): Effect<MapMsg>;
 }
 
-export function initialMapModel(permission: Permission): MapModel {
-  return { pointCloud: false, open: false, permission, coverage: "unknown", asking: false, askedThisTime: false, requestError: null };
+export function initialMapModel(permission: Permission, visible: boolean): MapModel {
+  return { pointCloud: false, open: false, permission, visible, coverage: "unknown", asking: false, askedThisTime: false, requestError: null };
+}
+
+export function mayLoadTiles(model: MapModel): boolean {
+  return model.permission === "allowed" && model.visible;
+}
+
+export function isBackgroundShown(model: MapModel): boolean {
+  return model.coverage === "ok" && mayLoadTiles(model);
 }
 
 export function parsePermission(stored: string | null): Permission {
@@ -50,6 +59,19 @@ export function parsePermission(stored: string | null): Permission {
 function askOnce(model: MapModel, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
   if (!model.open || model.coverage !== "ok" || model.permission !== "notAsked" || model.askedThisTime) return [model, []];
   return [{ ...model, asking: true, askedThisTime: true }, [effects.askPermission]];
+}
+
+function visibleChanged(model: MapModel, visible: boolean, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
+  if (!visible) return [{ ...model, visible, requestError: null }, [effects.saveVisible(false), effects.clearTiles]];
+  if (model.permission === "allowed") return [{ ...model, visible }, [effects.saveVisible(true), effects.retry]];
+  return model.asking ? [model, []] : [{ ...model, asking: true }, [effects.askPermission]];
+}
+
+function permissionAnswered(model: MapModel, allowed: boolean, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
+  const permission: Permission = allowed ? "allowed" : "denied";
+  const answered: MapModel = { ...model, permission, visible: allowed || model.visible, asking: false };
+  const saveAndClose = [effects.savePermission(permission), effects.closePermissionDialog];
+  return [answered, allowed ? [...saveAndClose, effects.saveVisible(true), effects.retry] : saveAndClose];
 }
 
 function mapChanged(model: MapModel, open: boolean, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
@@ -78,15 +100,10 @@ export function updateMap(model: MapModel, msg: MapMsg, effects: MapEffects): [M
       return askOnce(model.coverage === msg.coverage ? model : { ...model, coverage: msg.coverage }, effects);
     case "requestEnded":
       return [model.requestError === msg.error ? model : { ...model, requestError: msg.error }, []];
-    case "showBackgroundClicked":
-      return model.asking ? [model, []] : [{ ...model, asking: true }, [effects.askPermission]];
-    case "hideBackgroundClicked":
-      return [{ ...model, permission: "denied", requestError: null }, [effects.savePermission("denied"), effects.clearTiles]];
-    case "permissionAnswered": {
-      const permission: Permission = msg.allowed ? "allowed" : "denied";
-      const answered = { ...model, permission, asking: false };
-      return [answered, [effects.savePermission(permission), effects.closePermissionDialog, ...(msg.allowed ? [effects.retry] : [])]];
-    }
+    case "visibleChanged":
+      return visibleChanged(model, msg.visible, effects);
+    case "permissionAnswered":
+      return permissionAnswered(model, msg.allowed, effects);
     case "permissionDialogClosed":
       return [model.asking ? { ...model, asking: false } : model, []];
     case "retryClicked":
@@ -96,9 +113,18 @@ export function updateMap(model: MapModel, msg: MapMsg, effects: MapEffects): [M
   }
 }
 
-export function noticeOf(model: MapModel): string | null {
-  if (model.open && model.coverage === "noCrs") return "座標系が分からないため、地図を重ねられません";
-  if (model.open && model.coverage === "unsupportedCrs") return "この座標系には対応していないため、地図を重ねられません";
-  if (model.permission === "allowed" && model.requestError !== null) return "地図を読み込めません";
+export function reasonForNoMap(coverage: Coverage): string | null {
+  if (coverage === "noCrs") return "座標系が分からないため、地図を重ねられません";
+  if (coverage === "unsupportedCrs") return "この座標系には対応していないため、地図を重ねられません";
   return null;
+}
+
+export function noticeOf(model: MapModel): string | null {
+  const reason = reasonForNoMap(model.coverage);
+  if (reason !== null) return model.open ? reason : null;
+  return mayLoadTiles(model) && model.requestError !== null ? "地図を読み込めません" : null;
+}
+
+export function fixedLayerState(model: MapModel): { visible: boolean; enabled: boolean; disabledReason: string | undefined } {
+  return { visible: isBackgroundShown(model), enabled: model.coverage === "ok", disabledReason: reasonForNoMap(model.coverage) ?? undefined };
 }

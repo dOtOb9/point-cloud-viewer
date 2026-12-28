@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Effect } from "../../plugin-api";
-import { initialMapModel, noticeOf, parsePermission, updateMap, type MapEffects, type MapModel, type MapMsg, type Permission } from "./model";
+import { fixedLayerState, initialMapModel, isBackgroundShown, noticeOf, parsePermission, updateMap, type MapEffects, type MapModel, type MapMsg, type Permission } from "./model";
 
 const named = (name: string): Effect<MapMsg> => Object.assign(() => {}, { effectName: name });
 
@@ -14,6 +14,7 @@ const effects: MapEffects = {
   askPermission: named("askPermission"),
   closePermissionDialog: named("closePermissionDialog"),
   savePermission: (permission) => named(`save ${permission}`),
+  saveVisible: (visible) => named(`save visible ${visible}`),
 };
 
 function run(model: MapModel, ...messages: MapMsg[]): [MapModel, string[]] {
@@ -27,7 +28,7 @@ function run(model: MapModel, ...messages: MapMsg[]): [MapModel, string[]] {
   return [current, names];
 }
 
-const withCloud = (permission: Permission): MapModel => ({ ...initialMapModel(permission), pointCloud: true });
+const withCloud = (permission: Permission): MapModel => ({ ...initialMapModel(permission, true), pointCloud: true });
 const closed = withCloud("notAsked");
 const OPEN: MapMsg = { type: "mapChanged", open: true };
 const COVERED: MapMsg = { type: "coverageChanged", coverage: "ok" };
@@ -35,11 +36,11 @@ const COVERED: MapMsg = { type: "coverageChanged", coverage: "ok" };
 describe("the map button", () => {
   it("opens the map only while there is a point cloud", () => {
     expect(run(closed, { type: "buttonClicked" })[1]).toEqual(["openMap"]);
-    expect(run(initialMapModel("notAsked"), { type: "buttonClicked" })[1]).toEqual([]);
+    expect(run(initialMapModel("notAsked", true), { type: "buttonClicked" })[1]).toEqual([]);
   });
 
   it("closes an open map even without a point cloud", () => {
-    expect(run(initialMapModel("notAsked"), OPEN, { type: "buttonClicked" })[1]).toEqual(["closeMap"]);
+    expect(run(initialMapModel("notAsked", true), OPEN, { type: "buttonClicked" })[1]).toEqual(["closeMap"]);
   });
 
   it("changes the model only when the host says the map opened or closed", () => {
@@ -50,14 +51,14 @@ describe("the map button", () => {
 
 describe("the background, on the map and in 3D", () => {
   it("runs while there is a point cloud, whether the map is open or not", () => {
-    expect(run(initialMapModel("allowed"), { type: "layersChanged", pointCloud: true })[1]).toEqual(["startBackground"]);
+    expect(run(initialMapModel("allowed", true), { type: "layersChanged", pointCloud: true })[1]).toEqual(["startBackground"]);
     expect(run(closed, OPEN, { type: "mapChanged", open: false })[1]).toEqual([]);
     expect(run(closed, { type: "layersChanged", pointCloud: false })[1]).toEqual(["stopBackground"]);
   });
 
-  it("asks for the permission in 3D only when the user presses the button", () => {
+  it("asks for the permission in 3D only when the user checks the layer", () => {
     expect(run(closed, COVERED)[1]).toEqual([]);
-    expect(run(closed, COVERED, { type: "showBackgroundClicked" })[1]).toEqual(["askPermission"]);
+    expect(run(closed, COVERED, { type: "visibleChanged", visible: true })[1]).toEqual(["askPermission"]);
     expect(run(closed, COVERED, OPEN)[1]).toEqual(["askPermission"]);
   });
 });
@@ -77,18 +78,23 @@ describe("the permission to talk to the map server", () => {
   it("is saved, and allowing starts loading at once", () => {
     const [allowed, afterAllow] = run(closed, OPEN, COVERED, { type: "permissionAnswered", allowed: true });
     expect(allowed.permission).toBe("allowed");
-    expect(afterAllow).toEqual(["save allowed", "closePermissionDialog", "retry"]);
+    expect(afterAllow).toEqual(["save allowed", "closePermissionDialog", "save visible true", "retry"]);
     const [denied, afterDeny] = run(closed, OPEN, COVERED, { type: "permissionAnswered", allowed: false });
     expect(denied.permission).toBe("denied");
     expect(afterDeny).toEqual(["save denied", "closePermissionDialog"]);
   });
 
-  it("can be taken back and given again from the map", () => {
-    const allowed = withCloud("allowed");
-    const [hidden, effectsOfHiding] = run(allowed, OPEN, COVERED, { type: "hideBackgroundClicked" });
-    expect(hidden.permission).toBe("denied");
-    expect(effectsOfHiding).toEqual(["save denied", "clearTiles"]);
-    expect(run(hidden, { type: "showBackgroundClicked" })[1]).toEqual(["askPermission"]);
+  it("is not asked again when the layer is hidden and shown", () => {
+    const [hidden, afterHiding] = run(withCloud("allowed"), COVERED, { type: "visibleChanged", visible: false });
+    expect([hidden.permission, isBackgroundShown(hidden)]).toEqual(["allowed", false]);
+    expect(afterHiding).toEqual(["save visible false", "clearTiles"]);
+    const [shown, afterShowing] = run(hidden, { type: "visibleChanged", visible: true });
+    expect(isBackgroundShown(shown)).toBe(true);
+    expect(afterShowing).toEqual(["save visible true", "retry"]);
+  });
+
+  it("is asked again when the layer is checked after a refusal", () => {
+    expect(run(withCloud("denied"), COVERED, { type: "visibleChanged", visible: true })[1]).toEqual(["askPermission"]);
   });
 
   it("closes the question together with the map", () => {
@@ -111,5 +117,15 @@ describe("what the map says when there is no background", () => {
 
   it("does not mention the coordinate system in 3D, where a map was not asked for", () => {
     expect(noticeOf({ ...withCloud("allowed"), coverage: "noCrs" })).toBeNull();
+  });
+});
+
+describe("the row in the layer list", () => {
+  it("is checked only while the map is shown, and cannot be used where there is no map, with the reason", () => {
+    expect(fixedLayerState({ ...withCloud("allowed"), coverage: "ok" })).toEqual({ visible: true, enabled: true, disabledReason: undefined });
+    expect(fixedLayerState({ ...withCloud("notAsked"), coverage: "ok" })).toMatchObject({ visible: false, enabled: true });
+    const abroad = fixedLayerState({ ...withCloud("allowed"), coverage: "unsupportedCrs" });
+    expect(abroad).toMatchObject({ visible: false, enabled: false });
+    expect(abroad.disabledReason).toContain("対応していない");
   });
 });

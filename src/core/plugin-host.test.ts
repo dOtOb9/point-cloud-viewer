@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
+import type { FixedLayerHandle, PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
 import { attachViewRenderer, createViewContext } from "../app/view";
 import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
@@ -31,6 +31,24 @@ function keyEvent(key: string, target: unknown = null, extra: Partial<ShortcutKe
   };
   return event;
 }
+
+describe("plugin host: fixed layers", () => {
+  it("tells the plugin about the checkbox, but not while the layer cannot be used", () => {
+    const { host } = makeHost();
+    const changes: boolean[] = [];
+    let handle: FixedLayerHandle | null = null;
+    host.activate([fakePlugin("a", (h) => void (handle = h.fixedLayers.add({ name: "map", visible: false, onVisibleChange: (v) => changes.push(v) })))]);
+    const entry = () => host.getState().fixedLayers[0];
+    host.changeFixedLayerVisible(entry(), true);
+    expect([changes, entry().item.visible]).toEqual([[true], false]);
+    handle!.update({ visible: true, enabled: false });
+    expect(entry().item.visible).toBe(true);
+    host.changeFixedLayerVisible(entry(), false);
+    expect(changes).toEqual([true]);
+    host.deactivate("a");
+    expect(host.getState().fixedLayers).toEqual([]);
+  });
+});
 
 describe("plugin host: activation", () => {
   it("activates the plugins in order and keeps what they register", () => {

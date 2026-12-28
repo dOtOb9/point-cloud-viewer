@@ -20,6 +20,8 @@ import {
   PLUGIN_API_VERSION,
   type CornerItem,
   type DialogSpec,
+  type FixedLayer,
+  type FixedLayerHandle,
   type MapApi,
   type PcvPlugin,
   type PluginHost,
@@ -45,6 +47,7 @@ export interface PluginHostState {
   readonly ribbon: readonly Registered<RibbonItem>[];
   readonly status: readonly Registered<StatusItem>[];
   readonly corners: readonly Registered<CornerItem>[];
+  readonly fixedLayers: readonly Registered<FixedLayer>[];
   readonly dialogs: readonly Registered<DialogSpec>[];
   readonly shortcuts: readonly Registered<Shortcut>[];
 }
@@ -74,13 +77,14 @@ export interface PluginHostCore {
   deactivateAll(): void;
   report(source: string, error: unknown): void;
   clickRibbonItem(entry: Registered<RibbonItem>): void;
+  changeFixedLayerVisible(entry: Registered<FixedLayer>, visible: boolean): void;
   closeDialog(key: number): void;
   handleKeyDown(event: ShortcutKeyEvent): void;
 }
 
 export const APP_SHORTCUT_KEYS: readonly string[] = ["Delete", "Enter", "Escape", "Tab"];
 
-const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], dialogs: [], shortcuts: [] };
+const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], fixedLayers: [], dialogs: [], shortcuts: [] };
 
 const REFUSED_HANDLE: ShortcutHandle = { setEnabled: () => {} };
 
@@ -144,17 +148,30 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
     return { setEnabled: (enabled) => setEnabled(list, key, enabled) };
   }
 
+  function fixedLayerHandle(key: number): FixedLayerHandle {
+    return {
+      update: (changed) =>
+        change((s) => ({ ...s, fixedLayers: s.fixedLayers.map((e) => (e.key === key ? { ...e, item: { ...e.item, ...changed } } : e)) })),
+    };
+  }
+
   function removeRegistrations(pluginId: string): void {
     change((s) => {
       const next = {
         ribbon: withoutPlugin(s.ribbon, pluginId),
         status: withoutPlugin(s.status, pluginId),
         corners: withoutPlugin(s.corners, pluginId),
+        fixedLayers: withoutPlugin(s.fixedLayers, pluginId),
         dialogs: withoutPlugin(s.dialogs, pluginId),
         shortcuts: withoutPlugin(s.shortcuts, pluginId),
       };
       const unchanged =
-        next.ribbon === s.ribbon && next.status === s.status && next.corners === s.corners && next.dialogs === s.dialogs && next.shortcuts === s.shortcuts;
+        next.ribbon === s.ribbon &&
+        next.status === s.status &&
+        next.corners === s.corners &&
+        next.fixedLayers === s.fixedLayers &&
+        next.dialogs === s.dialogs &&
+        next.shortcuts === s.shortcuts;
       return unchanged ? s : next;
     });
   }
@@ -266,6 +283,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       },
       status: { add: (item) => void register("status", pluginId, item) },
       corners: { add: (item) => void register("corners", pluginId, item) },
+      fixedLayers: { add: (layer) => fixedLayerHandle(register("fixedLayers", pluginId, layer)) },
       shortcuts: { add: (shortcut) => addShortcut(pluginId, shortcut) },
       errors: { report },
       layers: layersFor(pluginId),
@@ -340,6 +358,10 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
     clickRibbonItem(entry) {
       if (!isEnabled(entry.item)) return;
       runReported(entry.pluginId, () => entry.item.onClick());
+    },
+    changeFixedLayerVisible(entry, visible) {
+      if (!isEnabled(entry.item)) return;
+      runReported(entry.pluginId, () => entry.item.onVisibleChange(visible));
     },
     closeDialog,
     handleKeyDown(event) {

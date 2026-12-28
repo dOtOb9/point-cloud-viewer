@@ -29,7 +29,7 @@ async function shareOfMagenta(page: Page): Promise<number> {
   }, screenshot);
 }
 
-test("地理院地図は許可するまで取りに行かず、許可すると地図モードと3Dの両方に出典と一緒に出て、消せる", async ({ page }) => {
+test("地理院地図は許可するまで取りに行かず、許可すると地図モードと3Dの両方に出典と一緒に出て、レイヤー欄で切り替えられる", async ({ page }) => {
   const tmpDir = mkdtempSync(join(tmpdir(), "pcv-e2e-gsi-"));
   const lasPath = join(tmpDir, "shibuya.las");
   writeFileSync(lasPath, buildSyntheticLas({ pointCount: 2000, seed: 13, epsg: PLANE_RECTANGULAR_9, ...NEAR_SHIBUYA }));
@@ -58,9 +58,14 @@ test("地理院地図は許可するまで取りに行かず、許可すると�
     await expect(credit).toBeVisible();
     await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
 
-    await credit.getByRole("button", { name: "地図を消す" }).click();
+    const gsiLayer = page.getByRole("checkbox", { name: "地理院地図を表示" });
+    await gsiLayer.uncheck();
+    await expect(credit).toHaveCount(0);
     await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeLessThan(0.05);
-    await expect(credit.getByRole("button", { name: "地理院地図を表示" })).toBeVisible();
+    await gsiLayer.check();
+    await expect(page.getByTestId("map-permission-allow")).toHaveCount(0);
+    await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
+    await expect(page.getByTestId("layer-row")).toHaveCount(1);
     await expect(page.getByTestId("viewer-error")).toHaveCount(0);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });

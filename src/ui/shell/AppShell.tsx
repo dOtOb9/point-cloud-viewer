@@ -131,6 +131,7 @@ export function AppShell() {
         open={layerOpen}
         onToggleOpen={() => setLayerOpen((v) => !v)}
         glassEnabled={glassEnabled}
+        pluginHost={pluginHost}
       />
 
       <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} />

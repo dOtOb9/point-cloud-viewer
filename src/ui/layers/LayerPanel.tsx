@@ -7,6 +7,8 @@ import { useLayerSelection } from "../../state/useLayerSelection";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
+import type { PluginHostCore } from "../../core/plugin-host";
+import { PluginFixedLayers } from "../plugins/PluginFixedLayers";
 import { LayerActions } from "./LayerActions";
 import { LayerInfoSection } from "./LayerInfoSection";
 import { LayerList } from "./LayerList";
@@ -25,15 +27,17 @@ interface Props {
   open: boolean;
   onToggleOpen: () => void;
   glassEnabled: boolean;
+  pluginHost: PluginHostCore;
 }
 
-export function LayerPanel({ layers, preview, status, display, toolContext, isBrowser, open, onToggleOpen, glassEnabled }: Props) {
+export function LayerPanel({ layers, preview, status, display, toolContext, isBrowser, open, onToggleOpen, glassEnabled, pluginHost }: Props) {
   const narrow = useNarrowViewport();
-  const { selectedLayer } = useLayerSelection(layers);
+  const { selectedLayer, layers: openLayers } = useLayerSelection(layers);
   const tree = (
     <div className="flex flex-col gap-1">
       <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー</h3>
       <LayerList layers={layers} preview={preview} status={status} />
+      {openLayers.length > 0 && <PluginFixedLayers host={pluginHost} />}
     </div>
   );
 
