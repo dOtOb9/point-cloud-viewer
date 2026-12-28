@@ -23,6 +23,8 @@ point-cloud-viewer/
 │   │                     → pcv-core・pcv-import に依存する
 │   ├─ pcv-import/        PLY・PCD・E57 の読み込み、scale/offset の選び方、CopcWriteMetadata（pcv-convert と pcv-wasm の共通。RF-7）
 │   │                     → rayon・copc-writer のフィーチャに依存しない。wasm にもコンパイルできる
+│   ├─ pcv-project/       案件ファイル(.pcvproj)の読み書きと、中の点群を展開せずに読む読み手（ADR-0026。PJ-1）
+│   │                     → Tauri にも pcv-core にも依存しない（テストだけ pcv-core を使う）。wasm にもコンパイルできる
 │   └─ pcv-wasm/          pcv-core を wasm-bindgen で包む層(ADR-0012)
 │                         → wasm固有の依存(wasm-bindgen/web-sys)はここに閉じる。
 │                           ルートのCargoワークスペースには入れていない
