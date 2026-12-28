@@ -2,11 +2,16 @@ mod common;
 
 use std::io::Cursor;
 
+use std::ops::ControlFlow;
+
 use common::{
     central_header, cloud_layer, end_record, manifest, measurement_layer, patch, save, zip_of,
     COMPRESSED_SIZE, COMPRESSION_METHOD, GENERAL_PURPOSE_FLAGS, NAME, UNCOMPRESSED_SIZE,
 };
-use pcv_project::{read_project, MeasurementKind, ProjectError, MAX_ENTRIES, MAX_MANIFEST_BYTES};
+use pcv_project::{
+    read_project, write_project, Layer, MeasurementKind, PointCloudSource, ProjectError,
+    MAX_CENTRAL_DIRECTORY_BYTES, MAX_ENTRIES, MAX_LAYER_FILE_BYTES, MAX_MANIFEST_BYTES,
+};
 
 const FIRST: &str = "layers/a.copc.laz";
 const SECOND: &str = "layers/b.copc.laz";
@@ -244,6 +249,169 @@ fn a_changed_project_json_byte_is_refused() {
     project[at] ^= 1;
     let error = error_of(&project);
     assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
+fn a_directory_over_the_byte_limit_is_refused() {
+    let long_names: Vec<String> = (0..100).map(|i| format!("{i:050000}")).collect();
+    let mut entries: Vec<(&str, &[u8])> = vec![("project.json", EMPTY_PROJECT.as_bytes())];
+    entries.extend(long_names.iter().map(|name| (name.as_str(), &b""[..])));
+    let error = error_of(&zip_of(&entries));
+    assert!(
+        matches!(error, ProjectError::DirectoryTooLarge { bytes, .. } if bytes > MAX_CENTRAL_DIRECTORY_BYTES),
+        "{error}"
+    );
+}
+
+fn cloud_json(id: &str, file: &str, sha256_field: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","kind":"pointCloud","name":"n","file":"{file}",{sha256_field}"pointCount":1,
+        "display":{{"visible":true,"colorMode":"rgb","pointShape":"round","pointSize":4}}}}"#
+    )
+}
+
+fn open_with_layers(
+    layers: &[String],
+    file: &str,
+) -> Result<pcv_project::ProjectContents, ProjectError> {
+    let json = format!(
+        r#"{{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s","layers":[{}]}}"#,
+        layers.join(",")
+    );
+    let project = zip_of(&[(file, b"points"), ("project.json", json.as_bytes())]);
+    read_project(Cursor::new(project))
+}
+
+fn hash_field(sha256: &str) -> String {
+    format!(r#""sha256":"{sha256}","#)
+}
+
+#[test]
+fn a_point_cloud_without_a_sha256_is_refused() {
+    for field in ["", r#""sha256":null,"#] {
+        let error = open_with_layers(&[cloud_json("a", FIRST, field)], FIRST).unwrap_err();
+        assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+    }
+}
+
+#[test]
+fn a_sha256_that_is_not_64_lower_hex_digits_is_refused() {
+    let good = hash_field(&"0a".repeat(32));
+    assert!(open_with_layers(&[cloud_json("a", FIRST, &good)], FIRST).is_ok());
+    for sha256 in [
+        "0".repeat(63),
+        "0".repeat(65),
+        "0A".repeat(32),
+        "0g".repeat(32),
+    ] {
+        let layer = cloud_json("a", FIRST, &hash_field(&sha256));
+        let error = open_with_layers(&[layer], FIRST).unwrap_err();
+        assert!(
+            matches!(error, ProjectError::InvalidManifest(_)),
+            "{sha256}: {error}"
+        );
+    }
+}
+
+#[test]
+fn two_layers_with_one_id_are_refused() {
+    let measurement = r#"{"id":"m","kind":"measurement","name":"n","display":{"visible":true},
+        "measurement":{"kind":"distance","up":[0,0,1],"points":[]}}"#
+        .to_string();
+    assert!(open_with_layers(std::slice::from_ref(&measurement), FIRST).is_ok());
+    let error = open_with_layers(&[measurement.clone(), measurement], FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+}
+
+#[test]
+fn two_layers_pointing_at_one_file_are_refused() {
+    let field = hash_field(&"0".repeat(64));
+    let layers = [
+        cloud_json("a", FIRST, &field),
+        cloud_json("b", FIRST, &field),
+    ];
+    let error = open_with_layers(&layers, FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+}
+
+#[test]
+fn a_file_name_over_255_bytes_is_refused() {
+    let longest = format!(
+        "layers/{}",
+        "a".repeat(MAX_LAYER_FILE_BYTES - "layers/".len())
+    );
+    let field = hash_field(&"0".repeat(64));
+    assert_eq!(longest.len(), 255);
+    assert!(open_with_layers(&[cloud_json("a", &longest, &field)], &longest).is_ok());
+
+    let too_long = format!("{longest}a");
+    let error = open_with_layers(&[cloud_json("a", &too_long, &field)], &too_long).unwrap_err();
+    assert!(
+        matches!(error, ProjectError::InvalidLayerPath(_)),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_stored_entry_with_two_different_sizes_is_refused() {
+    let mut project = two_clouds();
+    let header = central_header(&project, FIRST);
+    patch(
+        &mut project,
+        header + UNCOMPRESSED_SIZE,
+        &499u32.to_le_bytes(),
+    );
+    let error = error_of(&project);
+    assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
+fn an_unknown_layer_kind_is_refused() {
+    let layer = r#"{"id":"s","kind":"section","name":"n"}"#.to_string();
+    let error = open_with_layers(&[layer], FIRST).unwrap_err();
+    assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+}
+
+fn refused_before_writing(layers: Vec<Layer>) -> ProjectError {
+    let ids: Vec<String> = layers.iter().map(|layer| layer.id().to_string()).collect();
+    let mut readers: Vec<&[u8]> = vec![b"points"; ids.len()];
+    let sources = ids
+        .into_iter()
+        .zip(&mut readers)
+        .map(|(layer_id, reader)| PointCloudSource { layer_id, reader })
+        .collect();
+    let mut output = Cursor::new(Vec::new());
+    let error = write_project(&mut output, &manifest(layers), sources, &mut |_| {
+        ControlFlow::Continue(())
+    })
+    .expect_err("the save should be refused");
+    assert!(output.into_inner().is_empty());
+    error
+}
+
+#[test]
+fn a_manifest_over_the_limit_is_refused_before_point_clouds_are_copied() {
+    let mut layer = cloud_layer("a");
+    if let Layer::PointCloud(cloud) = &mut layer {
+        cloud.name = "n".repeat(MAX_MANIFEST_BYTES as usize);
+    }
+    let error = refused_before_writing(vec![layer]);
+    assert!(
+        matches!(error, ProjectError::ManifestTooLarge { .. }),
+        "{error}"
+    );
+}
+
+#[test]
+fn more_point_clouds_than_the_entry_limit_are_refused_before_writing() {
+    let layers = (0..MAX_ENTRIES)
+        .map(|i| cloud_layer(&i.to_string()))
+        .collect();
+    let error = refused_before_writing(layers);
+    assert!(
+        matches!(error, ProjectError::DirectoryTooLarge { entries, .. } if entries == MAX_ENTRIES + 1),
+        "{error}"
+    );
 }
 
 #[test]
