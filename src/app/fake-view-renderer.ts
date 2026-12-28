@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { PlaceBeforeMapView } from "../renderer/point-cloud-renderer";
+import type { PlaceBeforeMapView, ShownMapArea } from "../renderer/point-cloud-renderer";
 
 export const FAKE_PLACE_BEFORE_MAP: PlaceBeforeMapView = { target: [1, 2, 3], distance: 40, focusedLayerId: "layer-1" };
 
@@ -10,5 +10,10 @@ export function fakeViewRenderer() {
     setProjectionMode: vi.fn(),
     enterMapView: vi.fn(() => FAKE_PLACE_BEFORE_MAP),
     leaveMapView: vi.fn(),
+    shownMapArea: vi.fn((): ShownMapArea | null => null),
+    setMapTiles: vi.fn(),
+    hasMapTileImage: vi.fn(() => false),
+    addMapTileImage: vi.fn(),
+    clearMapTiles: vi.fn(),
   };
 }

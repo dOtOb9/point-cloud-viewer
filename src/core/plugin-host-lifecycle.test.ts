@@ -35,6 +35,20 @@ function partsWithSubscribe(): string[] {
     .map(([name]) => name);
 }
 
+describe("the settings of a plugin", () => {
+  it("are kept apart by plugin, and are read back after a restart", () => {
+    const stored = new Map<string, string>();
+    const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) };
+    const read: (string | null)[] = [];
+    createPluginHost({ reportError: () => {}, view: createViewContext(), storage }).activate([fakePlugin("a", (h) => h.settings.write("answer", "yes"))]);
+    createPluginHost({ reportError: () => {}, view: createViewContext(), storage }).activate([
+      fakePlugin("a", (h) => void read.push(h.settings.read("answer"))),
+      fakePlugin("b", (h) => void read.push(h.settings.read("answer"))),
+    ]);
+    expect(read).toEqual(["yes", null]);
+  });
+});
+
 describe("every subscription a plugin makes through the host ends with the plugin", () => {
   it("covers every part of the host that has subscribe (a new one must be added here)", () => {
     expect(partsWithSubscribe().sort()).toEqual(Object.keys(SUBSCRIBING_PARTS).sort());

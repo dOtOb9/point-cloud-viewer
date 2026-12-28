@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useLayerSelection } from "../../state/useLayerSelection";
+import { getLocalStorage } from "../../state/setting-storage";
 import { useTheme } from "../../state/useTheme";
 import { useFileDrop } from "../../state/useFileDrop";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
@@ -50,7 +51,7 @@ export function AppShell() {
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
-  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext });
+  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext, storage: getLocalStorage() });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);

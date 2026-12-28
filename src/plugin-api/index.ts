@@ -89,11 +89,43 @@ export interface ViewApi {
   setProjection(mode: ProjectionMode): void;
 }
 
+export interface MapViewport {
+  readonly epsg: number | null;
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly unitsPerPixel: number;
+}
+
+export interface MapTile {
+  readonly zoom: number;
+  readonly x: number;
+  readonly y: number;
+  readonly corners: readonly number[];
+}
+
+export interface MapTileCover {
+  readonly supported: boolean;
+  readonly tiles: readonly MapTile[];
+}
+
 export interface MapApi {
   isOpen(): boolean;
   subscribe(listener: () => void): () => void;
   open(): void;
   close(): void;
+  viewport(): MapViewport | null;
+  tilesCovering(viewport: MapViewport): Promise<MapTileCover>;
+  showTiles(tiles: readonly MapTile[]): void;
+  hasImage(tile: MapTile): boolean;
+  addImage(tile: MapTile, image: ImageBitmap): void;
+  clearTiles(): void;
+}
+
+export interface SettingsApi {
+  read(name: string): string | null;
+  write(name: string, value: string): void;
 }
 
 export interface PluginHost {
@@ -106,6 +138,7 @@ export interface PluginHost {
   layers: LayersApi;
   view: ViewApi;
   map: MapApi;
+  settings: SettingsApi;
   program<Model, Msg>(init: Model, update: Update<Model, Msg>, effectFailed: EffectFailed<Msg>): Program<Model, Msg>;
 }
 

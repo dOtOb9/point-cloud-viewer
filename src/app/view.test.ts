@@ -12,6 +12,10 @@ import {
   leaveMapMode,
   setViewProjection,
   showViewPreset,
+  addMapTileImage,
+  mapTilesCovering,
+  mapViewport,
+  showMapTiles,
   syncViewWithLayers,
   syncViewWithStats,
 } from "./view";
@@ -103,7 +107,7 @@ describe("the projection lives in the view context, not in the renderer", () => 
 });
 
 describe("hasPointCloudLayer / syncViewWithLayers (the one rule for the button and the keys)", () => {
-  const point = { id: "a" } as unknown as ViewerLayer;
+  const point = { id: "a", info: { crs: { name: "", kind: "none" } } } as unknown as ViewerLayer;
   const measure = { id: "m", measurement: { kind: "distance" } } as unknown as ViewerLayer;
 
   it("only measurement layers (or none) -> false; a point-cloud layer -> true", () => {
@@ -118,6 +122,48 @@ describe("hasPointCloudLayer / syncViewWithLayers (the one rule for the button a
     expect(ctx.pointCloud.get()).toBe(false);
     syncViewWithLayers(ctx, [measure, point]);
     expect(ctx.pointCloud.get()).toBe(true);
+  });
+
+  it("the coordinate system of the map is the one of the first point cloud that has one", () => {
+    const ctx = createViewContext();
+    const inEpsg = (epsg: number) => ({ id: String(epsg), info: { crs: { epsg, name: "", kind: "plane-rectangular" } } }) as unknown as ViewerLayer;
+    syncViewWithLayers(ctx, [measure, point, inEpsg(6677), inEpsg(6678)]);
+    expect(ctx.epsg.get()).toBe(6677);
+    syncViewWithLayers(ctx, [point]);
+    expect(ctx.epsg.get()).toBeNull();
+  });
+});
+
+describe("the background of the map", () => {
+  const area = { minX: 0, minY: 0, maxX: 10, maxY: 10, unitsPerPixel: 0.1 };
+  const tile = { zoom: 18, x: 1, y: 2, corners: [0, 1, 1, 1, 1, 0, 0, 0] };
+
+  it("asks the data source for the tiles of the shown area in the coordinate system of the points", async () => {
+    const { ctx, renderer } = attachedContext();
+    renderer.shownMapArea.mockReturnValue(area);
+    const source = { mapTilesCovering: vi.fn(async () => ({ supported: true, tiles: [tile] })) };
+    ctx.mapTileSource.set(source);
+    ctx.epsg.set(6677);
+    expect((await mapTilesCovering(ctx, mapViewport(ctx)!)).tiles).toEqual([tile]);
+    expect(source.mapTilesCovering).toHaveBeenCalledWith({ ...area, epsg: 6677 });
+  });
+
+  it("does not ask without a coordinate system", async () => {
+    const { ctx, renderer } = attachedContext();
+    renderer.shownMapArea.mockReturnValue(area);
+    const source = { mapTilesCovering: vi.fn() };
+    ctx.mapTileSource.set(source);
+    expect(await mapTilesCovering(ctx, mapViewport(ctx)!)).toEqual({ supported: false, tiles: [] });
+    expect(source.mapTilesCovering).not.toHaveBeenCalled();
+  });
+
+  it("names a tile the same way when it is shown and when its picture arrives", () => {
+    const { ctx, renderer } = attachedContext();
+    const image = {} as ImageBitmap;
+    showMapTiles(ctx, [tile]);
+    addMapTileImage(ctx, tile, image);
+    expect(renderer.setMapTiles).toHaveBeenCalledWith(["18/1/2"]);
+    expect(renderer.addMapTileImage).toHaveBeenCalledWith({ key: "18/1/2", zoom: 18, corners: tile.corners }, image);
   });
 });
 

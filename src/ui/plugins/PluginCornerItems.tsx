@@ -6,7 +6,7 @@ import { usePluginHostState } from "./usePluginHost";
 
 const PLACE_CLASS: Record<CornerPlace, string> = {
   bottomLeft: "bottom-[7.25rem] left-3 z-[4] items-start md:bottom-[4.5rem] md:z-10",
-  bottomRight: "bottom-[4.5rem] right-3 z-[4] items-end md:z-10",
+  bottomRight: "right-3 top-[5.5rem] z-[4] items-end md:bottom-[4.5rem] md:top-auto md:z-10",
 };
 
 const PLACES: readonly CornerPlace[] = ["bottomLeft", "bottomRight"];

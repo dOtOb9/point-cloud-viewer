@@ -1,7 +1,21 @@
 import { createStore } from "../app/store";
 import { createProgram } from "../app/tea";
 import { isFormControl, isTypingTarget } from "../app/typing-target";
-import { enterMapMode, fitAllView, isMapMode, leaveMapMode, setViewProjection, showViewPreset, type ViewContext } from "../app/view";
+import {
+  addMapTileImage,
+  clearMapTiles,
+  enterMapMode,
+  fitAllView,
+  hasMapTileImage,
+  isMapMode,
+  leaveMapMode,
+  mapTilesCovering,
+  mapViewport,
+  setViewProjection,
+  showMapTiles,
+  showViewPreset,
+  type ViewContext,
+} from "../app/view";
 import {
   PLUGIN_API_VERSION,
   type CornerItem,
@@ -12,6 +26,7 @@ import {
   type RibbonGroup,
   type RibbonHandle,
   type RibbonItem,
+  type SettingsApi,
   type Shortcut,
   type ShortcutHandle,
   type StatusItem,
@@ -48,6 +63,7 @@ export interface ShortcutKeyEvent {
 export interface PluginHostDeps {
   reportError(message: string, source?: GpuErrorSource): void;
   view: ViewContext;
+  storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
 export interface PluginHostCore {
@@ -210,6 +226,32 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       subscribe: (listener) => subscribeReported(pluginId, deps.view.map.subscribe, listener),
       open: () => enterMapMode(deps.view),
       close: () => leaveMapMode(deps.view),
+      viewport: () => mapViewport(deps.view),
+      tilesCovering: (viewport) => mapTilesCovering(deps.view, viewport),
+      showTiles: (tiles) => showMapTiles(deps.view, tiles),
+      hasImage: (tile) => hasMapTileImage(deps.view, tile),
+      addImage: (tile, image) => addMapTileImage(deps.view, tile, image),
+      clearTiles: () => clearMapTiles(deps.view),
+    };
+  }
+
+  function settingsFor(pluginId: string): SettingsApi {
+    const storageKey = (name: string) => `pcv-plugin:${pluginId}:${name}`;
+    return {
+      read(name) {
+        try {
+          return deps.storage?.getItem(storageKey(name)) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      write(name, value) {
+        try {
+          deps.storage?.setItem(storageKey(name), value);
+        } catch (error) {
+          report(pluginId, error);
+        }
+      },
     };
   }
 
@@ -229,6 +271,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
       layers: layersFor(pluginId),
       view: viewFor(pluginId),
       map: mapFor(pluginId),
+      settings: settingsFor(pluginId),
       program: (init, update, effectFailed) =>
         createProgram(init, update, {
           effectFailed(error) {

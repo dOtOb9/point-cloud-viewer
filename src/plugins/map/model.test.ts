@@ -1,22 +1,97 @@
 import { describe, expect, it } from "vitest";
-import { initialMapModel, updateMap, type MapEffects } from "./model";
+import type { Effect } from "../../plugin-api";
+import { initialMapModel, noticeOf, parsePermission, updateMap, type MapEffects, type MapModel, type MapMsg } from "./model";
 
-const effects: MapEffects = { openMap: () => {}, closeMap: () => {} };
+const named = (name: string): Effect<MapMsg> => Object.assign(() => {}, { effectName: name });
 
-describe("the map plugin's update", () => {
-  it("the button opens the map only while there is a point cloud", () => {
-    expect(updateMap(initialMapModel(true, false), { type: "buttonClicked" }, effects)[1]).toEqual([effects.openMap]);
-    expect(updateMap(initialMapModel(false, false), { type: "buttonClicked" }, effects)[1]).toEqual([]);
+const effects: MapEffects = {
+  openMap: named("openMap"),
+  closeMap: named("closeMap"),
+  startBackground: named("startBackground"),
+  stopBackground: named("stopBackground"),
+  clearTiles: named("clearTiles"),
+  retry: named("retry"),
+  askPermission: named("askPermission"),
+  closePermissionDialog: named("closePermissionDialog"),
+  savePermission: (permission) => named(`save ${permission}`),
+};
+
+function run(model: MapModel, ...messages: MapMsg[]): [MapModel, string[]] {
+  let names: string[] = [];
+  let current = model;
+  for (const msg of messages) {
+    const [next, list] = updateMap(current, msg, effects);
+    current = next;
+    names = list.map((effect) => (effect as unknown as { effectName: string }).effectName);
+  }
+  return [current, names];
+}
+
+const closed = initialMapModel(true, "notAsked");
+const OPEN: MapMsg = { type: "mapChanged", open: true };
+const COVERED: MapMsg = { type: "coverageChanged", coverage: "ok" };
+
+describe("the map button", () => {
+  it("opens the map only while there is a point cloud", () => {
+    expect(run(closed, { type: "buttonClicked" })[1]).toEqual(["openMap"]);
+    expect(run(initialMapModel(false, "notAsked"), { type: "buttonClicked" })[1]).toEqual([]);
   });
 
-  it("the button closes an open map even without a point cloud", () => {
-    expect(updateMap(initialMapModel(false, true), { type: "buttonClicked" }, effects)[1]).toEqual([effects.closeMap]);
+  it("closes an open map even without a point cloud", () => {
+    expect(run(initialMapModel(false, "notAsked"), OPEN, { type: "buttonClicked" })[1]).toEqual(["closeMap"]);
   });
 
-  it("follows the host: the model changes only when the host says so", () => {
-    const model = initialMapModel(true, false);
-    expect(updateMap(model, { type: "buttonClicked" }, effects)[0]).toBe(model);
-    expect(updateMap(model, { type: "mapChanged", open: true }, effects)[0].open).toBe(true);
-    expect(updateMap(model, { type: "layersChanged", pointCloud: true }, effects)[0]).toBe(model);
+  it("changes the model only when the host says the map opened or closed", () => {
+    expect(run(closed, { type: "buttonClicked" })[0]).toBe(closed);
+    expect(run(closed, OPEN)).toEqual([expect.objectContaining({ open: true }), ["startBackground"]]);
+    expect(run(closed, OPEN, { type: "mapChanged", open: false })[1]).toEqual(["stopBackground"]);
+  });
+});
+
+describe("the permission to talk to the map server", () => {
+  it("is asked once per opening, and only where the map can be laid under the points", () => {
+    expect(run(closed, OPEN)[1]).not.toContain("askPermission");
+    expect(run(closed, OPEN, { type: "coverageChanged", coverage: "unsupportedCrs" })[1]).toEqual([]);
+    expect(run(closed, OPEN, COVERED)[1]).toEqual(["askPermission"]);
+    expect(run(closed, OPEN, COVERED, { type: "permissionDialogClosed" }, COVERED)[1]).toEqual([]);
+  });
+
+  it("is not asked again after an answer", () => {
+    for (const permission of ["allowed", "denied"] as const) expect(run(initialMapModel(true, permission), OPEN, COVERED)[1]).toEqual([]);
+  });
+
+  it("is saved, and allowing starts loading at once", () => {
+    const [allowed, afterAllow] = run(closed, OPEN, COVERED, { type: "permissionAnswered", allowed: true });
+    expect(allowed.permission).toBe("allowed");
+    expect(afterAllow).toEqual(["save allowed", "closePermissionDialog", "retry"]);
+    const [denied, afterDeny] = run(closed, OPEN, COVERED, { type: "permissionAnswered", allowed: false });
+    expect(denied.permission).toBe("denied");
+    expect(afterDeny).toEqual(["save denied", "closePermissionDialog"]);
+  });
+
+  it("can be taken back and given again from the map", () => {
+    const allowed = initialMapModel(true, "allowed");
+    const [hidden, effectsOfHiding] = run(allowed, OPEN, COVERED, { type: "hideBackgroundClicked" });
+    expect(hidden.permission).toBe("denied");
+    expect(effectsOfHiding).toEqual(["save denied", "clearTiles"]);
+    expect(run(hidden, { type: "showBackgroundClicked" })[1]).toEqual(["askPermission"]);
+  });
+
+  it("closes the question together with the map", () => {
+    expect(run(closed, OPEN, COVERED, { type: "mapChanged", open: false })[1]).toEqual(["stopBackground", "closePermissionDialog"]);
+  });
+
+  it("treats an unknown stored value as not asked", () => {
+    expect([null, "allowed", "denied", "yes"].map(parsePermission)).toEqual(["notAsked", "allowed", "denied", "notAsked"]);
+  });
+});
+
+describe("what the map says when there is no background", () => {
+  it("names the reason, and says nothing while everything works", () => {
+    const at = (coverage: MapModel["coverage"], requestError: string | null = null) => noticeOf({ ...initialMapModel(true, "allowed"), coverage, requestError });
+    expect(at("noCrs")).toContain("座標系が分からない");
+    expect(at("unsupportedCrs")).toContain("対応していない");
+    expect(at("ok", "offline")).toBe("地図を読み込めません");
+    expect(at("ok")).toBeNull();
   });
 });

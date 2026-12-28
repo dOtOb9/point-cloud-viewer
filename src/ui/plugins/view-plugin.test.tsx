@@ -20,7 +20,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const pointCloud = { id: "a" } as unknown as ViewerLayer;
+const pointCloud = { id: "a", info: { crs: { name: "", kind: "none" } } } as unknown as ViewerLayer;
 const measurement = { id: "m", measurement: { kind: "distance" } } as unknown as ViewerLayer;
 
 const PLUGINS = [viewPlugin];
