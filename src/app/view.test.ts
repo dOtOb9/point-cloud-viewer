@@ -14,7 +14,7 @@ import {
   showViewPreset,
   addMapTileImage,
   mapTilesCovering,
-  mapViewport,
+  mapViewports,
   showMapTiles,
   syncViewWithLayers,
   syncViewWithStats,
@@ -140,20 +140,20 @@ describe("the background of the map", () => {
 
   it("asks the data source for the tiles of the shown area in the coordinate system of the points", async () => {
     const { ctx, renderer } = attachedContext();
-    renderer.shownMapArea.mockReturnValue(area);
+    renderer.shownMapAreas.mockReturnValue([area]);
     const source = { mapTilesCovering: vi.fn(async () => ({ supported: true, tiles: [tile] })) };
     ctx.mapTileSource.set(source);
     ctx.epsg.set(6677);
-    expect((await mapTilesCovering(ctx, mapViewport(ctx)!)).tiles).toEqual([tile]);
+    expect((await mapTilesCovering(ctx, mapViewports(ctx)[0])).tiles).toEqual([tile]);
     expect(source.mapTilesCovering).toHaveBeenCalledWith({ ...area, epsg: 6677 });
   });
 
   it("does not ask without a coordinate system", async () => {
     const { ctx, renderer } = attachedContext();
-    renderer.shownMapArea.mockReturnValue(area);
+    renderer.shownMapAreas.mockReturnValue([area]);
     const source = { mapTilesCovering: vi.fn() };
     ctx.mapTileSource.set(source);
-    expect(await mapTilesCovering(ctx, mapViewport(ctx)!)).toEqual({ supported: false, tiles: [] });
+    expect(await mapTilesCovering(ctx, mapViewports(ctx)[0])).toEqual({ supported: false, tiles: [] });
     expect(source.mapTilesCovering).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,6 @@ const BAR_BUTTON_CLASS = "min-h-11 underline md:min-h-0";
 
 export function BackgroundCredit({ program }: { program: Program<MapModel, MapMsg> }) {
   const model = useMapModel(program);
-  if (!model.open || model.coverage === "unknown") return null;
   const notice = noticeOf(model);
   const shown = model.coverage === "ok" && model.permission === "allowed";
   return (

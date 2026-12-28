@@ -7,9 +7,9 @@ struct VertexOut {
 };
 
 @vertex
-fn vs_main(@location(0) position: vec2<f32>, @location(1) uv: vec2<f32>) -> VertexOut {
+fn vs_main(@location(0) position: vec4<f32>, @location(1) uv: vec2<f32>) -> VertexOut {
   var out: VertexOut;
-  out.clipPosition = vec4<f32>(position, 0.0, 1.0);
+  out.clipPosition = position;
   out.uv = uv;
   return out;
 }

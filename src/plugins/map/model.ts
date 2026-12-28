@@ -39,8 +39,8 @@ export interface MapEffects {
   savePermission(permission: Permission): Effect<MapMsg>;
 }
 
-export function initialMapModel(pointCloud: boolean, permission: Permission): MapModel {
-  return { pointCloud, open: false, permission, coverage: "unknown", asking: false, askedThisTime: false, requestError: null };
+export function initialMapModel(permission: Permission): MapModel {
+  return { pointCloud: false, open: false, permission, coverage: "unknown", asking: false, askedThisTime: false, requestError: null };
 }
 
 export function parsePermission(stored: string | null): Permission {
@@ -54,15 +54,21 @@ function askOnce(model: MapModel, effects: MapEffects): [MapModel, Effect<MapMsg
 
 function mapChanged(model: MapModel, open: boolean, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
   if (model.open === open) return [model, []];
-  const next: MapModel = { ...model, open, coverage: "unknown", asking: false, askedThisTime: false, requestError: null };
-  if (open) return [next, [effects.startBackground]];
+  if (open) return askOnce({ ...model, open, askedThisTime: model.asking }, effects);
+  return [{ ...model, open, asking: false }, model.asking ? [effects.closePermissionDialog] : []];
+}
+
+function layersChanged(model: MapModel, pointCloud: boolean, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
+  if (model.pointCloud === pointCloud) return [model, []];
+  if (pointCloud) return [{ ...model, pointCloud }, [effects.startBackground]];
+  const next: MapModel = { ...model, pointCloud, coverage: "unknown", asking: false, requestError: null };
   return [next, model.asking ? [effects.stopBackground, effects.closePermissionDialog] : [effects.stopBackground]];
 }
 
 export function updateMap(model: MapModel, msg: MapMsg, effects: MapEffects): [MapModel, Effect<MapMsg>[]] {
   switch (msg.type) {
     case "layersChanged":
-      return [model.pointCloud === msg.pointCloud ? model : { ...model, pointCloud: msg.pointCloud }, []];
+      return layersChanged(model, msg.pointCloud, effects);
     case "mapChanged":
       return mapChanged(model, msg.open, effects);
     case "buttonClicked":
@@ -91,8 +97,8 @@ export function updateMap(model: MapModel, msg: MapMsg, effects: MapEffects): [M
 }
 
 export function noticeOf(model: MapModel): string | null {
-  if (model.coverage === "noCrs") return "座標系が分からないため、地図を重ねられません";
-  if (model.coverage === "unsupportedCrs") return "この座標系には対応していないため、地図を重ねられません";
+  if (model.open && model.coverage === "noCrs") return "座標系が分からないため、地図を重ねられません";
+  if (model.open && model.coverage === "unsupportedCrs") return "この座標系には対応していないため、地図を重ねられません";
   if (model.permission === "allowed" && model.requestError !== null) return "地図を読み込めません";
   return null;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapApi, MapTile, MapTileCover, MapViewport } from "../../plugin-api";
-import { createTileLoading, followView, MAX_PARALLEL_REQUESTS, RETRY_AFTER_MS, retryNow } from "./tile-loading";
+import { createTileLoading, followView, hideTiles, MAX_PARALLEL_REQUESTS, RETRY_AFTER_MS, retryNow } from "./tile-loading";
 
 const VIEW: MapViewport = { epsg: 6677, minX: 0, minY: 0, maxX: 100, maxY: 100, unitsPerPixel: 1 };
 
@@ -10,14 +10,14 @@ function tiles(count: number, y = 0): MapTile[] {
 
 function fakeMap(cover: MapTileCover) {
   const images = new Set<string>();
-  const state = { view: VIEW as MapViewport | null, cover };
+  const state = { views: [VIEW] as readonly MapViewport[], cover };
   const key = (tile: MapTile) => `${tile.x}/${tile.y}`;
   const map: MapApi = {
     isOpen: () => true,
     subscribe: () => () => {},
     open: () => {},
     close: () => {},
-    viewport: () => state.view,
+    viewports: () => state.views,
     tilesCovering: vi.fn(async () => state.cover),
     showTiles: vi.fn(),
     hasImage: (tile) => images.has(key(tile)),
@@ -59,9 +59,39 @@ describe("loading the background map", () => {
     await followView(loading);
     await followView(loading);
     expect(map.tilesCovering).toHaveBeenCalledTimes(1);
-    state.view = { ...VIEW, minX: 5 };
+    state.views = [{ ...VIEW, minX: 5 }];
     await followView(loading);
     expect(map.tilesCovering).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for every area in 3D, and shows a tile that two areas share once", async () => {
+    const { loading, map, state } = setUp({ count: 3 });
+    state.views = [VIEW, { ...VIEW, unitsPerPixel: 0.1 }];
+    await followView(loading);
+    expect(map.tilesCovering).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(map.showTiles).mock.calls[0][0]).toHaveLength(3);
+  });
+
+  it("throws the pictures away when the coordinate system changes, because their corners are no longer right", async () => {
+    const { loading, state, images, permission } = setUp();
+    await followView(loading);
+    await settle();
+    expect(images.size).toBe(3);
+    permission.allowed = false;
+    state.views = [{ ...VIEW, epsg: 6678 }];
+    await followView(loading);
+    expect(images.size).toBe(0);
+  });
+
+  it("shows the same view again after the map was hidden", async () => {
+    const { loading, images } = setUp();
+    await followView(loading);
+    await settle();
+    hideTiles(loading);
+    expect(images.size).toBe(0);
+    await followView(loading);
+    await settle();
+    expect(images.size).toBe(3);
   });
 
   it("never has more than the allowed number of requests at once, and still loads all", async () => {
@@ -127,7 +157,7 @@ describe("loading the background map", () => {
     const unsupported = setUp({ supported: false, count: 0 });
     await followView(unsupported.loading);
     expect(unsupported.onCoverage).toHaveBeenLastCalledWith("unsupportedCrs");
-    unsupported.state.view = { ...VIEW, epsg: null };
+    unsupported.state.views = [{ ...VIEW, epsg: null }];
     await followView(unsupported.loading);
     expect(unsupported.onCoverage).toHaveBeenLastCalledWith("noCrs");
   });

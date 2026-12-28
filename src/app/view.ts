@@ -14,7 +14,7 @@ export type ViewRenderer = Pick<
   | "setProjectionMode"
   | "enterMapView"
   | "leaveMapView"
-  | "shownMapArea"
+  | "shownMapAreas"
   | "setMapTiles"
   | "hasMapTileImage"
   | "addMapTileImage"
@@ -132,9 +132,9 @@ export function leaveMapModeForAnotherView(ctx: ViewContext): void {
   leaveMapModeTo(ctx, null);
 }
 
-export function mapViewport(ctx: ViewContext): MapViewport | null {
-  const area = ctx.renderer.get()?.shownMapArea();
-  return area ? { ...area, epsg: ctx.epsg.get() } : null;
+export function mapViewports(ctx: ViewContext): MapViewport[] {
+  const areas = ctx.renderer.get()?.shownMapAreas() ?? [];
+  return areas.map((area) => ({ ...area, epsg: ctx.epsg.get() }));
 }
 
 export async function mapTilesCovering(ctx: ViewContext, viewport: MapViewport): Promise<MapTileCover> {

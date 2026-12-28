@@ -29,7 +29,7 @@ async function shareOfMagenta(page: Page): Promise<number> {
   }, screenshot);
 }
 
-test("地理院地図は許可するまで取りに行かず、許可すると出典と一緒に出て、消せる", async ({ page }) => {
+test("地理院地図は許可するまで取りに行かず、許可すると地図モードと3Dの両方に出典と一緒に出て、消せる", async ({ page }) => {
   const tmpDir = mkdtempSync(join(tmpdir(), "pcv-e2e-gsi-"));
   const lasPath = join(tmpDir, "shibuya.las");
   writeFileSync(lasPath, buildSyntheticLas({ pointCount: 2000, seed: 13, epsg: PLANE_RECTANGULAR_9, ...NEAR_SHIBUYA }));
@@ -52,6 +52,11 @@ test("地理院地図は許可するまで取りに行かず、許可すると�
     await expect(credit.getByRole("link", { name: "地理院タイル" })).toHaveAttribute("href", "https://maps.gsi.go.jp/development/ichiran.html");
     await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeGreaterThan(0.4);
     expect(requested.every((url) => /\/xyz\/std\/\d+\/\d+\/\d+\.png$/.test(url))).toBe(true);
+
+    await page.getByTestId("map-mode-button").click();
+    await expect(page.getByTestId("map-mode-button")).toHaveAccessibleName("地図");
+    await expect(credit).toBeVisible();
+    await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
 
     await credit.getByRole("button", { name: "地図を消す" }).click();
     await expect.poll(() => shareOfMagenta(page), { timeout: 15_000 }).toBeLessThan(0.05);

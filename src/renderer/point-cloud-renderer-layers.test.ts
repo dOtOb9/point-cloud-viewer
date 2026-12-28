@@ -49,6 +49,7 @@ vi.mock("./gpu-resources", () => ({
         firstDrawnAtMs: null,
       };
     }
+    readonly mapTiles = { isEmpty: () => true };
     drawFrame(_viewProj: unknown, _w: number, _h: number, nodes: CachedNode[]) {
       gpuLog.drawnFrames.push(nodes.map((n) => n.key));
     }

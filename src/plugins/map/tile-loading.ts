@@ -1,4 +1,4 @@
-import type { MapApi, MapTile, MapTileCover, MapViewport } from "../../plugin-api";
+import type { MapApi, MapTile, MapTileCover } from "../../plugin-api";
 import type { Coverage } from "./model";
 
 export const MAX_PARALLEL_REQUESTS = 8;
@@ -16,6 +16,7 @@ export interface TileLoading {
   readonly loading: Set<string>;
   readonly missing: Set<string>;
   shownView: string;
+  shownEpsg: number | null;
   findingTiles: boolean;
   wanted: readonly MapTile[];
   retryAt: number;
@@ -25,36 +26,48 @@ export interface TileLoading {
 export type TileLoadingInput = Pick<TileLoading, "map" | "fetchTile" | "mayRequest" | "now" | "onCoverage" | "onRequestEnd">;
 
 export function createTileLoading(input: TileLoadingInput): TileLoading {
-  return { ...input, loading: new Set(), missing: new Set(), shownView: "", findingTiles: false, wanted: [], retryAt: 0, stopped: false };
+  return { ...input, loading: new Set(), missing: new Set(), shownView: "", shownEpsg: null, findingTiles: false, wanted: [], retryAt: 0, stopped: false };
 }
 
 function keyOf(tile: MapTile): string {
   return `${tile.zoom}/${tile.x}/${tile.y}`;
 }
 
-function coverageOf(viewport: MapViewport, cover: MapTileCover): Coverage {
-  if (viewport.epsg === null) return "noCrs";
+function withoutDuplicates(tiles: readonly MapTile[]): MapTile[] {
+  return [...new Map(tiles.map((tile) => [keyOf(tile), tile])).values()];
+}
+
+function coverageOf(epsg: number | null, cover: MapTileCover): Coverage {
+  if (epsg === null) return "noCrs";
   return cover.supported ? "ok" : "unsupportedCrs";
 }
 
 export async function followView(loading: TileLoading): Promise<void> {
-  const viewport = loading.map.viewport();
-  if (!viewport || loading.findingTiles || loading.stopped) return;
-  const view = JSON.stringify(viewport);
+  const viewports = loading.map.viewports();
+  if (viewports.length === 0 || loading.findingTiles || loading.stopped) return;
+  const [{ epsg }] = viewports;
+  const view = JSON.stringify(viewports);
   if (view !== loading.shownView) {
     loading.findingTiles = true;
+    loading.shownView = view;
     try {
-      const cover = await loading.map.tilesCovering(viewport);
+      const covers = await Promise.all(viewports.map((viewport) => loading.map.tilesCovering(viewport)));
       if (loading.stopped) return;
-      loading.shownView = view;
-      loading.wanted = cover.tiles;
-      loading.map.showTiles(cover.tiles);
-      loading.onCoverage(coverageOf(viewport, cover));
+      if (epsg !== loading.shownEpsg) loading.map.clearTiles();
+      loading.shownEpsg = epsg;
+      loading.wanted = withoutDuplicates(covers.flatMap((cover) => cover.tiles));
+      loading.map.showTiles(loading.wanted);
+      loading.onCoverage(coverageOf(epsg, covers[0]));
     } finally {
       loading.findingTiles = false;
     }
   }
   requestMissingTiles(loading);
+}
+
+export function hideTiles(loading: TileLoading): void {
+  loading.shownView = "";
+  loading.map.clearTiles();
 }
 
 export function retryNow(loading: TileLoading): void {
@@ -74,10 +87,11 @@ function requestMissingTiles(loading: TileLoading): void {
 
 async function requestTile(loading: TileLoading, tile: MapTile, key: string): Promise<void> {
   loading.loading.add(key);
+  const epsg = loading.shownEpsg;
   try {
     const image = await loading.fetchTile(tile);
     if (image) {
-      if (!loading.stopped && loading.mayRequest()) loading.map.addImage(tile, image);
+      if (!loading.stopped && loading.mayRequest() && epsg === loading.shownEpsg) loading.map.addImage(tile, image);
       image.close();
     } else {
       if (loading.missing.size >= MAX_REMEMBERED_MISSING) loading.missing.clear();

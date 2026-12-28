@@ -115,7 +115,7 @@ export interface MapApi {
   subscribe(listener: () => void): () => void;
   open(): void;
   close(): void;
-  viewport(): MapViewport | null;
+  viewports(): readonly MapViewport[];
   tilesCovering(viewport: MapViewport): Promise<MapTileCover>;
   showTiles(tiles: readonly MapTile[]): void;
   hasImage(tile: MapTile): boolean;

@@ -216,7 +216,7 @@ export class GpuResources {
 
     const pass = beginClearedPass(encoder, context.getCurrentTexture().createView(), depthView, clearColorForMode(options.backgroundMode));
     drawBackground(this.sky, this.grid, device, pass, options, width, height);
-    if (options.mapArea) this.mapTiles.draw(pass, options.mapArea);
+    if (options.mapPlane) this.mapTiles.draw(pass, viewProj, options.mapPlane);
     if (options.edlEnabled) this.compositeWithEdl(device, pass, width, height, options);
     else this.points.draw(device, pass, "swapchain", viewProj, width, height, nodes, options);
     pass.end();

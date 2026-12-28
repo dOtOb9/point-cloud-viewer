@@ -1,7 +1,7 @@
 import type { DialogHandle, Dispatch, PluginHost, ViewNode } from "../../plugin-api";
 import { fetchStandardMap } from "./gsi-tiles";
 import type { MapEffects, MapMsg, Permission } from "./model";
-import { createTileLoading, followView, retryNow, type TileLoading } from "./tile-loading";
+import { createTileLoading, followView, hideTiles, retryNow, type TileLoading } from "./tile-loading";
 
 const FOLLOW_VIEW_INTERVAL_MS = 200;
 
@@ -26,10 +26,11 @@ export function createMapEffects(host: PluginHost, permission: () => Permission,
       onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
       onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),
     });
+    let failureReported = false;
     const follow = () => {
       followView(loading).catch((error: unknown) => {
-        clearInterval(timer);
-        host.errors.report("地図", error);
+        if (!failureReported) host.errors.report("地図", error);
+        failureReported = true;
       });
     };
     const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
@@ -50,7 +51,9 @@ export function createMapEffects(host: PluginHost, permission: () => Permission,
     closeMap: () => host.map.close(),
     startBackground,
     stopBackground,
-    clearTiles: () => host.map.clearTiles(),
+    clearTiles: () => {
+      if (background) hideTiles(background.loading);
+    },
     retry: () => {
       if (background) retryNow(background.loading);
     },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Effect } from "../../plugin-api";
-import { initialMapModel, noticeOf, parsePermission, updateMap, type MapEffects, type MapModel, type MapMsg } from "./model";
+import { initialMapModel, noticeOf, parsePermission, updateMap, type MapEffects, type MapModel, type MapMsg, type Permission } from "./model";
 
 const named = (name: string): Effect<MapMsg> => Object.assign(() => {}, { effectName: name });
 
@@ -27,24 +27,38 @@ function run(model: MapModel, ...messages: MapMsg[]): [MapModel, string[]] {
   return [current, names];
 }
 
-const closed = initialMapModel(true, "notAsked");
+const withCloud = (permission: Permission): MapModel => ({ ...initialMapModel(permission), pointCloud: true });
+const closed = withCloud("notAsked");
 const OPEN: MapMsg = { type: "mapChanged", open: true };
 const COVERED: MapMsg = { type: "coverageChanged", coverage: "ok" };
 
 describe("the map button", () => {
   it("opens the map only while there is a point cloud", () => {
     expect(run(closed, { type: "buttonClicked" })[1]).toEqual(["openMap"]);
-    expect(run(initialMapModel(false, "notAsked"), { type: "buttonClicked" })[1]).toEqual([]);
+    expect(run(initialMapModel("notAsked"), { type: "buttonClicked" })[1]).toEqual([]);
   });
 
   it("closes an open map even without a point cloud", () => {
-    expect(run(initialMapModel(false, "notAsked"), OPEN, { type: "buttonClicked" })[1]).toEqual(["closeMap"]);
+    expect(run(initialMapModel("notAsked"), OPEN, { type: "buttonClicked" })[1]).toEqual(["closeMap"]);
   });
 
   it("changes the model only when the host says the map opened or closed", () => {
     expect(run(closed, { type: "buttonClicked" })[0]).toBe(closed);
-    expect(run(closed, OPEN)).toEqual([expect.objectContaining({ open: true }), ["startBackground"]]);
-    expect(run(closed, OPEN, { type: "mapChanged", open: false })[1]).toEqual(["stopBackground"]);
+    expect(run(closed, OPEN)).toEqual([expect.objectContaining({ open: true }), []]);
+  });
+});
+
+describe("the background, on the map and in 3D", () => {
+  it("runs while there is a point cloud, whether the map is open or not", () => {
+    expect(run(initialMapModel("allowed"), { type: "layersChanged", pointCloud: true })[1]).toEqual(["startBackground"]);
+    expect(run(closed, OPEN, { type: "mapChanged", open: false })[1]).toEqual([]);
+    expect(run(closed, { type: "layersChanged", pointCloud: false })[1]).toEqual(["stopBackground"]);
+  });
+
+  it("asks for the permission in 3D only when the user presses the button", () => {
+    expect(run(closed, COVERED)[1]).toEqual([]);
+    expect(run(closed, COVERED, { type: "showBackgroundClicked" })[1]).toEqual(["askPermission"]);
+    expect(run(closed, COVERED, OPEN)[1]).toEqual(["askPermission"]);
   });
 });
 
@@ -57,7 +71,7 @@ describe("the permission to talk to the map server", () => {
   });
 
   it("is not asked again after an answer", () => {
-    for (const permission of ["allowed", "denied"] as const) expect(run(initialMapModel(true, permission), OPEN, COVERED)[1]).toEqual([]);
+    for (const permission of ["allowed", "denied"] as const) expect(run(withCloud(permission), OPEN, COVERED)[1]).toEqual([]);
   });
 
   it("is saved, and allowing starts loading at once", () => {
@@ -70,7 +84,7 @@ describe("the permission to talk to the map server", () => {
   });
 
   it("can be taken back and given again from the map", () => {
-    const allowed = initialMapModel(true, "allowed");
+    const allowed = withCloud("allowed");
     const [hidden, effectsOfHiding] = run(allowed, OPEN, COVERED, { type: "hideBackgroundClicked" });
     expect(hidden.permission).toBe("denied");
     expect(effectsOfHiding).toEqual(["save denied", "clearTiles"]);
@@ -78,7 +92,7 @@ describe("the permission to talk to the map server", () => {
   });
 
   it("closes the question together with the map", () => {
-    expect(run(closed, OPEN, COVERED, { type: "mapChanged", open: false })[1]).toEqual(["stopBackground", "closePermissionDialog"]);
+    expect(run(closed, OPEN, COVERED, { type: "mapChanged", open: false })[1]).toEqual(["closePermissionDialog"]);
   });
 
   it("treats an unknown stored value as not asked", () => {
@@ -88,10 +102,14 @@ describe("the permission to talk to the map server", () => {
 
 describe("what the map says when there is no background", () => {
   it("names the reason, and says nothing while everything works", () => {
-    const at = (coverage: MapModel["coverage"], requestError: string | null = null) => noticeOf({ ...initialMapModel(true, "allowed"), coverage, requestError });
+    const at = (coverage: MapModel["coverage"], requestError: string | null = null) => noticeOf({ ...withCloud("allowed"), open: true, coverage, requestError });
     expect(at("noCrs")).toContain("座標系が分からない");
     expect(at("unsupportedCrs")).toContain("対応していない");
     expect(at("ok", "offline")).toBe("地図を読み込めません");
     expect(at("ok")).toBeNull();
+  });
+
+  it("does not mention the coordinate system in 3D, where a map was not asked for", () => {
+    expect(noticeOf({ ...withCloud("allowed"), coverage: "noCrs" })).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { PermissionBody } from "./view/PermissionBody";
 
 function activateMap(host: PluginHost): () => void {
   const program: Program<MapModel, MapMsg> = host.program<MapModel, MapMsg>(
-    initialMapModel(host.layers.hasPointCloud(), parsePermission(host.settings.read(PERMISSION_SETTING))),
+    initialMapModel(parsePermission(host.settings.read(PERMISSION_SETTING))),
     (model, msg) => updateMap(model, msg, effects),
     (error) => ({ type: "effectFailed", error }),
   );
@@ -19,14 +19,16 @@ function activateMap(host: PluginHost): () => void {
   );
   host.corners.add({ place: "bottomLeft", render: () => createElement(MapModeButton, { program }) });
   host.corners.add({ place: "bottomRight", render: () => createElement(BackgroundCredit, { program }) });
-  const stopLayers = host.layers.subscribe(() => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() }));
+  const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
+  const stopLayers = host.layers.subscribe(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
   const stopMap = host.map.subscribe(followMap);
+  followLayers();
   followMap();
   return () => {
     stopMap();
     stopLayers();
-    program.dispatch({ type: "mapChanged", open: false });
+    program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();
   };
 }

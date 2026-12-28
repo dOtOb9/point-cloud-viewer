@@ -45,7 +45,8 @@ import {
   type RendererLayer,
 } from "./layer-table";
 import type { LayerInput } from "./layer-input";
-import type { MapArea, MapTileQuad } from "./map-tile-layout";
+import { groundUnderClouds, mapAreasIn3d, seesGroundFromAbove, type MapPlane, type ShownMapArea } from "./map-ground";
+import type { MapTileQuad } from "./map-tile-layout";
 
 export type { LayerStats, RenderStats } from "./render-stats";
 export type { LayerInput } from "./layer-input";
@@ -54,14 +55,6 @@ export interface PlaceBeforeMapView {
   target: [number, number, number];
   distance: number;
   focusedLayerId: string | null;
-}
-
-export interface ShownMapArea {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-  unitsPerPixel: number;
 }
 
 const STATS_INTERVAL_MS = 500;
@@ -340,25 +333,30 @@ export class PointCloudRenderer {
     this.camera.distance = goBackTo.distance;
   }
 
-  private mapArea(): MapArea | null {
+  private heightIsZ(): boolean {
     const [upX, upY, upZ] = this.camera.getUpAxis();
-    if (!this.camera.isMapView() || upX !== 0 || upY !== 0 || upZ <= 0) return null;
-    const halfHeight = orthoHalfHeight(this.camera.distance);
-    const halfWidth = (halfHeight * this.lastDisplayWidthCss) / this.lastDisplayHeightCss;
-    return { centerX: this.camera.target[0], centerY: this.camera.target[1], halfWidth, halfHeight };
+    return upX === 0 && upY === 0 && upZ > 0;
   }
 
-  shownMapArea(): ShownMapArea | null {
-    const area = this.mapArea();
-    if (!area) return null;
-    const { centerX, centerY, halfWidth, halfHeight } = area;
-    return {
-      minX: centerX - halfWidth,
-      minY: centerY - halfHeight,
-      maxX: centerX + halfWidth,
-      maxY: centerY + halfHeight,
-      unitsPerPixel: (2 * halfHeight) / this.lastDisplayHeightCss,
-    };
+  private mapPlane(): MapPlane | null {
+    if (!this.heightIsZ()) return null;
+    if (this.camera.isMapView()) return { height: this.camera.target[2], within: null };
+    const ground = groundUnderClouds([...this.layers.byId.values()]);
+    if (!ground || !seesGroundFromAbove(this.projectionMode, this.camera.eye(), this.camera.target, ground.height)) return null;
+    return { height: ground.height, within: ground.around };
+  }
+
+  shownMapAreas(): ShownMapArea[] {
+    if (!this.heightIsZ()) return [];
+    const [x, y] = this.camera.target;
+    const halfHeight = orthoHalfHeight(this.camera.distance);
+    const halfWidth = (halfHeight * this.lastDisplayWidthCss) / this.lastDisplayHeightCss;
+    const unitsPerPixel = (2 * halfHeight) / this.lastDisplayHeightCss;
+    if (this.camera.isMapView()) {
+      return [{ minX: x - halfWidth, minY: y - halfHeight, maxX: x + halfWidth, maxY: y + halfHeight, unitsPerPixel }];
+    }
+    const ground = groundUnderClouds([...this.layers.byId.values()]);
+    return ground ? mapAreasIn3d(ground.around, this.camera.target, Math.max(halfWidth, halfHeight), unitsPerPixel) : [];
   }
 
   setMapTiles(keys: readonly string[]): void {
@@ -529,8 +527,11 @@ export class PointCloudRenderer {
     if (storeLoadedNode(layer, nodeKey, this.cache, () => this.gpu.createCachedNode(key, node, colorBuffer))) growIntensityRange(layer, node);
   }
 
-  private shownBackground(): Pick<DrawFrameOptions, "backgroundMode" | "gridEnabled"> {
-    if (!this.camera.isMapView()) return { backgroundMode: this.backgroundMode, gridEnabled: this.gridEnabled };
+  private shownBackground(mapPlane: MapPlane | null): Pick<DrawFrameOptions, "backgroundMode" | "gridEnabled"> {
+    if (!this.camera.isMapView()) {
+      const mapIsShown = mapPlane !== null && !this.gpu.mapTiles.isEmpty();
+      return { backgroundMode: this.backgroundMode, gridEnabled: this.gridEnabled && !mapIsShown };
+    }
     return { backgroundMode: this.backgroundMode === "sky" ? "solid-dark" : this.backgroundMode, gridEnabled: false };
   }
 
@@ -609,11 +610,12 @@ export class PointCloudRenderer {
       );
     }
 
+    const mapPlane = this.mapPlane();
     const drawOptions: DrawFrameOptions = {
       nowMs: time,
       fadeEnabled: this.motionEnabled(),
-      ...this.shownBackground(),
-      mapArea: this.mapArea(),
+      ...this.shownBackground(mapPlane),
+      mapPlane,
       ...this.gridPlacement,
       edlEnabled: this.edlEnabled,
       edlStrength: this.edlStrength,
