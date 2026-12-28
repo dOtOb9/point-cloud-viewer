@@ -118,7 +118,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 - E2E/画面確認で preview サーバーを立てるときは `PCV_E2E_PORT` で空いているポートを使い、終わったら自分が立てたプロセスだけを止める（コマンドラインを確かめてから）。全 node/cmd/chrome の一括終了は禁止（理由と使い方は ADR-0016）
 - 点群データは worktree に無い（gitignore）。`C:\rust\point-cloud-viewer\data\` を絶対パスで読む
 - `yomiyasu` の検査のスクリプトは、このリポジトリの Python で動かす。スキルの手順の `python3` を `uv run python` に読み替える
-  （例: `uv run python <スキルのフォルダ>/scripts/yomiyasu_check.py run …`）。初回は `.venv` が自動で作られる。PC 全体の Python には頼らない
+  （例: `uv run python yomiyasu_check.py run …`。スクリプトはスキルのフォルダの絶対パスで指定する）。初回は `.venv` が自動で作られる。PC 全体の Python には頼らない
 - コミットメッセージの1行目は「絵文字 + 種類 + 本文」にする（所有者の決定 2026-10-17。それより前のコミットは書き換えない）。
   例: `♻️ refactor: 中継するだけの App を消す`。種類と絵文字は次の対応に揃える。scope を付けるときは `📝 docs(book): ...`
   | 種類 | 絵文字 | | 種類 | 絵文字 |
