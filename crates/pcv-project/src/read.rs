@@ -143,7 +143,7 @@ fn read_manifest_bytes<R: Read + Seek>(
     }
     let file = archive.by_index(entry.index)?;
     let mut bytes = Vec::with_capacity(entry.length as usize);
-    file.take(MAX_MANIFEST_BYTES)
+    file.take(MAX_MANIFEST_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| {
             ProjectError::InvalidZip(ShortText::new(format!(

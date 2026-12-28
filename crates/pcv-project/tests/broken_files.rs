@@ -263,6 +263,22 @@ fn a_changed_project_json_byte_is_refused() {
 }
 
 #[test]
+fn a_changed_byte_is_refused_in_a_project_json_of_exactly_the_limit() {
+    let mut json = EMPTY_PROJECT
+        .replacen(r#""name":"n""#, r#""name":"nnnn""#, 1)
+        .into_bytes();
+    json.resize(MAX_MANIFEST_BYTES as usize, b' ');
+    let project = zip_of(&[("project.json", &json)]);
+    assert!(read_project(Cursor::new(&project)).is_ok());
+
+    let mut changed = project;
+    let at = changed.windows(4).position(|w| w == b"nnnn").unwrap();
+    changed[at] = b'X';
+    let error = error_of(&changed);
+    assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
 fn a_directory_over_the_byte_limit_is_refused() {
     let long_names: Vec<String> = (0..100).map(|i| format!("{i:050000}")).collect();
     let mut entries: Vec<(&str, &[u8])> = vec![("project.json", EMPTY_PROJECT.as_bytes())];

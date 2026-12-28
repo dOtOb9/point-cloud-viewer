@@ -166,7 +166,10 @@ fn print_peak_memory_at_the_manifest_limit() {
             ),
         ),
     ];
-    for (name, json) in cases.into_iter().chain(huge_values) {
+    let mut exact = format!(r#"{HEAD}"layers":[]}}"#);
+    exact.push_str(&" ".repeat(MAX_MANIFEST_BYTES as usize - exact.len()));
+    let exact_size = [("spaces up to exactly the limit", exact)];
+    for (name, json) in cases.into_iter().chain(huge_values).chain(exact_size) {
         let (peak, refused) = peak_bytes_of_reading(&json);
         let outcome = match refused {
             Some(message) => format!("refused with {} bytes of text", message.len()),
