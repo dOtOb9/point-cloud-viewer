@@ -4,7 +4,7 @@ import { StaleNodeRequestError } from "../datasource/stale-node-error";
 import { attachOrbitControls, OrbitCamera } from "./orbit-camera";
 import { flyToGoal, pickFlyToPoint } from "./fly-to";
 import { multiply, type Mat4 } from "./mat4";
-import { buildProjection, DEFAULT_PROJECTION_MODE, fitDistance, type ProjectionMode } from "./projection";
+import { buildProjection, DEFAULT_PROJECTION_MODE, fitDistance, orthoHalfHeight, type ProjectionMode } from "./projection";
 import { matchViewPreset, viewPresetAngles, type ViewPresetId } from "./view-presets";
 import { frustumPlanes } from "./frustum";
 import { CACHE_BUDGET_MULTIPLIER } from "./point-budget";
@@ -45,6 +45,7 @@ import {
   type RendererLayer,
 } from "./layer-table";
 import type { LayerInput } from "./layer-input";
+import type { MapArea, MapTileQuad } from "./map-tile-layout";
 
 export type { LayerStats, RenderStats } from "./render-stats";
 export type { LayerInput } from "./layer-input";
@@ -53,6 +54,14 @@ export interface PlaceBeforeMapView {
   target: [number, number, number];
   distance: number;
   focusedLayerId: string | null;
+}
+
+export interface ShownMapArea {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  unitsPerPixel: number;
 }
 
 const STATS_INTERVAL_MS = 500;
@@ -331,6 +340,43 @@ export class PointCloudRenderer {
     this.camera.distance = goBackTo.distance;
   }
 
+  private mapArea(): MapArea | null {
+    const [upX, upY, upZ] = this.camera.getUpAxis();
+    if (!this.camera.isMapView() || upX !== 0 || upY !== 0 || upZ <= 0) return null;
+    const halfHeight = orthoHalfHeight(this.camera.distance);
+    const halfWidth = (halfHeight * this.lastDisplayWidthCss) / this.lastDisplayHeightCss;
+    return { centerX: this.camera.target[0], centerY: this.camera.target[1], halfWidth, halfHeight };
+  }
+
+  shownMapArea(): ShownMapArea | null {
+    const area = this.mapArea();
+    if (!area) return null;
+    const { centerX, centerY, halfWidth, halfHeight } = area;
+    return {
+      minX: centerX - halfWidth,
+      minY: centerY - halfHeight,
+      maxX: centerX + halfWidth,
+      maxY: centerY + halfHeight,
+      unitsPerPixel: (2 * halfHeight) / this.lastDisplayHeightCss,
+    };
+  }
+
+  setMapTiles(keys: readonly string[]): void {
+    this.gpu.mapTiles.setCurrent(keys);
+  }
+
+  hasMapTileImage(key: string): boolean {
+    return this.gpu.mapTiles.hasImage(key);
+  }
+
+  addMapTileImage(tile: MapTileQuad, image: ImageBitmap): void {
+    this.gpu.mapTiles.addImage(tile, image);
+  }
+
+  clearMapTiles(): void {
+    this.gpu.mapTiles.clear();
+  }
+
   setViewPreset(id: ViewPresetId): boolean {
     const bounds = visibleFitBounds(this.layers);
     if (!bounds) return false;
@@ -567,6 +613,7 @@ export class PointCloudRenderer {
       nowMs: time,
       fadeEnabled: this.motionEnabled(),
       ...this.shownBackground(),
+      mapArea: this.mapArea(),
       ...this.gridPlacement,
       edlEnabled: this.edlEnabled,
       edlStrength: this.edlStrength,

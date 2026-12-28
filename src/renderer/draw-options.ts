@@ -1,3 +1,4 @@
+import type { MapArea } from "./map-tile-layout";
 import type { CachedNode } from "./node-cache";
 import type { PointShape } from "./device-profile";
 import type { Projection } from "./projection";
@@ -12,6 +13,7 @@ export interface NodePointStyle {
 export interface DrawFrameOptions {
   backgroundMode: BackgroundMode;
   gridEnabled: boolean;
+  mapArea: MapArea | null;
   gridCellSize: number;
   gridFadeDistance: number;
   gridGroundHeight: number;

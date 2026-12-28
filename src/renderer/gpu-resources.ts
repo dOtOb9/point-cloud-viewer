@@ -11,6 +11,7 @@ import {
 import type { DrawFrameOptions } from "./draw-options";
 import { EdlPass } from "./edl";
 import { GroundGrid } from "./ground-grid";
+import { MapTilePass } from "./map-tile-pass";
 import type { Mat4 } from "./mat4";
 import type { CachedNode } from "./node-cache";
 import { PointPass } from "./point-pass";
@@ -41,6 +42,7 @@ export class GpuResources {
   private readonly points = new PointPass();
   private readonly sky = new SkyBackground();
   private readonly grid = new GroundGrid();
+  readonly mapTiles = new MapTilePass();
   private readonly edl = new EdlPass();
 
   private offscreenColorTexture: GPUTexture | null = null;
@@ -103,6 +105,9 @@ export class GpuResources {
     });
     await this.initWithErrorScope(device, "地面グリッド(ground-grid)の初期化", () => {
       this.grid.init(device, this.format, DEPTH_FORMAT);
+    });
+    await this.initWithErrorScope(device, "背景地図(map-tiles)の初期化", () => {
+      this.mapTiles.init(device, this.format, DEPTH_FORMAT);
     });
     await this.initWithErrorScope(device, "EDL合成パイプラインの初期化", () => {
       this.edl.init(device, this.format, DEPTH_FORMAT);
@@ -211,6 +216,7 @@ export class GpuResources {
 
     const pass = beginClearedPass(encoder, context.getCurrentTexture().createView(), depthView, clearColorForMode(options.backgroundMode));
     drawBackground(this.sky, this.grid, device, pass, options, width, height);
+    if (options.mapArea) this.mapTiles.draw(pass, options.mapArea);
     if (options.edlEnabled) this.compositeWithEdl(device, pass, width, height, options);
     else this.points.draw(device, pass, "swapchain", viewProj, width, height, nodes, options);
     pass.end();
@@ -275,6 +281,7 @@ export class GpuResources {
 
   dispose(): void {
     this.disposed = true;
+    this.mapTiles.clear();
     this.depthTexture?.destroy();
     this.offscreenColorTexture?.destroy();
     this.offscreenDepthTexture?.destroy();
