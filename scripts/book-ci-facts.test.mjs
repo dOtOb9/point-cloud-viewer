@@ -1,11 +1,13 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const DOCUMENTS = ["TaskSheets/ARCHITECTURE.md", "CLAUDE.md"];
+const BOOK_SRC = join(ROOT, "docs", "book", "src");
+const DOCUMENTS_OUTSIDE_THE_BOOK = ["TaskSheets/ARCHITECTURE.md", "CLAUDE.md"];
+const KANJI_COUNTS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
 function readLf(path) {
   return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -77,14 +79,44 @@ function conventionsClaimedForJob(markdown, job) {
   return claims;
 }
 
+function statedJobCount(section) {
+  const match = section.match(/([1-9一二三四五六七八九])\s*(?:つの)?ジョブ/);
+  if (!match) return null;
+  return KANJI_COUNTS[match[1]] ?? Number(match[1]);
+}
+
+function ciSectionOf(distribution) {
+  const start = distribution.indexOf("## `ci.yml`");
+  const end = distribution.indexOf("\n## ", start + 1);
+  return distribution.slice(start, end === -1 ? undefined : end);
+}
+
+function markdownFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return markdownFiles(path);
+    return name.endsWith(".md") ? [path] : [];
+  });
+}
+
 const ciYaml = readLf(join(ROOT, ".github", "workflows", "ci.yml"));
 const jobs = ciJobs(ciYaml);
-const documents = DOCUMENTS.map((path) => ({ path, markdown: readLf(join(ROOT, path)) }));
+const documents = [
+  ...markdownFiles(BOOK_SRC).map((path) => relative(ROOT, path).replace(/\\/g, "/")),
+  ...DOCUMENTS_OUTSIDE_THE_BOOK,
+].map((path) => ({ path, markdown: readLf(join(ROOT, path)) }));
 
 describe("the CI facts written in the documents follow ci.yml", () => {
   it("reads the jobs of ci.yml", () => {
     expect([...jobs.keys()]).toContain("invariants");
     expect(conventionsCheckedBy(jobs.get("invariants")).size).toBeGreaterThan(0);
+  });
+
+  it("the ci.yml section of distribution.md names every job and states their number", () => {
+    const section = ciSectionOf(readLf(join(BOOK_SRC, "distribution.md")));
+    const missing = [...jobs.keys()].filter((job) => !section.includes("`" + job + "`"));
+    expect(missing).toEqual([]);
+    expect(statedJobCount(section)).toBe(jobs.size);
   });
 
   it.each([...jobs.keys()].filter((job) => conventionsCheckedBy(jobs.get(job)).size > 0))("every document that says which conventions the %s job checks says what ci.yml says", (job) => {
@@ -164,5 +196,12 @@ describe("the readers of the CI facts", () => {
     expect(conventionsClaimedForJob("`invariants`（[規約1](./conventions.md)の機械検査: `pcv-core` が wasm32 でビルドできる）", "invariants")).toEqual([
       { line: 1, numbers: ["1"] },
     ]);
+  });
+
+  it("reads the stated number of jobs, in digits or kanji", () => {
+    expect(statedJobCount("の4ジョブです")).toBe(4);
+    expect(statedJobCount("の5ジョブです")).toBe(5);
+    expect(statedJobCount("五つのジョブ")).toBe(5);
+    expect(statedJobCount("ジョブの説明")).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ For a hook member, the Pick list in viewer-types.ts, the assembly in useCopcView
 count, so a member passed between hooks inside useCopcViewer.ts can show up as UNUSED: check those by hand.
 Not seen: a call made through a string (scripts/igpu-bench/bench.mjs calls renderer getters by name, e2e page.evaluate),
 and a call through a structurally matching type (NodeCache.get is called through NodeSelectionCache).
-grep e2e/ and scripts/ before deleting anything it lists, and run npx tsc --noEmit after each deletion.`;
+grep e2e/, scripts/ and docs/ before deleting anything it lists, and run npx tsc --noEmit after each deletion.`;
 if (process.argv.includes("--help")) {
   console.log(USAGE);
   process.exit(0);

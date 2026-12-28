@@ -212,8 +212,8 @@ describe("check-comments: which files are checked", () => {
     expect(isCheckedFile("vendor/copc-writer/src/lib.rs")).toBe(false);
     expect(isCheckedFile("src/wasm/pcv-wasm/pcv_wasm.js")).toBe(false);
     expect(isCheckedFile("src/ui/icons.generated.tsx")).toBe(false);
-    expect(isCheckedFile("index.html")).toBe(false);
-    expect(isCheckedFile("README.md")).toBe(false);
+    expect(isCheckedFile("docs/book/index.html")).toBe(false);
+    expect(isCheckedFile("docs/book/chapter.md")).toBe(false);
     expect(isCheckedFile("TaskSheets/x.ts")).toBe(false);
     expect(isCheckedFile("src/ui/a.css")).toBe(false);
     expect(isCheckedFile("Cargo.toml")).toBe(false);
