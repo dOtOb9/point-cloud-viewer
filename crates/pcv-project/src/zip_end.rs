@@ -10,6 +10,7 @@ const ZIP64_LOCATOR_BYTES: u64 = 20;
 const ZIP64_END_RECORD_BYTES: u64 = 56;
 const ZIP64_END_RECORD_SIZE_FIELD: u64 = 44;
 const CENTRAL_HEADER_BYTES: u64 = 46;
+const CENTRAL_HEADER_LENGTH_FIELDS_AT: [usize; 3] = [28, 30, 32];
 
 const END_SIGNATURE: u32 = 0x0605_4b50;
 const ZIP64_LOCATOR_SIGNATURE: u32 = 0x0706_4b50;
@@ -36,14 +37,31 @@ pub(crate) fn check_end_records<R: Read + Seek>(reader: &mut R) -> Result<()> {
         return Err(ProjectError::MissingManifest);
     }
     let consistent = directory.entries == directory.entries_on_this_disk
-        && directory.offset.checked_add(directory.bytes) == Some(directory.end)
-        && directory.entries * CENTRAL_HEADER_BYTES <= directory.bytes;
+        && directory.offset.checked_add(directory.bytes) == Some(directory.end);
     if !consistent {
         return Err(broken("目次の位置・大きさ・件数が食い違っている"));
     }
-    let signature = read_array::<R, 4>(reader, directory.offset)?;
-    if u32::from_le_bytes(signature) != CENTRAL_HEADER_SIGNATURE {
-        return Err(broken("目次の位置に目次がない"));
+    walk_directory(reader, &directory)
+}
+
+fn walk_directory<R: Read + Seek>(reader: &mut R, directory: &Directory) -> Result<()> {
+    let mut position = directory.offset;
+    for _ in 0..directory.entries {
+        if position + CENTRAL_HEADER_BYTES > directory.end {
+            return Err(broken("目次の件数が目次の大きさに合わない"));
+        }
+        let header = read_array::<R, 46>(reader, position)?;
+        if u32_at(&header, 0) != CENTRAL_HEADER_SIGNATURE {
+            return Err(broken("目次の位置に目次がない"));
+        }
+        let variable_bytes: u64 = CENTRAL_HEADER_LENGTH_FIELDS_AT
+            .iter()
+            .map(|&at| u64::from(u16_at(&header, at)))
+            .sum();
+        position += CENTRAL_HEADER_BYTES + variable_bytes;
+    }
+    if position != directory.end {
+        return Err(broken("目次の件数と大きさが食い違っている"));
     }
     Ok(())
 }

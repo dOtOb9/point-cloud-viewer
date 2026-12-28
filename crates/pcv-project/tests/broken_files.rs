@@ -10,6 +10,8 @@ use pcv_project::{read_project, MeasurementKind, ProjectError, MAX_ENTRIES, MAX_
 
 const FIRST: &str = "layers/a.copc.laz";
 const SECOND: &str = "layers/b.copc.laz";
+const EMPTY_PROJECT: &str =
+    r#"{"format":"pcv-project","version":1,"id":"p","name":"n","savedAt":"s","layers":[]}"#;
 
 fn two_clouds() -> Vec<u8> {
     let (project, _) = save(
@@ -212,6 +214,26 @@ fn a_directory_that_does_not_end_at_the_end_record_is_refused() {
     patch(&mut project, end + 16, &1u32.to_le_bytes());
     let error = error_of(&project);
     assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
+fn a_directory_count_that_differs_from_the_directory_is_refused() {
+    let project = zip_of(&[
+        ("project.json", EMPTY_PROJECT.as_bytes()),
+        (FIRST, b"points"),
+    ]);
+    assert!(read_project(Cursor::new(&project)).is_ok());
+    for count in [1u16, 3] {
+        let mut changed = project.clone();
+        let end = end_record(&changed);
+        patch(&mut changed, end + 8, &count.to_le_bytes());
+        patch(&mut changed, end + 10, &count.to_le_bytes());
+        let error = error_of(&changed);
+        assert!(
+            matches!(error, ProjectError::InvalidZip(_)),
+            "{count}: {error}"
+        );
+    }
 }
 
 #[test]
