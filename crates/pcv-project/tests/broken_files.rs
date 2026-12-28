@@ -398,6 +398,51 @@ fn an_unknown_layer_kind_is_refused() {
     assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
 }
 
+fn measurement_json_with_factor(field: &str, factor: &str) -> String {
+    let layer = measurement_json("m", "true");
+    let crs = format!(
+        r#""crs":{{"epsg":null,"name":"n","kind":"other","{field}":{factor}}},"measurement":{{"#
+    );
+    let with_crs = layer.replacen(r#""measurement":{"#, &crs, 1);
+    assert_ne!(with_crs, layer);
+    with_crs
+}
+
+#[test]
+fn a_unit_factor_that_is_not_positive_is_refused_when_reading() {
+    for field in ["horizontalUnitToMeter", "verticalUnitToMeter"] {
+        let positive = measurement_json_with_factor(field, "0.3048");
+        assert!(open_with_layers(&[positive], FIRST).is_ok());
+        for factor in ["0", "-0.3048"] {
+            let layer = measurement_json_with_factor(field, factor);
+            let error = open_with_layers(&[layer], FIRST).unwrap_err();
+            assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+            assert!(error.to_string().contains("倍率"), "{error}");
+        }
+    }
+}
+
+#[test]
+fn a_unit_factor_that_is_not_positive_and_finite_is_refused_before_writing() {
+    let wrong_factors = [0.0, -0.3048, f64::NAN, f64::INFINITY];
+    for factor in wrong_factors {
+        for vertical in [false, true] {
+            let mut layer = measurement_layer("m", MeasurementKind::Distance, Vec::new());
+            if let Layer::Measurement(measurement) = &mut layer {
+                let crs = measurement.crs.as_mut().expect("a coordinate system");
+                if vertical {
+                    crs.vertical_unit_to_meter = Some(factor);
+                } else {
+                    crs.horizontal_unit_to_meter = Some(factor);
+                }
+            }
+            let error = refused_before_writing(vec![layer]);
+            assert!(matches!(error, ProjectError::InvalidManifest(_)), "{error}");
+            assert!(error.to_string().contains("倍率"), "{error}");
+        }
+    }
+}
+
 fn refused_before_writing(layers: Vec<Layer>) -> ProjectError {
     let ids: Vec<String> = layers.iter().map(|layer| layer.id().to_string()).collect();
     let mut readers: Vec<&[u8]> = vec![b"points"; ids.len()];

@@ -8,8 +8,9 @@ use copc_writer::{
     write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
 };
 use pcv_project::{
-    write_project, CreatedFrom, Display, Layer, LayerCrs, Measurement, MeasurementDisplay,
-    MeasurementKind, MeasurementLayer, PointCloudLayer, PointCloudSource, ProjectManifest,
+    write_project, CreatedFrom, Display, Layer, LayerCrs, Measurement, MeasurementCrs,
+    MeasurementDisplay, MeasurementKind, MeasurementLayer, PointCloudLayer, PointCloudSource,
+    ProjectManifest,
 };
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -120,12 +121,23 @@ pub fn measurement_layer(id: &str, kind: MeasurementKind, points: Vec<[f64; 3]>)
             layer_ids: vec!["a".to_string()],
         }),
         display: MeasurementDisplay { visible: true },
+        crs: Some(plane_rectangular_crs()),
         measurement: Measurement {
             kind,
             up: [0.0, 0.0, 1.0],
             points,
         },
     })
+}
+
+pub fn plane_rectangular_crs() -> MeasurementCrs {
+    MeasurementCrs {
+        epsg: Some(6677),
+        name: "JGD2011 / Japan Plane Rectangular CS IX".to_string(),
+        kind: "plane-rectangular".to_string(),
+        horizontal_unit_to_meter: Some(1.0),
+        vertical_unit_to_meter: Some(1.0),
+    }
 }
 
 pub fn manifest(layers: Vec<Layer>) -> ProjectManifest {

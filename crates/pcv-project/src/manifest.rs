@@ -51,7 +51,18 @@ pub struct MeasurementLayer {
     pub name: String,
     pub created_from: Option<CreatedFrom>,
     pub display: MeasurementDisplay,
+    pub crs: Option<MeasurementCrs>,
     pub measurement: Measurement,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasurementCrs {
+    pub epsg: Option<u32>,
+    pub name: String,
+    pub kind: String,
+    pub horizontal_unit_to_meter: Option<f64>,
+    pub vertical_unit_to_meter: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -156,6 +167,7 @@ pub(crate) fn check_manifest(manifest: &ProjectManifest) -> Result<()> {
                 check_finite(&[cloud.display.point_size], layer.id())?;
             }
             Layer::Measurement(measurement) => {
+                check_unit_factors(measurement)?;
                 check_finite(&measurement.measurement.up, layer.id())?;
                 for point in &measurement.measurement.points {
                     check_finite(point, layer.id())?;
@@ -191,6 +203,23 @@ fn check_sha256(cloud: &PointCloudLayer) -> Result<()> {
         Err(invalid(format!(
             "sha256 が 64 桁の小文字の 16 進数ではない（レイヤー {}）",
             cloud.id
+        )))
+    }
+}
+
+fn check_unit_factors(layer: &MeasurementLayer) -> Result<()> {
+    let Some(crs) = &layer.crs else {
+        return Ok(());
+    };
+    let mut factors = [crs.horizontal_unit_to_meter, crs.vertical_unit_to_meter]
+        .into_iter()
+        .flatten();
+    if factors.all(|factor| factor.is_finite() && factor > 0.0) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "座標系の単位の倍率が、0 より大きい有限の値でない（レイヤー {}）",
+            layer.id
         )))
     }
 }

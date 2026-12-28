@@ -9,9 +9,9 @@ use std::rc::Rc;
 use common::{cloud_layer, manifest, measurement_layer, save, write_copc, zip_of};
 use pcv_core::CopcFile;
 use pcv_project::{
-    read_project, write_project, Layer, MeasurementKind, PointCloudSource, ProjectError,
-    RangeReader, UnknownFields, COPY_BUFFER_BYTES, MAX_MANIFEST_BYTES, MAX_UNKNOWN_FIELD_NAMES,
-    MAX_UNKNOWN_FIELD_NAME_BYTES,
+    read_project, write_project, Layer, MeasurementCrs, MeasurementKind, PointCloudSource,
+    ProjectError, RangeReader, UnknownFields, COPY_BUFFER_BYTES, MAX_MANIFEST_BYTES,
+    MAX_UNKNOWN_FIELD_NAMES, MAX_UNKNOWN_FIELD_NAME_BYTES,
 };
 use sha2::{Digest, Sha256};
 
@@ -376,6 +376,41 @@ fn a_manifest_that_could_not_be_read_back_is_not_written() {
         cloud.file = "../a.copc.laz".to_string();
     }
     assert!(matches!(refuse(outside), ProjectError::InvalidLayerPath(_)));
+}
+
+#[test]
+fn measurements_keep_their_units_without_the_point_cloud_they_came_from() {
+    let survey_foot = 1200.0 / 3937.0;
+    let points = vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+    let mut feet = measurement_layer("feet", MeasurementKind::Distance, points.clone());
+    let mut unknown = measurement_layer("unknown", MeasurementKind::Distance, points);
+    if let Layer::Measurement(layer) = &mut feet {
+        layer.crs = Some(MeasurementCrs {
+            epsg: None,
+            name: "NAD83 / California zone 3 (ftUS)".to_string(),
+            kind: "other".to_string(),
+            horizontal_unit_to_meter: Some(survey_foot),
+            vertical_unit_to_meter: None,
+        });
+    }
+    if let Layer::Measurement(layer) = &mut unknown {
+        layer.crs = None;
+    }
+    let original = manifest(vec![feet, unknown]);
+
+    let (project, _) = save(&original, &[]);
+    let contents = read_project(Cursor::new(&project)).unwrap();
+
+    assert_eq!(contents.manifest, original);
+    assert!(contents.unknown_fields.names.is_empty());
+    let Some(Layer::Measurement(read)) = contents.manifest.layers.first() else {
+        panic!("the first layer is a measurement");
+    };
+    let factor = read
+        .crs
+        .as_ref()
+        .and_then(|crs| crs.horizontal_unit_to_meter);
+    assert_eq!(factor.map(f64::to_bits), Some(survey_foot.to_bits()));
 }
 
 fn long_coordinate(i: usize) -> [f64; 3] {
