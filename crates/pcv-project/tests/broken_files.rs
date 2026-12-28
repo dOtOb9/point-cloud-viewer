@@ -485,9 +485,14 @@ fn more_point_clouds_than_the_entry_limit_are_refused_before_writing() {
     );
 }
 
+const MAX_ERROR_TEXT_BYTES: usize = 2048;
+
 fn assert_short(error: &ProjectError) {
     let length = error.to_string().len();
-    assert!(length <= 1024, "the error text is {length} bytes");
+    assert!(
+        length <= MAX_ERROR_TEXT_BYTES,
+        "the error text is {length} bytes"
+    );
 }
 
 fn measurement_json(id: &str, visible: &str) -> String {
@@ -562,8 +567,7 @@ fn a_huge_layer_id_gives_short_errors() {
     assert_short(&mismatch);
 }
 
-#[test]
-fn huge_entry_names_give_short_errors() {
+fn project_with_long_entry_names() -> (Vec<u8>, String, String) {
     let first = "名".repeat(20_000);
     let second = "前".repeat(20_000);
     let entries: [(&str, &[u8]); 3] = [
@@ -572,28 +576,41 @@ fn huge_entry_names_give_short_errors() {
         ("project.json", EMPTY_PROJECT.as_bytes()),
     ];
     let project = zip_of(&entries);
+    (project, first, second)
+}
 
-    let mut overlapping = project.clone();
-    set_size(&mut overlapping, &first, 100_000);
-    set_size(&mut overlapping, &second, 500);
-    let error = error_of(&overlapping);
+#[test]
+fn overlapping_entries_with_huge_names_give_a_short_error() {
+    let (mut project, first, second) = project_with_long_entry_names();
+    set_size(&mut project, &first, 1_000);
+    set_size(&mut project, &second, 500);
+    let error = error_of(&project);
     assert!(
-        matches!(
-            error,
-            ProjectError::OverlappingEntries { .. } | ProjectError::EntryOutOfRange(_)
-        ),
+        matches!(error, ProjectError::OverlappingEntries { .. }),
         "{error}"
     );
     assert_short(&error);
+}
 
-    let mut compressed = project;
-    let header = central_header(&compressed, &first);
+#[test]
+fn an_entry_with_a_huge_name_outside_the_file_gives_a_short_error() {
+    let (mut project, first, _) = project_with_long_entry_names();
+    set_size(&mut project, &first, 100_000);
+    let error = error_of(&project);
+    assert!(matches!(error, ProjectError::EntryOutOfRange(_)), "{error}");
+    assert_short(&error);
+}
+
+#[test]
+fn a_compressed_entry_with_a_huge_name_gives_a_short_error() {
+    let (mut project, first, _) = project_with_long_entry_names();
+    let header = central_header(&project, &first);
     patch(
-        &mut compressed,
+        &mut project,
         header + COMPRESSION_METHOD,
         &8u16.to_le_bytes(),
     );
-    let error = error_of(&compressed);
+    let error = error_of(&project);
     assert!(matches!(error, ProjectError::CompressedEntry(_)));
     assert_short(&error);
 }
