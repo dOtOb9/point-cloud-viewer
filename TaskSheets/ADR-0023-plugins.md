@@ -176,3 +176,11 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - **視点のキー（F・1〜7）は `pcv.view` が持つ**: `pcv.view` が `shortcuts.add` で `kind: "harmless"` として登録し、点群が無い間は `setEnabled(false)` にする。`APP_SHORTCUT_KEYS` から F・1〜7 を外し、Delete・Enter・Escape・Tab だけにした。他のプラグインが同じキーを登録しようとすると、2度目の登録として断って報告する（`src/core/app-shortcut-keys.test.ts`）
 - **ステータスバーのプラグインの場所**: プラグインの項目を、fps の後（視点の文があった場所）に描く。中身が何も描かないとき（点群が無いとき）は包む `span` を `empty:hidden` で消し、空の項目の間隔が残らないようにした
 - 口の一覧: `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`
+
+## 改訂（MP-1、2026-12-28）: 地図モードはコアに書く
+
+地図モード（[MP-1](./MP-1-map-mode.md)）は、組み込みの機能をプラグインの API で書く決まりの例外として、コアに書いた。
+
+- いまの `src/plugin-api/index.ts` には、画面の隅にボタンを置く口も、背景を描く口もない。使う機能が1つしかない段階で口を決めると、あとで形を変えることになる
+- 切り替えの手順は `src/app/view.ts` に、ボタンは `src/ui/map/MapModeButton.tsx` に置いた。プラグインから視点や投影を変えたとき（`view.showPreset`・`view.setProjection`）は、ホストが呼ぶ `src/app/view.ts` の関数の中で地図モードを終える
+- 同じ場所にボタンを置きたい機能や、背景を描きたい機能がもう1つ出たら、口を足してプラグインに移すかを決め直す
