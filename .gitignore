@@ -68,3 +68,7 @@ docs/book/book/
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Python（yomiyasu の検査用。`uv sync` で作り直せる）と、その検査の記録
+/.venv/
+/.yomiyasu/
