@@ -228,12 +228,12 @@ impl GroundAgreement {
 
     pub fn precision(&self) -> Option<f64> {
         let csf = self.both + self.csf_only;
-        (csf > 0).then(|| self.both as f64 / csf as f64)
+        (csf > 0).then_some(self.both as f64 / csf as f64)
     }
 
     pub fn recall(&self) -> Option<f64> {
         let source = self.both + self.source_only;
-        (source > 0).then(|| self.both as f64 / source as f64)
+        (source > 0).then_some(self.both as f64 / source as f64)
     }
 }
 
