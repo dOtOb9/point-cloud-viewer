@@ -96,7 +96,7 @@ impl CopcPool {
                     panic_message(payload.as_ref())
                 ))
             })?;
-        if *file.info() != self.info_at_open {
+        if !describes_the_same_points(file.info(), &self.info_at_open) {
             return Err(
                 "点群のファイルが、開いた後に書き換えられています。開き直してください".to_string(),
             );
@@ -125,6 +125,7 @@ impl CopcPool {
             }
         }
     }
+
     pub(crate) fn run_with_file<T>(
         &self,
         work: impl FnOnce(&mut CopcFile) -> T,
@@ -144,6 +145,11 @@ impl CopcPool {
             }
         }
     }
+}
+
+fn describes_the_same_points(a: &CloudInfo, b: &CloudInfo) -> bool {
+    (a.point_count, a.min, a.max, a.scale, a.offset, a.has_color)
+        == (b.point_count, b.min, b.max, b.scale, b.offset, b.has_color)
 }
 
 fn open_uri_reader<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<CopcFile, String> {
@@ -359,6 +365,31 @@ mod tests {
 
         let next = counted.checkout_on_a_thread();
         assert!(next.recv_timeout(LONG_ENOUGH).unwrap().is_ok());
+    }
+
+    #[test]
+    fn a_successful_replenish_after_a_panic_keeps_the_pool_at_its_limit() {
+        let counted = counted_pool(2);
+        drop(counted.pool.checkout().unwrap());
+
+        counted.pool.replenish_after_panic();
+
+        let first = counted.checkout_on_a_thread();
+        let _first = first.recv_timeout(LONG_ENOUGH).unwrap().unwrap();
+        let second = counted.checkout_on_a_thread();
+        assert!(second.recv_timeout(LONG_ENOUGH).unwrap().is_ok());
+        assert_eq!(counted.opens(), 3);
+    }
+
+    #[test]
+    fn a_failure_to_read_the_crs_does_not_make_the_file_look_replaced() {
+        let (_dir, path) = synthetic_copc_file();
+        let info = CopcFile::open(&path).unwrap().info().clone();
+        let without_crs = CloudInfo {
+            crs: pcv_core::crs::CrsInfo::failed("test-injected".to_string()),
+            ..info.clone()
+        };
+        assert!(describes_the_same_points(&info, &without_crs));
     }
 
     #[test]

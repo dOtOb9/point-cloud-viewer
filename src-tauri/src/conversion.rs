@@ -181,7 +181,7 @@ pub enum ConversionOutcome {
 }
 
 pub fn redirect_os_temp_dir(dir: &Path) {
-    // SAFETY: only called while no other thread reads the environment (app setup, or before the conversion thread starts).
+    // SAFETY: Windows allows this from any thread; elsewhere std locks its own environment access, and we know of no C library here that calls getenv while a command runs.
     unsafe {
         if cfg!(windows) {
             std::env::set_var("TMP", dir);

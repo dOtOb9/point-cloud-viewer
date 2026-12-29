@@ -6,7 +6,7 @@
 徹しています。主なファイルは [`copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs)、
 [`conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs)、[`tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs)、[`lib.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/lib.rs)の4つです。
 
-## `copc_state.rs`: `CopcPool` と `pcv://` の配信
+## `copc_state.rs` と `copc_pool.rs`: 開いているファイルと `pcv://` の配信
 
 `CopcState` が「今開いている COPC ファイル」を保持します。`CopcPool`（`copc_pool.rs`）は、同じファイルを独立に複数本開き、専用の `File`
 ハンドルを持つ `CopcFile` をプールする構造です。読み出しはプールから1本借り、
@@ -119,7 +119,8 @@ panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗
 
 ## まず読むファイル
 
-- [`src-tauri/src/copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs) — `CopcPool` と `pcv://` ハンドラ
+- [`src-tauri/src/copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs) — 開いているファイルの表とノードの読み出し
+- [`src-tauri/src/copc_pool.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_pool.rs) — `CopcPool`
 - [`src-tauri/src/conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs) — 変換コマンドとイベント通知
 - [`src-tauri/src/tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs) — ツールのコマンドと `run_tool`
 - [`TaskSheets/ADR-0007-pcv-protocol-concurrency.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) — `CopcPool` が今の形になった経緯
