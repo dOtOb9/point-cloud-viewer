@@ -358,6 +358,33 @@ pub async fn save_tool_file(source: String, destination: String) -> Result<(), S
 }
 
 #[tauri::command]
+pub async fn export_point_cloud(
+    app: AppHandle,
+    generation: u64,
+    destination: String,
+    state: State<'_, ConversionState>,
+    copc: State<'_, crate::copc_state::CopcState>,
+) -> Result<(), String> {
+    let destination = match FilePath::from_str(&destination)
+        .unwrap_or_else(|e: std::convert::Infallible| match e {})
+    {
+        FilePath::Path(path) => path,
+        FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
+    };
+    let source = copc.source_path_of(generation)?;
+    let mut report = tool_progress(&app);
+    run_tool(&state, move |cancel| {
+        crate::export::export_file(&source, &destination, &cancel.0, |copied, total| {
+            report(ReadProgress {
+                points_read: copied,
+                total_points: total,
+            });
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn save_text_file(destination: String, text: String) -> Result<(), String> {
     write_text_file(&destination, &text)
 }

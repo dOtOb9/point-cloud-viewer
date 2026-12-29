@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::BufReader;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -21,13 +21,19 @@ pub(crate) struct CopcPool {
     available: Condvar,
     pool_size: usize,
     open_one: Box<dyn Fn() -> Result<CopcFile, String> + Send + Sync>,
+    source_path: Option<PathBuf>,
 }
 
 impl CopcPool {
-    fn open_path(path: &Path, pool_size: usize) -> Result<Self, String> {
+    pub(crate) fn open_path(path: &Path, pool_size: usize) -> Result<Self, String> {
         let path = path.to_path_buf();
-        Self::build(pool_size, move || {
+        let source_path = Some(path.clone());
+        let pool = Self::build(pool_size, move || {
             CopcFile::open(&path).map_err(|e| e.to_string())
+        })?;
+        Ok(Self {
+            source_path,
+            ..pool
         })
     }
 
@@ -55,6 +61,7 @@ impl CopcPool {
             available: Condvar::new(),
             pool_size,
             open_one: Box::new(open_one),
+            source_path: None,
         })
     }
 
@@ -208,7 +215,7 @@ pub fn open_copc(
     open_copc_impl(pool, &path, &state)
 }
 
-fn open_copc_impl(
+pub(crate) fn open_copc_impl(
     pool: CopcPool,
     path: &str,
     state: &CopcState,
@@ -298,6 +305,16 @@ pub async fn read_section_profile(
 }
 
 impl CopcState {
+    pub(crate) fn source_path_of(&self, generation: u64) -> Result<PathBuf, String> {
+        let opened = self.lock_opened()?;
+        let pool = opened
+            .get(&generation)
+            .ok_or_else(|| "書き出すレイヤーが閉じられています".to_string())?;
+        pool.source_path
+            .clone()
+            .ok_or_else(|| "この環境(content:// URI)では未対応です".to_string())
+    }
+
     pub(crate) fn pool_of(&self, generation: u64) -> Result<Arc<CopcPool>, String> {
         self.lock_opened()?
             .get(&generation)
@@ -534,6 +551,35 @@ mod tests {
             &b_buf, b"0123",
             "独立にopenしたハンドルは互いのシークに影響されない"
         );
+    }
+
+    #[test]
+    fn export_copies_the_open_cloud_byte_for_byte_and_refuses_its_own_file() {
+        let (dir, path) = synthetic_copc_file();
+        let state = CopcState::default();
+        let pool = CopcPool::open_path(&path, 1).unwrap();
+        let opened = open_copc_impl(pool, path.to_str().unwrap(), &state).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let destination = dir.path().join("exported.copc.laz");
+        let export_to = |destination: &Path| {
+            let source = state.source_path_of(opened.generation)?;
+            crate::export::export_file(
+                &source,
+                destination,
+                &std::sync::atomic::AtomicBool::new(false),
+                |_, _| {},
+            )
+        };
+
+        export_to(&destination).unwrap();
+
+        assert_eq!(std::fs::read(&destination).unwrap(), original);
+        assert!(export_to(&path).unwrap_err().contains("元のファイルと同じ"));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        close_copc_impl(opened.generation, &state).unwrap();
+        assert!(export_to(&destination)
+            .unwrap_err()
+            .contains("閉じられています"));
     }
 
     #[test]

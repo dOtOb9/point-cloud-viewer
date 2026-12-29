@@ -3,6 +3,7 @@ mod conversion_preview;
 mod copc_state;
 #[cfg(test)]
 mod emit_sites_test;
+mod export;
 mod map_tiles;
 mod tools;
 
@@ -251,6 +252,7 @@ pub fn run() {
             tools::raster_preview_render,
             tools::raster_preview_close,
             tools::save_tool_file,
+            tools::export_point_cloud,
             tools::save_text_file,
             conversion::supports_custom_temp_dir,
             copc_state::read_section_profile,

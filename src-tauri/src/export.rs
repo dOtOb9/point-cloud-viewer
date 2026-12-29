@@ -1,0 +1,435 @@
+use std::fs::{File, OpenOptions};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
+const CANCELLED_MESSAGE: &str = "キャンセルされた";
+
+pub(crate) fn export_file(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, u64),
+) -> Result<(), String> {
+    let cannot_read = |e: std::io::Error| {
+        format!(
+            "書き出す元のファイルを読めませんでした ({}): {e}",
+            source.display()
+        )
+    };
+    let mut reader = File::open(source).map_err(cannot_read)?;
+    let total = reader.metadata().map_err(cannot_read)?.len();
+    refuse_to_overwrite_the_source(source, destination)?;
+    write_then_replace(&mut reader, total, destination, cancel, on_progress)
+}
+
+fn refuse_to_overwrite_the_source(source: &Path, destination: &Path) -> Result<(), String> {
+    match same_file::is_same_file(source, destination) {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(
+            "保存先が、書き出す元のファイルと同じです。別の名前か場所を選んでください".to_string(),
+        ),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "保存先を確かめられませんでした ({}): {e}",
+            destination.display()
+        )),
+    }
+}
+
+fn write_then_replace(
+    reader: &mut impl Read,
+    total: u64,
+    destination: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, u64),
+) -> Result<(), String> {
+    let cannot_save = |e: std::io::Error| {
+        format!(
+            "ファイルを保存できませんでした ({}): {e}",
+            destination.display()
+        )
+    };
+    let (partial, mut file) = PartialFile::create_beside(destination).map_err(cannot_save)?;
+    copy_in_chunks(reader, &mut file, total, cancel, on_progress).map_err(|e| match e {
+        CopyError::Cancelled => CANCELLED_MESSAGE.to_string(),
+        CopyError::Io(e) => cannot_save(e),
+        CopyError::WrongLength { copied } => format!(
+            "書き出した大きさが元のファイルと違います（元: {total} バイト、書き出し: {copied} バイト）"
+        ),
+    })?;
+    file.sync_all().map_err(cannot_save)?;
+    drop(file);
+    if cancel.load(Ordering::Relaxed) {
+        return Err(CANCELLED_MESSAGE.to_string());
+    }
+    std::fs::rename(&partial.path, destination).map_err(cannot_save)
+}
+
+#[derive(Debug)]
+enum CopyError {
+    Cancelled,
+    Io(std::io::Error),
+    WrongLength { copied: u64 },
+}
+
+fn copy_in_chunks(
+    reader: &mut impl Read,
+    writer: &mut impl Write,
+    total: u64,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<(), CopyError> {
+    let mut buffer = vec![0u8; COPY_BUFFER_BYTES];
+    let mut copied = 0u64;
+    on_progress(copied, total);
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(CopyError::Cancelled);
+        }
+        let read = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(CopyError::Io(e)),
+        };
+        writer.write_all(&buffer[..read]).map_err(CopyError::Io)?;
+        copied += read as u64;
+        on_progress(copied, total);
+    }
+    if copied != total {
+        return Err(CopyError::WrongLength { copied });
+    }
+    Ok(())
+}
+
+static PARTIAL_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct PartialFile {
+    path: PathBuf,
+}
+
+impl PartialFile {
+    fn create_beside(destination: &Path) -> std::io::Result<(Self, File)> {
+        if destination.file_name().is_none() {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                "ファイル名がありません",
+            ));
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = PARTIAL_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = destination.with_file_name(format!("pcv-export-{nanos}-{seq}.part"));
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        Ok((Self { path }, file))
+    }
+}
+
+impl Drop for PartialFile {
+    fn drop(&mut self) {
+        match std::fs::remove_file(&self.path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => log::warn!(
+                "[export] 書きかけのファイルを消せなかった ({}): {e}",
+                self.path.display()
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder {
+        dir: tempfile::TempDir,
+    }
+
+    impl Folder {
+        fn new() -> Self {
+            Self {
+                dir: tempfile::tempdir().unwrap(),
+            }
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.dir.path().join(name)
+        }
+
+        fn file(&self, name: &str, content: &[u8]) -> PathBuf {
+            let path = self.path(name);
+            std::fs::write(&path, content).unwrap();
+            path
+        }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(self.dir.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    fn several_chunks() -> Vec<u8> {
+        (0..COPY_BUFFER_BYTES * 2 + 123)
+            .map(|i| (i % 251) as u8)
+            .collect()
+    }
+
+    fn run(source: &Path, destination: &Path) -> Result<(), String> {
+        export_file(source, destination, &AtomicBool::new(false), |_, _| {})
+    }
+
+    #[test]
+    fn export_copies_every_byte_and_leaves_no_partial_file() {
+        let folder = Folder::new();
+        let content = several_chunks();
+        let source = folder.file("source.copc.laz", &content);
+        let destination = folder.path("out.copc.laz");
+        let mut seen = Vec::new();
+
+        export_file(
+            &source,
+            &destination,
+            &AtomicBool::new(false),
+            |copied, total| seen.push((copied, total)),
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::read(&destination).unwrap(), content);
+        assert_eq!(folder.names(), ["out.copc.laz", "source.copc.laz"]);
+        let total = content.len() as u64;
+        assert_eq!(seen.first(), Some(&(0, total)));
+        assert_eq!(seen.last(), Some(&(total, total)));
+        assert!(seen.len() > 3);
+    }
+
+    #[test]
+    fn export_replaces_a_file_that_was_there() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"new points");
+        let destination = folder.file("out.laz", b"old");
+
+        run(&source, &destination).unwrap();
+
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new points");
+        assert_eq!(folder.names(), ["out.laz", "source.laz"]);
+    }
+
+    #[test]
+    fn a_cancelled_export_leaves_no_partial_file_and_keeps_the_old_one() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", &several_chunks());
+        let destination = folder.file("out.laz", b"old");
+        let cancel = AtomicBool::new(false);
+        let mut partial_seen = false;
+
+        let error = export_file(&source, &destination, &cancel, |copied, _| {
+            if copied > 0 {
+                partial_seen = folder.names().iter().any(|n| n.ends_with(".part"));
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })
+        .unwrap_err();
+
+        assert_eq!(error, "キャンセルされた");
+        assert!(partial_seen);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+        assert_eq!(folder.names(), ["out.laz", "source.laz"]);
+    }
+
+    #[test]
+    fn a_cancel_that_arrives_with_the_last_chunk_does_not_replace_the_old_file() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"new");
+        let destination = folder.file("out.laz", b"old");
+        let cancel = AtomicBool::new(false);
+
+        let error = export_file(&source, &destination, &cancel, |copied, total| {
+            cancel.store(copied == total, Ordering::Relaxed);
+        })
+        .unwrap_err();
+
+        assert_eq!(error, "キャンセルされた");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+    }
+
+    struct FailsAfter {
+        left: usize,
+    }
+
+    impl Read for FailsAfter {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.left == 0 {
+                return Err(std::io::Error::other("disk gone"));
+            }
+            let read = self.left.min(buffer.len());
+            self.left -= read;
+            Ok(read)
+        }
+    }
+
+    #[test]
+    fn a_failure_while_copying_leaves_no_partial_file_and_keeps_the_old_one() {
+        let folder = Folder::new();
+        let destination = folder.file("out.laz", b"old");
+
+        let error = write_then_replace(
+            &mut FailsAfter { left: 10 },
+            20,
+            &destination,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
+
+        assert!(error.contains("ファイルを保存できませんでした"), "{error}");
+        assert!(error.contains("disk gone"), "{error}");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+        assert_eq!(folder.names(), ["out.laz"]);
+    }
+
+    #[test]
+    fn a_source_shorter_than_it_was_does_not_replace_the_old_file() {
+        let folder = Folder::new();
+        let destination = folder.file("out.laz", b"old");
+
+        let error = write_then_replace(
+            &mut &b"short"[..],
+            9,
+            &destination,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
+
+        assert!(error.contains("大きさが元のファイルと違います"), "{error}");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+        assert_eq!(folder.names(), ["out.laz"]);
+    }
+
+    #[test]
+    fn a_failure_to_move_into_place_leaves_no_partial_file() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"new");
+        std::fs::create_dir(folder.path("taken.laz")).unwrap();
+
+        let error = run(&source, &folder.path("taken.laz")).unwrap_err();
+
+        assert!(error.contains("ファイルを保存できませんでした"), "{error}");
+        assert_eq!(folder.names(), ["source.laz", "taken.laz"]);
+    }
+
+    #[test]
+    fn a_missing_folder_is_reported() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"new");
+
+        let error = run(&source, &folder.path("no-such-folder").join("out.laz")).unwrap_err();
+
+        assert!(error.contains("ファイルを保存できませんでした"), "{error}");
+    }
+
+    fn assert_refused_as_the_source(folder: &Folder, source: &Path, destination: &Path) {
+        let error = run(source, destination).unwrap_err();
+
+        assert!(error.contains("元のファイルと同じ"), "{error}");
+        assert_eq!(std::fs::read(source).unwrap(), b"points");
+        assert!(
+            folder.names().iter().all(|n| !n.ends_with(".part")),
+            "{:?}",
+            folder.names()
+        );
+    }
+
+    #[test]
+    fn the_source_itself_is_refused_as_the_destination() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"points");
+
+        assert_refused_as_the_source(&folder, &source, &source);
+    }
+
+    #[test]
+    fn the_source_reached_through_dot_dot_is_refused() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"points");
+        std::fs::create_dir(folder.path("sub")).unwrap();
+
+        let around = folder.path("sub").join("..").join("source.laz");
+
+        assert_refused_as_the_source(&folder, &source, &around);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_source_written_in_another_case_is_refused() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"points");
+
+        assert_refused_as_the_source(&folder, &source, &folder.path("SOURCE.LAZ"));
+    }
+
+    #[test]
+    fn another_name_of_the_same_file_is_refused() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"points");
+        std::fs::hard_link(&source, folder.path("linked.laz")).unwrap();
+
+        assert_refused_as_the_source(&folder, &source, &folder.path("linked.laz"));
+    }
+
+    #[test]
+    fn a_destination_that_does_not_exist_yet_is_not_the_source() {
+        let folder = Folder::new();
+        let source = folder.file("source.laz", b"points");
+
+        refuse_to_overwrite_the_source(&source, &folder.path("new.laz")).unwrap();
+    }
+
+    struct LargestRequest<R> {
+        inner: R,
+        largest: usize,
+    }
+
+    impl<R: Read> Read for LargestRequest<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.largest = self.largest.max(buffer.len());
+            self.inner.read(buffer)
+        }
+    }
+
+    fn largest_buffer_for(total: u64) -> usize {
+        let mut reader = LargestRequest {
+            inner: std::io::repeat(7).take(total),
+            largest: 0,
+        };
+        copy_in_chunks(
+            &mut reader,
+            &mut std::io::sink(),
+            total,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap();
+        reader.largest
+    }
+
+    #[test]
+    fn the_copy_buffer_does_not_grow_with_the_file() {
+        let small = 2 * COPY_BUFFER_BYTES as u64;
+
+        assert_eq!(largest_buffer_for(small), COPY_BUFFER_BYTES);
+        assert_eq!(largest_buffer_for(small * 10), COPY_BUFFER_BYTES);
+    }
+}
