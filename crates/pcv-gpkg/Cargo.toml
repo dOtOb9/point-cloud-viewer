@@ -18,4 +18,8 @@ rusqlite = { version = "0.40.2", default-features = false, features = ["ffi-sqli
 
 [dev-dependencies]
 tempfile = "3"
+wasm-bindgen = "0.2"
 
+[[example]]
+name = "wasm_smoke"
+crate-type = ["cdylib"]
