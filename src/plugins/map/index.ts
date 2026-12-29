@@ -15,8 +15,16 @@ function activateMap(host: PluginHost): () => void {
     (model, msg) => updateMap(model, msg, effects),
     (error) => ({ type: "effectFailed", error }),
   );
+
+
   const runningBackground: RunningBackground = { current: null };
-  const effects = createMapEffects(host, runningBackground, () => isTileLoadingAllowed(program.getModel()));
+
+  const effects = createMapEffects(
+    host, 
+    runningBackground, 
+    () => isTileLoadingAllowed(program.getModel())
+  );
+  
   host.corners.add({ place: "bottomLeft", render: () => createElement(MapModeButton, { program }) });
   host.corners.add({ place: "bottomRight", render: () => createElement(BackgroundCredit, { program }) });
   const card = host.backgrounds.add({

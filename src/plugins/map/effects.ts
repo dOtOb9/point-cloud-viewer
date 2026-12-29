@@ -17,7 +17,12 @@ export interface RunningBackground {
   current: Background | null;
 }
 
-export function createMapEffects(host: PluginHost, running: RunningBackground, isRequestAllowed: () => boolean): MapEffects {
+export function createMapEffects(
+  host: PluginHost, 
+  running: RunningBackground, 
+  isRequestAllowed: () => boolean
+): MapEffects {
+
   function startBackground(dispatch: Dispatch<MapMsg>): void {
     stopBackground();
     const loading = createTileLoading({
@@ -28,15 +33,19 @@ export function createMapEffects(host: PluginHost, running: RunningBackground, i
       onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
       onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),
     });
+
     let failureReported = false;
+    
     const follow = () => {
       followView(loading).catch((error: unknown) => {
         if (!failureReported) host.errors.report("地図", error);
         failureReported = true;
       });
     };
+    
     const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
     running.current = { loading, timer };
+    
     follow();
   }
 
