@@ -63,3 +63,151 @@ GP-1 の「所有者に決めてほしいこと」は、2026-12-29 に所有者�
 画面は変わらないので、自動テストで確かめる。QGIS と画面での確認は GP-1b で行う。
 
 ## 記録
+
+### 実装の記録 R1（2026-12-29、作業役）
+
+#### 作ったもの
+
+- `crates/pcv-gpkg` を足した。公開している関数は `write_geopackage(measurements, crs)` の1つで、失敗は `GpkgError` で返す。文は日本語にした
+- 計測は `Measurement`（名前、点の列、値の列挙）、座標系は `Crs`（EPSG コード、名前、WKT をそれぞれ省ける）で受け取る
+- データベースはメモリの中に作り、`sqlite3_serialize` でバイト列にする。入力の検査は、データベースを作る前に全部終える
+- 画面からはまだ呼ばない。`crates/pcv-wasm`、`src/`、`src-tauri/`、`vendor/` は変えていない
+
+#### 選んだ方法と、採らなかった案
+
+| 選んだ方法 | 採らなかった案と理由 |
+|---|---|
+| `rusqlite` 0.40.2（公開 2026-08-08）。wasm32 では `sqlite-wasm-rs` 0.5.5 を使う | 0.44.0 は公開から19日だった。`libsqlite3-sys` の `bundled` だけでは、wasm32 に C の標準ライブラリがない |
+| C のコンパイラは `ziglang` 0.16.0（公開 2026-04-15）を `tools/wasm-cc/` の uv で版固定する | C のコンパイラなしの方法は見つからなかった。指定せずにビルドすると `failed to find tool "clang"` になる。0.17.1（公開 2026-11-05）は新しいので使わない |
+| `CC`・`AR`・`CFLAGS` の環境変数を `scripts/check-gpkg-wasm.mjs` が渡す | 別の変換用のスクリプトで引数を書き換える案。`CFLAGS` に `-target wasm32-freestanding` を足せば後の指定が勝つので、要らなかった。指定しないと zig は `wasm32-unknown-unknown` を読めずに失敗する |
+| wasm の確認の関数は `examples/wasm_smoke.rs` に置く | 別のクレートを作る案。製品の口は汚れず、example で足りた |
+| できた wasm のファイルは `node:sqlite` で読み戻す | wasm 側で読み戻す案。書いた側と別の読み手で確かめたかった |
+
+- `wasm-bindgen` は `sqlite-wasm-rs` が依存しているので、wasm を動かすには CLI を通す必要がある。版は `Cargo.lock` の 0.2.128 と同じで、違うとスクリプトが止まる
+- `Cargo.lock` は行が増えただけで、既存の依存の版は変わっていない
+
+#### 依存のライセンス
+
+| 依存 | 版 | ライセンス |
+|---|---|---|
+| `rusqlite` | 0.40.2 | MIT |
+| `libsqlite3-sys` | 0.38.2（SQLite 3.53.2 を同梱） | MIT |
+| `sqlite-wasm-rs` | 0.5.5（SQLite 3.53.0 を同梱） | MIT |
+| `rsqlite-vfs` | 0.1.1 | MIT |
+| `fallible-iterator`・`fallible-streaming-iterator`・`vcpkg` | 0.3.0・0.1.9・0.2.15 | MIT OR Apache-2.0 |
+| `ziglang`（ビルドにだけ使う） | 0.16.0 | MIT |
+
+SQLite 本体はパブリックドメインである。`sqlite-wasm-rs` に同梱の musl と printf の C のコードの表示は、GP-1b で wasm を配るときに確かめる。
+
+#### 仕様で確かめたことと、決めたこと
+
+GeoPackage の仕様は <https://www.geopackage.org/spec140/> を 2026-12-29 に読んだ。
+
+- 必須の3行は `srs_id` が -1・0・4326 の行である。-1 と 0 は `organization` が `NONE`、`definition` が `undefined`
+- 形のヘッダーは、XYZ の範囲（indicator 2）とリトルエンディアンにした
+- `gpkg_geometry_columns` の `z` は 1（必須）にした
+- 面の輪の向きは GeoPackage の仕様に指定がない。参照先の Simple Features の慣習に合わせ、上から見て反時計回りに揃える。時計回りに取った面は、始点を残して順番が逆になる。座標の値は変わらない
+- `user_version` は 10300（1.3）にした。1.4 の機能は使っていない
+- 空間索引（拡張）は作らない
+
+次の扱いはシートに指定がなかったので、作業役が決めた。
+
+- EPSG コードがなければ、WKT と名前を渡されても `srs_id` は -1 にして、どちらも書かない（GP-1 の「ファイルの中身」に合わせた）
+- EPSG コードが 4326 で WKT があれば、必須の行の本文をその WKT にする。WKT がなければ WGS 84 の標準の本文を残す
+- WKT の末尾の NUL は落とす
+- EPSG コードの 0 と、`i32` に入らない番号はエラーにする
+- 距離と高さの点は、ちょうど2点にする。3点以上は、余りを捨てることはせずにエラーにする
+- 上方向が Z 軸でない計測を除くのは、呼ぶ側（GP-1b）の役目である。このクレートは上方向を受け取らない
+
+#### 受け入れ基準と根拠
+
+テストは `crates/pcv-gpkg/tests/write.rs` にある。
+
+| AC | テストや確かめ方 |
+|---|---|
+| AC-1 | `four_measurements_become_four_rows_in_three_tables_with_their_values` |
+| AC-2 | `only_the_tables_of_the_given_kinds_are_created`、`no_measurement_is_an_error` |
+| AC-3 | `header_catalog_and_integrity_follow_the_specification`、`each_geometry_header_carries_the_xyz_envelope_and_the_srs_id` |
+| AC-4 | `epsg_code_is_used_and_the_definition_is_undefined_without_wkt`、`wkt_becomes_the_definition_without_the_trailing_nul_of_las_records`、`epsg_4326_reuses_the_required_row`、`without_an_epsg_code_the_srs_id_is_minus_one`、`epsg_codes_outside_the_srs_id_range_are_errors` |
+| AC-5 | `ring_is_closed_once_and_turns_counterclockwise_from_the_first_point`、`non_finite_coordinates_are_errors_that_name_the_measurement`、`non_finite_values_are_errors_that_name_the_measurement_and_the_column`、`too_few_points_are_errors_that_name_the_measurement`、`a_line_with_more_than_two_points_is_an_error_instead_of_dropping_points` |
+| AC-6 | `names_are_stored_as_they_are` |
+| AC-7 | 下の GeoPandas の出力（手で実行した。CI には入れていない） |
+| AC-8 | `node scripts/check-gpkg-wasm.mjs`。CI の `invariants` ジョブにも足した |
+| AC-9 | `git diff --stat 9f10068 -- crates/pcv-wasm src src-tauri vendor` の出力が空。`pcv_wasm_bg.wasm` は 2,133,553 バイトのまま |
+| AC-10 | 下の「実行したコマンドと結果」 |
+
+#### AC-7: GeoPandas で読んだ結果
+
+環境は一時フォルダの uv の仮想環境で、geopandas 1.2.1、pyogrio 0.13.0、GDAL 3.12.4、shapely 2.2.0、pyproj 3.8.0。読ませたのは、テストと同じ入力から書いたファイルである。
+
+```
+== out/epsg.gpkg ['距離', '高さ', '面積']
+-- 距離: rows=2 epsg=6677 crs=JGD2011 / Japan Plane Rectangular CS IX
+   {'名前': '道路の幅', '距離_m': 13.0, '水平距離_m': 5.0, '高低差_m': 12.0} LINESTRING Z (-12000 -37000 10, -11997 -36996 22)
+   {'名前': '歩道の幅', '距離_m': 2.0, '水平距離_m': 2.0, '高低差_m': 0.0} LINESTRING Z (-11990 -37010 11.5, -11990 -37008 11.5)
+-- 高さ: rows=1 epsg=6677 crs=JGD2011 / Japan Plane Rectangular CS IX
+   {'名前': '電柱', '高さ_m': 12.5} LINESTRING Z (-11980 -37020 9.25, -11980 -37020 21.75)
+-- 面積: rows=1 epsg=6677 crs=JGD2011 / Japan Plane Rectangular CS IX
+   {'名前': '敷地', '面積_m2': 100.0, '周長_m': 40.0} POLYGON Z ((-11970 -37040 8, -11960 -37040 8.5, -11960 -37030 9, -11970 -37030 8.25, -11970 -37040 8))
+```
+
+wasm で書いたファイルも、同じテーブル、行、値、EPSG コードで読めた。ほかに次も読んだ（座標の値は入力のままで、座標系の扱いだけを見た）。
+
+| 渡した座標系 | GeoPandas の読み |
+|---|---|
+| 6677 と WKT1 の本文 | `epsg=6677` |
+| 6677 と、高さの座標系を含む複合の WKT（`COMPD_CS`） | `epsg=6677`。高さの座標系は読みに出ない |
+| 4326（WKT なし） | `epsg=4326 crs=WGS 84` |
+| なし | `epsg=None crs=Undefined Cartesian SRS` |
+
+#### AC-8: wasm
+
+所有者の PC（と CI）で使うコマンド。
+
+```sh
+node scripts/check-gpkg-wasm.mjs
+```
+
+`uv`、rustup の `wasm32-unknown-unknown`、`wasm-bindgen` の CLI 0.2.128 が要る。ビルドだけなら `--build-only` を付ける。初回は Zig（約 94 MB）を取得する。
+
+```
+wasm_smoke.wasm: 1902658 bytes, gzip 633231 bytes
+pcv_gpkg_smoke_bg.wasm: 1426765 bytes, gzip 572813 bytes
+OK: the GeoPackage written by the wasm in Node.js v22.16.0 has the expected contents
+```
+
+配るときに近いのは下の行（`wasm-bindgen` を通した後。SQLite 込みで約 1,393 KB、gzip で約 559 KB）である。固定の入力を持つ確認用の wasm なので、GP-1b で作る wasm とは少し違う。
+
+リポジトリのパスに空白があると、`cc` が環境変数を空白で区切るので使えない。スクリプトは理由を示して止まる。
+
+#### 壊すと落ちることの確認
+
+`src/` を1か所ずつ一時的に壊して `cargo test -p pcv-gpkg --test write` を走らせ、元に戻した。20 通りすべてでコンパイルは通り、テストが落ちた。
+
+- AC-1: 水平距離と高低差の入れ替え、点の座標のずれ
+- AC-2: 空のテーブルも作る、計測なしを通す
+- AC-3: `application_id`、`user_version`、`srs_id` = 0 の行を書かない、`z` の値、範囲の値
+- AC-4: -1 を別の値にする、WKT を使わない、形の `srs_id` を 0 にする、NUL を残す
+- AC-5: 輪を閉じない、向きを揃えない、座標の検査を外す、値の検査を外す、面の点の下限を外す、線の3点目を通す
+- AC-6: 名前の前後の空白を削る
+
+AC-8 は、固定の入力の名前を1つ変えて `node scripts/check-gpkg-wasm.mjs` を走らせ、`AssertionError` で落ちることを確かめてから戻した。
+
+#### 実行したコマンドと結果
+
+- `npm run check:all`: 1回目は `vitest` だけが FAILED だった。出力の末尾だけを残していて、落ちたテストの名前は分からない。`npx vitest run` を単独で走らせると `Test Files 166 passed (166)` だった。もう一度 `check:all` を全部走らせると、13 項目すべて OK だった（`Tests 2153 passed | 40 skipped`）
+- `cargo test --workspace`: 終了コード 0。`pcv-gpkg` は `16 passed`
+- `cargo clippy --workspace --all-targets -- -D warnings`: `check:all` の中で OK
+- コミットの後に `cargo test -p pcv-gpkg`、`npm run check:docs`、`npm run check:comments`、`npx vitest run scripts/book-ci-facts.test.mjs`（10 passed）を走らせ直して、通った
+
+#### 確かめていないこと
+
+- GitHub Actions の実行。`invariants` ジョブに足した手順（`setup-uv`、`wasm-bindgen-cli` の導入、Linux の zig でのビルド）は一度も動かしていない。ジョブが伸びる時間も分からない
+- QGIS、ブラウザ、Android、デスクトップの画面
+- ブラウザでの wasm の実行（Node.js でだけ動かした）
+- GeoPackage の適合性の試験ツール
+
+#### GP-1b への引き継ぎ
+
+- Web 版では、`wasm-bindgen` を付けた別の cdylib を作り、`build:wasm` と `pages.yml` にも同じ C のコンパイラの指定が要る
+- デスクトップ版は `pcv-gpkg` をそのまま依存に足せる（MSVC でビルドとテストが通った）
