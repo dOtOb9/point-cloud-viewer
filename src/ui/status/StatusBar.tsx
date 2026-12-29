@@ -55,7 +55,6 @@ export function StatusBar({
     loadProgressLabel = "待機なし";
   }
 
-
   return (
     <div
       className={`pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex min-h-11 items-center gap-3 overflow-hidden px-3 py-1.5 text-xs shadow-lg md:gap-4 ${glassSurfaceClass(glassEnabled)}`}
