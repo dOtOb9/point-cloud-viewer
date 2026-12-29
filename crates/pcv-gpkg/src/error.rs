@@ -8,6 +8,12 @@ pub enum GpkgError {
         required: usize,
         actual: usize,
     },
+    #[error("計測「{name}」の頂点が足りない（違う位置の頂点が {required} つ以上要る。同じ位置の頂点を1つに数えると {actual} つ）")]
+    NotEnoughPositions {
+        name: String,
+        required: usize,
+        actual: usize,
+    },
     #[error("計測「{name}」の点が多すぎる（{expected} 点で表す。渡されたのは {actual} 点）")]
     TooManyPoints {
         name: String,

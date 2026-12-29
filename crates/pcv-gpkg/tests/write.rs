@@ -580,6 +580,52 @@ fn a_tiny_ring_at_large_coordinates_still_turns_counterclockwise() {
     }
 }
 
+#[test]
+fn a_ring_needs_three_different_positions_however_many_points_are_given() {
+    let [a, b] = [[0.0; 3], [1.0, 0.0, 0.0]];
+    let cases = [
+        (vec![a, a, a], 1),
+        (vec![a, a, a, a], 1),
+        (vec![a, b, a], 2),
+        (vec![a, a, b, b], 2),
+        (vec![a, b, a, b, a], 2),
+    ];
+    for (points, positions) in cases {
+        let error = error_of(area("潰れた面", points));
+
+        assert!(
+            matches!(error, GpkgError::NotEnoughPositions { actual, .. } if actual == positions),
+            "{error}"
+        );
+        assert_message_has(
+            &error,
+            &["潰れた面", "違う位置", &format!("{positions} つ")],
+        );
+    }
+}
+
+#[test]
+fn repeated_collinear_and_crossing_vertices_are_written_as_given() {
+    let corner = |x: f64, y: f64| [x, y, 0.0];
+    let [a, b, c, d] = [
+        corner(0.0, 0.0),
+        corner(1.0, 0.0),
+        corner(1.0, 1.0),
+        corner(0.0, 1.0),
+    ];
+    let cases = [
+        vec![a, a, b, c, c],
+        vec![a, b, corner(2.0, 0.0)],
+        vec![a, c, b, d],
+    ];
+    let gpkg = written(&cases.clone().map(|points| area("面", points)), None);
+
+    for (polygon, mut expected) in geometries(&gpkg, "面積").into_iter().zip(cases) {
+        expected.push(expected[0]);
+        assert_eq!(polygon.points, expected);
+    }
+}
+
 fn error_of(measurement: Measurement) -> GpkgError {
     let valid = height("valid", vec![[0.0; 3], [0.0, 0.0, 1.0]]);
     write_geopackage(&[valid, measurement], None).unwrap_err()
@@ -675,14 +721,16 @@ fn too_few_points_are_errors_that_name_the_measurement() {
         area("短い面", vec![]),
         area("短い面", vec![[0.0; 3]]),
         area("短い面", vec![[0.0; 3], [1.0; 3]]),
-        area("短い面", vec![[0.0; 3], [1.0; 3], [0.0; 3]]),
     ];
     for measurement in cases {
         let name = measurement.name.clone();
         let error = error_of(measurement);
 
         assert!(
-            matches!(error, GpkgError::NotEnoughPoints { .. }),
+            matches!(
+                error,
+                GpkgError::NotEnoughPoints { .. } | GpkgError::NotEnoughPositions { .. }
+            ),
             "{error}"
         );
         assert_message_has(&error, &[&name, "足りない"]);

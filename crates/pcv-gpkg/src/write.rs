@@ -8,7 +8,7 @@ use crate::spatial_reference::{write_spatial_reference_table, Crs, SpatialRefere
 const APPLICATION_ID_GPKG: i32 = 0x4750_4B47;
 const USER_VERSION_1_3_0: i32 = 10300;
 const LINE_POINTS: usize = 2;
-const MIN_RING_POINTS: usize = 3;
+const MIN_RING_POSITIONS: usize = 3;
 
 #[derive(Debug, PartialEq)]
 struct FeatureTable {
@@ -112,7 +112,11 @@ fn checked_feature(measurement: &Measurement) -> Result<Feature<'_>> {
 
 fn line_of(name: &str, points: &[[f64; 3]]) -> Result<Vec<[f64; 3]>> {
     if points.len() < LINE_POINTS {
-        return Err(not_enough_points(name, LINE_POINTS, points.len()));
+        return Err(GpkgError::NotEnoughPoints {
+            name: name.to_string(),
+            required: LINE_POINTS,
+            actual: points.len(),
+        });
     }
     if points.len() > LINE_POINTS {
         return Err(GpkgError::TooManyPoints {
@@ -125,20 +129,25 @@ fn line_of(name: &str, points: &[[f64; 3]]) -> Result<Vec<[f64; 3]>> {
 }
 
 fn ring_of(name: &str, points: &[[f64; 3]]) -> Result<Vec<[f64; 3]>> {
-    let ring = closed_counterclockwise_ring(points);
-    let corners = ring.len().saturating_sub(1);
-    if corners < MIN_RING_POINTS {
-        return Err(not_enough_points(name, MIN_RING_POINTS, corners));
+    let positions = count_distinct_positions(points, MIN_RING_POSITIONS);
+    if positions < MIN_RING_POSITIONS {
+        return Err(GpkgError::NotEnoughPositions {
+            name: name.to_string(),
+            required: MIN_RING_POSITIONS,
+            actual: positions,
+        });
     }
-    Ok(ring)
+    Ok(closed_counterclockwise_ring(points))
 }
 
-fn not_enough_points(name: &str, required: usize, actual: usize) -> GpkgError {
-    GpkgError::NotEnoughPoints {
-        name: name.to_string(),
-        required,
-        actual,
+fn count_distinct_positions(points: &[[f64; 3]], stop_at: usize) -> usize {
+    let mut distinct: Vec<&[f64; 3]> = Vec::with_capacity(stop_at);
+    for point in points {
+        if distinct.len() < stop_at && !distinct.contains(&point) {
+            distinct.push(point);
+        }
     }
+    distinct.len()
 }
 
 fn create_catalog_tables(db: &Connection) -> Result<()> {
