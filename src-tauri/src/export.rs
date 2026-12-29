@@ -12,16 +12,24 @@ pub(crate) fn export_file(
     cancel: &AtomicBool,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), String> {
-    let cannot_read = |e: std::io::Error| {
-        format!(
-            "書き出す元のファイルを読めませんでした ({}): {e}",
-            source.display()
-        )
-    };
-    let mut reader = File::open(source).map_err(cannot_read)?;
-    let total = reader.metadata().map_err(cannot_read)?.len();
+    let mut reader = File::open(source).map_err(|e| cannot_read(source, e))?;
+    let total = reader.metadata().map_err(|e| cannot_read(source, e))?.len();
     refuse_to_overwrite_the_source(source, destination)?;
-    write_then_replace(&mut reader, total, destination, cancel, on_progress)
+    write_then_replace(&mut reader, total, source, destination, cancel, on_progress)
+}
+
+fn cannot_read(source: &Path, error: std::io::Error) -> String {
+    format!(
+        "書き出す元のファイルを読めませんでした ({}): {error}",
+        source.display()
+    )
+}
+
+fn cannot_save(destination: &Path, error: std::io::Error) -> String {
+    format!(
+        "ファイルを保存できませんでした ({}): {error}",
+        destination.display()
+    )
 }
 
 fn refuse_to_overwrite_the_source(source: &Path, destination: &Path) -> Result<(), String> {
@@ -41,36 +49,39 @@ fn refuse_to_overwrite_the_source(source: &Path, destination: &Path) -> Result<(
 fn write_then_replace(
     reader: &mut impl Read,
     total: u64,
+    source: &Path,
     destination: &Path,
     cancel: &AtomicBool,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), String> {
-    let cannot_save = |e: std::io::Error| {
-        format!(
-            "ファイルを保存できませんでした ({}): {e}",
-            destination.display()
-        )
-    };
-    let (partial, mut file) = PartialFile::create_beside(destination).map_err(cannot_save)?;
-    copy_in_chunks(reader, &mut file, total, cancel, on_progress).map_err(|e| match e {
-        CopyError::Cancelled => CANCELLED_MESSAGE.to_string(),
-        CopyError::Io(e) => cannot_save(e),
-        CopyError::WrongLength { copied } => format!(
-            "書き出した大きさが元のファイルと違います（元: {total} バイト、書き出し: {copied} バイト）"
-        ),
-    })?;
-    file.sync_all().map_err(cannot_save)?;
+    let (partial, mut file) =
+        PartialFile::create_beside(destination).map_err(|e| cannot_save(destination, e))?;
+    copy_in_chunks(reader, &mut file, total, cancel, on_progress)
+        .map_err(|e| copy_error_message(e, source, destination, total))?;
+    file.sync_all().map_err(|e| cannot_save(destination, e))?;
     drop(file);
     if cancel.load(Ordering::Relaxed) {
         return Err(CANCELLED_MESSAGE.to_string());
     }
-    std::fs::rename(&partial.path, destination).map_err(cannot_save)
+    std::fs::rename(&partial.path, destination).map_err(|e| cannot_save(destination, e))
+}
+
+fn copy_error_message(error: CopyError, source: &Path, destination: &Path, total: u64) -> String {
+    match error {
+        CopyError::Cancelled => CANCELLED_MESSAGE.to_string(),
+        CopyError::Read(e) => cannot_read(source, e),
+        CopyError::Write(e) => cannot_save(destination, e),
+        CopyError::WrongLength { copied } => format!(
+            "書き出した大きさが元のファイルと違います（元: {total} バイト、書き出し: {copied} バイト）"
+        ),
+    }
 }
 
 #[derive(Debug)]
 enum CopyError {
     Cancelled,
-    Io(std::io::Error),
+    Read(std::io::Error),
+    Write(std::io::Error),
     WrongLength { copied: u64 },
 }
 
@@ -92,9 +103,11 @@ fn copy_in_chunks(
             Ok(0) => break,
             Ok(read) => read,
             Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-            Err(e) => return Err(CopyError::Io(e)),
+            Err(e) => return Err(CopyError::Read(e)),
         };
-        writer.write_all(&buffer[..read]).map_err(CopyError::Io)?;
+        writer
+            .write_all(&buffer[..read])
+            .map_err(CopyError::Write)?;
         copied += read as u64;
         on_progress(copied, total);
     }
@@ -298,22 +311,56 @@ mod tests {
         assert!(written.len() < content.len());
     }
 
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("disk full"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
     #[test]
-    fn a_failure_while_copying_leaves_no_partial_file_and_keeps_the_old_one() {
+    fn a_failure_to_write_names_the_destination() {
+        let error = copy_in_chunks(
+            &mut &b"points"[..],
+            &mut FullDisk,
+            6,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
+
+        let message = copy_error_message(error, Path::new("from.laz"), Path::new("to.laz"), 6);
+
+        assert_eq!(
+            message,
+            "ファイルを保存できませんでした (to.laz): disk full"
+        );
+    }
+
+    #[test]
+    fn a_failure_to_read_names_the_source_and_keeps_the_old_file() {
         let folder = Folder::new();
         let destination = folder.file("out.laz", b"old");
 
         let error = write_then_replace(
             &mut FailsAfter { left: 10 },
             20,
+            Path::new("from.laz"),
             &destination,
             &AtomicBool::new(false),
             |_, _| {},
         )
         .unwrap_err();
 
-        assert!(error.contains("ファイルを保存できませんでした"), "{error}");
-        assert!(error.contains("disk gone"), "{error}");
+        assert_eq!(
+            error,
+            "書き出す元のファイルを読めませんでした (from.laz): disk gone"
+        );
         assert_eq!(std::fs::read(&destination).unwrap(), b"old");
         assert_eq!(folder.names(), ["out.laz"]);
     }
@@ -326,6 +373,7 @@ mod tests {
         let error = write_then_replace(
             &mut &b"short"[..],
             9,
+            Path::new("from.laz"),
             &destination,
             &AtomicBool::new(false),
             |_, _| {},
