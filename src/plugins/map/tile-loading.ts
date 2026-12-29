@@ -1,4 +1,4 @@
-import type { MapApi, MapTile, MapTileCover } from "../../plugin-api";
+import type { MapApi, MapTile, MapTileCover, MapViewport } from "../../plugin-api";
 import type { Coverage } from "./model";
 
 export const MAX_PARALLEL_REQUESTS = 8;
@@ -42,30 +42,37 @@ function coverageOf(epsg: number | null, cover: MapTileCover): Coverage {
   return cover.supported ? "ok" : "unsupportedCrs";
 }
 
+function viewKeyOf(viewports: readonly MapViewport[]): string {
+  return JSON.stringify(viewports);
+}
+
 export async function followView(loading: TileLoading): Promise<void> {
   const viewports = loading.map.viewports();
   if (viewports.length === 0 || loading.findingTiles || loading.stopped) return;
-  const [{ epsg }] = viewports;
-  const view = JSON.stringify(viewports);
-  if (view !== loading.shownView) {
-    loading.findingTiles = true;
-    loading.shownView = view;
-    try {
-      const covers = await Promise.all(viewports.map((viewport) => loading.map.tilesCovering(viewport)));
-      if (loading.stopped) return;
-      if (epsg !== loading.shownEpsg) loading.map.clearTiles();
-      loading.shownEpsg = epsg;
-      loading.wanted = withoutDuplicates(covers.flatMap((cover) => cover.tiles));
-      loading.map.showTiles(loading.wanted);
-      loading.onCoverage(coverageOf(epsg, covers[0]));
-    } catch (error) {
-      loading.shownView = "";
-      throw error;
-    } finally {
-      loading.findingTiles = false;
-    }
-  }
+  if (viewKeyOf(viewports) !== loading.shownView) await findWantedTiles(loading, viewports);
   requestMissingTiles(loading);
+}
+
+async function findWantedTiles(loading: TileLoading, viewports: readonly MapViewport[]): Promise<void> {
+  loading.findingTiles = true;
+  loading.shownView = viewKeyOf(viewports);
+  try {
+    const covers = await Promise.all(viewports.map((viewport) => loading.map.tilesCovering(viewport)));
+    if (!loading.stopped) showWantedTiles(loading, viewports[0].epsg, covers);
+  } catch (error) {
+    loading.shownView = "";
+    throw error;
+  } finally {
+    loading.findingTiles = false;
+  }
+}
+
+function showWantedTiles(loading: TileLoading, epsg: number | null, covers: readonly MapTileCover[]): void {
+  if (epsg !== loading.shownEpsg) loading.map.clearTiles();
+  loading.shownEpsg = epsg;
+  loading.wanted = withoutDuplicates(covers.flatMap((cover) => cover.tiles));
+  loading.map.showTiles(loading.wanted);
+  loading.onCoverage(coverageOf(epsg, covers[0]));
 }
 
 export function hideTiles(loading: TileLoading): void {
