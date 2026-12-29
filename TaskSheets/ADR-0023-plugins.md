@@ -231,3 +231,12 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - `program.subscribe` とストアの `subscribe` は変えない。React の `useSyncExternalStore` にそのまま渡す関数で、`subscribe` は React の文書でも使われている名前である
 
 これより前の節にある `layers.subscribe`・`view.subscribe` は `onChange` に読み替える。外部のプラグインはまだ無いので、`apiVersion` は上げない。
+
+## 改訂（2026-12-29）: ホストの状態を `HostContext` にまとめる
+
+所有者の決定（2026-12-29）。`src/core/plugin-host.ts` の `createPluginHost` は、中に20個の関数を持つ260行ほどの関数だった。中の関数は、外側で宣言した状態を引数に書かずに使っていたので、何を読み書きするのかを引数から読み取れなかった。
+
+- ホストの状態を `HostContext` の5つの項目（`deps`・`store`・`active`・`subscriptions`・`nextKey`）にまとめ、中の関数を `createPluginHost` の外に出した。どの関数も `ctx` を最初の引数で受け取る。`src/app/view.ts` の `ViewContext` と同じ形である
+- `createPluginHost` は、`HostContext` を作って公開する関数を並べるだけにした。公開する関数とプラグインに見せる API の形は変えていない
+
+状態を1つずつ引数で渡す案は採らなかった。引数が最大で5つ増え、呼び出しが読みにくくなる。
