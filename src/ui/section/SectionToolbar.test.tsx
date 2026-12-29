@@ -8,6 +8,7 @@ import { newHistory } from "../../app/section-math";
 import { useStore } from "../../state/useStore";
 import type { LayerContext } from "../../app/layer-operations";
 import type { SectionViewContext } from "../../app/section-view";
+import type { DataSource } from "../../datasource/DataSource";
 import { SectionPanel } from "./SectionPanel";
 
 declare global {
@@ -21,6 +22,8 @@ function Panel({ layers, ctx }: { layers: LayerContext; ctx: SectionViewContext 
 }
 
 function mountClosedPanel() {
+  const saveText = vi.fn<DataSource["tools"]["saveText"]>(async () => {});
+  const source = { tools: { saveText } } as unknown as DataSource;
   const points = new Float32Array([0, 1, 10, 2]);
   const section = {
     a: [0, 0, 0],
@@ -33,7 +36,7 @@ function mountClosedPanel() {
   };
   const { layers } = layersWithFakeRenderer(fakeCloudLayer("layer-1", { section }));
   const ctx = createSectionViewContext({
-    getSource: () => null,
+    getSource: () => source,
     getLayersState: layers.state.get,
     reportError: () => {},
     setSectionLineHistory: () => {},
@@ -43,6 +46,7 @@ function mountClosedPanel() {
   const root = createRoot(container);
   act(() => root.render(<Panel layers={layers} ctx={ctx} />));
   return {
+    saveText,
     open: () => act(() => ctx.state.set({ ...ctx.state.get(), openLayerId: "layer-1" })),
     enlarged: () => ctx.state.get().enlarged,
     cleanup: () => {
@@ -146,6 +150,12 @@ describe("断面図のボタンの列", () => {
     dragFromButtonAndClick(enlargeButton());
     expect(toolbar.scrollLeft).toBe(12);
     expect(panel.enlarged()).toBe(false);
+  });
+
+  it.each(["csv", "dxf"])("%s のボタンを押すと、その形式で断面線を書き出す", (format) => {
+    act(() => document.querySelector<HTMLButtonElement>(`[data-testid="section-export-${format}"]`)!.click());
+    expect(panel.saveText).toHaveBeenCalledTimes(1);
+    expect(panel.saveText).toHaveBeenCalledWith(`layer-1.copc.laz-断面線.${format}`, expect.any(String), format);
   });
 
   it("ドラッグせずに押すと、ボタンは動く", () => {
