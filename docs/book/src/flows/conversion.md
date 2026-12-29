@@ -38,7 +38,7 @@
 1. `src-tauri/src/conversion.rs` `start_las_conversion` — パスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
 2. 同 `decide_and_start` — 次を順に確かめ、変換が要るときだけ別スレッドを起こす。
    - `pcv_convert::cache::fingerprint_of_file` と `copc_detect::is_copc_reader`: 既に COPC なら `AlreadyCopc` を返して終わり。
-   - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。
+   - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。隣の同じ名前の場所にファイルがあって変換の目印(`.meta`)がないときは、アプリの変換結果ではないとみなして上書きせず、アプリのキャッシュに変換します。目印があって古いだけなら、同じ場所に変換し直します。
    - `cache::needs_reconversion`: 変換済みなら `Cached` を返して終わり。
    - `resolve_spill_dir` と `redirect_os_temp_dir`: 一時ファイルの置き場所を決め、`std::env::temp_dir()` も同じ場所に向ける(copc-writer が OS の一時領域を使うため)。
    - `disk_space::free_bytes_at` / `has_enough_free_space`: 入力の約11倍の空きが無ければ `InsufficientSpace`。
