@@ -24,9 +24,17 @@ function activateMap(host: PluginHost): () => void {
     runningBackground, 
     () => isTileLoadingAllowed(program.getModel())
   );
+
+  host.corners.add({ 
+    place: "bottomLeft", 
+    render: () => createElement(MapModeButton, { program }) 
+  });
+
+  host.corners.add({ 
+    place: "bottomRight", 
+    render: () => createElement(BackgroundCredit, { program }) 
+  });
   
-  host.corners.add({ place: "bottomLeft", render: () => createElement(MapModeButton, { program }) });
-  host.corners.add({ place: "bottomRight", render: () => createElement(BackgroundCredit, { program }) });
   const card = host.backgrounds.add({
     name: "地理院地図",
     ...cardState(program.getModel()),
