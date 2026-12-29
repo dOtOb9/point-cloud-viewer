@@ -52,9 +52,12 @@ export class WorkerConnection {
     });
   }
 
-  throwIfReopenFailed(cloudId: number): void {
-    const failure = this.worker.reopenFailureOf(cloudId);
-    if (failure !== null) throw new Error(`点群を開き直せませんでした: ${failure}`);
+  replaceIfTrapped(activeJobId: number | null): void {
+    this.worker.replaceIfTrapped(activeJobId);
+  }
+
+  reopenFailureOf(cloudId: number): string | null {
+    return this.worker.reopenFailureOf(cloudId);
   }
 
   private receive(answer: WorkerAnswer): void {

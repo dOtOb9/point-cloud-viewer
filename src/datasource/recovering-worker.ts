@@ -34,6 +34,12 @@ export class RecoveringWorker {
     this.worker ??= this.startAndReopenClouds();
   }
 
+  replaceIfTrapped(activeJobId: number | null): void {
+    if (!this.worker || this.trapped === null || activeJobId !== null) return;
+    this.discardWorker();
+    this.events.onReplaced();
+  }
+
   post(request: WorkerRequest, activeJobId: number | null): void {
     if (this.worker && needsFreshWorker(request, this.trapped, activeJobId)) {
       this.discardWorker();
@@ -107,7 +113,10 @@ export class RecoveringWorker {
     const opened = this.opening.get(response.id);
     if (opened) {
       this.opening.delete(response.id);
-      if (response.type === "open-result") this.openClouds.set(opened.cloudId, opened);
+      if (response.type === "open-result") {
+        this.openClouds.set(opened.cloudId, opened);
+        this.reopenFailures.delete(opened.cloudId);
+      }
     }
     this.events.onAnswer(response);
   }

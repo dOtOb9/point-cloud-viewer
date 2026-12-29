@@ -280,7 +280,8 @@ export class WebSource implements DataSource {
   }
 
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
-    this.displayWorker.throwIfReopenFailed(cloudId);
+    const reopenFailure = this.displayWorker.reopenFailureOf(cloudId);
+    if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
     const response = await staleIfReplaced(key, this.sendToDisplay(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
     if (response.type === "readNode-stale") {
       throw new StaleNodeRequestError(key);
@@ -309,9 +310,8 @@ export class WebSource implements DataSource {
   }
 
   private openForProcessing(cloudId: number): Promise<unknown> {
-    this.processingWorker.throwIfReopenFailed(cloudId);
     const alreadyOpening = this.openingForProcessing.get(cloudId);
-    if (alreadyOpening) return alreadyOpening;
+    if (alreadyOpening && this.processingWorker.reopenFailureOf(cloudId) === null) return alreadyOpening;
     const file = this.openFiles.get(cloudId);
     if (!file) throw new Error("断面のレイヤーが閉じられています");
     const opening = this.sendToProcessing(buildOpenRequest(this.nextRequestId++, cloudId, file));
@@ -345,6 +345,7 @@ export class WebSource implements DataSource {
     request: SectionLineRequest,
     options?: ToolOptions,
   ): Promise<SectionGroundLine> {
+    this.processingWorker.replaceIfTrapped(this.activeConvertId);
     const opened = this.openForProcessing(cloudId);
     const id = this.nextRequestId++;
     this.activeConvertId = id;

@@ -1,7 +1,7 @@
 import { WasmSectionLine } from "../../wasm/pcv-wasm/pcv_wasm.js";
 import type { SectionLineStartRequest } from "../web-protocol";
 import { describeConversionFailure, yieldToEventLoop } from "./job";
-import { scope, workerState } from "./state";
+import { beginJob, scope, workerState } from "./state";
 
 const SECTION_LINE_SLICE_MS = 30;
 
@@ -14,8 +14,7 @@ export async function handleSectionLineStart(request: SectionLineStartRequest): 
     fail("断面線の元になるレイヤーが閉じられています", false);
     return;
   }
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
   let job: WasmSectionLine | null = null;
   try {
     job = new WasmSectionLine(openFile, request.line, request.request);

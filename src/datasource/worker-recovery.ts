@@ -1,6 +1,7 @@
 import type { TrappedDuring, WorkerRequest } from "./web-protocol";
 
 const READ_REQUEST_TYPES: ReadonlySet<WorkerRequest["type"]> = new Set<WorkerRequest["type"]>([
+  "open",
   "readNode",
   "mapTiles",
   "previewReadNode",

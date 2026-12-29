@@ -165,6 +165,29 @@ describe("WebSource after a wasm trap", () => {
     expect(processing().last("previewReadNode").conversionId).toBe(id);
   });
 
+  it("keeps the preview of a trapped conversion readable when a section of another layer is shown", async () => {
+    const cloudId = await openCloud();
+    const started = await source.startConversion(new File([], "a.las"), false, () => {}, { pointCap: 10, onPreview: () => {} });
+    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { id } = processing().last("convertStart");
+    processing().trap("job");
+    processing().respond({ type: "convert-failed", id, message: "out of memory", cancelled: false });
+    await started.end;
+    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    expect(processing().terminated).toBe(false);
+  });
+
+  it("opens the cloud and computes its section line in the same new worker after a job trapped", async () => {
+    const cloudId = await openCloud();
+    const { result } = await startThinning();
+    processing().respond({ type: "tool-failed", id: processing().last("thinStart").id, message: "out of memory", cancelled: false });
+    await expect(result).rejects.toThrow("out of memory");
+    processing().trap("job");
+    source.computeSectionLine(cloudId, {} as never, {} as never).catch(() => {});
+    expect(workers).toHaveLength(3);
+    expect(newest().sent.map((r) => r.type)).toEqual(["open", "sectionLineStart"]);
+  });
+
   it("starts the next job in a new processing worker and leaves the node reads of the display worker alone", async () => {
     const cloudId = await openCloud();
     const { result } = await startThinning();
@@ -267,6 +290,37 @@ describe("WebSource with a display worker and a processing worker", () => {
     await expect(section).rejects.toThrow("file is gone");
     source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     expect(processing().sent.filter((r) => r.type === "open")).toHaveLength(2);
+  });
+
+  it("gives the reason when the cloud of a section line cannot be opened", async () => {
+    const cloudId = await openCloud();
+    const line = source.computeSectionLine(cloudId, {} as never, {} as never);
+    processing().respond({ type: "error", id: processing().last("open").id, ok: false, message: "file is gone" });
+    processing().respond({ type: "section-line-failed", id: processing().last("sectionLineStart").id, message: "layer is closed", cancelled: false });
+    await expect(line).rejects.toThrow("file is gone");
+  });
+
+  it("opens the cloud once more for the next section after it could not be opened again", async () => {
+    const cloudId = await openCloud();
+    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    processing().answerOpen();
+    processing().crash("script failed");
+    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    newest().respond({ type: "error", id: newest().last("open").id, ok: false, message: "file is gone" });
+
+    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    newest().answerOpen();
+    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    expect(newest().sent.map((r) => r.type)).toEqual(["open", "sectionProfile", "open", "sectionProfile", "sectionProfile"]);
+  });
+
+  it("has nothing to cancel after a conversion failed", async () => {
+    const started = await source.startConversion(new File([], "a.las"), false, () => {});
+    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    processing().respond({ type: "convert-failed", id: processing().last("convertStart").id, message: "bad file", cancelled: false });
+    await started.end;
+    source.cancelConversion();
+    expect(processing().sent.map((r) => r.type)).toEqual(["convertStart"]);
   });
 
   it("does not fail a job when the display worker crashes, nor a node read when the processing worker crashes", async () => {

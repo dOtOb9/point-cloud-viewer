@@ -2,7 +2,7 @@ import { WasmRasterizer, WasmRasterPreview } from "../../wasm/pcv-wasm/pcv_wasm.
 import type { RasterPreviewInfo } from "../raster";
 import type { RasterPreviewCloseRequest, RasterPreviewOpenRequest, RasterPreviewRenderRequest, RasterStartRequest } from "../web-protocol";
 import { CONVERT_BATCH_SIZE, describeConversionFailure, yieldToEventLoop } from "./job";
-import { scope, workerState } from "./state";
+import { beginJob, scope, workerState } from "./state";
 
 export async function handleRasterPreviewOpen(request: RasterPreviewOpenRequest): Promise<void> {
   const preview = new WasmRasterPreview(request.file);
@@ -37,8 +37,7 @@ export function handleRasterPreviewClose(request: RasterPreviewCloseRequest): vo
 
 export async function handleRasterStart(request: RasterStartRequest): Promise<void> {
   const { id, file, options } = request;
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
   let rasterizer: WasmRasterizer | null = null;
   try {
     rasterizer = new WasmRasterizer(file, options);
