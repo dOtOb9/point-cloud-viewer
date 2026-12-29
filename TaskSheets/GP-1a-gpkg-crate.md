@@ -211,3 +211,42 @@ AC-8 は、固定の入力の名前を1つ変えて `node scripts/check-gpkg-was
 
 - Web 版では、`wasm-bindgen` を付けた別の cdylib を作り、`build:wasm` と `pages.yml` にも同じ C のコンパイラの指定が要る
 - デスクトップ版は `pcv-gpkg` をそのまま依存に足せる（MSVC でビルドとテストが通った）
+
+#### 監査 R1 を受けた追加の引き継ぎ（R2 で追記）
+
+1. 画面は、距離の高低差と高さを絶対値で出す（`src/state/measure.ts` の `measurementLabelLines`）。GP-1b も絶対値を渡す。GP-1 の AC-1「画面の計測と一致」に合わせた、メインの判断である。このクレートは渡された符号のまま書く
+2. 距離をメートルに直す式は `hypot(horizontal * h, vertical * v)`（`src/state/units.ts` の `formatDistance3d` と同じ）。`h` と `v` は、水平と高さの単位をメートルに直す倍率である
+3. 単位が分からない点群で列に何を入れるかは、GP-1b の前に所有者が決める
+4. XY が同じ「高さ」の線は、上から見ると長さが 0 になる。QGIS でどう見えるかは未確認
+5. 自己交差の面は、そのまま書く
+6. `crates/pcv-core/src/crs/mod.rs` の `epsg_from_wkt` は、`VERT` より前で最後に現れる `AUTHORITY["EPSG",…]` を取る。座標系の本体に番号のない WKT では、単位などの番号を拾う可能性がある（コードを読んだだけで、実行しては確かめていない）。GP-1b の前に確かめる
+7. wasm を配るときのライセンス表示に `foldhash`（Zlib）も入れる。`rsqlite-vfs` → `hashbrown` を通して wasm に入る
+
+### 実装の記録 R2（2026-12-29、作業役）
+
+監査 R1 は APPROVE（must 0、should 3、nit 4）だった。指摘のうち作業役に届いた内容と、対応は次のとおりである。
+
+| 指摘 | 対応 |
+|---|---|
+| F-1（should）座標がビット単位で入ること、負の高低差、空の WKT と名前、輪の向きの始点の引き算に、落ちるテストがない | テストを3件足した（下の一覧）。`src/` は変えていない |
+| F-2（should）同じ点を3つ渡すと「2 点」と出て、4つだと通る | 面は「違う位置の頂点が3つ未満」ならエラーにした。位置は XYZ で比べ、離れた場所の重複も1つに数える。文は「違う位置の頂点が 3 つ以上要る。同じ位置の頂点を1つに数えると N つ」。通る面は、渡された頂点をそのまま書く |
+| F-3（should）引き継ぎが足りない | 上の「追加の引き継ぎ」に7点を足した |
+| F-5（nit）`uv` がないときと `--out-dir` の値がないときの文 | `scripts/check-gpkg-wasm.mjs` が理由を出して、終了コード 1 で止まる。値の検査はビルドの前にする |
+| F-4・F-6（nit） | 指摘の内容が作業役に届いていないので、ここには書けない。メインが監査の記録に残す |
+
+- F-2 で、エラーの種類に `NotEnoughPositions` を足した。`NotEnoughPoints` は線の点の数だけに使う
+- 1直線の面と自己交差の面は、GP-1 のとおりそのまま書く
+
+足したテスト（`crates/pcv-gpkg/tests/write.rs`）。
+
+- `coordinates_and_values_are_stored_bit_for_bit_including_negative_ones`
+- `an_empty_name_or_wkt_of_the_crs_counts_as_not_given`
+- `a_tiny_ring_at_large_coordinates_still_turns_counterclockwise`
+- `a_ring_needs_three_different_positions_however_many_points_are_given`
+- `repeated_collinear_and_crossing_vertices_are_written_as_given`
+
+次の変更を一時的に入れて、どれもコンパイルが通り、テストが落ちることを確かめて戻した。
+
+- 座標を `f32` にする、値を `f32` にする、値を絶対値にする
+- 空の WKT を除かない、空の名前を除かない、輪の向きの計算で始点を引かない
+- 面の位置の検査を外す、位置でなく点を数える、輪の隣り合う重複を消す
