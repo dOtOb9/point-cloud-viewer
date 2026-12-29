@@ -17,4 +17,5 @@ pub mod raster;
 pub mod stage_timings;
 pub mod streaming;
 pub mod thin_filter;
+mod thread_priority;
 pub mod write_metadata;

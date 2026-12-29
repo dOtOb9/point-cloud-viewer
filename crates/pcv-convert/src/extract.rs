@@ -18,9 +18,11 @@ use pcv_core::voxel_bounds;
 
 use crate::byte_budget::{ByteBudget, HeldBytes};
 use crate::streaming::ReadProgress;
+use crate::thread_priority::let_other_threads_run_first;
 use crate::write_metadata::copc_write_metadata_from_source_header;
 
-const MAX_WORKERS: usize = 8;
+const MAX_WORKERS_ON_ANDROID: usize = 8;
+const DESKTOP_CORE_SHARE_PERCENT: usize = 90;
 const FINISHED_NODES_WAITING_PER_WORKER: usize = 2;
 const COPIES_OF_A_NODE_HELD_AT_ONCE: u64 = 2;
 
@@ -68,13 +70,24 @@ impl Default for ExtractLimits {
     fn default() -> Self {
         let memory_budget_mib: u64 = if cfg!(target_os = "android") { 64 } else { 256 };
         Self {
-            workers: std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(1)
-                .min(MAX_WORKERS),
+            workers: default_workers(
+                std::thread::available_parallelism().map_or(1, |cores| cores.get()),
+            ),
             memory_budget_bytes: memory_budget_mib * 1024 * 1024,
         }
     }
+}
+
+fn default_workers(logical_cores: usize) -> usize {
+    if cfg!(target_os = "android") {
+        logical_cores.min(MAX_WORKERS_ON_ANDROID)
+    } else {
+        desktop_workers(logical_cores)
+    }
+}
+
+fn desktop_workers(logical_cores: usize) -> usize {
+    (logical_cores * DESKTOP_CORE_SHARE_PERCENT / 100).max(1)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -161,6 +174,7 @@ where
             let sender = sender.clone();
             let (cutter, node_source, budget, stopped) = (&cutter, &node_source, &budget, &stopped);
             scope.spawn(move || {
+                let_other_threads_run_first();
                 cut_nodes_until_done(cutter, node_source, budget, cancel, stopped, &sender)
             });
         }
@@ -792,6 +806,13 @@ mod tests {
                 "{summary:?}"
             );
         }
+    }
+
+    #[test]
+    fn desktop_leaves_a_tenth_of_the_cores_to_the_screen() {
+        assert_eq!(desktop_workers(20), 18);
+        assert_eq!(desktop_workers(8), 7);
+        assert_eq!(desktop_workers(1), 1);
     }
 
     #[test]
