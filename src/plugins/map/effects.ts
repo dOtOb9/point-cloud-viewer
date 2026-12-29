@@ -19,11 +19,9 @@ export interface RunningBackground {
 
 function startBackground(
   host: PluginHost,
-  running: RunningBackground,
   isRequestAllowed: () => boolean,
   dispatch: Dispatch<MapMsg>,
-): void {
-  stopBackground(host, running);
+): Background {
   const loading = createTileLoading({
     map: host.map,
     fetchTile: fetchStandardMap,
@@ -43,16 +41,14 @@ function startBackground(
   };
   
   const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
-  running.current = { loading, timer };
-  
   follow();
+
+  return { loading, timer };
 }
 
-function stopBackground(host: PluginHost, running: RunningBackground): void {
-  if (!running.current) return;
-  clearInterval(running.current.timer);
-  running.current.loading.stopped = true;
-  running.current = null;
+function stopBackground(host: PluginHost, background: Background): void {
+  clearInterval(background.timer);
+  background.loading.stopped = true;
   host.map.clearTiles();
 }
 
@@ -61,11 +57,20 @@ export function createMapEffects(
   running: RunningBackground, 
   isRequestAllowed: () => boolean
 ): MapEffects {
+  function stopRunning(): void {
+    if (!running.current) return;
+    stopBackground(host, running.current);
+    running.current = null;
+  }
+
   return {
     openMap: () => host.map.open(),
     closeMap: () => host.map.close(),
-    startBackground: (dispatch) => startBackground(host, running, isRequestAllowed, dispatch),
-    stopBackground: () => stopBackground(host, running),
+    startBackground: (dispatch) => {
+      stopRunning();
+      running.current = startBackground(host, isRequestAllowed, dispatch);
+    },
+    stopBackground: stopRunning,
     clearTiles: () => {
       if (running.current) hideTiles(running.current.loading);
     },
