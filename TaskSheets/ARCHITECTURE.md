@@ -20,7 +20,7 @@ point-cloud-viewer/
 │   ├─ pcv-core/          COPC読込・octree走査・解析アルゴリズム（抽出・断面線・DTM・ラスタ・間引きなど）
 │   │                     → Tauri を知らない。wasm にもコンパイルできる
 │   ├─ pcv-convert/       生LAS/LAZ/E57/PLY/PCD → COPC 変換、結合、DTM、ラスタ、間引き・フィルタ（デスクトップ用）
-│   │                     → pcv-core・pcv-import に依存する
+│   │                     → pcv-core・pcv-import・pcv-project に依存する（pcv-project は、案件の中の点群を点群ツールで読むため。PJ-2）
 │   ├─ pcv-import/        PLY・PCD・E57 の読み込み、scale/offset の選び方、CopcWriteMetadata（pcv-convert と pcv-wasm の共通。RF-7）
 │   │                     → rayon・copc-writer のフィーチャに依存しない。wasm にもコンパイルできる
 │   ├─ pcv-project/       案件ファイル(.pcvproj)の読み書きと、中の点群を展開せずに読む読み手（ADR-0026。PJ-1）

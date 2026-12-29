@@ -6,6 +6,7 @@ use copc_core::{CancelCheck, LasPointRecord, StreamingLayout};
 use copc_writer::{write_streaming_with_cancel_and_timings, CopcWriteMetadata, CopcWriterParams};
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
 
+use crate::input::PointCloudInput;
 use crate::stage_timings::ConversionStageTimings;
 use crate::streaming::{ReadProgress, PROGRESS_REPORT_STRIDE, READ_BATCH_SIZE};
 use crate::write_metadata::copc_write_metadata_from_source_header;
@@ -22,17 +23,23 @@ pub enum MergeError {
     GlobIter(#[source] glob::GlobError),
     #[error("{path}: LASヘッダーを開けなかった: {source}")]
     OpenHeader {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: las::Error,
+    },
+    #[error("{path}: 点群(COPC)として開けませんでした: {source}")]
+    NotCopc {
+        path: PointCloudInput,
+        #[source]
+        source: copc_core::Error,
     },
     #[error(
         "{path}: 点のレイアウトが先頭ファイル({first})と異なる({got:?} != {expected:?})。\
          このツールは全入力が同じpoint format/属性構成であることを前提にしている"
     )]
     LayoutMismatch {
-        path: PathBuf,
-        first: PathBuf,
+        path: PointCloudInput,
+        first: PointCloudInput,
         got: Box<StreamingLayout>,
         expected: Box<StreamingLayout>,
     },
@@ -41,8 +48,8 @@ pub enum MergeError {
          このツールは全入力が同じ座標系であることを前提にしている"
     )]
     CrsMismatch {
-        path: PathBuf,
-        first: PathBuf,
+        path: PointCloudInput,
+        first: PointCloudInput,
         got: Box<CrsId>,
         expected: Box<CrsId>,
     },
@@ -103,8 +110,8 @@ pub struct HeaderSummary {
     pub declared_points_total: u64,
     pub metadata: CopcWriteMetadata,
     pub crs: CrsId,
-    pub assumed_crs_paths: Vec<PathBuf>,
-    pub missing_crs_paths: Vec<PathBuf>,
+    pub assumed_crs_paths: Vec<PointCloudInput>,
+    pub missing_crs_paths: Vec<PointCloudInput>,
 }
 
 impl HeaderSummary {
@@ -117,16 +124,24 @@ impl HeaderSummary {
         self.missing_crs_paths
             .iter()
             .map(|path| {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
+                let name = warning_name(path);
                 format!(
                     "{name}: CRS(座標系)の情報がありません。他のファイルと同じ座標系とみなして結合しました({result})"
                 )
             })
             .collect()
     }
+}
+
+fn warning_name(input: &PointCloudInput) -> String {
+    match input.file_name() {
+        Some(name) if !input.is_in_project() => name.to_string_lossy().into_owned(),
+        _ => input.to_string(),
+    }
+}
+
+fn to_inputs<I: Into<PointCloudInput>>(paths: Vec<I>) -> Vec<PointCloudInput> {
+    paths.into_iter().map(Into::into).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -136,16 +151,20 @@ enum MissingCrs {
     Allow,
 }
 
-pub fn summarize_headers(paths: &[PathBuf]) -> Result<HeaderSummary, MergeError> {
+pub fn summarize_headers<I: Clone + Into<PointCloudInput>>(
+    paths: &[I],
+) -> Result<HeaderSummary, MergeError> {
     summarize_headers_with_options(paths, false)
 }
 
-pub fn summarize_headers_lenient(paths: &[PathBuf]) -> Result<HeaderSummary, MergeError> {
-    summarize_headers_inner(paths, MissingCrs::Allow)
+pub fn summarize_headers_lenient<I: Clone + Into<PointCloudInput>>(
+    paths: &[I],
+) -> Result<HeaderSummary, MergeError> {
+    summarize_headers_inner(&to_inputs(paths.to_vec()), MissingCrs::Allow)
 }
 
-pub fn summarize_headers_with_options(
-    paths: &[PathBuf],
+pub fn summarize_headers_with_options<I: Clone + Into<PointCloudInput>>(
+    paths: &[I],
     assume_missing_crs_is_first: bool,
 ) -> Result<HeaderSummary, MergeError> {
     let mode = if assume_missing_crs_is_first {
@@ -153,26 +172,32 @@ pub fn summarize_headers_with_options(
     } else {
         MissingCrs::Reject
     };
-    summarize_headers_inner(paths, mode)
+    summarize_headers_inner(&to_inputs(paths.to_vec()), mode)
 }
 
 fn summarize_headers_inner(
-    paths: &[PathBuf],
+    paths: &[PointCloudInput],
     mode: MissingCrs,
 ) -> Result<HeaderSummary, MergeError> {
-    let mut assumed_crs_paths: Vec<PathBuf> = Vec::new();
-    let mut missing_crs_paths: Vec<PathBuf> = Vec::new();
+    let mut assumed_crs_paths: Vec<PointCloudInput> = Vec::new();
+    let mut missing_crs_paths: Vec<PointCloudInput> = Vec::new();
     let mut layout: Option<StreamingLayout> = None;
     let mut crs: Option<CrsId> = None;
-    let mut crs_source: Option<PathBuf> = None;
+    let mut crs_source: Option<PointCloudInput> = None;
     let mut declared_points_total: u64 = 0u64;
     let mut metadata: Option<CopcWriteMetadata> = None;
 
     for path in paths {
-        let reader = las::Reader::from_path(path).map_err(|source| MergeError::OpenHeader {
+        let reader = path.open_las().map_err(|source| MergeError::OpenHeader {
             path: path.clone(),
             source,
         })?;
+        if path.is_in_project() {
+            path.open_copc().map_err(|source| MergeError::NotCopc {
+                path: path.clone(),
+                source,
+            })?;
+        }
         let header = reader.header();
         let this_layout = StreamingLayout::from_las_header(header);
         let this_crs = crs_id_from_las_header(header);
@@ -241,7 +266,7 @@ struct CurrentFile {
 fn no_op_progress(_: ReadProgress) {}
 
 pub struct MultiFileLasPoints<F: FnMut(ReadProgress) = fn(ReadProgress)> {
-    pending: VecDeque<PathBuf>,
+    pending: VecDeque<PointCloudInput>,
     current: Option<CurrentFile>,
     files_total: usize,
     files_opened: usize,
@@ -251,16 +276,20 @@ pub struct MultiFileLasPoints<F: FnMut(ReadProgress) = fn(ReadProgress)> {
 }
 
 impl MultiFileLasPoints<fn(ReadProgress)> {
-    pub fn new(paths: Vec<PathBuf>, declared_points_total: u64) -> Self {
+    pub fn new<I: Into<PointCloudInput>>(paths: Vec<I>, declared_points_total: u64) -> Self {
         Self::with_progress(paths, declared_points_total, no_op_progress)
     }
 }
 
 impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
-    pub fn with_progress(paths: Vec<PathBuf>, declared_points_total: u64, on_progress: F) -> Self {
+    pub fn with_progress<I: Into<PointCloudInput>>(
+        paths: Vec<I>,
+        declared_points_total: u64,
+        on_progress: F,
+    ) -> Self {
         Self {
             files_total: paths.len(),
-            pending: paths.into(),
+            pending: to_inputs(paths).into(),
             current: None,
             files_opened: 0,
             points_read: 0,
@@ -271,14 +300,12 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
 
     fn open_next(&mut self) -> Option<copc_core::Result<()>> {
         let path = self.pending.pop_front()?;
-        match las::Reader::from_path(&path) {
+        match path.open_las() {
             Ok(reader) => {
                 self.files_opened += 1;
                 println!(
                     "  読み込み中 ({}/{}): {}",
-                    self.files_opened,
-                    self.files_total,
-                    path.display()
+                    self.files_opened, self.files_total, path
                 );
                 let point_data = las::PointDataBuilder::new()
                     .for_header(reader.header())
@@ -291,10 +318,7 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
                 });
                 Some(Ok(()))
             }
-            Err(e) => Some(Err(copc_core::Error::Las(format!(
-                "{}: {e}",
-                path.display()
-            )))),
+            Err(e) => Some(Err(copc_core::Error::Las(format!("{path}: {e}")))),
         }
     }
 
@@ -355,8 +379,8 @@ impl<F: FnMut(ReadProgress)> Iterator for MultiFileLasPoints<F> {
     }
 }
 
-pub fn merge_paths_and_timings<F>(
-    paths: Vec<PathBuf>,
+pub fn merge_paths_and_timings<I: Into<PointCloudInput>, F>(
+    paths: Vec<I>,
     output: &Path,
     spill_dir: &Path,
     params: &CopcWriterParams,
@@ -367,6 +391,7 @@ pub fn merge_paths_and_timings<F>(
 where
     F: FnMut(ReadProgress),
 {
+    let paths = to_inputs(paths);
     let summary = summarize_headers_lenient(&paths)?;
     let points =
         MultiFileLasPoints::with_progress(paths, summary.declared_points_total, on_progress);
