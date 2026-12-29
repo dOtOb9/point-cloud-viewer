@@ -35,7 +35,7 @@ function setUp({ count = 3, supported = true, allowed = true } = {}) {
   const fetchTile = vi.fn<(tile: MapTile) => Promise<ImageBitmap | null>>(async () => ({ close }) as unknown as ImageBitmap);
   const onCoverage = vi.fn();
   const onRequestEnd = vi.fn();
-  const loading = createTileLoading({ map: fake.map, fetchTile, mayRequest: () => permission.allowed, now: () => time.now, onCoverage, onRequestEnd });
+  const loading = createTileLoading({ map: fake.map, fetchTile, isRequestAllowed: () => permission.allowed, now: () => time.now, onCoverage, onRequestEnd });
   return { ...fake, loading, time, permission, fetchTile, onCoverage, onRequestEnd, close };
 }
 

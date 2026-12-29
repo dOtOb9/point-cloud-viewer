@@ -43,12 +43,12 @@ export function parsePermission(stored: string | null): Permission {
   return stored === "allowed" || stored === "denied" ? stored : "notAsked";
 }
 
-export function mayLoadTiles(model: MapModel): boolean {
+export function isTileLoadingAllowed(model: MapModel): boolean {
   return model.permission === "allowed" && model.visible;
 }
 
 export function isBackgroundShown(model: MapModel): boolean {
-  return model.coverage === "ok" && mayLoadTiles(model);
+  return model.coverage === "ok" && isTileLoadingAllowed(model);
 }
 
 export function isPermissionAsked(model: MapModel): boolean {
@@ -102,7 +102,7 @@ function reasonForNoMap(coverage: Coverage): string | null {
 export function noticeOf(model: MapModel): string | null {
   const reason = reasonForNoMap(model.coverage);
   if (reason !== null) return model.open ? reason : null;
-  return mayLoadTiles(model) && model.requestError !== null ? "地図を読み込めません" : null;
+  return isTileLoadingAllowed(model) && model.requestError !== null ? "地図を読み込めません" : null;
 }
 
 export function cardState(model: MapModel): { visible: boolean; enabled: boolean; note: string } {

@@ -17,13 +17,13 @@ export interface RunningBackground {
   current: Background | null;
 }
 
-export function createMapEffects(host: PluginHost, running: RunningBackground, mayRequest: () => boolean): MapEffects {
+export function createMapEffects(host: PluginHost, running: RunningBackground, isRequestAllowed: () => boolean): MapEffects {
   function startBackground(dispatch: Dispatch<MapMsg>): void {
     stopBackground();
     const loading = createTileLoading({
       map: host.map,
       fetchTile: fetchStandardMap,
-      mayRequest,
+      isRequestAllowed,
       now: () => performance.now(),
       onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
       onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),

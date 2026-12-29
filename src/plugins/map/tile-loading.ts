@@ -9,11 +9,11 @@ const MAX_REMEMBERED_MISSING = 5000;
 export interface TileLoading {
   readonly map: MapApi;
   readonly fetchTile: (tile: MapTile) => Promise<ImageBitmap | null>;
-  readonly mayRequest: () => boolean;
+  readonly isRequestAllowed: () => boolean;
   readonly now: () => number;
   readonly onCoverage: (coverage: Coverage) => void;
   readonly onRequestEnd: (error: string | null) => void;
-  readonly loading: Set<string>;
+  readonly requesting: Set<string>;
   readonly missing: Set<string>;
   shownView: string;
   shownEpsg: number | null;
@@ -23,10 +23,10 @@ export interface TileLoading {
   stopped: boolean;
 }
 
-export type TileLoadingInput = Pick<TileLoading, "map" | "fetchTile" | "mayRequest" | "now" | "onCoverage" | "onRequestEnd">;
+export type TileLoadingInput = Pick<TileLoading, "map" | "fetchTile" | "isRequestAllowed" | "now" | "onCoverage" | "onRequestEnd">;
 
 export function createTileLoading(input: TileLoadingInput): TileLoading {
-  return { ...input, loading: new Set(), missing: new Set(), shownView: "", shownEpsg: null, findingTiles: false, wanted: [], retryAt: 0, stopped: false };
+  return { ...input, requesting: new Set(), missing: new Set(), shownView: "", shownEpsg: null, findingTiles: false, wanted: [], retryAt: 0, stopped: false };
 }
 
 function keyOf(tile: MapTile): string {
@@ -86,22 +86,22 @@ export function retryNow(loading: TileLoading): void {
 }
 
 function requestMissingTiles(loading: TileLoading): void {
-  if (loading.stopped || !loading.mayRequest() || loading.now() < loading.retryAt) return;
+  if (loading.stopped || !loading.isRequestAllowed() || loading.now() < loading.retryAt) return;
   for (const tile of loading.wanted) {
-    if (loading.loading.size >= MAX_PARALLEL_REQUESTS) return;
+    if (loading.requesting.size >= MAX_PARALLEL_REQUESTS) return;
     const key = keyOf(tile);
-    if (loading.loading.has(key) || loading.missing.has(key) || loading.map.hasImage(tile)) continue;
+    if (loading.requesting.has(key) || loading.missing.has(key) || loading.map.hasImage(tile)) continue;
     void requestTile(loading, tile, key);
   }
 }
 
 async function requestTile(loading: TileLoading, tile: MapTile, key: string): Promise<void> {
-  loading.loading.add(key);
+  loading.requesting.add(key);
   const epsg = loading.shownEpsg;
   try {
     const image = await loading.fetchTile(tile);
     if (image) {
-      if (!loading.stopped && loading.mayRequest() && epsg === loading.shownEpsg) loading.map.addImage(tile, image);
+      if (!loading.stopped && loading.isRequestAllowed() && epsg === loading.shownEpsg) loading.map.addImage(tile, image);
       image.close();
     } else {
       if (loading.missing.size >= MAX_REMEMBERED_MISSING) loading.missing.clear();
@@ -112,7 +112,7 @@ async function requestTile(loading: TileLoading, tile: MapTile, key: string): Pr
     loading.retryAt = loading.now() + RETRY_AFTER_MS;
     if (!loading.stopped) loading.onRequestEnd(error instanceof Error ? error.message : String(error));
   } finally {
-    loading.loading.delete(key);
+    loading.requesting.delete(key);
   }
   requestMissingTiles(loading);
 }

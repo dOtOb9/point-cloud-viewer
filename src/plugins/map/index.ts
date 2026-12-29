@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { PLUGIN_API_VERSION, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createMapEffects, PERMISSION_SETTING, VISIBLE_SETTING, type RunningBackground } from "./effects";
-import { cardState, initialMapModel, mayLoadTiles, parsePermission, updateMap, type MapModel, type MapMsg } from "./model";
+import { cardState, initialMapModel, isTileLoadingAllowed, parsePermission, updateMap, type MapModel, type MapMsg } from "./model";
 import { BackgroundCredit } from "./view/BackgroundCredit";
 import { MapModeButton } from "./view/MapModeButton";
 import { MapSketch } from "./view/MapSketch";
@@ -16,7 +16,7 @@ function activateMap(host: PluginHost): () => void {
     (error) => ({ type: "effectFailed", error }),
   );
   const runningBackground: RunningBackground = { current: null };
-  const effects = createMapEffects(host, runningBackground, () => mayLoadTiles(program.getModel()));
+  const effects = createMapEffects(host, runningBackground, () => isTileLoadingAllowed(program.getModel()));
   host.corners.add({ place: "bottomLeft", render: () => createElement(MapModeButton, { program }) });
   host.corners.add({ place: "bottomRight", render: () => createElement(BackgroundCredit, { program }) });
   const card = host.backgrounds.add({
