@@ -35,13 +35,13 @@ function activateMap(host: PluginHost): Cleanup {
     render: () => createElement(BackgroundCredit, { program }) 
   });
   
-  const backgroundButtonHandle = host.backgrounds.add({
+  const backgroundButton = host.backgrounds.add({
     name: "地理院地図",
     ...backgroundButtonState(program.getModel()),
     picture: () => createElement(MapSketch),
     onVisibleChange: (visible) => program.dispatch({ type: "visibleChanged", visible }),
   });
-  const unsubscribeFromProgram = program.subscribe(() => backgroundButtonHandle.update(backgroundButtonState(program.getModel())));
+  const unsubscribeFromProgram = program.subscribe(() => backgroundButton.update(backgroundButtonState(program.getModel())));
   const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
   const stopFollowingLayers = host.layers.onChange(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
