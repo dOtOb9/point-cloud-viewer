@@ -45,3 +45,38 @@ main の CI（run 52450298230）と PR #22 の push の CI（run 52453292251）�
 画面は変わらない。PR の CI で E2E が「flaky」なしで通ることを見る。
 
 ## 記録
+
+### 実装の記録 R1
+
+#### したことと理由
+
+- 1回のクリックに答え（点の丸か「点がありません」）が出るまで、最大 30 秒待つようにした。これまでは 5 秒（Playwright の既定）で打ち切り、同じ場所を押し直していた。押し直すのは、「点がありません」が出たときだけになる
+- 答えを待つ時間は押し直しを含めた全体の制限（30 秒。前と同じ値）と同じにした。時間内に答えが出なければ、次のクリックをせずに失敗する
+- 2つのファイルにあった同じ働きの補助の関数を、`e2e/pick-point.ts` の `clickUntilAPointIsPicked` にまとめた。同じ直しを2か所に持たないため。使い手は `e2e/web-map-credit.spec.ts` と `e2e/web-tools.spec.ts` の2つ
+
+#### 採らなかった案
+
+- 押し直しをやめて1回だけクリックする: カメラが動いている間などの「点がありません」で落ちるようになる
+- Playwright の既定の `expect` の制限時間を延ばす: 他のすべての確認の待ち時間も変わる
+
+#### 触ったファイル
+
+`e2e/pick-point.ts`（新規）、`e2e/web-map-credit.spec.ts`、`e2e/web-tools.spec.ts`、このシート。アプリのコード、`playwright.config.ts` は変えていない。
+
+#### 結果（手元の Windows、Chromium）
+
+遅れはコミットしない一時の `page.addInitScript` で `GPUBuffer.prototype.mapAsync` を呼ぶたびに 7 秒待たせて作り、確かめた後に消した。
+
+| 対象 | コマンドと結果 |
+|---|---|
+| 直す前、7 秒の遅れ | `-g "断面"` の2件とも失敗。`web-map-credit` は `section-panel` が 30 秒出ない。`web-tools` は `layer-row` が 1 のままで、テストの制限の 60 秒を超えた |
+| 直した後、7 秒の遅れ | 同じ2件が通る（34.8 秒と 43.7 秒）。`mapAsync` は 8 回呼ばれた（2件 × 2点 × 2回で、押し直しは無い） |
+| 遅れなし、E2E の全部 | `npx playwright test --workers=2`: 18 passed |
+| 遅れなし、断面の2件の繰り返し | `-g "断面" --workers=2 --repeat-each=10`: 20 passed（各10回） |
+
+`npm run typecheck`・`lint`・`check:comments`・`check:docs`・`check:circular` は通った。`npm run test` は 166 files、2153 passed、40 skipped。Rust は触っていないので、Rust の検査は実行していない。
+
+#### 確かめていないこと
+
+- CI（Linux、SwiftShader）では実行していない。CI で起きた失敗が同じ原因かは、診断の節のとおり未確認
+- 1点の答えに 30 秒を超える遅れがあれば、直した後も失敗する。7 秒の遅れ（1点 14 秒）では、テストの制限の 60 秒に対して最大 43.7 秒かかった
