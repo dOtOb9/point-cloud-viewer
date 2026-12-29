@@ -82,3 +82,76 @@ ADR-0026 の「整合の確認」は、開くことも保存することもコ�
 画面は変わらないので、自動テストと計測で確かめる。所有者が画面で確かめるのは PJ-3 からになる。
 
 ## 記録
+
+### 実装の記録 R1（2026-12-29、作業役）
+
+#### 作ったものと選んだ方法
+
+- `crates/pcv-convert/src/input.rs` に `PointCloudInput` を作った。持つのはファイルのパスと、省略できる「項目名、始まり、長さ」である。11 か所はすべて `open_las` と `open_copc` で開く。読み手は `BufReader<RangeReader<File>>` の1種類にした
+- 開くときにファイルの大きさを調べる。始まりと長さの足し算があふれる場合と、範囲がファイルの終わりを超える場合は「点群の範囲がファイルの終わりを超えています」のエラーになる
+- ツールの公開の関数は、入力を `impl Into<PointCloudInput>` で受ける。`&Path`、`&PathBuf`、`PathBuf` をそのまま渡せるので、`src-tauri` は変えていない。引数の型を `&PointCloudInput` に固定する案は、呼び出しを数十か所書き換えることになるので採らなかった
+- エラーの型の `path` という欄の名前は残し、型だけ `PointCloudInput` にした。既存のテストの `path.file_name()` がそのまま使える
+- 範囲の情報は `Box` に入れた。入れないと `MergeError` が大きくなり、clippy の `result_large_err` で落ちた
+- 合成はヘッダーを `las::Reader` でしか読まないので、そのままでは、範囲の中身が COPC でない LAS でも通る。案件の中の入力のときだけ COPC としても開き、開けなければ `MergeError::NotCopc` を返す。単独のファイルは、いままでどおり LAS と LAZ を受け付ける
+- 合成の CRS の警告は、単独のファイルはファイル名だけ（いままでどおり）、案件の中の点群は「案件ファイルのパス の中の 項目名」にした
+- DTM の LandXML の面の名前は、入力のファイル名から作る。案件の中の点群では、項目名のファイル名（`layers/<ID>.copc.laz` なら `<ID>`）になる。レイヤーの名前を使うかは PJ-3 で決める
+
+#### 触ったファイル
+
+- `crates/pcv-convert/src/`: `input.rs`（新規）、`lib.rs`、`extract.rs`、`dtm.rs`、`raster.rs`、`thin_filter.rs`、`merge.rs`
+- `crates/pcv-convert/Cargo.toml` と `Cargo.lock`（`pcv-project` への依存）
+- `crates/pcv-convert/tests/project_input.rs`（新規）
+- 既存のテストと例: `extract.rs`、`raster.rs`、`thin_filter/tests.rs` のテストに `use std::path::PathBuf;` を足した（本体の側の import を消したため）。`extract.rs` のテストの1行と `examples/rasterize_copc.rs`、`examples/merge_las_to_copc.rs` は引数と表示の型に合わせた
+- `TaskSheets/ARCHITECTURE.md`（依存の説明）
+
+#### 受け入れ基準ごとの根拠
+
+テスト名は `tests/project_input.rs` のものである。案件は `write_project` で一時フォルダに作り、`read_project` の範囲を使う。案件には点群を2つ入れ、2つめを入力にする。
+
+| AC | テストと確かめ方 |
+|---|---|
+| AC-1 | `cut_`、`merge_`、`thinning_`、`outlier_filters_`、`dtm_`、`rasterize_` で始まるテスト。出力をバイト単位で比べ、一致した |
+| AC-2 | `raster_preview_gives_the_same_image_from_a_project_as_from_a_single_copc`（点数と、描いた画像のバイト列） |
+| AC-3 | 下の節 |
+| AC-4 | `merge_takes_a_project_entry_together_with_a_single_file` |
+| AC-5 | `a_range_past_the_end_of_the_project_file_is_an_error_that_names_the_entry`、`a_range_that_does_not_hold_a_copc_is_an_error_that_names_the_entry`（8つの呼び出しすべて） |
+| AC-6 | `errors_of_a_single_file_read_the_same_as_before` と、既存のテスト |
+| AC-7 | 下の節 |
+| AC-8 | `extract.rs`、`dtm.rs`、`raster.rs`、`thin_filter.rs`、`merge.rs` を `grep` した。残る `from_path` は `extract.rs` のテストの中だけである |
+| AC-9 | 下の節 |
+
+AC-1 のカットは、ワーカーを1つにして比べた。複数のワーカーでは、ノードを書く順番が実行ごとに変わりうる。計測のときに、ワーカー 20 の出力は変更の前後でハッシュが違い、ワーカー 1 の出力は一致した。
+
+#### AC-3: 範囲の始まりを 0 にした結果
+
+`input.rs` の `(entry.start, entry.length)` を一時的に `(0u64, entry.length)` に変えて `cargo test -p pcv-convert --test project_input` を実行した。12 件のうち 9 件が落ち、3 件が通った。AC-1、AC-2、AC-4 のテストはすべて落ちた。通ったのは、単独のファイルのエラー、COPC でない範囲のエラー、案件の中で入力の点群が先頭にないことの確認の3件である。確かめた後で元に戻した。
+
+#### AC-9: 検査
+
+| コマンド | 結果 |
+|---|---|
+| `npm run check:all` | 13 項目すべて OK |
+| `cargo test --workspace` | 542 件成功、0 件失敗、4 件は対象外（ignored） |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 終了コード 0 |
+| `cargo fmt --all --check` | 終了コード 0 |
+
+#### AC-7: カットの時間
+
+`examples/extract_copc` の release ビルドで、変更の前（`c766126`）と後を交互に5回ずつ測った。`ProcessorAffinity = 0xFFF` に固定した。入力は `autzen-classified.copc.laz`、箱は `636434 850046 400` から `638147 852374 620`（2,873,896 点が残る）である。表は、ほかの作業のプロセス（`cargo`、`node`。常駐の docusaurus を除く）がない状態で測った値で、単位は秒である。
+
+| ワーカー | 前 | 後 | 中央値（前 → 後） |
+|---|---|---|---|
+| 20（既定） | 0.28, 0.26, 0.31, 0.35, 0.32 | 0.27, 0.27, 0.30, 0.28, 0.32 | 0.31 → 0.28 |
+| 1 | 1.74, 1.78, 1.85, 1.76, 1.74 | 1.75, 1.80, 1.76, 1.77, 1.80 | 1.76 → 1.77（+0.6%） |
+
+既定のワーカー数では、1回が約 0.3 秒と短く、ばらつきが 5% を超える。この設定だけでは 5% の差を判定できない。ワーカー 1 では、ばらつきは前が約 6%、後が約 3% で、中央値の差は +0.6% だった。5% を超える遅れは見つからなかった。
+
+その前に、別の作業の `check:all` が動いている間にも2回測った。中央値は、ワーカー 20 で 0.31 → 0.32、ワーカー 1 で 1.93 → 1.87 だった。1回だけ 0.95 秒や 4.62 秒になるなど、ばらつきが大きいので、判定には使っていない。
+
+#### 確かめていないこと
+
+- 画面からは、案件の中の点群を入力にできない（PJ-3 で作る）。デスクトップ版と Web 版の画面は起動して確かめていない
+- Android 向けのビルドは試していない
+- 4 GiB を超える案件は試していない
+- 壊れた単独のファイルで、範囲の先頭より前へ移動しようとした場合は、エラーの文の末尾（OS の文か `RangeReader` の文か）が変わりうる。テストしていない
+- 単独のファイルは、開いたときの大きさまでしか読まない。読んでいる途中でファイルが伸びる場合は試していない
