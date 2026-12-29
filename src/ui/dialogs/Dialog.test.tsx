@@ -44,6 +44,18 @@ describe("Dialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("moves focus into the body on open without scrolling it", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      const { container } = setup(true, () => {});
+      const first = container.querySelector('[data-testid="first"]');
+      expect(focus.mock.contexts).toEqual([first]);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it("✕ボタンは無い", () => {
     const { container } = setup(true, () => {});
     expect(container.querySelector('button[aria-label="閉じる"]')).toBeNull();

@@ -41,7 +41,7 @@ export function Dialog({ open, title, onClose, children, footer, widthClass = "m
     if (panel) {
       const body = panel.querySelector<HTMLElement>("[data-dialog-body]");
       const first = body?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
-      (first ?? panel).focus();
+      (first ?? panel).focus({ preventScroll: true });
     }
     return () => {
       previouslyFocused?.focus();
