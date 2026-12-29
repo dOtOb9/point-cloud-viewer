@@ -85,6 +85,7 @@ Web版の変換の流れを実ブラウザで確かめるのに次の`data-testi
 `e2e/web-view-button.spec.ts`（CM-F14）は、点群を開いた後に視点のボタンが押せ、視点を選ぶとステータスが変わることを確かめるのに使っている。
 `e2e/web-map-mode.spec.ts`（MP-1）は、地図モードに入って元の視点に戻れることと、許可するまで地理院のサーバーに要求を出さず、許可した後に地図が描かれることを確かめる（地図の画像は偽物で、サーバーには接続しない）。
 `e2e/web-tools.spec.ts`（RF-10）は、間引き・フィルタ・合成・カット・断面・DTM・ラスタ化が Web 版で最後まで動くことを確かめる。
+`e2e/web-tools.spec.ts` は、カットで作ったレイヤーを「書き出す」でダウンロードし、中身と開き直したときの点数を確かめる（EX-1）。
 `e2e/web-worker-recovery.spec.ts`（RF-9）は、Worker のスクリプトの読み込みに1回失敗しても点群が開けることを確かめる（ファイル名が `copc.worker` で始まることを使っている）。
 これらのテストは、変換の後に出るダイアログを `data-testid` でなく役割と文言（`role="dialog"` の見出し「変換が完了しました」と「閉じる」のボタン）で探して閉じるので、その文言を変えるときも E2E を一緒に直す。
 UIを作り直すときも、同じ役割の要素にこれらの`data-testid`を付け直すこと
@@ -96,6 +97,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `conversion-breakdown` | `src/ui/layers/ConversionBreakdownPanel.tsx` | 変換完了後の「変換の内訳」パネル。表示を待つ |
 | `download-link` | `src/ui/layers/LayerInfoSection.tsx` | 変換したCOPCのダウンロードリンク（`<a>`） |
 | `viewer-error` | `src/ui/layers/LayerInfoSection.tsx` | エラーメッセージの`<p>`。無いことを確かめる |
+| `export-button` | `src/plugins/export/index.ts`（リボンの `RibbonItem.testId`） | 書き出すボタン。開く前は押せないことと、押すと開いている点群がダウンロードされることを確かめる |
 | `view-button` | `src/plugins/view/index.ts`（リボンの `RibbonItem.testId`。`src/ui/plugins/PluginRibbonItems.tsx` が付ける） | 視点のボタン。開く前は押せず、開いた後に押せることを確かめる |
 | `view-presets` | `src/plugins/view/view/ViewDialogBody.tsx` | 視点のダイアログの、視点のボタンの並び。表示を待つ |
 | `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
