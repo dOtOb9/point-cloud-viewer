@@ -283,7 +283,7 @@ fn cut_nodes_until_done<'a>(
     while !stopped.load(Ordering::Relaxed) {
         let result = cancel
             .check()
-            .and_then(|()| cut_next_node_catching_panic(cutter, node_source, budget));
+            .and_then(|()| panic_as_error(|| cut_next_node(cutter, node_source, budget)));
         let Some(result) = result.transpose() else {
             return;
         };
@@ -294,15 +294,8 @@ fn cut_nodes_until_done<'a>(
     }
 }
 
-fn cut_next_node_catching_panic<'a>(
-    cutter: &NodeCutter<'_>,
-    node_source: &Mutex<NodeSource>,
-    budget: &'a ByteBudget,
-) -> copc_core::Result<Option<CutResult<'a>>> {
-    catch_unwind(AssertUnwindSafe(|| {
-        cut_next_node(cutter, node_source, budget)
-    }))
-    .unwrap_or_else(|panic| {
+fn panic_as_error<T>(work: impl FnOnce() -> copc_core::Result<T>) -> copc_core::Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
         let message = panic
             .downcast_ref::<&str>()
             .map(|text| (*text).to_string())
@@ -731,6 +724,17 @@ mod tests {
         .expect_err("broken node");
         assert!(matches!(err, ExtractError::Read(_)), "{err}");
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn a_panic_while_cutting_a_node_becomes_an_error_with_its_message() {
+        let node = 7;
+        let err = panic_as_error::<()>(|| panic!("node {node}")).expect_err("panic");
+        assert!(
+            err.to_string().contains("内部エラー(panic): node 7"),
+            "{err}"
+        );
+        assert_eq!(panic_as_error(|| Ok(1)).expect("no panic"), 1);
     }
 
     #[test]
