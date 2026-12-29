@@ -106,8 +106,10 @@ export class RecoveringWorker {
     const reopened = this.reopening.get(response.id);
     if (reopened) {
       this.reopening.delete(response.id);
-      if (response.type === "error") this.reopenFailures.set(reopened.cloudId, response.message);
-      else this.reopenFailures.delete(reopened.cloudId);
+      if (response.type === "error") {
+        this.openClouds.delete(reopened.cloudId);
+        this.reopenFailures.set(reopened.cloudId, response.message);
+      } else this.reopenFailures.delete(reopened.cloudId);
       return;
     }
     const opened = this.opening.get(response.id);

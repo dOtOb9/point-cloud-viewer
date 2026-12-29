@@ -213,6 +213,21 @@ describe("WebSource after a wasm trap", () => {
     await expect(interrupted).rejects.toBeInstanceOf(StaleNodeRequestError);
   });
 
+  it("does not keep replacing the display worker for a cloud that traps whenever it is opened again", async () => {
+    const readable = await openCloud();
+    const broken = await openCloud();
+    display().crash("script failed");
+    source.readNode(readable, "0-0-0-0").catch(() => {});
+    const [, reopenOfBroken] = newest().sent.filter((r) => r.type === "open");
+    newest().respond({ type: "error", id: reopenOfBroken.id, ok: false, message: "out of memory" });
+    newest().trap("read");
+
+    for (let i = 0; i < 3; i++) source.readNode(readable, "0-0-0-0").catch(() => {});
+    expect(workers).toHaveLength(3);
+    expect(newest().sent.map((r) => r.type)).toEqual(["open", "readNode", "readNode", "readNode"]);
+    await expect(source.readNode(broken, "0-0-0-0")).rejects.toThrow("out of memory");
+  });
+
   it("replaces a trapped display worker while a job runs, without stopping the job", async () => {
     const cloudId = await openCloud();
     await startThinning();
