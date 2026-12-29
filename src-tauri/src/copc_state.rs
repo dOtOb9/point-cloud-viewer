@@ -118,6 +118,7 @@ type OpenedFiles = HashMap<u64, Arc<CopcPool>>;
 pub struct CopcState {
     opened: Mutex<OpenedFiles>,
     next_generation: AtomicU64,
+    converted_from: Mutex<HashMap<PathBuf, Vec<PathBuf>>>,
 }
 
 impl CopcState {
@@ -125,6 +126,29 @@ impl CopcState {
         self.opened
             .lock()
             .map_err(|_| "CopcState mutex poisoned".to_string())
+    }
+
+    fn lock_converted_from(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<PathBuf, Vec<PathBuf>>>, String> {
+        self.converted_from
+            .lock()
+            .map_err(|_| "CopcState mutex poisoned".to_string())
+    }
+
+    pub(crate) fn remember_conversion(
+        &self,
+        output: &Path,
+        sources: &[PathBuf],
+    ) -> Result<(), String> {
+        let mut converted_from = self.lock_converted_from()?;
+        let known = converted_from.entry(output.to_path_buf()).or_default();
+        for source in sources {
+            if !known.contains(source) {
+                known.push(source.clone());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -321,9 +345,17 @@ impl CopcState {
             .filter(|(other, _)| **other != generation)
             .filter_map(|(_, pool)| pool.source_path.clone())
             .collect();
+        let converted_from = self.lock_converted_from()?;
+        let conversion_sources = opened
+            .values()
+            .filter_map(|pool| converted_from.get(pool.source_path.as_ref()?))
+            .flatten()
+            .cloned()
+            .collect();
         Ok(ExportSources {
             source,
             other_open_files,
+            conversion_sources,
         })
     }
 
@@ -621,6 +653,94 @@ mod tests {
 
         close_copc_impl(a, &state).unwrap();
         export_b_to(&path_of_a).unwrap();
+    }
+
+    fn open_converted(state: &CopcState, template: &Path, output: &Path) -> u64 {
+        std::fs::copy(template, output).unwrap();
+        let pool = CopcPool::open_path(output, 1).unwrap();
+        open_copc_impl(pool, output.to_str().unwrap(), state)
+            .unwrap()
+            .generation
+    }
+
+    fn export_to(state: &CopcState, generation: u64, destination: &Path) -> Result<(), String> {
+        crate::export::export_file(
+            &state.export_sources(generation)?,
+            destination,
+            &std::sync::atomic::AtomicBool::new(false),
+            |_, _| {},
+        )
+    }
+
+    fn assert_refused_as_a_conversion_source(state: &CopcState, generation: u64, original: &Path) {
+        let before = std::fs::read(original).unwrap();
+
+        let error = export_to(state, generation, original).unwrap_err();
+
+        assert!(error.contains("変換元のファイル"), "{error}");
+        assert!(!error.contains("削除"), "{error}");
+        assert_eq!(std::fs::read(original).unwrap(), before);
+    }
+
+    #[test]
+    fn export_refuses_the_file_an_open_cloud_was_converted_from_until_it_is_closed() {
+        let (dir, template) = synthetic_copc_file();
+        let original = dir.path().join("site.laz");
+        std::fs::write(&original, b"the survey").unwrap();
+        let state = CopcState::default();
+        let output =
+            crate::conversion::output_path_of_conversion(&state, &original, dir.path()).unwrap();
+        let converted = open_converted(&state, &template, &output);
+        let other = open_converted(&state, &template, &dir.path().join("other.copc.laz"));
+
+        assert_refused_as_a_conversion_source(&state, converted, &original);
+        assert_refused_as_a_conversion_source(&state, other, &original);
+
+        close_copc_impl(converted, &state).unwrap();
+        export_to(&state, other, &original).unwrap();
+    }
+
+    #[test]
+    fn export_refuses_every_file_that_was_merged_into_an_open_cloud() {
+        let (dir, template) = synthetic_copc_file();
+        let originals = [dir.path().join("x.laz"), dir.path().join("y.laz")];
+        for original in &originals {
+            std::fs::write(original, b"a survey").unwrap();
+        }
+        let state = CopcState::default();
+        let names = ["x.laz".to_string(), "y.laz".to_string()];
+        let output = crate::conversion::output_path_of_merge(
+            &state,
+            &originals,
+            &names,
+            &dir.path().join("converted"),
+        )
+        .unwrap();
+        let merged = open_converted(&state, &template, &output);
+
+        for original in &originals {
+            assert_refused_as_a_conversion_source(&state, merged, original);
+        }
+    }
+
+    #[test]
+    fn export_keeps_refusing_an_original_after_another_file_is_converted_to_the_same_output() {
+        let (dir, template) = synthetic_copc_file();
+        let originals = [dir.path().join("a.laz"), dir.path().join("a.las")];
+        for original in &originals {
+            std::fs::write(original, b"a survey").unwrap();
+        }
+        let state = CopcState::default();
+        let convert = |original: &Path| {
+            crate::conversion::output_path_of_conversion(&state, original, dir.path()).unwrap()
+        };
+        let output = convert(&originals[0]);
+        let first = open_converted(&state, &template, &output);
+        assert_eq!(convert(&originals[1]), output);
+
+        for original in &originals {
+            assert_refused_as_a_conversion_source(&state, first, original);
+        }
     }
 
     #[test]

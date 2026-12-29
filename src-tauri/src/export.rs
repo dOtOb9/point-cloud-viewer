@@ -11,6 +11,7 @@ const CANCELLED_MESSAGE: &str = "キャンセルされた";
 pub(crate) struct ExportSources {
     pub(crate) source: PathBuf,
     pub(crate) other_open_files: Vec<PathBuf>,
+    pub(crate) conversion_sources: Vec<PathBuf>,
 }
 
 pub(crate) fn export_file(
@@ -23,6 +24,7 @@ pub(crate) fn export_file(
     let mut reader = File::open(source).map_err(|e| cannot_read(source, e))?;
     let total = reader.metadata().map_err(|e| cannot_read(source, e))?.len();
     refuse_to_overwrite_the_source(source, destination)?;
+    refuse_to_overwrite_a_conversion_source(&sources.conversion_sources, destination)?;
     refuse_to_overwrite_another_open_file(&sources.other_open_files, destination)?;
     write_then_replace(&mut reader, total, source, destination, cancel, on_progress)
 }
@@ -55,27 +57,50 @@ fn refuse_to_overwrite_the_source(source: &Path, destination: &Path) -> Result<(
     }
 }
 
+fn refuse_to_overwrite_a_conversion_source(
+    conversion_sources: &[PathBuf],
+    destination: &Path,
+) -> Result<(), String> {
+    match same_file_among(conversion_sources, destination) {
+        None => Ok(()),
+        Some(original) => Err(format!(
+            "保存先が、開いている点群の変換元のファイル（{}）です。元のデータを残すため、別の名前か場所を選んでください",
+            file_name_of(original)
+        )),
+    }
+}
+
 fn refuse_to_overwrite_another_open_file(
     other_open_files: &[PathBuf],
     destination: &Path,
 ) -> Result<(), String> {
-    for other in other_open_files {
-        match same_file::is_same_file(other, destination) {
-            Ok(false) => {}
-            Ok(true) => {
-                return Err(format!(
-                    "保存先が、開いている別のレイヤーのファイル（{}）と同じです。別の名前か場所を選ぶか、そのレイヤーを削除してから書き出してください",
-                    other.file_name().unwrap_or_default().to_string_lossy()
-                ))
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            Err(e) => log::warn!(
-                "[export] 開いているファイルと保存先を比べられなかった ({}): {e}",
-                other.display()
-            ),
-        }
+    match same_file_among(other_open_files, destination) {
+        None => Ok(()),
+        Some(other) => Err(format!(
+            "保存先が、開いている別のレイヤーのファイル（{}）と同じです。別の名前か場所を選ぶか、そのレイヤーを削除してから書き出してください",
+            file_name_of(other)
+        )),
     }
-    Ok(())
+}
+
+fn same_file_among<'a>(files: &'a [PathBuf], destination: &Path) -> Option<&'a PathBuf> {
+    files
+        .iter()
+        .find(|file| match same_file::is_same_file(file, destination) {
+            Ok(same) => same,
+            Err(e) if e.kind() == ErrorKind::NotFound => false,
+            Err(e) => {
+                log::warn!(
+                    "[export] 開いている点群のファイルと保存先を比べられなかった ({}): {e}",
+                    file.display()
+                );
+                false
+            }
+        })
+}
+
+fn file_name_of(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or_default().to_string_lossy()
 }
 
 fn write_then_replace(
@@ -248,6 +273,7 @@ mod tests {
         ExportSources {
             source: source.to_path_buf(),
             other_open_files: Vec::new(),
+            conversion_sources: Vec::new(),
         }
     }
 
@@ -519,6 +545,7 @@ mod tests {
         let sources = ExportSources {
             source: folder.file("b.laz", b"points of b"),
             other_open_files: vec![folder.file("a.laz", b"points of a")],
+            conversion_sources: Vec::new(),
         };
         std::fs::create_dir(folder.path("sub")).unwrap();
         let destination = folder.path("sub").join("..").join("a.laz");
@@ -541,6 +568,7 @@ mod tests {
         let sources = ExportSources {
             source: folder.file("b.laz", b"points of b"),
             other_open_files: vec![folder.path("gone.laz")],
+            conversion_sources: vec![folder.path("gone-original.laz")],
         };
         let destination = folder.file("out.laz", b"old");
 

@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::conversion_preview::{next_conversion_id, PreviewEvent, PreviewSession, PreviewState};
+use crate::copc_state::CopcState;
 
 pub const EVENT_PROGRESS: &str = "conversion-progress";
 pub const EVENT_DONE: &str = "conversion-done";
@@ -288,8 +289,12 @@ pub fn start_multi_las_conversion(
         .app_cache_dir()
         .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
         .join("converted");
-    let output_path = output_path::resolve_multi_output_path(&sorted_names, &fallback_dir)
-        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    let output_path = output_path_of_merge(
+        &app.state::<CopcState>(),
+        &fs_paths,
+        &sorted_names,
+        &fallback_dir,
+    )?;
 
     if !cache::needs_remerge(fingerprint, cache::read_multi_sidecar(&output_path)) {
         return Ok(ConversionOutcome::Cached {
@@ -333,6 +338,29 @@ pub fn start_multi_las_conversion(
     Ok(ConversionOutcome::Converting {
         conversion_id: next_conversion_id(),
     })
+}
+
+pub(crate) fn output_path_of_conversion(
+    copc: &CopcState,
+    source: &Path,
+    fallback_dir: &Path,
+) -> Result<PathBuf, String> {
+    let output = output_path::resolve_output_path(source, fallback_dir)
+        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    copc.remember_conversion(&output, &[source.to_path_buf()])?;
+    Ok(output)
+}
+
+pub(crate) fn output_path_of_merge(
+    copc: &CopcState,
+    sources: &[PathBuf],
+    sorted_names: &[String],
+    fallback_dir: &Path,
+) -> Result<PathBuf, String> {
+    let output = output_path::resolve_multi_output_path(sorted_names, fallback_dir)
+        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    copc.remember_conversion(&output, sources)?;
+    Ok(output)
 }
 
 fn run_merge_conversion_thread(
@@ -512,8 +540,8 @@ fn decide_and_start(
         .app_cache_dir()
         .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
         .join("converted");
-    let output_path = output_path::resolve_output_path(path_for_naming, &fallback_dir)
-        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    let output_path =
+        output_path_of_conversion(&app.state::<CopcState>(), path_for_naming, &fallback_dir)?;
 
     if !cache::needs_reconversion(source_fingerprint, cache::read_sidecar(&output_path)) {
         return Ok(ConversionOutcome::Cached {
