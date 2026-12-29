@@ -46,7 +46,7 @@
    1. `ExtractFilter::validate`(頂点が3つ以上・数値が有限、など)。
    2. ヘッダーだけ `las::Reader` で読み、`StreamingLayout` と出力メタデータ(`write_metadata::copc_write_metadata_from_source_header`)を作る(`merge.rs` と同じ関数)。
    3. `select_nodes` — 元の COPC の hierarchy から、条件と交わりうるノードだけを選ぶ(`ExtractFilter::may_intersect`。**保守的**で、迷ったら読む。最終判定は点ごとの `contains`)。
-   4. `cut_nodes_until_done` — 論理コア数の9割（Android は最大8）のスレッドで、ノードを1つずつ受け取って `NodeCutter::cut` に渡す。全部の点が条件に合うノードは圧縮されたまま写し、一部だけ合うノードは残す点を圧縮し直す。
+   4. `cut_nodes_until_done` — 論理コアと同じ数（Android は最大8）のスレッドで、ノードを1つずつ受け取って `NodeCutter::cut` に渡す。全部の点が条件に合うノードは圧縮されたまま写し、一部だけ合うノードは残す点を圧縮し直す。
    5. 残るノードが1つも無ければ、出力を作らず `ExtractError::EmptySelection`(「選んだ範囲に点がありません」)。
    6. `copc_writer::write_copc_from_nodes` — 元の八分木の形とノードの番号のまま書き出す。一時ファイルは使わない。
 5. 合成: `crates/pcv-convert/src/merge.rs` `merge_paths_and_timings`(複数ファイルの変換と同じ関数。COPC も `las::Reader` が LAZ として読める)。`summarize_headers_lenient` の CRS の扱いは[変換の中身](./conversion.md)の 3-C を見てください。
