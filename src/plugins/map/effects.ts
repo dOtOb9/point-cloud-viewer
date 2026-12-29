@@ -17,51 +17,55 @@ export interface RunningBackground {
   current: Background | null;
 }
 
+function startBackground(
+  host: PluginHost,
+  running: RunningBackground,
+  isRequestAllowed: () => boolean,
+  dispatch: Dispatch<MapMsg>,
+): void {
+  stopBackground(host, running);
+  const loading = createTileLoading({
+    map: host.map,
+    fetchTile: fetchStandardMap,
+    isRequestAllowed,
+    now: () => performance.now(),
+    onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
+    onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),
+  });
+
+  let failureReported = false;
+  
+  const follow = () => {
+    followView(loading).catch((error: unknown) => {
+      if (!failureReported) host.errors.report("地図", error);
+      failureReported = true;
+    });
+  };
+  
+  const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
+  running.current = { loading, timer };
+  
+  follow();
+}
+
+function stopBackground(host: PluginHost, running: RunningBackground): void {
+  if (!running.current) return;
+  clearInterval(running.current.timer);
+  running.current.loading.stopped = true;
+  running.current = null;
+  host.map.clearTiles();
+}
+
 export function createMapEffects(
   host: PluginHost, 
   running: RunningBackground, 
   isRequestAllowed: () => boolean
 ): MapEffects {
-
-  function startBackground(dispatch: Dispatch<MapMsg>): void {
-    stopBackground();
-    const loading = createTileLoading({
-      map: host.map,
-      fetchTile: fetchStandardMap,
-      isRequestAllowed,
-      now: () => performance.now(),
-      onCoverage: (coverage) => dispatch({ type: "coverageChanged", coverage }),
-      onRequestEnd: (error) => dispatch({ type: "requestEnded", error }),
-    });
-
-    let failureReported = false;
-    
-    const follow = () => {
-      followView(loading).catch((error: unknown) => {
-        if (!failureReported) host.errors.report("地図", error);
-        failureReported = true;
-      });
-    };
-    
-    const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
-    running.current = { loading, timer };
-    
-    follow();
-  }
-
-  function stopBackground(): void {
-    if (!running.current) return;
-    clearInterval(running.current.timer);
-    running.current.loading.stopped = true;
-    running.current = null;
-    host.map.clearTiles();
-  }
-
   return {
     openMap: () => host.map.open(),
     closeMap: () => host.map.close(),
-    startBackground,
-    stopBackground,
+    startBackground: (dispatch) => startBackground(host, running, isRequestAllowed, dispatch),
+    stopBackground: () => stopBackground(host, running),
     clearTiles: () => {
       if (running.current) hideTiles(running.current.loading);
     },
