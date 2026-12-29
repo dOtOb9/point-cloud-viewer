@@ -1,6 +1,7 @@
 import type { DisplayContext } from "../../app/display-settings";
 import type { LayerContext } from "../../app/layer-operations";
 import type { ToolProgressState } from "../../app/point-cloud-tools";
+import { toolProgressWording } from "../../app/tool-progress-wording";
 import type { ErrorLog } from "../../state/useErrorLog";
 import type { FileOpen } from "../../state/useFileOpen";
 import { useLayerSelection } from "../../state/useLayerSelection";
@@ -54,8 +55,6 @@ export function StatusBar({
     loadProgressLabel = "待機なし";
   }
 
-  const toolLabel =
-    tool && tool.totalPoints > 0 ? `ツール実行中 ${Math.min(100, (tool.pointsRead / tool.totalPoints) * 100).toFixed(0)}%` : "ツール実行中…";
 
   return (
     <div
@@ -84,7 +83,7 @@ export function StatusBar({
       )}
       {tool && toolDialogCollapsed ? (
         <button type="button" onClick={onOpenToolProgress} className="min-h-8 min-w-0 truncate rounded bg-secondary px-2 text-on-secondary" data-testid="tool-progress-chip">
-          {toolLabel}
+          {toolProgressWording(tool).statusLabel}
         </button>
       ) : null}
       <button

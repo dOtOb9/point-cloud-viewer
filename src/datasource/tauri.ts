@@ -7,6 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   ConversionPreview,
   DataSource,
+  ExportedCloud,
   MapTileCover,
   MapView,
   OpenedCloud,
@@ -579,6 +580,21 @@ async function saveText(fileName: string, text: string, format: TextFileFormat):
   await saveTextFile(destination, text);
 }
 
+async function choosePointCloudDestination(suggestedName: string): Promise<SaveDestination | null> {
+  const path = await saveFileDialog({
+    defaultPath: suggestedName,
+    filters: [{ name: "COPC", extensions: ["copc.laz"] }],
+  });
+  return path === null ? null : { kind: "file", path };
+}
+
+async function exportPointCloud(cloud: ExportedCloud, destination: SaveDestination, options: ToolOptions): Promise<void> {
+  if (destination.kind !== "file") throw new Error("保存先が選ばれていません");
+  await withToolProgress(options, async () => {
+    await invoke("export_point_cloud", { generation: cloud.cloudId, destination: destination.path });
+  });
+}
+
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
@@ -594,5 +610,7 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   chooseGeoTiffDestination: chooseGeoTiffFileDestination,
   exportRasterGeoTiff: exportRasterGeoTiffTo,
   saveText,
+  choosePointCloudDestination,
+  exportPointCloud,
   cancel: cancelLasConversionAndLogFailure,
 };

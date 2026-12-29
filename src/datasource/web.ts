@@ -463,7 +463,7 @@ export class WebSource implements DataSource {
     }
   >();
 
-  private fileForToolInput(path: string): File {
+  fileForToolInput(path: string): File {
     const file = this.localFiles.get(path);
     if (!file) {
       throw new Error(`ツールの入力は登録済みのファイルキーだけ対応しています: ${path}`);

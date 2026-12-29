@@ -16,6 +16,7 @@ function runnerAnswering(): WebToolRunner {
     closeRasterPreview: answer("closeRasterPreview"),
     exportRasterGeoTiff: vi.fn(async () => ({ width: 1, height: 1, warnings: [], path: null, download: null })),
     cancelConversion: vi.fn(),
+    fileForToolInput: vi.fn(),
   };
 }
 

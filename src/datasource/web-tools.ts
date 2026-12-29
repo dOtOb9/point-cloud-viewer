@@ -5,16 +5,38 @@ import type { ToolOptions } from "./tools";
 
 type ToolsTheWebSourceRuns = Omit<
   PointCloudToolBackend,
-  "saveDtmFile" | "chooseGeoTiffDestination" | "exportRasterGeoTiff" | "saveText" | "cancel"
+  | "saveDtmFile"
+  | "chooseGeoTiffDestination"
+  | "exportRasterGeoTiff"
+  | "saveText"
+  | "choosePointCloudDestination"
+  | "exportPointCloud"
+  | "cancel"
 >;
 
 export interface WebToolRunner extends ToolsTheWebSourceRuns {
   exportRasterGeoTiff(path: string, request: RasterExportRequest, options?: ToolOptions): Promise<RasterExportResult>;
   cancelConversion(): void;
+  fileForToolInput(path: string): File;
 }
 
 const TEXT_FILE_MIME_TYPES: Record<TextFileFormat, string> = { csv: "text/csv;charset=utf-8", dxf: "application/dxf" };
-const TEXT_DOWNLOAD_URL_LIFETIME_MS = 10_000;
+const DOWNLOAD_URL_LIFETIME_MS = 10_000;
+
+function downloadThenForgetUrl(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  startDownload(url, fileName);
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+}
+
+async function ensureStillReadable(file: File): Promise<void> {
+  await file
+    .slice(0, 1)
+    .arrayBuffer()
+    .catch((error: unknown) => {
+      throw new Error(`書き出す点群を読めませんでした: ${error instanceof Error ? error.message : String(error)}`);
+    });
+}
 
 export function webToolsOf(source: WebToolRunner): PointCloudToolBackend {
   return {
@@ -38,9 +60,13 @@ export function webToolsOf(source: WebToolRunner): PointCloudToolBackend {
       return result;
     },
     saveText: async (fileName, text, format) => {
-      const url = URL.createObjectURL(new Blob([text], { type: TEXT_FILE_MIME_TYPES[format] }));
-      startDownload(url, fileName);
-      setTimeout(() => URL.revokeObjectURL(url), TEXT_DOWNLOAD_URL_LIFETIME_MS);
+      downloadThenForgetUrl(new Blob([text], { type: TEXT_FILE_MIME_TYPES[format] }), fileName);
+    },
+    choosePointCloudDestination: async () => ({ kind: "download" }),
+    exportPointCloud: async ({ path, fileName }) => {
+      const file = source.fileForToolInput(path);
+      await ensureStillReadable(file);
+      downloadThenForgetUrl(file, fileName);
     },
     cancel: () => source.cancelConversion(),
   };
