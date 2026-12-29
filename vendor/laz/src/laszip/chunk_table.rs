@@ -16,6 +16,8 @@ use crate::{LasZipError, LazVlr};
 const POINT_COUNT_CONTEXT: u32 = 0;
 const BYTE_COUNT_CONTEXT: u32 = 1;
 
+const MAX_PREALLOCATED_CHUNKS: usize = 64 * 1024;
+
 /// An entry describe one chunk and contains 2 information:
 ///
 /// - The number of bytes in the compressed chunk
@@ -79,7 +81,7 @@ impl ChunkTable {
         let (data_start, chunk_table_start) =
             Self::read_offset(&mut src)?.ok_or(LasZipError::MissingChunkTable)?;
         src.seek(SeekFrom::Start(chunk_table_start))?;
-        let chunk_table = Self::read(&mut src, true)?;
+        let chunk_table = Self::read_at_most(&mut src, true, chunk_table_start)?;
         src.seek(SeekFrom::Start(data_start + 8))?;
         Ok(chunk_table)
     }
@@ -92,7 +94,7 @@ impl ChunkTable {
         let (data_start, chunk_table_start) =
             Self::read_offset(&mut src)?.ok_or(LasZipError::MissingChunkTable)?;
         src.seek(SeekFrom::Start(chunk_table_start))?;
-        let mut chunk_table = Self::read(&mut src, false)?;
+        let mut chunk_table = Self::read_at_most(&mut src, false, chunk_table_start)?;
         src.seek(SeekFrom::Start(data_start + 8))?;
 
         for entry in &mut chunk_table.0 {
@@ -134,14 +136,31 @@ impl ChunkTable {
     /// This function *does not* put the src position at the actual start of points data.
     /// It leaves the position at the end of the chunk table.
     pub fn read<R: Read + Seek>(
+        src: &mut R,
+        contains_point_count: bool,
+    ) -> std::io::Result<Self> {
+        Self::read_at_most(src, contains_point_count, u64::MAX)
+    }
+
+    fn read_at_most<R: Read + Seek>(
         mut src: &mut R,
         contains_point_count: bool,
+        max_number_of_chunks: u64,
     ) -> std::io::Result<Self> {
         let _version = src.read_u32::<LittleEndian>()?;
         let number_of_chunks = src.read_u32::<LittleEndian>()?;
 
         if number_of_chunks == 0 {
             return Ok(Self::default());
+        }
+        if u64::from(number_of_chunks) > max_number_of_chunks {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "chunk table lists {} chunks, more than the {} bytes before it can hold",
+                    number_of_chunks, max_number_of_chunks
+                ),
+            ));
         }
 
         let mut decompressor = IntegerDecompressorBuilder::new()
@@ -151,7 +170,8 @@ impl ChunkTable {
         let mut decoder = ArithmeticDecoder::new(&mut src);
         decoder.read_init_bytes()?;
 
-        let mut chunk_table = ChunkTable::with_capacity(number_of_chunks as usize);
+        let mut chunk_table =
+            ChunkTable::with_capacity((number_of_chunks as usize).min(MAX_PREALLOCATED_CHUNKS));
         let mut previous_entry = ChunkTableEntry::default();
         for _ in 1..=number_of_chunks {
             let mut current_entry = ChunkTableEntry {

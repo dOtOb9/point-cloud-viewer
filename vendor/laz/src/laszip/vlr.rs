@@ -321,6 +321,16 @@ fn read_laz_items_from<R: Read>(mut src: &mut R) -> crate::Result<Vec<LazItem>> 
     for _ in 0..num_items {
         items.push(LazItem::read_from(&mut src)?)
     }
+    let record_bytes: u64 = items.iter().map(|item| u64::from(item.size)).sum();
+    if record_bytes > u64::from(u16::MAX) {
+        return Err(LasZipError::IoError(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "LASzip items take {} bytes, more than a LAS point record can be",
+                record_bytes
+            ),
+        )));
+    }
     Ok(items)
 }
 

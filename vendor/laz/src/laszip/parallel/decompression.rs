@@ -4,9 +4,11 @@ use rayon::prelude::*;
 
 use crate::byteslice::ChunksIrregularMut;
 use crate::las::selective::DecompressionSelection;
+use crate::las::utils::{read_exact_into_growing_vec, read_up_to_into_growing_vec};
 use crate::laszip::chunk_table::{ChunkTable, ChunkTableEntry};
 use crate::laszip::details::record_decompressor_from_laz_items;
 use crate::laszip::CompressorType;
+use crate::record::RecordDecompressor;
 use crate::{LasZipError, LazVlr};
 
 /// Laszip decompressor, that can decompress data using multiple threads
@@ -61,14 +63,7 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
         }
         let chunk_table = ChunkTable::read_from(&mut source, &vlr)?;
         let start_of_data = source.seek(SeekFrom::Current(0))?;
-        let biggest_chunk = chunk_table
-            .as_ref()
-            .into_iter()
-            .map(|entry| entry.point_count)
-            .max()
-            .unwrap_or(0);
-        let vec = Vec::<u8>::with_capacity(biggest_chunk as usize);
-        let rest = std::io::Cursor::new(vec);
+        let rest = std::io::Cursor::new(Vec::new());
 
         Ok(Self {
             source,
@@ -124,9 +119,9 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
         let mut num_chunks_to_decompress = 0;
         let mut num_bytes_to_read = 0usize;
         for entry in &self.chunk_table[start_index..] {
-            num_points += entry.point_count as usize;
+            num_points = num_points.saturating_add(entry.point_count as usize);
             num_chunks_to_decompress += 1;
-            num_bytes_to_read += entry.byte_count as usize;
+            num_bytes_to_read = num_bytes_to_read.saturating_add(entry.byte_count as usize);
             if num_points >= num_requested_points_left {
                 break;
             }
@@ -146,8 +141,11 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
         //      than there are
 
         // Read the necessary compressed bytes into our internal buffer
-        self.internal_buffer.resize(num_bytes_to_read, 0u8);
-        self.source.read_exact(&mut self.internal_buffer)?;
+        read_exact_into_growing_vec(
+            &mut self.source,
+            num_bytes_to_read,
+            &mut self.internal_buffer,
+        )?;
 
         // 3. Decompress
         // The idea is that if we have `n` chunks to decompress
@@ -188,18 +186,25 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
                 // Decompress what we can in the caller's buffer
                 decompressor.decompress_many(tail_output)?;
                 // Then, decompress what we did not, into our rest buffer
-                let num_bytes_left =
-                    (tail_chunk_entry.point_count as usize * point_size) - tail_output.len();
+                let num_bytes_left = (tail_chunk_entry.point_count as usize)
+                    .saturating_mul(point_size)
+                    .saturating_sub(tail_output.len());
                 if !vlr.uses_variable_size_chunks() && end_index == chunk_table_len {
                     // When fixed-size chunks are used, for the last chunk, the number of point
                     // is unknown, so we have to decompress it until an end of file appears
-                    rest.get_mut().resize(num_bytes_left, 0u8);
-                    let num_actually_decompressed =
-                        decompressor.decompress_until_end_of_file(rest.get_mut())?;
-                    rest.get_mut().resize(num_actually_decompressed, 0u8);
+                    decompress_up_to_into_growing_vec(
+                        decompressor.as_mut(),
+                        num_bytes_left,
+                        point_size,
+                        rest.get_mut(),
+                    )?;
                 } else {
-                    rest.get_mut().resize(num_bytes_left, 0u8);
-                    decompressor.decompress_many(rest.get_mut())?;
+                    decompress_into_growing_vec(
+                        decompressor.as_mut(),
+                        num_bytes_left,
+                        point_size,
+                        rest.get_mut(),
+                    )?;
                 }
                 rest.set_position(0);
                 Ok(())
@@ -230,26 +235,34 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
 
         let start_of_chunk_pos = self.start_of_data + byte_offset;
         self.source.seek(SeekFrom::Start(start_of_chunk_pos))?;
-        self.internal_buffer
-            .resize(self.chunk_table[chunk_of_point].byte_count as usize, 0u8);
-        self.source.read(&mut self.internal_buffer)?;
+        read_up_to_into_growing_vec(
+            &mut self.source,
+            self.chunk_table[chunk_of_point].byte_count as usize,
+            &mut self.internal_buffer,
+        )?;
 
         // Completely decompress the chunk
         let num_bytes = match self.vlr.num_bytes_in_decompressed_chunk() {
             crate::laszip::vlr::DecompressedChunkSize::Fixed { num_bytes } => num_bytes,
             crate::laszip::vlr::DecompressedChunkSize::Variable {
                 num_bytes_per_point,
-            } => num_bytes_per_point * self.chunk_table[chunk_of_point].point_count as usize,
+            } => num_bytes_per_point
+                .saturating_mul(self.chunk_table[chunk_of_point].point_count as usize),
         };
-        self.rest.get_mut().resize(num_bytes, 0u8);
+        let point_size = self.vlr.items_size() as usize;
         let mut decompressor = record_decompressor_from_laz_items(
             self.vlr.items(),
             std::io::Cursor::new(&self.internal_buffer),
         )?;
         let is_last_chunk = chunk_of_point == (self.chunk_table.len() - 1);
         if is_last_chunk {
-            let num_bytes_decompressed =
-                decompressor.decompress_until_end_of_file(self.rest.get_mut())?;
+            decompress_up_to_into_growing_vec(
+                decompressor.as_mut(),
+                num_bytes,
+                point_size,
+                self.rest.get_mut(),
+            )?;
+            let num_bytes_decompressed = self.rest.get_ref().len();
             let num_points_in_last_chunk = num_bytes_decompressed / self.vlr.items_size() as usize;
             let pos_in_chunk = index % self.vlr.chunk_size() as u64;
             if pos_in_chunk as usize >= num_points_in_last_chunk as usize {
@@ -259,7 +272,12 @@ impl<R: Read + Seek> ParLasZipDecompressor<R> {
                 return Ok(());
             }
         } else {
-            decompressor.decompress_many(self.rest.get_mut())?;
+            decompress_into_growing_vec(
+                decompressor.as_mut(),
+                num_bytes,
+                point_size,
+                self.rest.get_mut(),
+            )?;
         }
         // This effectively discard points that were
         // before the one we just seeked to
@@ -294,6 +312,51 @@ impl<R: Read + Seek> crate::laszip::LazDecompressor for ParLasZipDecompressor<R>
     fn seek(&mut self, index: u64) -> crate::Result<()> {
         self.seek(index)
     }
+}
+
+const DECOMPRESSION_BLOCK_BYTES: usize = 1024 * 1024;
+
+fn block_bytes(point_size: usize) -> usize {
+    let point_size = point_size.max(1);
+    (DECOMPRESSION_BLOCK_BYTES / point_size).max(1) * point_size
+}
+
+fn decompress_into_growing_vec<R: Read + Seek>(
+    decompressor: &mut dyn RecordDecompressor<R>,
+    num_bytes: usize,
+    point_size: usize,
+    out: &mut Vec<u8>,
+) -> std::io::Result<()> {
+    out.clear();
+    while out.len() < num_bytes {
+        let start = out.len();
+        out.resize(
+            start + (num_bytes - start).min(block_bytes(point_size)),
+            0u8,
+        );
+        decompressor.decompress_many(&mut out[start..])?;
+    }
+    Ok(())
+}
+
+fn decompress_up_to_into_growing_vec<R: Read + Seek>(
+    decompressor: &mut dyn RecordDecompressor<R>,
+    num_bytes: usize,
+    point_size: usize,
+    out: &mut Vec<u8>,
+) -> crate::Result<()> {
+    out.clear();
+    while out.len() < num_bytes {
+        let start = out.len();
+        let block = (num_bytes - start).min(block_bytes(point_size));
+        out.resize(start + block, 0u8);
+        let decompressed = decompressor.decompress_until_end_of_file(&mut out[start..])?;
+        out.truncate(start + decompressed);
+        if decompressed < block {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Decompresses all points from the buffer in parallel.

@@ -154,6 +154,31 @@ pub fn i32_quantize(n: f32) -> i32 {
     }
 }
 
+const MAX_PREALLOCATED_BYTES: usize = 1024 * 1024;
+
+pub(crate) fn read_up_to_into_growing_vec<R: Read>(
+    src: &mut R,
+    num_bytes: usize,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<()> {
+    buf.clear();
+    buf.reserve(num_bytes.min(MAX_PREALLOCATED_BYTES));
+    src.by_ref().take(num_bytes as u64).read_to_end(buf)?;
+    Ok(())
+}
+
+pub(crate) fn read_exact_into_growing_vec<R: Read>(
+    src: &mut R,
+    num_bytes: usize,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<()> {
+    read_up_to_into_growing_vec(src, num_bytes, buf)?;
+    if buf.len() < num_bytes {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(())
+}
+
 /// Copies `num_bytes` from `src` into the `decoder`.
 ///
 /// `num_bytes` should be the layer size.
@@ -174,8 +199,7 @@ pub(crate) fn copy_bytes_into_decoder<R: Read + Seek>(
     let inner_vec = decoder.get_mut().get_mut();
     if is_requested {
         if num_bytes > 0 {
-            inner_vec.resize(num_bytes, 0);
-            src.read_exact(&mut inner_vec[..num_bytes])?;
+            read_exact_into_growing_vec(src, num_bytes, inner_vec)?;
             decoder.read_init_bytes()?;
             Ok(true)
         } else {
@@ -188,8 +212,13 @@ pub(crate) fn copy_bytes_into_decoder<R: Read + Seek>(
                 // This is mainly to accommodate python bindings,
                 // where the stream might not be seekable and return an error
                 // so we instead try to read data to skip it
-                let mut unused_data = vec![0u8; num_bytes];
-                src.read_exact(unused_data.as_mut_slice())?;
+                let skipped = std::io::copy(
+                    &mut src.by_ref().take(num_bytes as u64),
+                    &mut std::io::sink(),
+                )?;
+                if skipped < num_bytes as u64 {
+                    return Err(std::io::ErrorKind::UnexpectedEof.into());
+                }
             }
         }
         Ok(false)
