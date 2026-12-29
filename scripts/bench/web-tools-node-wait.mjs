@@ -10,7 +10,8 @@ jobs: section, sectionLine, dtm, ror, cut60, thin, raster
 
 Runs each job through the WebSource of <repoDir> (a checkout with node_modules, served by its own vite) in headless
 Chromium and reads one small node every 50 ms until the job ends. Prints one JSON line per job: how long the job took,
-how long the reads waited, how many workers ran, and the private memory of the renderer processes before and after.
+how long the reads waited, how many workers ran, and the private memory of the renderer processes before and after,
+and the SHA-256 of the output (read after the memory), to check that two checkouts make the same bytes.
 Give the same script two checkouts to compare them. Each job gets a fresh browser profile.
 Pin node to the P cores (ProcessorAffinity 0xFFF, TaskSheets/BENCH-measurement-cores.md); Chromium inherits it.`;
 
@@ -99,6 +100,7 @@ async function runJob(name) {
     }
   })();
   const result = await job;
+  window.bench.result = result;
   const seconds = (performance.now() - started) / 1000;
   await reads;
   waits.sort((a, b) => a - b);
@@ -110,6 +112,19 @@ async function runJob(name) {
     waitMaxMs: Math.round(waits.at(-1)),
     workers: window.workerCount,
   };
+}
+
+async function hashResult() {
+  const { source, result } = window.bench;
+  const url = result.download?.url;
+  const bytesOf = (value) => new Blob([ArrayBuffer.isView(value) ? value : JSON.stringify(value)]);
+  const content = result.outputPath
+    ? source.localFiles.get(result.outputPath)
+    : url
+      ? await (await fetch(url)).blob()
+      : new Blob(Object.values(result).map(bytesOf));
+  const digest = await crypto.subtle.digest("SHA-256", await content.arrayBuffer());
+  return { bytes: content.size, sha256: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") };
 }
 
 try {
@@ -124,7 +139,7 @@ try {
       await page.evaluate(openSource);
       const openedMb = await rendererMegabytes(context);
       const measured = await page.evaluate(runJob, name);
-      console.log(JSON.stringify({ job: name, ...measured, openedMb, afterMb: await rendererMegabytes(context) }));
+      console.log(JSON.stringify({ job: name, ...measured, openedMb, afterMb: await rendererMegabytes(context), output: await page.evaluate(hashResult) }));
     } finally {
       await context.close();
       rmSync(profile, { recursive: true, force: true });
