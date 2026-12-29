@@ -18,6 +18,8 @@
 触ってよいファイル: `src/ui/section/SectionPanel.tsx`、`src/ui/section/` の新しい部品1つとそのテスト、このシートの「記録」。
 フックや `toolbar-drag.ts` を変えないと直せないときは、作業役がメインに報告する。
 
+監査 R1 の F-1 を受けて、メインが `src/ui/toolbar/useToolbarDragScroll.ts` を範囲に足した。同じ動きをするリボンも一緒に直る。
+
 ## 受け入れ基準
 
 - **AC-1** 幅 375px で、すべてのボタンの文字が1行で表示され、ボタンの列の高さは1段分になる
@@ -33,13 +35,15 @@
 1. `C:\workspace\pcv-wt-ui-3` で `npm run dev` を実行し、表示された URL を開く
 2. ブラウザの開発者ツールで幅を 375px にし、点群を開いて断面を作る
 3. 断面図の上のボタンを横になぞり、「CSV」や「拡大」まで動かして押す
+4. 実機のスマホで、列の左端でさらに右へなぞっても、ブラウザの「戻る」が起きないことを確かめる
 
 ## 記録
 
 ### したこと
 
 - ボタンの列を `src/ui/section/SectionToolbar.tsx` に分けた。列は横にスクロールし、ボタンは縮まず、文字を折り返さない
-- リボンの `useToolbarDragScroll` を新しい部品の中で呼んだ。フックと `toolbar-drag.ts` は変えていない
+- リボンの `useToolbarDragScroll` を新しい部品の中で呼んだ。`toolbar-drag.ts` は変えていない
+- 列がはみ出していないときは、フックがドラッグを始めないようにした。それまでは、ボタンの上で 5px 以上動いてから離すとクリックが消えた（監査 R1 の F-1）。幅 1280px の断面のボタンは、この作業の前は押せていた
 - レイヤーの名前は列の外に残し、幅を 64px より狭くしないようにした。幅 1280px のパネルでは名前の幅が 72px なので、見た目は変わらない
 - Tab で選んだボタンが見えるように、`:focus-visible` のときだけ `scrollIntoView` を呼ぶ。Chrome は端が欠けて見えるボタンを自分では送らなかった
 - テストを `src/ui/section/SectionToolbar.test.tsx` に足した
@@ -62,18 +66,26 @@ Windows の Chromium（Playwright、ヘッドレス）で、2000 点の合成デ
 
 画像は `C:\tmp\ui-3\` の `before-*.png` と `after-*.png`。
 
+- 監査 R1 の後: 幅 1280px では、断面の「拡大」「縮小」「CSV」とリボンの「距離」「フィルタ」が、ボタンの上で 12px 動いて離しても押された。幅 375px では、断面の列とリボンがドラッグで動き、ボタンは押されなかった
+
 ### 検査の結果
 
+監査 R1 の指摘を直した後の結果。
+
 - `typecheck`・`lint`・`check:circular`・`check:docs`・`check:comments`・`build` は通った
-- `npm run test` は、1回目の全体の実行で 1件が落ちた。末尾しか残していなかったので、落ちたテストの名前は分からない。全出力を残した2回目は 2158件が通り、40件を飛ばした。1回目の失敗の原因は未確認
+- `npx vitest run --maxWorkers=3` は単独で走らせ、2162件が通り、40件を飛ばした
 - `e2e/web-tools.spec.ts` は断面のテストを含む 7件が通った
-- 足したテスト 5件のうち 4件は、直す前の `SectionPanel.tsx` で落ちる。残りの1件は、ドラッグせずに押すと今までどおり動くことを見る
+- `scripts/wiring-mutations.mjs`（`origin/main` からの差分。部品、パネル、フックの3ファイル）は、6件の書き換えがすべてテストで落ちた。CSV と DXF の書き出しの呼び出しは監査 R1 では残っていた
+- はみ出していないときにクリックが届くことを見るテストは、フックを直す前のコードで落ちる
+- 最初に足したテスト 5件のうち 4件は、直す前の `SectionPanel.tsx` で落ちる。残りの1件はドラッグせずに押すと今までどおり動くことを見る
+- 作業役の1回目の全体の実行では 1件が落ちた。末尾しか残していなかったので、落ちたテストの名前は分からず、原因は未確認。監査で vitest の全体を5回実行し、負荷がかかった3回で `src/app/preview-layer-sequences.test.ts` の2件が 5 秒の時間切れで落ちた。単独の実行では通る。作業役の1回目もこれと推定するが、名前が残っていないので断定できない
 
 ### 触ったファイル
 
 - `src/ui/section/SectionPanel.tsx`
 - `src/ui/section/SectionToolbar.tsx`
 - `src/ui/section/SectionToolbar.test.tsx`
+- `src/ui/toolbar/useToolbarDragScroll.ts`
 - このシート
 
 ### 確かめていないこと・気づいたこと
