@@ -35,23 +35,23 @@ function activateMap(host: PluginHost): () => void {
     render: () => createElement(BackgroundCredit, { program }) 
   });
   
-  const card = host.backgrounds.add({
+  const backgroundCardHandle = host.backgrounds.add({
     name: "地理院地図",
     ...cardState(program.getModel()),
     picture: () => createElement(MapSketch),
     onVisibleChange: (visible) => program.dispatch({ type: "visibleChanged", visible }),
   });
-  const stopCard = program.subscribe(() => card.update(cardState(program.getModel())));
+  const stopUpdatingCard = program.subscribe(() => backgroundCardHandle.update(cardState(program.getModel())));
   const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
-  const stopLayers = host.layers.subscribe(followLayers);
+  const stopFollowingLayers = host.layers.subscribe(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
-  const stopMap = host.map.subscribe(followMap);
+  const stopFollowingMap = host.map.subscribe(followMap);
   followLayers();
   followMap();
   return () => {
-    stopMap();
-    stopLayers();
-    stopCard();
+    stopFollowingMap();
+    stopFollowingLayers();
+    stopUpdatingCard();
     program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();
   };
