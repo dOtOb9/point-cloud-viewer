@@ -3,6 +3,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use pcv_convert::cache;
+
 const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const CANCELLED_MESSAGE: &str = "キャンセルされた";
 
@@ -93,7 +95,20 @@ fn write_then_replace(
     if cancel.load(Ordering::Relaxed) {
         return Err(CANCELLED_MESSAGE.to_string());
     }
+    forget_the_conversion_recorded_for(destination)?;
     std::fs::rename(&partial.path, destination).map_err(|e| cannot_save(destination, e))
+}
+
+fn forget_the_conversion_recorded_for(destination: &Path) -> Result<(), String> {
+    let record = cache::sidecar_path(destination);
+    match std::fs::remove_file(&record) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "保存先の変換の記録を消せなかったので、書き出しませんでした ({}): {e}",
+            record.display()
+        )),
+    }
 }
 
 fn copy_error_message(error: CopyError, source: &Path, destination: &Path, total: u64) -> String {
@@ -576,5 +591,98 @@ mod tests {
 
         assert_eq!(largest_buffer_for(small), COPY_BUFFER_BYTES);
         assert_eq!(largest_buffer_for(small * 10), COPY_BUFFER_BYTES);
+    }
+
+    #[test]
+    fn an_export_over_a_converted_file_is_not_taken_for_the_conversion_of_its_source() {
+        let folder = Folder::new();
+        let original = folder.file("a.laz", b"the original of a");
+        let converted = folder.file("a.copc.laz", b"points of a");
+        let fingerprint = cache::fingerprint_of(&original).unwrap();
+        cache::write_sidecar(&converted, fingerprint).unwrap();
+        let source = folder.file("b.copc.laz", b"points of b");
+
+        run(&source, &converted).unwrap();
+
+        assert_eq!(std::fs::read(&converted).unwrap(), b"points of b");
+        assert!(
+            cache::needs_reconversion(fingerprint, cache::read_sidecar(&converted)),
+            "opening a.laz would show the points of b from the conversion cache"
+        );
+    }
+
+    #[test]
+    fn an_export_over_a_merged_conversion_removes_its_record() {
+        let folder = Folder::new();
+        let inputs = [
+            folder.file("x.laz", b"points of x"),
+            folder.file("y.laz", b"points of y"),
+        ];
+        let merged = folder.file("x.copc.laz", b"points of x and y");
+        let fingerprint = cache::multi_fingerprint_of_paths(&inputs).unwrap();
+        cache::write_multi_sidecar(&merged, fingerprint).unwrap();
+        let source = folder.file("b.copc.laz", b"points of b");
+
+        run(&source, &merged).unwrap();
+
+        assert!(cache::needs_remerge(
+            fingerprint,
+            cache::read_multi_sidecar(&merged)
+        ));
+    }
+
+    fn converted_file(folder: &Folder) -> (PathBuf, cache::SourceFingerprint) {
+        let original = folder.file("a.laz", b"the original of a");
+        let converted = folder.file("a.copc.laz", b"old");
+        let fingerprint = cache::fingerprint_of(&original).unwrap();
+        cache::write_sidecar(&converted, fingerprint).unwrap();
+        (converted, fingerprint)
+    }
+
+    #[test]
+    fn a_cancelled_export_keeps_the_record_of_the_conversion() {
+        let folder = Folder::new();
+        let (converted, fingerprint) = converted_file(&folder);
+        let source = folder.file("b.laz", b"new");
+        let cancel = AtomicBool::new(false);
+
+        export_file(&only(&source), &converted, &cancel, |copied, total| {
+            cancel.store(copied == total, Ordering::Relaxed);
+        })
+        .unwrap_err();
+
+        assert_eq!(cache::read_sidecar(&converted), Some(fingerprint));
+    }
+
+    #[test]
+    fn an_export_that_cannot_read_keeps_the_record_of_the_conversion() {
+        let folder = Folder::new();
+        let (converted, fingerprint) = converted_file(&folder);
+
+        write_then_replace(
+            &mut FailsAfter { left: 10 },
+            20,
+            Path::new("from.laz"),
+            &converted,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
+
+        assert_eq!(cache::read_sidecar(&converted), Some(fingerprint));
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_removed_leaves_the_destination_as_it_was() {
+        let folder = Folder::new();
+        let destination = folder.file("a.copc.laz", b"old");
+        std::fs::create_dir(folder.path("a.copc.laz.meta")).unwrap();
+        let source = folder.file("b.laz", b"new");
+
+        let error = run(&source, &destination).unwrap_err();
+
+        assert!(error.contains("変換の記録を消せなかった"), "{error}");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+        assert_eq!(folder.names(), ["a.copc.laz", "a.copc.laz.meta", "b.laz"]);
     }
 }
