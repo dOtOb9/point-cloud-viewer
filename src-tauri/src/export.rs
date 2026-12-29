@@ -580,14 +580,17 @@ mod tests {
             })
         };
 
+        let mut copy_started = false;
         let error = export_file(
             &source,
             protected_files,
             &destination,
             &AtomicBool::new(false),
-            |_, _| {},
+            |_, _| copy_started = true,
         )
         .unwrap_err();
+
+        assert!(!copy_started);
 
         assert!(
             error.contains("開いている別のレイヤーのファイル（a.laz）"),
