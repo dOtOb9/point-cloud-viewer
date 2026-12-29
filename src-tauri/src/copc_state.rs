@@ -736,10 +736,53 @@ mod tests {
         };
         let output = convert(&originals[0]);
         let first = open_converted(&state, &template, &output);
+        let fingerprint = pcv_convert::cache::fingerprint_of(&originals[0]).unwrap();
+        pcv_convert::cache::write_sidecar(&output, fingerprint).unwrap();
         assert_eq!(convert(&originals[1]), output);
 
         for original in &originals {
             assert_refused_as_a_conversion_source(&state, first, original);
+        }
+    }
+
+    #[test]
+    fn opening_the_original_again_does_not_overwrite_what_was_exported_over_its_conversion() {
+        use crate::conversion::output_path_of_conversion;
+        use pcv_convert::{cache, streaming};
+        let (dir, exported) = synthetic_copc_file();
+        let original = dir.path().join("a.laz");
+        std::fs::copy(&exported, &original).unwrap();
+        let state = CopcState::default();
+        let fingerprint = cache::fingerprint_of(&original).unwrap();
+        let open_the_original = || {
+            let output = output_path_of_conversion(&state, &original, dir.path()).unwrap();
+            if cache::needs_reconversion(fingerprint, cache::read_sidecar(&output)) {
+                streaming::convert_path(
+                    &original,
+                    &output,
+                    dir.path(),
+                    &CopcWriterParams::default(),
+                    &streaming::AtomicCancel(Arc::default()),
+                    |_| {},
+                )
+                .unwrap();
+                cache::write_sidecar(&output, fingerprint).unwrap();
+            }
+            output
+        };
+        let converted = open_the_original();
+        let layer = open_converted(&state, &exported, &dir.path().join("b.copc.laz"));
+        let saved = std::fs::read(&exported).unwrap();
+        assert_ne!(std::fs::read(&converted).unwrap(), saved);
+
+        let answer = export_to(&state, layer, &converted);
+        open_the_original();
+
+        if answer.is_ok() {
+            assert!(
+                std::fs::read(&converted).unwrap() == saved,
+                "the export said it was saved, and opening a.laz replaced it"
+            );
         }
     }
 

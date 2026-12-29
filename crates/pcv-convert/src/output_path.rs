@@ -3,6 +3,8 @@ use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::cache;
+
 pub fn copc_output_file_name(source_file_name: &str) -> String {
     let lower = source_file_name.to_ascii_lowercase();
     let stem_len = if lower.ends_with(".laz") || lower.ends_with(".las") {
@@ -23,8 +25,9 @@ pub fn resolve_output_path(source: &Path, fallback_dir: &Path) -> io::Result<Pat
     let output_name = copc_output_file_name(file_name);
 
     if let Some(parent) = source.parent().filter(|p| !p.as_os_str().is_empty()) {
-        if dir_is_writable(parent) {
-            return Ok(parent.join(output_name));
+        let beside_source = parent.join(&output_name);
+        if dir_is_writable(parent) && !holds_a_file_no_conversion_recorded(&beside_source) {
+            return Ok(beside_source);
         }
     }
 
@@ -52,6 +55,10 @@ pub fn resolve_multi_output_path(
 ) -> io::Result<PathBuf> {
     std::fs::create_dir_all(fallback_dir)?;
     Ok(fallback_dir.join(multi_output_file_name(sorted_file_names)))
+}
+
+fn holds_a_file_no_conversion_recorded(output: &Path) -> bool {
+    output.try_exists().unwrap_or(true) && !cache::sidecar_path(output).exists()
 }
 
 fn dir_is_writable(dir: &Path) -> bool {
@@ -100,6 +107,40 @@ mod tests {
             !fallback.exists(),
             "書き込めるのにフォールバックを使ってはいけない"
         );
+    }
+
+    #[test]
+    fn leaves_a_file_beside_the_source_that_no_conversion_recorded() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("beer.laz");
+        std::fs::write(&source, b"dummy").unwrap();
+        let beside = dir.path().join("beer.copc.laz");
+        std::fs::write(&beside, b"not ours").unwrap();
+        let fallback = dir.path().join("fallback");
+
+        let first = resolve_output_path(&source, &fallback).unwrap();
+        let second = resolve_output_path(&source, &fallback).unwrap();
+
+        assert!(first.starts_with(&fallback), "{}", first.display());
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn reuses_the_place_beside_the_source_that_a_conversion_recorded_even_when_out_of_date() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("beer.laz");
+        std::fs::write(&source, b"dummy").unwrap();
+        let beside = dir.path().join("beer.copc.laz");
+        std::fs::write(&beside, b"an old conversion").unwrap();
+        let out_of_date = cache::SourceFingerprint {
+            len: 1,
+            modified_unix_nanos: 1,
+        };
+        cache::write_sidecar(&beside, out_of_date).unwrap();
+
+        let output = resolve_output_path(&source, &dir.path().join("fallback")).unwrap();
+
+        assert_eq!(output, beside);
     }
 
     #[test]
