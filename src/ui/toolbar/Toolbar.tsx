@@ -51,6 +51,7 @@ export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, onOpenS
       className={`pointer-events-auto absolute ${placement} z-20 flex flex-nowrap items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-t-[3px] border-t-primary px-3 py-2 shadow-lg select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${glassSurfaceClass(glassEnabled)}`}
     >
       <OpenFileButton status={status} fileOpenContext={fileOpen.fileOpenContext} />
+      <PluginRibbonItems host={pluginHost} group="file" />
       <ToolbarSeparator />
       <PluginRibbonItems host={pluginHost} group="view" />
       <ToolbarSeparator />
