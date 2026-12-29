@@ -1,13 +1,13 @@
 import { createElement } from "react";
 import { Eye } from "lucide-react";
-import { PLUGIN_API_VERSION, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
+import { PLUGIN_API_VERSION, type Cleanup, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createViewEffects } from "./effects";
 import { VIEW_BUTTON_DISABLED_TITLE, VIEW_BUTTON_TITLE, VIEW_SHORTCUTS } from "./labels";
 import { initialViewModel, updateView, type ViewModel, type ViewMsg } from "./model";
 import { ViewDialogBody } from "./view/ViewDialogBody";
 import { ViewStatus } from "./view/ViewStatus";
 
-function activateView(host: PluginHost): () => void {
+function activateView(host: PluginHost): Cleanup {
   const program: Program<ViewModel, ViewMsg> = host.program<ViewModel, ViewMsg>(
     initialViewModel(host.layers.hasPointCloud(), host.view.get()),
     (model, msg) => updateView(model, msg, effects),
@@ -31,18 +31,18 @@ function activateView(host: PluginHost): () => void {
   );
   host.status.add({ render: () => createElement(ViewStatus, { program }) });
 
-  const stopEnabled = program.subscribe(() => {
+  const unsubscribeFromProgram = program.subscribe(() => {
     const pointCloud = program.getModel().pointCloud;
     ribbon.setEnabled(pointCloud);
     for (const key of keys) key.setEnabled(pointCloud);
   });
-  const stopLayers = host.layers.subscribe(() => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() }));
-  const stopView = host.view.subscribe(() => program.dispatch({ type: "viewChanged", view: host.view.get() }));
+  const stopFollowingLayers = host.layers.onChange(() => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() }));
+  const stopFollowingView = host.view.onChange(() => program.dispatch({ type: "viewChanged", view: host.view.get() }));
 
   return () => {
-    stopView();
-    stopLayers();
-    stopEnabled();
+    stopFollowingView();
+    stopFollowingLayers();
+    unsubscribeFromProgram();
   };
 }
 

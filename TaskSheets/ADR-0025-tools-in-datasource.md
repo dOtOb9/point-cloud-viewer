@@ -21,8 +21,8 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 
 | 場所 | 識別子 | この ADR の前提（読んで確かめたこと） |
 |---|---|---|
-| `src/datasource/DataSource.ts:92` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
-| `src/datasource/DataSource.ts:111` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
+| `src/datasource/DataSource.ts:114` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
+| `src/datasource/DataSource.ts:133` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
 | `src/datasource/tauri.ts:576` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
 | `src/datasource/tauri.ts:284` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
 | `src/datasource/tauri.ts:557` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |

@@ -37,6 +37,7 @@ export function useRendererLifecycle(
     sourceRef.current = source;
     renderer.setAnimationEnabled(readStoredAnimationEnabled(getLocalStorage()));
     attachViewRenderer(viewContext, renderer);
+    viewContext.mapTileSource.set(source);
     if (typeof location !== "undefined" && new URLSearchParams(location.search).has("pcvDebug")) {
       (window as unknown as { __pcvRenderer?: unknown }).__pcvRenderer = renderer;
     }
@@ -79,6 +80,7 @@ export function useRendererLifecycle(
       cancelled = true;
       window.removeEventListener("resize", onResize);
       detachViewRenderer(viewContext);
+      viewContext.mapTileSource.set(null);
       renderer.dispose();
     };
   }, [canvasRef, rendererRef, sourceRef, viewContext, onStats, reportError, setError]);

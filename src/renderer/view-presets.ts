@@ -1,4 +1,4 @@
-import { horizontalBasis, type Vec3 } from "./up-axis";
+import { horizontalBasis, northOf, type Vec3 } from "./up-axis";
 import { MAX_PITCH } from "./orbit-camera";
 
 export type ViewPresetId = "top" | "front" | "back" | "left" | "right" | "isometric";
@@ -7,15 +7,6 @@ export const VIEW_PRESET_IDS: readonly ViewPresetId[] = ["top", "front", "back",
 
 export const ISOMETRIC_PITCH = (35 * Math.PI) / 180;
 const ISOMETRIC_YAW_OFFSET = Math.PI / 4;
-const AXIS_ALIGNED_UP_MIN_COMPONENT = 0.999;
-
-export function northOf(up: Vec3): [number, number, number] {
-  const len = Math.hypot(up[0], up[1], up[2]) || 1;
-  const u: [number, number, number] = [up[0] / len, up[1] / len, up[2] / len];
-  if (u[2] > AXIS_ALIGNED_UP_MIN_COMPONENT) return [0, 1, 0];
-  if (u[1] > AXIS_ALIGNED_UP_MIN_COMPONENT) return [0, 0, -1];
-  return horizontalBasis(up).right;
-}
 
 function eastOf(up: Vec3, north: Vec3): [number, number, number] {
   return [

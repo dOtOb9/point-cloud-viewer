@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
+import type { BackgroundHandle, Cleanup, PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
 import { attachViewRenderer, createViewContext } from "../app/view";
+import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
 
-function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
-  return { id, name: id, apiVersion: 1, activate };
+function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
+  return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
 }
 
 function makeHost() {
@@ -30,6 +31,24 @@ function keyEvent(key: string, target: unknown = null, extra: Partial<ShortcutKe
   };
   return event;
 }
+
+describe("plugin host: backgrounds", () => {
+  it("tells the plugin about the switch, but not while the background cannot be used", () => {
+    const { host } = makeHost();
+    const changes: boolean[] = [];
+    let handle: BackgroundHandle | null = null;
+    host.activate([fakePlugin("a", (h) => void (handle = h.backgrounds.add({ name: "map", visible: false, picture: () => null, onVisibleChange: (v) => changes.push(v) })))]);
+    const entry = () => host.getState().backgrounds[0];
+    host.changeBackgroundVisible(entry(), true);
+    expect([changes, entry().item.visible]).toEqual([[true], false]);
+    handle!.update({ visible: true, enabled: false });
+    expect(entry().item.visible).toBe(true);
+    host.changeBackgroundVisible(entry(), false);
+    expect(changes).toEqual([true]);
+    host.deactivate("a");
+    expect(host.getState().backgrounds).toEqual([]);
+  });
+});
 
 describe("plugin host: activation", () => {
   it("activates the plugins in order and keeps what they register", () => {
@@ -122,7 +141,7 @@ describe("plugin host: cleanup", () => {
     expect(state.dialogs).toEqual([]);
   });
 
-  it("deactivates a plugin without a cleanup function too", () => {
+  it("deactivates a plugin whose cleanup does nothing too", () => {
     const { host } = makeHost();
     host.activate([fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))]);
     host.deactivate("a");
@@ -509,7 +528,7 @@ describe("plugin host: layers and view", () => {
   function hostWithView() {
     const reported: string[] = [];
     const view = createViewContext();
-    const renderer = { setViewPreset: vi.fn(() => true), fitAll: vi.fn(() => true), setProjectionMode: vi.fn() };
+    const renderer = fakeViewRenderer();
     attachViewRenderer(view, renderer);
     const host = createPluginHost({ reportError: (message) => reported.push(message), view });
     let given: PluginHost | null = null;
@@ -520,7 +539,7 @@ describe("plugin host: layers and view", () => {
   it("layers tells whether a point cloud is open and when that changes", () => {
     const { api, view } = hostWithView();
     const listener = vi.fn();
-    api.layers.subscribe(listener);
+    api.layers.onChange(listener);
     expect(api.layers.hasPointCloud()).toBe(false);
     view.pointCloud.set(true);
     expect(api.layers.hasPointCloud()).toBe(true);
@@ -530,7 +549,7 @@ describe("plugin host: layers and view", () => {
   it("view passes fit, a viewpoint and a projection to the renderer of this viewer, and reads them back", () => {
     const { api, renderer } = hostWithView();
     const listener = vi.fn();
-    api.view.subscribe(listener);
+    api.view.onChange(listener);
     api.view.fitAll();
     api.view.showPreset("left");
     api.view.setProjection("orthographic");
@@ -544,11 +563,11 @@ describe("plugin host: layers and view", () => {
   it("reports a subscriber that throws under the plugin's id, and the other subscribers still hear the change", () => {
     const { api, view, reported } = hostWithView();
     const other = vi.fn();
-    api.view.subscribe(() => {
+    api.view.onChange(() => {
       throw new Error("listener failed");
     });
-    api.view.subscribe(other);
-    api.layers.subscribe(() => {
+    api.view.onChange(other);
+    api.layers.onChange(() => {
       throw new Error("layers listener failed");
     });
     expect(() => api.view.setProjection("orthographic")).not.toThrow();
@@ -560,7 +579,7 @@ describe("plugin host: layers and view", () => {
   it("stops telling a subscriber after it unsubscribes", () => {
     const { api, view } = hostWithView();
     const listener = vi.fn();
-    const stop = api.layers.subscribe(listener);
+    const stop = api.layers.onChange(listener);
     stop();
     view.pointCloud.set(true);
     expect(listener).not.toHaveBeenCalled();
@@ -576,12 +595,12 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     host.activate([
       fakePlugin("a", (h) => {
         saved = h;
-        const stop = h.layers.subscribe(listener);
+        const stop = h.layers.onChange(listener);
         return stop;
       }),
     ]);
     expect(() => host.deactivate("a")).not.toThrow();
-    saved!.layers.subscribe(listener);
+    saved!.layers.onChange(listener);
     view.pointCloud.set(true);
     expect(listener).not.toHaveBeenCalled();
   });
@@ -590,7 +609,7 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view });
     const kept = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.layers.subscribe(() => {})), fakePlugin("b", (h) => void h.layers.subscribe(kept))]);
+    host.activate([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
     host.deactivate("a");
     view.pointCloud.set(true);
     expect(kept).toHaveBeenCalledTimes(1);

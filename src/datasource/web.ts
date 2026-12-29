@@ -1,4 +1,4 @@
-import type { ConversionPreview, DataSource, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
+import type { ConversionPreview, DataSource, MapTileCover, MapView, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
 import { toConversionPreview, type PreviewAccess } from "./conversion-preview";
 import { isCopcFile } from "./copc-header";
 import { extensionOfFileName } from "./file-name";
@@ -29,6 +29,7 @@ import {
   buildFilterStartRequest,
   buildDtmStartRequest,
   buildThinStartRequest,
+  buildMapTilesRequest,
   buildRasterPreviewCloseRequest,
   buildRasterPreviewOpenRequest,
   buildRasterPreviewRenderRequest,
@@ -577,6 +578,14 @@ export class WebSource implements DataSource {
       onProgress?: (progress: ToolProgress) => void;
     }
   >();
+
+  async mapTilesCovering(view: MapView): Promise<MapTileCover> {
+    const response = await this.send(buildMapTilesRequest(this.nextRequestId++, view));
+    if (response.type !== "map-tiles-result") {
+      throw new Error(`mapTilesCovering()に対して予期しない応答: ${response.type}`);
+    }
+    return response.cover;
+  }
 
   async openRasterPreview(path: string): Promise<RasterPreviewSession> {
     const file = this.fileForToolInput(path);

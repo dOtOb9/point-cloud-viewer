@@ -25,6 +25,27 @@ export interface CloudInfo {
   crs: CrsInfo;
 }
 
+export interface MapView {
+  epsg: number;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  unitsPerPixel: number;
+}
+
+export interface MapTile {
+  zoom: number;
+  x: number;
+  y: number;
+  corners: readonly number[];
+}
+
+export interface MapTileCover {
+  supported: boolean;
+  tiles: readonly MapTile[];
+}
+
 export interface HierarchyNodeInfo {
   key: string;
   pointCount: number;
@@ -120,6 +141,8 @@ export interface DataSource {
   readNode(cloudId: number, key: string): Promise<ArrayBuffer>;
 
   close(cloudId: number): Promise<void>;
+
+  mapTilesCovering(view: MapView): Promise<MapTileCover>;
 
   reportToBackendConsole(message: string): Promise<void>;
 }

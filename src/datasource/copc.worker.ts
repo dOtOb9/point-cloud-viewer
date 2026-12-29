@@ -5,6 +5,7 @@ import { isReadRequest } from "./worker-recovery";
 import { handleConvertMultiStart, handleConvertStart } from "./worker/convert-las";
 import { handlePointFileConvertStart } from "./worker/convert-point-file";
 import { describeConversionFailure } from "./worker/job";
+import { handleMapTiles } from "./worker/map-tiles";
 import { handleClose, handleOpen, handleReadNode, handleSectionProfile } from "./worker/open-read";
 import { ParallelReadCancelledError } from "./worker/parallel-read";
 import { handleRasterPreviewClose, handleRasterPreviewOpen, handleRasterPreviewRender, handleRasterStart } from "./worker/raster";
@@ -90,6 +91,9 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
         return;
       case "rasterPreviewClose":
         handleRasterPreviewClose(request);
+        return;
+      case "mapTiles":
+        handleMapTiles(request);
         return;
       case "rasterStart":
         await handleRasterStart(request);

@@ -3,6 +3,7 @@ mod conversion_preview;
 mod copc_state;
 #[cfg(test)]
 mod emit_sites_test;
+mod map_tiles;
 mod tools;
 
 use conversion::ConversionState;
@@ -256,7 +257,8 @@ pub fn run() {
             tools::compute_section_line,
             tools::thin_copc,
             tools::filter_copc,
-            tools::dtm_copc
+            tools::dtm_copc,
+            map_tiles::map_tiles_covering
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -176,3 +176,76 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - **視点のキー（F・1〜7）は `pcv.view` が持つ**: `pcv.view` が `shortcuts.add` で `kind: "harmless"` として登録し、点群が無い間は `setEnabled(false)` にする。`APP_SHORTCUT_KEYS` から F・1〜7 を外し、Delete・Enter・Escape・Tab だけにした。他のプラグインが同じキーを登録しようとすると、2度目の登録として断って報告する（`src/core/app-shortcut-keys.test.ts`）
 - **ステータスバーのプラグインの場所**: プラグインの項目を、fps の後（視点の文があった場所）に描く。中身が何も描かないとき（点群が無いとき）は包む `span` を `empty:hidden` で消し、空の項目の間隔が残らないようにした
 - 口の一覧: `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`
+
+## 改訂（MP-1、2026-12-28）: 地図モードをプラグイン `pcv.map` にする
+
+地図モード（[MP-1](./MP-1-map-mode.md)）を `src/plugins/map/` に置いた。はじめはコアに書いたが、所有者の決定（2026-12-28「出来ればPluginとして分離したい」）で移した。そのために口を2つ足した。
+
+- **`corners`**: 画面の左下か右下に部品を置く。置き場所の余白と、スマホでレイヤー欄を開いているあいだ隠すことは、殻の `src/ui/plugins/PluginCornerItems.tsx` が受け持つ
+- **`map`**: 地図モードに入る・出る・購読する。カメラを真上に向ける処理と、別の視点を選んだら地図を終える処理は、コアの `src/app/view.ts` に残した。`view.showPreset` からも地図を終える必要があり、プラグインの中だけでは決められないためである
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`shortcuts`・`errors`・`layers`・`view`・`map`・`program`
+
+## 改訂（MP-1 の段階 2、2026-12-28）: 背景地図のために足した口
+
+地理院地図の背景を `pcv.map` に足した。コアは地図の業者を知らず、プラグインが取ってきた画像を描くだけにする。
+
+- **`map` の `viewports`・`tilesCovering`・`showTiles`・`hasImage`・`addImage`・`clearTiles`**: 見えている範囲を読み（地図モードでは1つ、3D では周りと手前の2つ）、その範囲に要るタイルの番号と四隅を受け取り、画像を渡す。四隅の計算は `pcv-core`、描画と枚数の上限は `src/renderer/map-tile-pass.ts` が受け持つ。取りに行く URL、通信の許可、取り直しはプラグインにある
+- **`settings`**: プラグインごとの設定を文字列で読み書きする。鍵の前に `pcv-plugin:<プラグインの id>:` を付けるので、ほかのプラグインの値とは混ざらない。使い手は、通信の許可と表示の切り替えを覚える `pcv.map`
+- **`backgrounds`**: レイヤー欄の「背景」に、表示の切り替えだけができるカードを置く。渡すのは名前、絵、スイッチの状態、短い説明で、カードはコア（`src/ui/plugins/PluginBackgrounds.tsx`）が描く。点群のレイヤーの一覧（`src/app/layer-operations.ts`）には入れない。入れると、削除・書き出し・ツールの入力・複数選択のすべてに「地図なら除く」という分岐が要るためである
+- 外部のプラグインの「権限」の節にある通信の制限は、組み込みのプラグインには掛けていない。`pcv.map` は `fetch` を直接呼ぶ
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`settings`・`program`
+
+## 改訂（2026-12-29）: 状態は Model だけに置き、動いている物は `index.ts` で作る
+
+所有者の決定（2026-12-29）。
+
+- 状態は Model だけに置く。画面の表示か `update` の判断に使う物は、必ず Model に入れる
+- タイマーのように、副作用が動かしていて、後で止めたり続けたりするためだけに要る物は、`index.ts` で作って `effects.ts` に引数で渡す。`effects.ts` の関数の中に隠さない
+
+きっかけは `pcv.map` である。視点を追うタイマーと読み込み中のタイルを `createMapEffects` の中の変数に持っていて、`index.ts` からは見えなかった。`RunningBackground` を `index.ts` で作って渡す形に直した。`pcv.view` の `effects.ts` はこうした物を持っていないので、変えていない。
+
+採らなかった案は2つある。
+
+- 副作用を `index.ts` に集める案: 何を登録するかと、どう実行するかが1つのファイルに混ざる
+- タイマーと読み込み中のタイルを Model に入れる案: 読み込み中のタイルの一覧は `updateMap` を通らずに書き換わるので、Model を変えるのは `updateMap` だけという形が崩れる
+
+## 改訂（2026-12-29）: `src/plugin-api` は React の型だけを import してよい
+
+所有者の決定（2026-12-29）。描く物の型を、`ViewNode` から React の `ReactNode` に変えた。上の PL-0 の改訂にある「`src/plugin-api` は React を import しない（型も）」を、次のように改める。
+
+- `src/plugin-api` は `import type { ReactNode } from "react"` のように、React の型だけを import してよい。関数や部品の import と JSX は、これまでどおり書かない
+- `render` と `picture` は `ReactNode` を返す。`ViewNode` は消した
+- `src/core` の決まりは変えない。React は型も import しない
+
+`ViewNode` は、React の型を使えないために置いた代わりの型だった。`object` を含むので、React が描けない物を返しても型エラーにならなかった。プラグインは React を使ってよく、描くのも React だけなので、`src/plugin-api` で型を隠しても得る物がない。型も禁じた理由は PL-0 のタスクシートにもこの ADR にも書かれていなかった。
+
+アイコンの型 `IconComponent`（`object`）は変えていない。
+
+## 改訂（2026-12-29）: `layers`・`view`・`map` の `subscribe` を `onChange` に変える
+
+所有者の決定（2026-12-29）。`host.map.subscribe(followMap)` では、何が起きたら `followMap` が呼ばれるのかを名前から読み取れなかった。`host.map.onChange(followMap)` なら「地図が変わったら呼ぶ」と読める。
+
+- 変えたのは、プラグインに見せる `layers`・`view`・`map` の名前だけで、動きは同じである。戻り値もこれまでどおり登録を解除する関数である
+- `program.subscribe` とストアの `subscribe` は変えない。React の `useSyncExternalStore` にそのまま渡す関数で、`subscribe` は React の文書でも使われている名前である
+
+これより前の節にある `layers.subscribe`・`view.subscribe` は `onChange` に読み替える。外部のプラグインはまだ無いので、`apiVersion` は上げない。
+
+## 改訂（2026-12-29）: ホストの状態を `HostContext` にまとめる
+
+所有者の決定（2026-12-29）。`src/core/plugin-host.ts` の `createPluginHost` は、中に20個の関数を持つ260行ほどの関数だった。中の関数は、外側で宣言した状態を引数に書かずに使っていたので、何を読み書きするのかを引数から読み取れなかった。
+
+- ホストの状態を `HostContext` の5つの項目（`deps`・`store`・`active`・`subscriptions`・`nextKey`）にまとめ、中の関数を `createPluginHost` の外に出した。どの関数も `ctx` を最初の引数で受け取る。`src/app/view.ts` の `ViewContext` と同じ形である
+- `createPluginHost` は、`HostContext` を作って公開する関数を並べるだけにした。公開する関数とプラグインに見せる API の形は変えていない
+
+状態を1つずつ引数で渡す案は採らなかった。引数が最大で5つ増え、呼び出しが読みにくくなる。
+
+## 改訂（2026-12-29）: `activate` は後片付けの関数を必ず返す
+
+所有者の決定（2026-12-29）。`activate` の戻り値を、`void | (() => void)` から `Cleanup`（`() => void` に付けた名前）に変えた。
+
+- 前の型では、後片付けの関数を返し忘れても型エラーにならなかった。必ず返す決まりにしたので、返し忘れは型の検査で見つかる
+- 片付ける物が無いプラグインは `() => {}` を返す
+
+型の検査を通さずに読み込むプラグインには、この決まりが効かない。外部のプラグインを読み込めるようにするとき（PL-9a）は、`activate` が関数を返したことを実行時にも確かめる必要がある。

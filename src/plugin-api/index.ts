@@ -1,10 +1,10 @@
+import type { ReactNode } from "react";
 import type { EffectFailed, Program, Update } from "../app/tea";
 
 export type { Dispatch, Effect, EffectFailed, Program, Update } from "../app/tea";
 
 export const PLUGIN_API_VERSION = 1;
 
-export type ViewNode = object | string | number | boolean | null | undefined;
 export type IconComponent = object;
 
 export type RibbonGroup = "view";
@@ -25,7 +25,27 @@ export interface RibbonHandle {
 }
 
 export interface StatusItem {
-  render(): ViewNode;
+  render(): ReactNode;
+}
+
+export type CornerPlace = "bottomLeft" | "bottomRight";
+
+export interface CornerItem {
+  place: CornerPlace;
+  render(): ReactNode;
+}
+
+export interface Background {
+  name: string;
+  visible: boolean;
+  enabled?: boolean;
+  note?: string;
+  picture(): ReactNode;
+  onVisibleChange(visible: boolean): void;
+}
+
+export interface BackgroundHandle {
+  update(change: Partial<Pick<Background, "visible" | "enabled" | "note">>): void;
 }
 
 export type DialogWidth = "normal" | "narrow";
@@ -35,7 +55,7 @@ export interface DialogSpec {
   placement?: "center" | "side";
   width?: DialogWidth;
   closeButtonLabel?: string;
-  render(): ViewNode;
+  render(): ReactNode;
   onClose?(): void;
 }
 
@@ -59,7 +79,7 @@ export interface ShortcutHandle {
 
 export interface LayersApi {
   hasPointCloud(): boolean;
-  subscribe(listener: () => void): () => void;
+  onChange(listener: () => void): () => void;
 }
 
 export type ProjectionMode = "perspective" | "orthographic";
@@ -76,26 +96,75 @@ export interface ViewState {
 
 export interface ViewApi {
   get(): ViewState;
-  subscribe(listener: () => void): () => void;
+  onChange(listener: () => void): () => void;
   fitAll(): void;
   showPreset(id: ViewPresetId): void;
   setProjection(mode: ProjectionMode): void;
+}
+
+export interface MapViewport {
+  readonly epsg: number | null;
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly unitsPerPixel: number;
+}
+
+export interface MapTile {
+  readonly zoom: number;
+  readonly x: number;
+  readonly y: number;
+  readonly corners: readonly number[];
+}
+
+export interface MapTileCover {
+  readonly supported: boolean;
+  readonly tiles: readonly MapTile[];
+}
+
+export interface MapApi {
+  isOpen(): boolean;
+  onChange(listener: () => void): () => void;
+  open(): void;
+  close(): void;
+  viewports(): readonly MapViewport[];
+  tilesCovering(viewport: MapViewport): Promise<MapTileCover>;
+  showTiles(tiles: readonly MapTile[]): void;
+  hasImage(tile: MapTile): boolean;
+  addImage(tile: MapTile, image: ImageBitmap): void;
+  clearTiles(): void;
+}
+
+export interface SettingsApi {
+  read(name: string): string | null;
+  write(name: string, value: string): void;
 }
 
 export interface PluginHost {
   ribbon: { add(item: RibbonItem): RibbonHandle };
   dialogs: { open(dialog: DialogSpec): DialogHandle };
   status: { add(item: StatusItem): void };
+  corners: { add(item: CornerItem): void };
+  backgrounds: { add(background: Background): BackgroundHandle };
   shortcuts: { add(shortcut: Shortcut): ShortcutHandle };
   errors: { report(source: string, error: unknown): void };
   layers: LayersApi;
   view: ViewApi;
-  program<Model, Msg>(init: Model, update: Update<Model, Msg>, effectFailed: EffectFailed<Msg>): Program<Model, Msg>;
+  map: MapApi;
+  settings: SettingsApi;
+  program<Model, Msg>(
+    init: Model, 
+    update: Update<Model, Msg>, 
+    effectFailed: EffectFailed<Msg>
+  ): Program<Model, Msg>;
 }
+
+export type Cleanup = () => void;
 
 export interface PcvPlugin {
   id: string;
   name: string;
   apiVersion: typeof PLUGIN_API_VERSION;
-  activate(host: PluginHost): void | (() => void);
+  activate(host: PluginHost): Cleanup;
 }

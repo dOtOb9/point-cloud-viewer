@@ -3,9 +3,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Circle } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
+import type { Cleanup, PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
 import { createViewContext } from "../../app/view";
 import { createPluginHost, type PluginHostCore, type PluginHostState } from "../../core/plugin-host";
+import { PluginBackgrounds } from "./PluginBackgrounds";
+import { PluginCornerItems } from "./PluginCornerItems";
 import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
 import { PluginStatusItems } from "./PluginStatusItems";
@@ -16,8 +18,8 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
-  return { id, name: id, apiVersion: 1, activate };
+function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
+  return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
 }
 
 function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; reportError: (message: string) => void }) {
@@ -30,6 +32,8 @@ function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; report
       <div data-testid="status-slot">
         <PluginStatusItems host={host} />
       </div>
+      <PluginCornerItems host={host} layerPanelOpen={false} sectionPanelOpen={false} />
+      <PluginBackgrounds host={host} />
       <PluginDialogs host={host} />
     </div>
   );
@@ -285,6 +289,8 @@ function throwingRender(): never {
 const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, (host: PluginHost) => void> = {
   ribbon: (host) => void host.ribbon.add({ group: "view", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
   status: (host) => host.status.add({ render: throwingRender }),
+  corners: (host) => host.corners.add({ place: "bottomLeft", render: throwingRender }),
+  backgrounds: (host) => void host.backgrounds.add({ name: "壊れた背景", visible: true, picture: throwingRender, onVisibleChange: () => {} }),
   dialogs: (host) => void host.dialogs.open({ title: "壊れたダイアログ", render: throwingRender }),
 };
 

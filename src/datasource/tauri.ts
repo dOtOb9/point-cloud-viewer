@@ -7,6 +7,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   ConversionPreview,
   DataSource,
+  MapTileCover,
+  MapView,
   OpenedCloud,
   PointCloudToolBackend,
   PrepareOptions,
@@ -320,6 +322,10 @@ export class TauriSource implements DataSource {
       watch.stop();
       previews.stop();
     }
+  }
+
+  async mapTilesCovering(view: MapView): Promise<MapTileCover> {
+    return await invoke<MapTileCover>("map_tiles_covering", { view });
   }
 
   cancelConversion(): void {

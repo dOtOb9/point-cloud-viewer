@@ -17,6 +17,7 @@ export const inspectLasHeaderSummary: (a: any) => [number, number, number];
 export const lastAllocationFailureMessage: () => [number, number];
 export const lazrangedecompressor_feed: (a: number, b: number) => [number, number, number, number];
 export const lazrangedecompressor_new: (a: any, b: number, c: number) => [number, number, number];
+export const mapTilesCovering: (a: any) => [number, number, number];
 export const opfsScratchPoolSize: () => number;
 export const wasmconverter_feed: (a: number, b: number) => [number, number, number];
 export const wasmconverter_finish: (a: number) => [number, number, number];
