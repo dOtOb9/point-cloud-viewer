@@ -14,24 +14,24 @@ interface SubscribingPart {
 
 const SUBSCRIBING_PARTS: Record<string, SubscribingPart> = {
   map: {
-    subscribe: (host, listener) => host.map.subscribe(listener),
+    subscribe: (host, listener) => host.map.onChange(listener),
     change: (view) => view.map.set({ ...view.map.get() }),
   },
   layers: {
-    subscribe: (host, listener) => void host.layers.subscribe(listener),
+    subscribe: (host, listener) => void host.layers.onChange(listener),
     change: (view) => view.pointCloud.set(!view.pointCloud.get()),
   },
   view: {
-    subscribe: (host, listener) => void host.view.subscribe(listener),
+    subscribe: (host, listener) => void host.view.onChange(listener),
     change: (view) => view.state.set({ ...view.state.get(), preset: view.state.get().preset === "top" ? "front" : "top" }),
   },
 };
 
-function partsWithSubscribe(): string[] {
+function partsWithOnChange(): string[] {
   let given: PluginHost | null = null;
   createPluginHost({ reportError: () => {}, view: createViewContext() }).activate([fakePlugin("probe", (h) => void (given = h))]);
   return Object.entries(given!)
-    .filter(([, part]) => typeof part === "object" && part !== null && typeof (part as { subscribe?: unknown }).subscribe === "function")
+    .filter(([, part]) => typeof part === "object" && part !== null && typeof (part as { onChange?: unknown }).onChange === "function")
     .map(([name]) => name);
 }
 
@@ -50,8 +50,8 @@ describe("the settings of a plugin", () => {
 });
 
 describe("every subscription a plugin makes through the host ends with the plugin", () => {
-  it("covers every part of the host that has subscribe (a new one must be added here)", () => {
-    expect(partsWithSubscribe().sort()).toEqual(Object.keys(SUBSCRIBING_PARTS).sort());
+  it("covers every part of the host that has onChange (a new one must be added here)", () => {
+    expect(partsWithOnChange().sort()).toEqual(Object.keys(SUBSCRIBING_PARTS).sort());
   });
 
   it.each(Object.entries(SUBSCRIBING_PARTS))("%s: a listener of an active plugin hears the change", (_name, part) => {

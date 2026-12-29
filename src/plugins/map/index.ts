@@ -43,14 +43,14 @@ function activateMap(host: PluginHost): () => void {
   });
   const unsubscribeFromProgram = program.subscribe(() => backgroundButtonHandle.update(backgroundButtonState(program.getModel())));
   const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
-  const unsubscribeFromLayers = host.layers.subscribe(followLayers);
+  const stopFollowingLayers = host.layers.onChange(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
-  const unsubscribeFromMap = host.map.subscribe(followMap);
+  const stopFollowingMap = host.map.onChange(followMap);
   followLayers();
   followMap();
   return () => {
-    unsubscribeFromMap();
-    unsubscribeFromLayers();
+    stopFollowingMap();
+    stopFollowingLayers();
     unsubscribeFromProgram();
     program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();

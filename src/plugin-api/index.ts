@@ -79,7 +79,7 @@ export interface ShortcutHandle {
 
 export interface LayersApi {
   hasPointCloud(): boolean;
-  subscribe(listener: () => void): () => void;
+  onChange(listener: () => void): () => void;
 }
 
 export type ProjectionMode = "perspective" | "orthographic";
@@ -96,7 +96,7 @@ export interface ViewState {
 
 export interface ViewApi {
   get(): ViewState;
-  subscribe(listener: () => void): () => void;
+  onChange(listener: () => void): () => void;
   fitAll(): void;
   showPreset(id: ViewPresetId): void;
   setProjection(mode: ProjectionMode): void;
@@ -125,7 +125,7 @@ export interface MapTileCover {
 
 export interface MapApi {
   isOpen(): boolean;
-  subscribe(listener: () => void): () => void;
+  onChange(listener: () => void): () => void;
   open(): void;
   close(): void;
   viewports(): readonly MapViewport[];

@@ -16,8 +16,8 @@ describe("plugin host: subscriptions to layers and view end with the plugin", ()
     const layersListener = vi.fn();
     host.activate([
       fakePlugin("broken", (h) => {
-        h.view.subscribe(viewListener);
-        h.layers.subscribe(layersListener);
+        h.view.onChange(viewListener);
+        h.layers.onChange(layersListener);
         throw new Error("activate failed");
       }),
     ]);
@@ -31,7 +31,7 @@ describe("plugin host: subscriptions to layers and view end with the plugin", ()
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view });
     const viewListener = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.view.subscribe(viewListener))]);
+    host.activate([fakePlugin("a", (h) => void h.view.onChange(viewListener))]);
     host.deactivate("a");
     view.state.set({ ...view.state.get(), preset: "top" });
     expect(viewListener).not.toHaveBeenCalled();

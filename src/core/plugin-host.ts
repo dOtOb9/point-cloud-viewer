@@ -223,14 +223,14 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
   function layersFor(pluginId: string): LayersApi {
     return {
       hasPointCloud: () => deps.view.pointCloud.get(),
-      subscribe: (listener) => subscribeReported(pluginId, deps.view.pointCloud.subscribe, listener),
+      onChange: (listener) => subscribeReported(pluginId, deps.view.pointCloud.subscribe, listener),
     };
   }
 
   function viewFor(pluginId: string): ViewApi {
     return {
       get: () => deps.view.state.get(),
-      subscribe: (listener) => subscribeReported(pluginId, deps.view.state.subscribe, listener),
+      onChange: (listener) => subscribeReported(pluginId, deps.view.state.subscribe, listener),
       fitAll: () => void fitAllView(deps.view),
       showPreset: (id) => void showViewPreset(deps.view, id),
       setProjection: (mode) => setViewProjection(deps.view, mode),
@@ -240,7 +240,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
   function mapFor(pluginId: string): MapApi {
     return {
       isOpen: () => isMapMode(deps.view.map.get()),
-      subscribe: (listener) => subscribeReported(pluginId, deps.view.map.subscribe, listener),
+      onChange: (listener) => subscribeReported(pluginId, deps.view.map.subscribe, listener),
       open: () => enterMapMode(deps.view),
       close: () => leaveMapMode(deps.view),
       viewports: () => mapViewports(deps.view),

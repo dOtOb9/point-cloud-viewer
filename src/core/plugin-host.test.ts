@@ -539,7 +539,7 @@ describe("plugin host: layers and view", () => {
   it("layers tells whether a point cloud is open and when that changes", () => {
     const { api, view } = hostWithView();
     const listener = vi.fn();
-    api.layers.subscribe(listener);
+    api.layers.onChange(listener);
     expect(api.layers.hasPointCloud()).toBe(false);
     view.pointCloud.set(true);
     expect(api.layers.hasPointCloud()).toBe(true);
@@ -549,7 +549,7 @@ describe("plugin host: layers and view", () => {
   it("view passes fit, a viewpoint and a projection to the renderer of this viewer, and reads them back", () => {
     const { api, renderer } = hostWithView();
     const listener = vi.fn();
-    api.view.subscribe(listener);
+    api.view.onChange(listener);
     api.view.fitAll();
     api.view.showPreset("left");
     api.view.setProjection("orthographic");
@@ -563,11 +563,11 @@ describe("plugin host: layers and view", () => {
   it("reports a subscriber that throws under the plugin's id, and the other subscribers still hear the change", () => {
     const { api, view, reported } = hostWithView();
     const other = vi.fn();
-    api.view.subscribe(() => {
+    api.view.onChange(() => {
       throw new Error("listener failed");
     });
-    api.view.subscribe(other);
-    api.layers.subscribe(() => {
+    api.view.onChange(other);
+    api.layers.onChange(() => {
       throw new Error("layers listener failed");
     });
     expect(() => api.view.setProjection("orthographic")).not.toThrow();
@@ -579,7 +579,7 @@ describe("plugin host: layers and view", () => {
   it("stops telling a subscriber after it unsubscribes", () => {
     const { api, view } = hostWithView();
     const listener = vi.fn();
-    const stop = api.layers.subscribe(listener);
+    const stop = api.layers.onChange(listener);
     stop();
     view.pointCloud.set(true);
     expect(listener).not.toHaveBeenCalled();
@@ -595,12 +595,12 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     host.activate([
       fakePlugin("a", (h) => {
         saved = h;
-        const stop = h.layers.subscribe(listener);
+        const stop = h.layers.onChange(listener);
         return stop;
       }),
     ]);
     expect(() => host.deactivate("a")).not.toThrow();
-    saved!.layers.subscribe(listener);
+    saved!.layers.onChange(listener);
     view.pointCloud.set(true);
     expect(listener).not.toHaveBeenCalled();
   });
@@ -609,7 +609,7 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view });
     const kept = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.layers.subscribe(() => {})), fakePlugin("b", (h) => void h.layers.subscribe(kept))]);
+    host.activate([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
     host.deactivate("a");
     view.pointCloud.set(true);
     expect(kept).toHaveBeenCalledTimes(1);

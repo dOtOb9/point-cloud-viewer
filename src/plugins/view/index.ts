@@ -36,12 +36,12 @@ function activateView(host: PluginHost): () => void {
     ribbon.setEnabled(pointCloud);
     for (const key of keys) key.setEnabled(pointCloud);
   });
-  const unsubscribeFromLayers = host.layers.subscribe(() => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() }));
-  const unsubscribeFromView = host.view.subscribe(() => program.dispatch({ type: "viewChanged", view: host.view.get() }));
+  const stopFollowingLayers = host.layers.onChange(() => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() }));
+  const stopFollowingView = host.view.onChange(() => program.dispatch({ type: "viewChanged", view: host.view.get() }));
 
   return () => {
-    unsubscribeFromView();
-    unsubscribeFromLayers();
+    stopFollowingView();
+    stopFollowingLayers();
     unsubscribeFromProgram();
   };
 }

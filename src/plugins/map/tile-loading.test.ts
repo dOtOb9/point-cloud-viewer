@@ -14,7 +14,7 @@ function fakeMap(cover: MapTileCover) {
   const key = (tile: MapTile) => `${tile.x}/${tile.y}`;
   const map: MapApi = {
     isOpen: () => true,
-    subscribe: () => () => {},
+    onChange: () => () => {},
     open: () => {},
     close: () => {},
     viewports: () => state.views,
