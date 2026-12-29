@@ -56,11 +56,22 @@ function enlargeButton(): HTMLButtonElement {
   return document.querySelector<HTMLButtonElement>('[data-testid="section-panel-enlarge"]')!;
 }
 
-function overflowingToolbar(): HTMLElement {
+function toolbarWithWidths(scrollWidth: number, clientWidth: number): HTMLElement {
   const toolbar = enlargeButton().parentElement!;
-  Object.defineProperty(toolbar, "scrollWidth", { value: 500, configurable: true });
-  Object.defineProperty(toolbar, "clientWidth", { value: 200, configurable: true });
+  Object.defineProperty(toolbar, "scrollWidth", { value: scrollWidth, configurable: true });
+  Object.defineProperty(toolbar, "clientWidth", { value: clientWidth, configurable: true });
   return toolbar;
+}
+
+function overflowingToolbar(): HTMLElement {
+  return toolbarWithWidths(500, 200);
+}
+
+function dragFromButtonAndClick(button: HTMLButtonElement) {
+  mouse(button, "pointerdown", 100);
+  mouse(window, "pointermove", 88);
+  mouse(window, "pointerup", 88);
+  act(() => button.click());
 }
 
 function mouse(target: EventTarget, type: string, clientX: number) {
@@ -120,6 +131,20 @@ describe("断面図のボタンの列", () => {
     mouse(window, "pointerup", 40);
     act(() => button.click());
     expect(toolbar.scrollLeft).toBe(60);
+    expect(panel.enlarged()).toBe(false);
+  });
+
+  it("列がはみ出していなければ、ボタンの上で12px動いて離しても押される", () => {
+    const toolbar = toolbarWithWidths(200, 200);
+    dragFromButtonAndClick(enlargeButton());
+    expect(panel.enlarged()).toBe(true);
+    expect(toolbar.scrollLeft).toBe(0);
+  });
+
+  it("列がはみ出していれば、ボタンの上で12px動いて離すと押されない", () => {
+    const toolbar = overflowingToolbar();
+    dragFromButtonAndClick(enlargeButton());
+    expect(toolbar.scrollLeft).toBe(12);
     expect(panel.enlarged()).toBe(false);
   });
 
