@@ -280,6 +280,25 @@ mod tests {
     }
 
     #[test]
+    fn a_cancel_stops_the_copy_before_the_rest_of_the_file() {
+        let content = several_chunks();
+        let cancel = AtomicBool::new(false);
+        let mut written = Vec::new();
+
+        let result = copy_in_chunks(
+            &mut content.as_slice(),
+            &mut written,
+            content.len() as u64,
+            &cancel,
+            |copied, _| cancel.store(copied > 0, Ordering::Relaxed),
+        );
+
+        assert!(matches!(result, Err(CopyError::Cancelled)), "{result:?}");
+        assert_eq!(written.len(), COPY_BUFFER_BYTES);
+        assert!(written.len() < content.len());
+    }
+
+    #[test]
     fn a_failure_while_copying_leaves_no_partial_file_and_keeps_the_old_one() {
         let folder = Folder::new();
         let destination = folder.file("out.laz", b"old");
