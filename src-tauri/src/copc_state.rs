@@ -843,6 +843,123 @@ mod tests {
         }
     }
 
+    #[derive(Debug, Clone, Copy)]
+    enum Step {
+        OpenOriginal,
+        CloseItsLayers,
+        ExportOverConverted,
+    }
+
+    const STEPS: [Step; 3] = [
+        Step::OpenOriginal,
+        Step::CloseItsLayers,
+        Step::ExportOverConverted,
+    ];
+
+    const STEPS_PER_SEQUENCE: u32 = 4;
+
+    struct Session {
+        dir: tempfile::TempDir,
+        conversion_of_a: Vec<u8>,
+        state: CopcState,
+        layers_of_a: Vec<u64>,
+        layer_of_b: u64,
+        saved_by_the_user: Option<PathBuf>,
+    }
+
+    impl Session {
+        fn new(template: &[u8]) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("a.laz"), b"points of a").unwrap();
+            let b = dir.path().join("b.copc.laz");
+            std::fs::write(&b, [template, b"points of b"].concat()).unwrap();
+            let state = CopcState::default();
+            let layer_of_b = open_path_as_layer(&state, &b);
+            Self {
+                conversion_of_a: [template, b"points of a"].concat(),
+                state,
+                layers_of_a: Vec::new(),
+                layer_of_b,
+                saved_by_the_user: None,
+                dir,
+            }
+        }
+
+        fn open_original(&mut self) {
+            use pcv_convert::cache;
+            let original = self.dir.path().join("a.laz");
+            let output = crate::conversion::output_path_of_conversion(
+                &self.state,
+                &original,
+                &self.dir.path().join("cache"),
+            )
+            .unwrap();
+            let fingerprint = cache::fingerprint_of(&original).unwrap();
+            if cache::needs_reconversion(fingerprint, cache::read_sidecar(&output)) {
+                std::fs::write(&output, &self.conversion_of_a).unwrap();
+                cache::write_sidecar(&output, fingerprint).unwrap();
+            }
+            assert!(
+                std::fs::read(&output).unwrap() == self.conversion_of_a,
+                "opening a.laz shows another point cloud"
+            );
+            self.layers_of_a
+                .push(open_path_as_layer(&self.state, &output));
+        }
+
+        fn take(&mut self, step: Step) {
+            match step {
+                Step::OpenOriginal => self.open_original(),
+                Step::CloseItsLayers => {
+                    for layer in self.layers_of_a.drain(..) {
+                        close_copc_impl(layer, &self.state).unwrap();
+                    }
+                }
+                Step::ExportOverConverted => {
+                    let destination = self.dir.path().join("a.copc.laz");
+                    if export_to(&self.state, self.layer_of_b, &destination).is_ok() {
+                        self.saved_by_the_user = Some(destination);
+                    }
+                }
+            }
+        }
+
+        fn assert_nothing_saved_is_lost(&self) {
+            let of_b = std::fs::read(self.dir.path().join("b.copc.laz")).unwrap();
+            if let Some(saved) = &self.saved_by_the_user {
+                assert!(
+                    std::fs::read(saved).unwrap() == of_b,
+                    "what the user saved is lost"
+                );
+            }
+        }
+    }
+
+    fn open_path_as_layer(state: &CopcState, path: &Path) -> u64 {
+        let pool = CopcPool::open_path(path, 1).unwrap();
+        open_copc_impl(pool, "layer", state).unwrap().generation
+    }
+
+    #[test]
+    fn no_order_of_opening_closing_and_exporting_loses_saved_points_or_shows_other_points() {
+        let (_dir, template) = synthetic_copc_file();
+        let template = std::fs::read(template).unwrap();
+
+        for number in 0..STEPS.len().pow(STEPS_PER_SEQUENCE) {
+            let steps: Vec<Step> = (0..STEPS_PER_SEQUENCE)
+                .map(|place| STEPS[number / STEPS.len().pow(place) % STEPS.len()])
+                .collect();
+            let taken = std::panic::catch_unwind(|| {
+                let mut session = Session::new(&template);
+                for step in &steps {
+                    session.take(*step);
+                    session.assert_nothing_saved_is_lost();
+                }
+            });
+            assert!(taken.is_ok(), "failed after {steps:?}");
+        }
+    }
+
     #[test]
     fn open_clouds_without_a_file_to_compare_do_not_stop_an_export() {
         let (dir, path) = synthetic_copc_file();
