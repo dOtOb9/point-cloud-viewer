@@ -3,6 +3,7 @@ import type { BackgroundHandle, Cleanup, PcvPlugin, PluginHost, RibbonHandle, Sh
 import { attachViewRenderer, createViewContext } from "../app/view";
 import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
+import { fakePluginLayers } from "../app/fake-plugin-layers";
 
 function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
   return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
@@ -10,7 +11,7 @@ function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void):
 
 function makeHost() {
   const reported: string[] = [];
-  const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext() });
+  const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
   return { host, reported };
 }
 
@@ -409,7 +410,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
 
   it("files plugin errors under the existing tool source of the error log", () => {
     const reportError = vi.fn();
-    createPluginHost({ reportError, view: createViewContext() }).report("a", new Error("x"));
+    createPluginHost({ reportError, view: createViewContext(), layers: fakePluginLayers() }).report("a", new Error("x"));
     expect(reportError).toHaveBeenCalledWith("a: x", "tool");
   });
 
@@ -530,7 +531,7 @@ describe("plugin host: layers and view", () => {
     const view = createViewContext();
     const renderer = fakeViewRenderer();
     attachViewRenderer(view, renderer);
-    const host = createPluginHost({ reportError: (message) => reported.push(message), view });
+    const host = createPluginHost({ reportError: (message) => reported.push(message), view, layers: fakePluginLayers() });
     let given: PluginHost | null = null;
     host.activate([fakePlugin("a", (h) => void (given = h))]);
     return { host, reported, view, renderer, api: given! };
@@ -589,7 +590,7 @@ describe("plugin host: layers and view", () => {
 describe("plugin host: the subscriptions a plugin leaves behind", () => {
   it("lets a cleanup call the unsubscribe the host has already run, and a stopped plugin cannot subscribe again", () => {
     const view = createViewContext();
-    const host = createPluginHost({ reportError: () => {}, view });
+    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
     let saved: PluginHost | null = null;
     host.activate([
@@ -607,7 +608,7 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
 
   it("keeps the subscriptions of the other plugins when one is deactivated", () => {
     const view = createViewContext();
-    const host = createPluginHost({ reportError: () => {}, view });
+    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const kept = vi.fn();
     host.activate([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
     host.deactivate("a");

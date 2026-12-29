@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PluginHost } from "../plugin-api";
 import { createViewContext } from "../app/view";
 import { createPluginHost } from "./plugin-host";
+import { fakePluginLayers } from "../app/fake-plugin-layers";
 
 const RAW = import.meta.glob(["../../TaskSheets/ADR-0022-tea-architecture.md", "../../TaskSheets/ADR-0023-plugins.md", "../app/tea.ts"], {
   query: "?raw",
@@ -50,7 +51,7 @@ function lastPluginHostPartsInAdr(markdown: string): string[] {
 
 function hostGivenToPlugins(): PluginHost {
   let given: PluginHost | null = null;
-  createPluginHost({ reportError: () => {}, view: createViewContext() }).activate([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => ((given = host), () => {}) }]);
+  createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).activate([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => ((given = host), () => {}) }]);
   return given!;
 }
 

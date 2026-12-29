@@ -1,3 +1,4 @@
+import { onSelectedLayerChange, selectedLayerOf, type PluginLayers } from "../app/plugin-layers";
 import { createStore, type Store } from "../app/store";
 import { createProgram } from "../app/tea";
 import { isFormControl, isTypingTarget } from "../app/typing-target";
@@ -67,6 +68,7 @@ export interface ShortcutKeyEvent {
 export interface PluginHostDeps {
   reportError(message: string, source?: GpuErrorSource): void;
   view: ViewContext;
+  layers: PluginLayers;
   storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
@@ -223,10 +225,22 @@ function dropSubscriptions(ctx: HostContext, pluginId: string): void {
   for (const unsubscribe of ofPlugin ?? []) unsubscribe();
 }
 
+function subscribeToLayerChanges(ctx: HostContext, listener: () => void): () => void {
+  const stopFollowingPointClouds = ctx.deps.view.pointCloud.subscribe(listener);
+  const stopFollowingSelection = onSelectedLayerChange(ctx.deps.layers.state, listener);
+  return () => {
+    stopFollowingPointClouds();
+    stopFollowingSelection();
+  };
+}
+
 function layersFor(ctx: HostContext, pluginId: string): LayersApi {
   return {
     hasPointCloud: () => ctx.deps.view.pointCloud.get(),
-    onChange: (listener) => subscribeReported(ctx, pluginId, ctx.deps.view.pointCloud.subscribe, listener),
+    selected: () => selectedLayerOf(ctx.deps.layers.state.get()),
+    exportSupported: () => ctx.deps.layers.exportSupported,
+    exportPointCloud: (layerId) => ctx.deps.layers.exportPointCloud(layerId),
+    onChange: (listener) => subscribeReported(ctx, pluginId, (notify) => subscribeToLayerChanges(ctx, notify), listener),
   };
 }
 

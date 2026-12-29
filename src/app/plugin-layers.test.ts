@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from "vitest";
+import { createStore } from "./store";
+import { onSelectedLayerChange, selectedLayerOf } from "./plugin-layers";
+import { makeMeasureLayer, type LayersState, type ViewerLayer } from "../state/layers";
+
+const measure = makeMeasureLayer("layer-2", "距離 1", { kind: "distance", points: [[0, 0, 0]], up: [0, 0, 1] }, null);
+const cloud: ViewerLayer = { ...measure, id: "layer-1", name: "site.laz", measurement: undefined, sourcePath: "site.laz" };
+const preview: ViewerLayer = { ...cloud, id: "preview-1", provisional: true };
+const layers = [cloud, measure, preview];
+
+describe("selectedLayerOf", () => {
+  it.each([
+    ["layer-1", { id: "layer-1", name: "site.laz", kind: "pointCloud" }],
+    ["layer-2", { id: "layer-2", name: "距離 1", kind: "measurement" }],
+    ["preview-1", { id: "preview-1", name: "site.laz", kind: "preview" }],
+  ])("tells what kind of layer %s is", (selectedLayerId, summary) => {
+    expect(selectedLayerOf({ layers, selectedLayerId })).toEqual(summary);
+  });
+
+  it("is null when nothing is selected", () => {
+    expect(selectedLayerOf({ layers, selectedLayerId: null })).toBeNull();
+  });
+});
+
+describe("onSelectedLayerChange", () => {
+  it("is called when another layer is selected or the selected one is renamed, and for nothing else", () => {
+    const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
+    const listener = vi.fn();
+    const stop = onSelectedLayerChange(state, listener);
+
+    state.set({ layers: [{ ...cloud, visible: false }, measure, preview], selectedLayerId: "layer-1" });
+    expect(listener).not.toHaveBeenCalled();
+    state.set({ layers, selectedLayerId: "layer-2" });
+    expect(listener).toHaveBeenCalledTimes(1);
+    state.set({ layers: [cloud, { ...measure, name: "b" }, preview], selectedLayerId: "layer-2" });
+    expect(listener).toHaveBeenCalledTimes(2);
+    state.set({ layers: [], selectedLayerId: null });
+    expect(listener).toHaveBeenCalledTimes(3);
+    stop();
+    state.set({ layers, selectedLayerId: "layer-1" });
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+});

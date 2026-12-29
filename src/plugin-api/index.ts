@@ -7,7 +7,7 @@ export const PLUGIN_API_VERSION = 1;
 
 export type IconComponent = object;
 
-export type RibbonGroup = "view";
+export type RibbonGroup = "file" | "view";
 
 export interface RibbonItem {
   label: string;
@@ -77,8 +77,17 @@ export interface ShortcutHandle {
   setEnabled(enabled: boolean): void;
 }
 
+export interface SelectedLayer {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: "pointCloud" | "measurement" | "preview";
+}
+
 export interface LayersApi {
   hasPointCloud(): boolean;
+  selected(): SelectedLayer | null;
+  exportSupported(): boolean;
+  exportPointCloud(layerId: string): void;
   onChange(listener: () => void): () => void;
 }
 

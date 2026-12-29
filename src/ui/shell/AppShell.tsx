@@ -34,6 +34,8 @@ import { StatusBar } from "../status/StatusBar";
 import { UnsupportedDeviceScreen } from "./UnsupportedDeviceScreen";
 import { UpdateNotice } from "../status/UpdateNotice";
 import { builtinPlugins } from "../../plugins/builtin";
+import { pluginLayersOf } from "../../app/plugin-layers";
+import { canExportPointClouds } from "../../datasource/environment";
 import { usePluginHost } from "../plugins/usePluginHost";
 import { PluginCornerItems } from "../plugins/PluginCornerItems";
 import { PluginDialogs } from "../plugins/PluginDialogs";
@@ -51,7 +53,12 @@ export function AppShell() {
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
-  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext, storage: getLocalStorage() });
+  const pluginHost = usePluginHost(builtinPlugins, {
+    reportError: viewer.errors.reportError,
+    view: viewer.viewContext,
+    layers: pluginLayersOf(viewer.tools.toolContext, viewer.layers.state, canExportPointClouds()),
+    storage: getLocalStorage(),
+  });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Cleanup, PcvPlugin, PluginHost } from "../plugin-api";
 import { createViewContext } from "../app/view";
 import { createPluginHost } from "./plugin-host";
+import { fakePluginLayers } from "../app/fake-plugin-layers";
 
 function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
   return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
@@ -11,7 +12,7 @@ describe("plugin host: subscriptions to layers and view end with the plugin", ()
   it("drops the subscriptions of a plugin whose activate throws, like its registrations", () => {
     const reported: string[] = [];
     const view = createViewContext();
-    const host = createPluginHost({ reportError: (message) => reported.push(message), view });
+    const host = createPluginHost({ reportError: (message) => reported.push(message), view, layers: fakePluginLayers() });
     const viewListener = vi.fn();
     const layersListener = vi.fn();
     host.activate([
@@ -29,7 +30,7 @@ describe("plugin host: subscriptions to layers and view end with the plugin", ()
 
   it("drops the subscriptions of a deactivated plugin whose cleanup does nothing", () => {
     const view = createViewContext();
-    const host = createPluginHost({ reportError: () => {}, view });
+    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const viewListener = vi.fn();
     host.activate([fakePlugin("a", (h) => void h.view.onChange(viewListener))]);
     host.deactivate("a");
