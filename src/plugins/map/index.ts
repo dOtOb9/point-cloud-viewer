@@ -8,7 +8,10 @@ import { MapSketch } from "./view/MapSketch";
 
 function activateMap(host: PluginHost): () => void {
   const program: Program<MapModel, MapMsg> = host.program<MapModel, MapMsg>(
-    initialMapModel(parsePermission(host.settings.read(PERMISSION_SETTING)), host.settings.read(VISIBLE_SETTING) !== "false"),
+    initialMapModel(
+      parsePermission(host.settings.read(PERMISSION_SETTING)), 
+      host.settings.read(VISIBLE_SETTING) !== "false"
+    ),
     (model, msg) => updateMap(model, msg, effects),
     (error) => ({ type: "effectFailed", error }),
   );

@@ -153,7 +153,11 @@ export interface PluginHost {
   view: ViewApi;
   map: MapApi;
   settings: SettingsApi;
-  program<Model, Msg>(init: Model, update: Update<Model, Msg>, effectFailed: EffectFailed<Msg>): Program<Model, Msg>;
+  program<Model, Msg>(
+    init: Model, 
+    update: Update<Model, Msg>, 
+    effectFailed: EffectFailed<Msg>
+  ): Program<Model, Msg>;
 }
 
 export interface PcvPlugin {
