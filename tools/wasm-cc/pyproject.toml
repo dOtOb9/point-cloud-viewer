@@ -1,0 +1,9 @@
+[project]
+name = "point-cloud-viewer-wasm-cc"
+version = "0.0.0"
+description = "C compiler (zig cc) for building the SQLite of pcv-gpkg for wasm32-unknown-unknown"
+requires-python = ">=3.13,<3.14"
+dependencies = ["ziglang==0.16.0"]
+
+[tool.uv]
+package = false
