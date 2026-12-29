@@ -48,13 +48,15 @@ function activateMap(host: PluginHost): () => void {
   const stopFollowingMap = host.map.onChange(followMap);
   followLayers();
   followMap();
-  return () => {
+  function deactivateMap(): void {
     stopFollowingMap();
     stopFollowingLayers();
     unsubscribeFromProgram();
     program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();
-  };
+  }
+
+  return deactivateMap;
 }
 
 export const mapPlugin: PcvPlugin = {
