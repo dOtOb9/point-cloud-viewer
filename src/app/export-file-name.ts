@@ -16,7 +16,6 @@ function withoutTrailingDotsAndSpaces(name: string): string {
 }
 
 function cutToLength(name: string): string {
-  if (name.length <= MAX_STEM_LENGTH) return name;
   const cut = name.slice(0, MAX_STEM_LENGTH);
   return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
 }

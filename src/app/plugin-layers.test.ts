@@ -1,12 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStore } from "./store";
-import { onSelectedLayerChange, selectedLayerOf } from "./plugin-layers";
+import { onSelectedLayerChange, pluginLayersOf, selectedLayerOf } from "./plugin-layers";
+import type { PointCloudToolsContext } from "./point-cloud-tools";
 import { makeMeasureLayer, type LayersState, type ViewerLayer } from "../state/layers";
 
 const measure = makeMeasureLayer("layer-2", "距離 1", { kind: "distance", points: [[0, 0, 0]], up: [0, 0, 1] }, null);
 const cloud: ViewerLayer = { ...measure, id: "layer-1", name: "site.laz", measurement: undefined, sourcePath: "site.laz" };
 const preview: ViewerLayer = { ...cloud, id: "preview-1", provisional: true };
 const layers = [cloud, measure, preview];
+
+describe("pluginLayersOf", () => {
+  it("hands the export of a layer to the tools of the viewer", () => {
+    const getSource = vi.fn(() => null);
+    const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
+    const access = pluginLayersOf({ getSource } as unknown as PointCloudToolsContext, state, false);
+
+    access.exportPointCloud("layer-1");
+
+    expect(getSource).toHaveBeenCalledTimes(1);
+    expect(access.state).toBe(state);
+    expect(access.exportSupported).toBe(false);
+  });
+});
 
 describe("selectedLayerOf", () => {
   it.each([

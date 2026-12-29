@@ -33,6 +33,11 @@ describe("the desktop export", () => {
     expect(invoke.mock.calls).toEqual([["export_point_cloud", { generation: 4, destination: "D:/out.copc.laz" }]]);
   });
 
+  it("refuses to write without a chosen file", async () => {
+    await expect(new TauriSource().tools.exportPointCloud(cloud, { kind: "download" }, {})).rejects.toThrow("保存先が選ばれていません");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("gives no destination when the dialog is closed", async () => {
     save.mockResolvedValue(null);
 

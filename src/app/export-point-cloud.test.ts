@@ -79,6 +79,16 @@ describe("exportPointCloudLayer", () => {
     expect(progress).toEqual([null]);
   });
 
+  it("does nothing before the viewer is ready", async () => {
+    const { ctx, reported, progress } = setup({});
+    ctx.getSource = () => null;
+
+    await exportPointCloudLayer(ctx, "layer-1");
+
+    expect(reported).toEqual([]);
+    expect(progress).toEqual([]);
+  });
+
   it("writes nothing and reports nothing when the dialog for the place is closed", async () => {
     const { ctx, reported } = setup({ choosePointCloudDestination: async () => null });
 
