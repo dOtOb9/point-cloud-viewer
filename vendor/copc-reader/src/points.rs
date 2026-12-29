@@ -164,20 +164,6 @@ impl<R: Read + Seek + Send> CopcReader<R> {
         )
     }
 
-    /// Reads exactly one hierarchy node's own point chunk.
-    ///
-    /// PATCHED (point-cloud-viewer): added because the public API otherwise
-    /// only offers level/bounds queries (`points`/`points_for_query`), which
-    /// callers wanting a single node were forced to misuse by requesting the
-    /// whole level and discarding most of the decoded points as
-    /// bbox-intersecting-but-not-actually-inside candidates (see PATCH.md).
-    ///
-    /// A COPC hierarchy `Entry` already names the exact byte range
-    /// (`offset`/`byte_size`) of that one node's own compressed LAZ chunk, so
-    /// this seeks straight there and decompresses only those bytes. Every
-    /// point decoded from that range belongs to `key` by construction (COPC
-    /// writers place one node's points in one contiguous chunk and nowhere
-    /// else), so no bounds or octant post-filtering is needed or applied.
     pub fn read_node_chunk(&mut self, key: VoxelKey) -> Result<NodeChunk> {
         let entry = *self
             .file
@@ -194,6 +180,20 @@ impl<R: Read + Seek + Send> CopcReader<R> {
         })
     }
 
+    /// Reads exactly one hierarchy node's own point chunk.
+    ///
+    /// PATCHED (point-cloud-viewer): added because the public API otherwise
+    /// only offers level/bounds queries (`points`/`points_for_query`), which
+    /// callers wanting a single node were forced to misuse by requesting the
+    /// whole level and discarding most of the decoded points as
+    /// bbox-intersecting-but-not-actually-inside candidates (see PATCH.md).
+    ///
+    /// A COPC hierarchy `Entry` already names the exact byte range
+    /// (`offset`/`byte_size`) of that one node's own compressed LAZ chunk, so
+    /// this seeks straight there and decompresses only those bytes. Every
+    /// point decoded from that range belongs to `key` by construction (COPC
+    /// writers place one node's points in one contiguous chunk and nowhere
+    /// else), so no bounds or octant post-filtering is needed or applied.
     pub fn read_node(&mut self, key: VoxelKey) -> Result<Vec<Point>> {
         let entry = *self.file.hierarchy().get(&key).ok_or_else(|| {
             Error::InvalidInput(format!("no hierarchy entry for key {key:?}"))
