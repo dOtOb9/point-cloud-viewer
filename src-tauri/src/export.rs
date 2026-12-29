@@ -6,15 +6,22 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const CANCELLED_MESSAGE: &str = "キャンセルされた";
 
+pub(crate) struct ExportSources {
+    pub(crate) source: PathBuf,
+    pub(crate) other_open_files: Vec<PathBuf>,
+}
+
 pub(crate) fn export_file(
-    source: &Path,
+    sources: &ExportSources,
     destination: &Path,
     cancel: &AtomicBool,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), String> {
+    let source = sources.source.as_path();
     let mut reader = File::open(source).map_err(|e| cannot_read(source, e))?;
     let total = reader.metadata().map_err(|e| cannot_read(source, e))?.len();
     refuse_to_overwrite_the_source(source, destination)?;
+    refuse_to_overwrite_another_open_file(&sources.other_open_files, destination)?;
     write_then_replace(&mut reader, total, source, destination, cancel, on_progress)
 }
 
@@ -44,6 +51,29 @@ fn refuse_to_overwrite_the_source(source: &Path, destination: &Path) -> Result<(
             destination.display()
         )),
     }
+}
+
+fn refuse_to_overwrite_another_open_file(
+    other_open_files: &[PathBuf],
+    destination: &Path,
+) -> Result<(), String> {
+    for other in other_open_files {
+        match same_file::is_same_file(other, destination) {
+            Ok(false) => {}
+            Ok(true) => {
+                return Err(format!(
+                    "保存先が、開いている別のレイヤーのファイル（{}）と同じです。別の名前か場所を選ぶか、そのレイヤーを削除してから書き出してください",
+                    other.file_name().unwrap_or_default().to_string_lossy()
+                ))
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => log::warn!(
+                "[export] 開いているファイルと保存先を比べられなかった ({}): {e}",
+                other.display()
+            ),
+        }
+    }
+    Ok(())
 }
 
 fn write_then_replace(
@@ -199,8 +229,20 @@ mod tests {
             .collect()
     }
 
+    fn only(source: &Path) -> ExportSources {
+        ExportSources {
+            source: source.to_path_buf(),
+            other_open_files: Vec::new(),
+        }
+    }
+
     fn run(source: &Path, destination: &Path) -> Result<(), String> {
-        export_file(source, destination, &AtomicBool::new(false), |_, _| {})
+        export_file(
+            &only(source),
+            destination,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
     }
 
     #[test]
@@ -212,7 +254,7 @@ mod tests {
         let mut seen = Vec::new();
 
         export_file(
-            &source,
+            &only(&source),
             &destination,
             &AtomicBool::new(false),
             |copied, total| seen.push((copied, total)),
@@ -247,7 +289,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut partial_seen = false;
 
-        let error = export_file(&source, &destination, &cancel, |copied, _| {
+        let error = export_file(&only(&source), &destination, &cancel, |copied, _| {
             if copied > 0 {
                 partial_seen = folder.names().iter().any(|n| n.ends_with(".part"));
                 cancel.store(true, Ordering::Relaxed);
@@ -268,7 +310,7 @@ mod tests {
         let destination = folder.file("out.laz", b"old");
         let cancel = AtomicBool::new(false);
 
-        let error = export_file(&source, &destination, &cancel, |copied, total| {
+        let error = export_file(&only(&source), &destination, &cancel, |copied, total| {
             cancel.store(copied == total, Ordering::Relaxed);
         })
         .unwrap_err();
@@ -454,6 +496,42 @@ mod tests {
         std::fs::hard_link(&source, folder.path("linked.laz")).unwrap();
 
         assert_refused_as_the_source(&folder, &source, &folder.path("linked.laz"));
+    }
+
+    #[test]
+    fn the_file_of_another_open_layer_is_refused_and_left_as_it_was() {
+        let folder = Folder::new();
+        let sources = ExportSources {
+            source: folder.file("b.laz", b"points of b"),
+            other_open_files: vec![folder.file("a.laz", b"points of a")],
+        };
+        std::fs::create_dir(folder.path("sub")).unwrap();
+        let destination = folder.path("sub").join("..").join("a.laz");
+
+        let error =
+            export_file(&sources, &destination, &AtomicBool::new(false), |_, _| {}).unwrap_err();
+
+        assert!(
+            error.contains("開いている別のレイヤーのファイル（a.laz）"),
+            "{error}"
+        );
+        assert!(error.contains("そのレイヤーを削除"), "{error}");
+        assert_eq!(std::fs::read(folder.path("a.laz")).unwrap(), b"points of a");
+        assert_eq!(folder.names(), ["a.laz", "b.laz", "sub"]);
+    }
+
+    #[test]
+    fn an_open_file_that_is_gone_does_not_stop_the_export() {
+        let folder = Folder::new();
+        let sources = ExportSources {
+            source: folder.file("b.laz", b"points of b"),
+            other_open_files: vec![folder.path("gone.laz")],
+        };
+        let destination = folder.file("out.laz", b"old");
+
+        export_file(&sources, &destination, &AtomicBool::new(false), |_, _| {}).unwrap();
+
+        assert_eq!(std::fs::read(&destination).unwrap(), b"points of b");
     }
 
     #[test]

@@ -371,10 +371,10 @@ pub async fn export_point_cloud(
         FilePath::Path(path) => path,
         FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
     };
-    let source = copc.source_path_of(generation)?;
+    let sources = copc.export_sources(generation)?;
     let mut report = tool_progress(&app);
     run_tool(&state, move |cancel| {
-        crate::export::export_file(&source, &destination, &cancel.0, |copied, total| {
+        crate::export::export_file(&sources, &destination, &cancel.0, |copied, total| {
             report(ReadProgress {
                 points_read: copied,
                 total_points: total,

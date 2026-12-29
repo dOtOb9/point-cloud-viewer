@@ -10,6 +10,8 @@ use pcv_core::{CloudInfo, CopcFile, HierarchyNode, NodeKey};
 use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
+use crate::export::ExportSources;
+
 fn default_pool_size() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
@@ -305,14 +307,24 @@ pub async fn read_section_profile(
 }
 
 impl CopcState {
-    pub(crate) fn source_path_of(&self, generation: u64) -> Result<PathBuf, String> {
+    pub(crate) fn export_sources(&self, generation: u64) -> Result<ExportSources, String> {
         let opened = self.lock_opened()?;
         let pool = opened
             .get(&generation)
             .ok_or_else(|| "書き出すレイヤーが閉じられています".to_string())?;
-        pool.source_path
+        let source = pool
+            .source_path
             .clone()
-            .ok_or_else(|| "この環境(content:// URI)では未対応です".to_string())
+            .ok_or_else(|| "この環境(content:// URI)では未対応です".to_string())?;
+        let other_open_files = opened
+            .iter()
+            .filter(|(other, _)| **other != generation)
+            .filter_map(|(_, pool)| pool.source_path.clone())
+            .collect();
+        Ok(ExportSources {
+            source,
+            other_open_files,
+        })
     }
 
     pub(crate) fn pool_of(&self, generation: u64) -> Result<Arc<CopcPool>, String> {
@@ -562,9 +574,9 @@ mod tests {
         let original = std::fs::read(&path).unwrap();
         let destination = dir.path().join("exported.copc.laz");
         let export_to = |destination: &Path| {
-            let source = state.source_path_of(opened.generation)?;
+            let sources = state.export_sources(opened.generation)?;
             crate::export::export_file(
-                &source,
+                &sources,
                 destination,
                 &std::sync::atomic::AtomicBool::new(false),
                 |_, _| {},
@@ -580,6 +592,71 @@ mod tests {
         assert!(export_to(&destination)
             .unwrap_err()
             .contains("閉じられています"));
+    }
+
+    #[test]
+    fn export_refuses_the_file_of_another_open_cloud_until_it_is_closed() {
+        let (dir, path_of_a) = synthetic_copc_file();
+        let path_of_b = dir.path().join("b.copc.laz");
+        std::fs::copy(&path_of_a, &path_of_b).unwrap();
+        let state = CopcState::default();
+        let open = |pool: CopcPool, path: &Path| {
+            open_copc_impl(pool, path.to_str().unwrap(), &state)
+                .unwrap()
+                .generation
+        };
+        let a = open(CopcPool::open_path(&path_of_a, 1).unwrap(), &path_of_a);
+        let b = open(CopcPool::open_path(&path_of_b, 1).unwrap(), &path_of_b);
+        let export_b_to = |destination: &Path| {
+            crate::export::export_file(
+                &state.export_sources(b)?,
+                destination,
+                &std::sync::atomic::AtomicBool::new(false),
+                |_, _| {},
+            )
+        };
+
+        let error = export_b_to(&path_of_a).unwrap_err();
+        assert!(error.contains("開いている別のレイヤー"), "{error}");
+
+        close_copc_impl(a, &state).unwrap();
+        export_b_to(&path_of_a).unwrap();
+    }
+
+    #[test]
+    fn open_clouds_without_a_file_to_compare_do_not_stop_an_export() {
+        let (dir, path) = synthetic_copc_file();
+        let removed = dir.path().join("removed.copc.laz");
+        std::fs::copy(&path, &removed).unwrap();
+        let state = CopcState::default();
+        let open = |pool: CopcPool| open_copc_impl(pool, "any", &state).unwrap().generation;
+        let exported = open(CopcPool::open_path(&path, 1).unwrap());
+        open(CopcPool::open_path(&removed, 1).unwrap());
+        let without_path = path.clone();
+        open(
+            CopcPool::build(1, move || {
+                CopcFile::open(&without_path).map_err(|e| e.to_string())
+            })
+            .unwrap(),
+        );
+        std::fs::remove_file(&removed).unwrap();
+        let destination = dir.path().join("exported.copc.laz");
+        std::fs::write(&destination, b"old").unwrap();
+
+        let sources = state.export_sources(exported).unwrap();
+        crate::export::export_file(
+            &sources,
+            &destination,
+            &std::sync::atomic::AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap();
+
+        assert_eq!(sources.other_open_files, [removed]);
+        assert_eq!(
+            std::fs::read(&destination).unwrap(),
+            std::fs::read(&path).unwrap()
+        );
     }
 
     #[test]
