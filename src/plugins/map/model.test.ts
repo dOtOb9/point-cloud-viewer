@@ -93,7 +93,7 @@ describe("the permission to talk to the map server", () => {
     expect(afterDeny).toEqual(["save denied"]);
   });
 
-  it("is given by switching the background on, whose card says what is sent", () => {
+  it("is given by switching the background on, whose button says what is sent", () => {
     for (const permission of ["notAsked", "denied"] as const) {
       expect(backgroundButtonState(covered(permission)).note).toContain("国土地理院に伝わります");
       expect(run(covered(permission), SHOWN)[0].permission).toBe("allowed");
@@ -120,7 +120,7 @@ describe("what the map says when there is no background", () => {
     expect(noticeOf(shownAgain)).toBeNull();
   });
 
-  it("leaves the coordinate system to the card in 3D", () => {
+  it("leaves the coordinate system to the background button in 3D", () => {
     expect(at({ open: false, coverage: "noCrs" })).toBeNull();
     expect(backgroundButtonState({ ...withCloud("allowed"), coverage: "noCrs" })).toEqual({
       visible: false,
