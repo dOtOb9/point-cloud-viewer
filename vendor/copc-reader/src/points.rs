@@ -18,7 +18,9 @@ const CANCEL_POLL_STRIDE: usize = 4_096;
 /// Upper bound on the column capacity reserved up front from hierarchy point
 /// counts. Counts are validated against the LAS header total at open, but the
 /// header itself is untrusted input, so reservations beyond this grow lazily.
-pub(crate) const MAX_INITIAL_COLUMN_RESERVE_POINTS: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_INITIAL_COLUMN_RESERVE_POINTS: usize = 64 * 1024;
+const MAX_INITIAL_RECORD_RESERVE_BYTES: usize = 16 * 1024 * 1024;
+const RECORD_GROWTH_BYTES: usize = 1024 * 1024;
 
 /// COPC point reader owning the underlying stream.
 pub struct CopcReader<R> {
@@ -90,22 +92,25 @@ impl CopcFile {
     ) -> Result<Vec<u8>> {
         let mut decompressor =
             LayeredPointRecordDecompressor::new(Cursor::new(chunk.bytes.as_slice()));
-        let record_size = configure_layered_decompressor(&mut decompressor, self.laszip_vlr())?;
-        let expected = usize::from(self.header().point_data_record_length);
-        if record_size != expected {
-            return Err(Error::InvalidData(format!(
-                "LASzip item size is {record_size} bytes, but LAS point record length is {expected} bytes"
-            )));
-        }
+        let record_size = configure_layered_decompressor(
+            &mut decompressor,
+            self.laszip_vlr(),
+            usize::from(self.header().point_data_record_length),
+        )?;
         decompressor.set_selection(selection);
         let total = record_size
             .checked_mul(chunk.point_count)
             .ok_or_else(|| Error::InvalidData("node record size overflow".into()))?;
-        let mut records = vec![0u8; total];
-        for record in records.chunks_exact_mut(record_size) {
-            decompressor
-                .decompress_next(record)
-                .map_err(|e| Error::io("decompress COPC point", e))?;
+        let block = (RECORD_GROWTH_BYTES / record_size).max(1) * record_size;
+        let mut records = Vec::with_capacity(total.min(MAX_INITIAL_RECORD_RESERVE_BYTES));
+        while records.len() < total {
+            let start = records.len();
+            records.resize(start + (total - start).min(block), 0u8);
+            for record in records[start..].chunks_exact_mut(record_size) {
+                decompressor
+                    .decompress_next(record)
+                    .map_err(|e| Error::io("decompress COPC point", e))?;
+            }
         }
         Ok(records)
     }
@@ -207,7 +212,8 @@ impl<R: Read + Seek + Send> CopcReader<R> {
         let transforms = self.file.transforms();
         let mut chunk_bytes = Vec::new();
         let points_in_chunk = read_chunk_bytes(&mut self.source, entry, &mut chunk_bytes)?;
-        let mut points = Vec::with_capacity(points_in_chunk);
+        let mut points =
+            Vec::with_capacity(points_in_chunk.min(MAX_INITIAL_COLUMN_RESERVE_POINTS));
         decode_chunk_points(
             &chunk_bytes,
             points_in_chunk,
@@ -395,7 +401,7 @@ impl ChunkColumnDecoder {
         cancel: Option<&dyn CancelCheck>,
     ) -> Result<usize> {
         let mut decompressor = LayeredPointRecordDecompressor::new(Cursor::new(chunk_bytes));
-        configure_layered_decompressor(&mut decompressor, &self.laz_vlr)?;
+        configure_layered_decompressor(&mut decompressor, &self.laz_vlr, self.record_size)?;
         let mut point_buf = vec![0u8; self.record_size];
         let mut accepted = 0usize;
         for decoded in 0..points_in_chunk {
@@ -436,13 +442,11 @@ pub(crate) fn decode_chunk_points(
     out: &mut Vec<Point>,
 ) -> Result<()> {
     let mut decompressor = LayeredPointRecordDecompressor::new(Cursor::new(chunk_bytes));
-    let record_size = configure_layered_decompressor(&mut decompressor, laz_vlr)?;
-    if record_size != usize::from(point_format.len()) {
-        return Err(Error::InvalidData(format!(
-            "LASzip item size is {record_size} bytes, but LAS point record length is {} bytes",
-            point_format.len()
-        )));
-    }
+    let record_size = configure_layered_decompressor(
+        &mut decompressor,
+        laz_vlr,
+        usize::from(point_format.len()),
+    )?;
     let mut point_buf = vec![0u8; record_size];
     for _ in 0..points_in_chunk {
         decompressor
@@ -467,14 +471,7 @@ pub(crate) fn decode_chunk_points(
 /// returns the record size.
 fn validated_record_size(laz_vlr: &LazVlr, point_format: &LasPointFormat) -> Result<usize> {
     let mut probe = LayeredPointRecordDecompressor::new(Cursor::new(&[][..]));
-    let record_size = configure_layered_decompressor(&mut probe, laz_vlr)?;
-    let expected = usize::from(point_format.len());
-    if record_size != expected {
-        return Err(Error::InvalidData(format!(
-            "LASzip item size is {record_size} bytes, but LAS point record length is {expected} bytes"
-        )));
-    }
-    Ok(expected)
+    configure_layered_decompressor(&mut probe, laz_vlr, usize::from(point_format.len()))
 }
 
 /// Appends `src` column data onto `dst`, preserving chunk order.
@@ -952,15 +949,8 @@ impl<'a, R: Read + Seek + Send> QuerySetup<'a, R> {
             BoundsSelection::All => None,
             BoundsSelection::Within(bounds) => Some(bounds),
         };
-        let decoder = ChunkLazDecoder::new(source, file.laszip_vlr().clone())?;
         let record_size = usize::from(point_format.len());
-        if decoder.record_size() != record_size {
-            return Err(Error::InvalidData(format!(
-                "LASzip item size is {} bytes, but LAS point record length is {} bytes",
-                decoder.record_size(),
-                record_size
-            )));
-        }
+        let decoder = ChunkLazDecoder::new(source, file.laszip_vlr().clone(), record_size)?;
         Ok(Self {
             chunks,
             point_format,
@@ -979,9 +969,10 @@ struct ChunkLazDecoder<'a, R: Read + Seek + Send> {
 }
 
 impl<'a, R: Read + Seek + Send> ChunkLazDecoder<'a, R> {
-    fn new(source: &'a mut R, laz_vlr: LazVlr) -> Result<Self> {
+    fn new(source: &'a mut R, laz_vlr: LazVlr, record_length: usize) -> Result<Self> {
         let mut decompressor = LayeredPointRecordDecompressor::new(ChunkReadWindow::new(source));
-        let record_size = configure_layered_decompressor(&mut decompressor, &laz_vlr)?;
+        let record_size =
+            configure_layered_decompressor(&mut decompressor, &laz_vlr, record_length)?;
         Ok(Self {
             laz_vlr,
             decompressor,
@@ -989,14 +980,14 @@ impl<'a, R: Read + Seek + Send> ChunkLazDecoder<'a, R> {
         })
     }
 
-    fn record_size(&self) -> usize {
-        self.record_size
-    }
-
     fn seek_to_chunk(&mut self, offset: u64, byte_size: u64) -> Result<()> {
         self.decompressor.get_mut().set_range(offset, byte_size)?;
         self.decompressor.reset();
-        self.record_size = configure_layered_decompressor(&mut self.decompressor, &self.laz_vlr)?;
+        self.record_size = configure_layered_decompressor(
+            &mut self.decompressor,
+            &self.laz_vlr,
+            self.record_size,
+        )?;
         Ok(())
     }
 
@@ -1082,7 +1073,14 @@ impl<R: Read + Seek> Seek for ChunkReadWindow<'_, R> {
 fn configure_layered_decompressor<R: Read + Seek>(
     decompressor: &mut LayeredPointRecordDecompressor<'_, R>,
     laz_vlr: &LazVlr,
+    record_length: usize,
 ) -> Result<usize> {
+    let item_size = laz_vlr.items_size();
+    if item_size != record_length as u64 {
+        return Err(Error::InvalidData(format!(
+            "LASzip item size is {item_size} bytes, but LAS point record length is {record_length} bytes"
+        )));
+    }
     decompressor
         .set_fields_from(laz_vlr.items())
         .map_err(|e| Error::Las(e.to_string()))?;
