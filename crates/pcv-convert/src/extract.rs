@@ -22,7 +22,6 @@ use crate::thread_priority::let_other_threads_run_first;
 use crate::write_metadata::copc_write_metadata_from_source_header;
 
 const MAX_WORKERS_ON_ANDROID: usize = 8;
-const DESKTOP_CORE_SHARE_PERCENT: usize = 90;
 const FINISHED_NODES_WAITING_PER_WORKER: usize = 2;
 const COPIES_OF_A_NODE_HELD_AT_ONCE: u64 = 2;
 
@@ -82,12 +81,8 @@ fn default_workers(logical_cores: usize) -> usize {
     if cfg!(target_os = "android") {
         logical_cores.min(MAX_WORKERS_ON_ANDROID)
     } else {
-        desktop_workers(logical_cores)
+        logical_cores
     }
-}
-
-fn desktop_workers(logical_cores: usize) -> usize {
-    (logical_cores * DESKTOP_CORE_SHARE_PERCENT / 100).max(1)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -806,13 +801,6 @@ mod tests {
                 "{summary:?}"
             );
         }
-    }
-
-    #[test]
-    fn desktop_leaves_a_tenth_of_the_cores_to_the_screen() {
-        assert_eq!(desktop_workers(20), 18);
-        assert_eq!(desktop_workers(8), 7);
-        assert_eq!(desktop_workers(1), 1);
     }
 
     #[test]
