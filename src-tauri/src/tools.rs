@@ -8,7 +8,7 @@ use copc_writer::CopcWriterParams;
 use pcv_convert::merge;
 use pcv_convert::stage_timings::ConversionStageTimings;
 use pcv_convert::streaming::{AtomicCancel, ReadProgress};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::FilePath;
 
 use crate::conversion::{panic_message, redirect_os_temp_dir, resolve_spill_dir, ConversionState};
@@ -371,15 +371,27 @@ pub async fn export_point_cloud(
         FilePath::Path(path) => path,
         FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
     };
-    let sources = copc.export_sources(generation)?;
+    let source = copc.export_source(generation)?;
     let mut report = tool_progress(&app);
+    let app_for_check = app.clone();
     run_tool(&state, move |cancel| {
-        crate::export::export_file(&sources, &destination, &cancel.0, |copied, total| {
-            report(ReadProgress {
-                points_read: copied,
-                total_points: total,
-            });
-        })
+        let protected_files = || {
+            app_for_check
+                .state::<crate::copc_state::CopcState>()
+                .files_to_protect_from(generation)
+        };
+        crate::export::export_file(
+            &source,
+            protected_files,
+            &destination,
+            &cancel.0,
+            |copied, total| {
+                report(ReadProgress {
+                    points_read: copied,
+                    total_points: total,
+                });
+            },
+        )
     })
     .await
 }

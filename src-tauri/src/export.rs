@@ -8,25 +8,41 @@ use pcv_convert::cache;
 const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const CANCELLED_MESSAGE: &str = "キャンセルされた";
 
-pub(crate) struct ExportSources {
-    pub(crate) source: PathBuf,
+pub(crate) struct ProtectedFiles {
     pub(crate) other_open_files: Vec<PathBuf>,
     pub(crate) conversion_sources: Vec<PathBuf>,
 }
 
 pub(crate) fn export_file(
-    sources: &ExportSources,
+    source: &Path,
+    protected_files: impl Fn() -> Result<ProtectedFiles, String>,
     destination: &Path,
     cancel: &AtomicBool,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), String> {
-    let source = sources.source.as_path();
     let mut reader = File::open(source).map_err(|e| cannot_read(source, e))?;
     let total = reader.metadata().map_err(|e| cannot_read(source, e))?.len();
     refuse_to_overwrite_the_source(source, destination)?;
-    refuse_to_overwrite_a_conversion_source(&sources.conversion_sources, destination)?;
-    refuse_to_overwrite_another_open_file(&sources.other_open_files, destination)?;
-    write_then_replace(&mut reader, total, source, destination, cancel, on_progress)
+    let refuse_protected_files =
+        || refuse_to_overwrite_a_protected_file(&protected_files()?, destination);
+    refuse_protected_files()?;
+    write_then_replace(
+        &mut reader,
+        total,
+        source,
+        destination,
+        cancel,
+        on_progress,
+        refuse_protected_files,
+    )
+}
+
+fn refuse_to_overwrite_a_protected_file(
+    protected: &ProtectedFiles,
+    destination: &Path,
+) -> Result<(), String> {
+    refuse_to_overwrite_a_conversion_source(&protected.conversion_sources, destination)?;
+    refuse_to_overwrite_another_open_file(&protected.other_open_files, destination)
 }
 
 fn cannot_read(source: &Path, error: std::io::Error) -> String {
@@ -110,6 +126,7 @@ fn write_then_replace(
     destination: &Path,
     cancel: &AtomicBool,
     on_progress: impl FnMut(u64, u64),
+    before_replacing: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     let (partial, mut file) =
         PartialFile::create_beside(destination).map_err(|e| cannot_save(destination, e))?;
@@ -120,6 +137,7 @@ fn write_then_replace(
     if cancel.load(Ordering::Relaxed) {
         return Err(CANCELLED_MESSAGE.to_string());
     }
+    before_replacing()?;
     forget_the_conversion_recorded_for(destination)?;
     std::fs::rename(&partial.path, destination).map_err(|e| cannot_save(destination, e))
 }
@@ -269,17 +287,17 @@ mod tests {
             .collect()
     }
 
-    fn only(source: &Path) -> ExportSources {
-        ExportSources {
-            source: source.to_path_buf(),
+    fn nothing_else() -> Result<ProtectedFiles, String> {
+        Ok(ProtectedFiles {
             other_open_files: Vec::new(),
             conversion_sources: Vec::new(),
-        }
+        })
     }
 
     fn run(source: &Path, destination: &Path) -> Result<(), String> {
         export_file(
-            &only(source),
+            source,
+            nothing_else,
             destination,
             &AtomicBool::new(false),
             |_, _| {},
@@ -295,7 +313,8 @@ mod tests {
         let mut seen = Vec::new();
 
         export_file(
-            &only(&source),
+            &source,
+            nothing_else,
             &destination,
             &AtomicBool::new(false),
             |copied, total| seen.push((copied, total)),
@@ -330,7 +349,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut partial_seen = false;
 
-        let error = export_file(&only(&source), &destination, &cancel, |copied, _| {
+        let error = export_file(&source, nothing_else, &destination, &cancel, |copied, _| {
             if copied > 0 {
                 partial_seen = folder.names().iter().any(|n| n.ends_with(".part"));
                 cancel.store(true, Ordering::Relaxed);
@@ -351,9 +370,15 @@ mod tests {
         let destination = folder.file("out.laz", b"old");
         let cancel = AtomicBool::new(false);
 
-        let error = export_file(&only(&source), &destination, &cancel, |copied, total| {
-            cancel.store(copied == total, Ordering::Relaxed);
-        })
+        let error = export_file(
+            &source,
+            nothing_else,
+            &destination,
+            &cancel,
+            |copied, total| {
+                cancel.store(copied == total, Ordering::Relaxed);
+            },
+        )
         .unwrap_err();
 
         assert_eq!(error, "キャンセルされた");
@@ -437,6 +462,7 @@ mod tests {
             &destination,
             &AtomicBool::new(false),
             |_, _| {},
+            || Ok(()),
         )
         .unwrap_err();
 
@@ -460,6 +486,7 @@ mod tests {
             &destination,
             &AtomicBool::new(false),
             |_, _| {},
+            || Ok(()),
         )
         .unwrap_err();
 
@@ -542,16 +569,25 @@ mod tests {
     #[test]
     fn the_file_of_another_open_layer_is_refused_and_left_as_it_was() {
         let folder = Folder::new();
-        let sources = ExportSources {
-            source: folder.file("b.laz", b"points of b"),
-            other_open_files: vec![folder.file("a.laz", b"points of a")],
-            conversion_sources: Vec::new(),
-        };
+        let source = folder.file("b.laz", b"points of b");
+        let other = folder.file("a.laz", b"points of a");
         std::fs::create_dir(folder.path("sub")).unwrap();
         let destination = folder.path("sub").join("..").join("a.laz");
+        let protected_files = || {
+            Ok(ProtectedFiles {
+                other_open_files: vec![other.clone()],
+                conversion_sources: Vec::new(),
+            })
+        };
 
-        let error =
-            export_file(&sources, &destination, &AtomicBool::new(false), |_, _| {}).unwrap_err();
+        let error = export_file(
+            &source,
+            protected_files,
+            &destination,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
 
         assert!(
             error.contains("開いている別のレイヤーのファイル（a.laz）"),
@@ -565,14 +601,23 @@ mod tests {
     #[test]
     fn an_open_file_that_is_gone_does_not_stop_the_export() {
         let folder = Folder::new();
-        let sources = ExportSources {
-            source: folder.file("b.laz", b"points of b"),
-            other_open_files: vec![folder.path("gone.laz")],
-            conversion_sources: vec![folder.path("gone-original.laz")],
+        let source = folder.file("b.laz", b"points of b");
+        let gone = || {
+            Ok(ProtectedFiles {
+                other_open_files: vec![folder.path("gone.laz")],
+                conversion_sources: vec![folder.path("gone-original.laz")],
+            })
         };
         let destination = folder.file("out.laz", b"old");
 
-        export_file(&sources, &destination, &AtomicBool::new(false), |_, _| {}).unwrap();
+        export_file(
+            &source,
+            gone,
+            &destination,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap();
 
         assert_eq!(std::fs::read(&destination).unwrap(), b"points of b");
     }
@@ -674,9 +719,15 @@ mod tests {
         let source = folder.file("b.laz", b"new");
         let cancel = AtomicBool::new(false);
 
-        export_file(&only(&source), &converted, &cancel, |copied, total| {
-            cancel.store(copied == total, Ordering::Relaxed);
-        })
+        export_file(
+            &source,
+            nothing_else,
+            &converted,
+            &cancel,
+            |copied, total| {
+                cancel.store(copied == total, Ordering::Relaxed);
+            },
+        )
         .unwrap_err();
 
         assert_eq!(cache::read_sidecar(&converted), Some(fingerprint));
@@ -694,6 +745,7 @@ mod tests {
             &converted,
             &AtomicBool::new(false),
             |_, _| {},
+            || Ok(()),
         )
         .unwrap_err();
 
