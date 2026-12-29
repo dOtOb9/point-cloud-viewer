@@ -1,7 +1,7 @@
 # GP-1a: 計測から GeoPackage のバイト列を作るクレートを足す
 
 - 日付: 2026-12-29
-- 状態: 着手（2026-12-29）
+- 状態: 実装と監査が終わり、PR を出した（2026-12-29）
 - 関係: [計測の書き出し（GP-1）](./GP-1-geopackage-export.md)、点群の書き出し（EX-1、別のブランチで作業中）
 
 ## 目的
@@ -258,3 +258,18 @@ R2 のコードのコミットの後に実行した結果。
 - `node scripts/check-gpkg-wasm.mjs`: OK。`wasm-bindgen` を通した後の wasm は 1,427,571 バイト（gzip 572,905 バイト）
 - `yomiyasu_lint`（`--doc-type formal`）: このシート、`TaskSheets/RECURRENCE.md`、`docs/book/src/rust/pcv-gpkg.md` は、どれも error 0 件。GP-1a で足した範囲に直すべき warn はない
 - `scripts/check-gpkg-wasm.mjs` の2つの停止は、`PATH` から `uv` を外した実行と、`--out-dir` に値を付けない実行で確かめた
+
+### 監査の記録（2026-12-29、ループの監査役）
+
+R1、R2、再発防止策 R1 のどれも APPROVE だった。R1 の should 3件と F-5 は「実装の記録 R2」で直した。残りの nit は次のとおり扱う。
+
+| 指摘 | 内容 | 扱い |
+|---|---|---|
+| F-4 [nit] | 計測の名前の途中に NUL があると、SQLite には入るが、GDAL で読むと後ろが切れる | 画面から入る見込みは低いので直さない |
+| F-6 [nit] | CI の `setup-uv@v7` は uv 本体の版を固定していない。Zig は `uv.lock` のハッシュで固定している | そのままにする |
+| F-7 [nit] | wasm の依存の `foldhash`（Zlib）がライセンスの表にない | 追加の引き継ぎの7に入れた |
+| F-8 [nit] | 頂点の位置を XYZ で比べることを固定するテストがない | GP-1b で `pcv-gpkg` を直すときにテストを足す |
+
+- 監査役が、GDAL の `validate_gpkg.py`（v3.12.4）で、自作の 24 ファイルと wasm の 1 ファイルを検査し、すべて通った
+- 断られる面が1つあると、ファイル全体を書き出せない。その計測を除いて続けるかは GP-1b で決める
+- `gh run view` で見た直近6回の CI では、`invariants` は 20〜33 秒、いちばん長い `rust` は 580〜650 秒だった。足した検査の時間は、この PR の CI で確かめる
