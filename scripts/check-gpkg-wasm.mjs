@@ -51,15 +51,37 @@ const EXPECTED_TABLES = [
   },
 ];
 
+function zigDirectory() {
+  try {
+    return execFileSync(
+      "uv",
+      ["run", "--project", join(REPO_ROOT, "tools", "wasm-cc"), "--locked", "python", "-c", "import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    ).trim();
+  } catch (error) {
+    if (error.code === "ENOENT") fail("uv was not found. Install uv and put it on PATH; it provides the zig cc of tools/wasm-cc.");
+    throw error;
+  }
+}
+
 function zigExecutable() {
-  const directory = execFileSync(
-    "uv",
-    ["run", "--project", join(REPO_ROOT, "tools", "wasm-cc"), "--locked", "python", "-c", "import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
-  ).trim();
+  const directory = zigDirectory();
   const zig = join(directory, process.platform === "win32" ? "zig.exe" : "zig").replaceAll("\\", "/");
   assert.ok(!/\s/.test(zig), `the path of zig must not contain spaces, because cc splits CC_${TARGET} at spaces: ${zig}`);
   return zig;
+}
+
+function fail(reason) {
+  console.error(`check-gpkg-wasm: ${reason}`);
+  process.exit(1);
+}
+
+function givenOutDir() {
+  const at = process.argv.indexOf("--out-dir");
+  if (at === -1) return null;
+  const value = process.argv[at + 1];
+  if (value === undefined || value.startsWith("--")) fail("--out-dir needs a directory after it.");
+  return resolve(value);
 }
 
 function buildWasm() {
@@ -145,12 +167,12 @@ async function main() {
     console.log(USAGE);
     return;
   }
+  const givenDir = givenOutDir();
   const wasm = buildWasm();
   console.log(sizeLine(wasm));
   if (process.argv.includes("--build-only")) return;
 
-  const given = process.argv.indexOf("--out-dir");
-  const outDir = given === -1 ? mkdtempSync(join(tmpdir(), "pcv-gpkg-wasm-")) : resolve(process.argv[given + 1]);
+  const outDir = givenDir ?? mkdtempSync(join(tmpdir(), "pcv-gpkg-wasm-"));
   mkdirSync(outDir, { recursive: true });
   generateNodeGlue(wasm, outDir);
   console.log(sizeLine(join(outDir, "pcv_gpkg_smoke_bg.wasm")));
