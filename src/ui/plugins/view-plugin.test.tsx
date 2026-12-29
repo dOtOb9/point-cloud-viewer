@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { fakeViewRenderer } from "../../app/fake-view-renderer";
 import { attachViewRenderer, createViewContext, detachViewRenderer, syncViewWithLayers, syncViewWithStats, type ViewContext } from "../../app/view";
 import type { PluginHostCore, ShortcutKeyEvent } from "../../core/plugin-host";
 import { VIEW_PRESET_IDS as API_VIEW_PRESET_IDS, type ProjectionMode as ApiProjectionMode, type ViewPresetId as ApiViewPresetId } from "../../plugin-api";
@@ -19,7 +20,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const pointCloud = { id: "a" } as unknown as ViewerLayer;
+const pointCloud = { id: "a", info: { crs: { name: "", kind: "none" } } } as unknown as ViewerLayer;
 const measurement = { id: "m", measurement: { kind: "distance" } } as unknown as ViewerLayer;
 
 const PLUGINS = [viewPlugin];
@@ -41,7 +42,7 @@ function Shell({ ctx, onHost }: { ctx: ViewContext; onHost: (host: PluginHostCor
 }
 
 function fakeRenderer() {
-  return { setViewPreset: vi.fn(() => true), fitAll: vi.fn(() => true), setProjectionMode: vi.fn() };
+  return fakeViewRenderer();
 }
 
 let root: Root | null = null;

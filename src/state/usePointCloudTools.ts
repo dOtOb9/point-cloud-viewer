@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
-import { focusLayer, setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, type LayerContext } from "../app/layer-operations";
+import { setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, type LayerContext } from "../app/layer-operations";
 import type { PointCloudToolsContext, ToolProgressState } from "../app/point-cloud-tools";
+import { focusLayerFacing, type ViewContext } from "../app/view";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
@@ -11,6 +12,7 @@ export type PointCloudToolsInputs = Pick<
   rendererRef: RefObject<PointCloudRenderer | null>;
   sourceRef: RefObject<DataSource | null>;
   layers: LayerContext;
+  viewContext: ViewContext;
 };
 
 export interface PointCloudTools {
@@ -30,7 +32,7 @@ export function usePointCloudTools(inputs: PointCloudToolsInputs): PointCloudToo
       getTempDir: inputs.getTempDir,
       isMobile: inputs.isMobile,
       addOpenedLayer: inputs.addOpenedLayer,
-      focusLayer: (id, orientation) => focusLayer(layers, id, orientation),
+      focusLayer: (id, orientation) => focusLayerFacing(inputs.viewContext, layers, id, orientation),
       setLayerVisible: (id, visible) => setLayerVisible(layers, id, visible),
       setStatus: inputs.setStatus,
       setToolProgress,

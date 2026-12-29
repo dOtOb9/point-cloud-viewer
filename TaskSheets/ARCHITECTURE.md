@@ -23,6 +23,8 @@ point-cloud-viewer/
 │   │                     → pcv-core・pcv-import に依存する
 │   ├─ pcv-import/        PLY・PCD・E57 の読み込み、scale/offset の選び方、CopcWriteMetadata（pcv-convert と pcv-wasm の共通。RF-7）
 │   │                     → rayon・copc-writer のフィーチャに依存しない。wasm にもコンパイルできる
+│   ├─ pcv-project/       案件ファイル(.pcvproj)の読み書きと、中の点群を展開せずに読む読み手（ADR-0026。PJ-1）
+│   │                     → Tauri にも pcv-core にも依存しない（テストだけ pcv-core を使う）。wasm にもコンパイルできる
 │   └─ pcv-wasm/          pcv-core を wasm-bindgen で包む層(ADR-0012)
 │                         → wasm固有の依存(wasm-bindgen/web-sys)はここに閉じる。
 │                           ルートのCargoワークスペースには入れていない
@@ -159,6 +161,7 @@ point-cloud-viewer/
 | 断面線・断面図 | 実装済み（G2）: `crates/pcv-core/src/section_line*`・`profile*`、`src/app/section-*.ts`、`src/ui/section/`。CSV・DXF の書き出しまで |
 | ラスタ・DTM・間引き・フィルタ | 実装済み（G1）: 点群をラスタ（GeoTIFF）にする、布シミュレーション（CSF）の DTM と LandXML、LOD の間引き・外れ値のフィルタ。`crates/pcv-core`（`raster/`・`dtm/`・`csf.rs`・`thin.rs`・`outlier.rs`）と、`pcv-convert`・`pcv-wasm`・`src-tauri/src/conversion.rs` |
 | 視点（TP-1） | 実装済み: 平行投影・定位置の視点（`src/renderer/projection.ts`・`view-presets.ts`）。画面・キー・状態は組み込みプラグイン `pcv.view`（`src/plugins/view/`、PL-1）、レンダラへ渡す手順とビューアごとの文脈は `src/app/view.ts`。[TP-trendpoint-parity.md](./TP-trendpoint-parity.md) |
+| 地図モード（MP-1） | 段階 1・2 を実装済み: 真上からの平行投影と、左下の切り替えボタン（`src/app/view.ts` の `enterMapMode`、組み込みプラグイン `pcv.map`（`src/plugins/map/`））と、地図モードと 3D に出る地理院地図の背景（タイルの計算は `crates/pcv-core/src/map_tiles.rs`、描画は `src/renderer/map-tile-pass.ts`）。地図がない場所の見せ方と、背景・座標系の選択は未実装 |
 
 ## TEA とプラグインの土台（PL-0 で入った物）
 
@@ -166,15 +169,15 @@ point-cloud-viewer/
   `getModel`・`dispatch`・`subscribe` を返す。`update` は純粋な関数で、I/O は `Effect` だけが行う。`update` が投げたら、その Msg を捨てて `report` に流し、残りの Msg は同じ `dispatch` の中で続ける（PL-1）。効果の例外（同期の throw・Promise の reject）は
   `effectFailed` で Msg に変えて `update` に戻す。その失敗の Msg の処理中にまた効果が失敗したら、`update` に戻さず `report` に流す（同期の無限ループを作らない。ADR-0022 の改訂）。ライブラリは入れていない。テストは `src/app/tea.test.ts`。
 - **プラグインの API**（[ADR-0023](./ADR-0023-plugins.md)）: `src/plugin-api/index.ts` に `PcvPlugin`・`PluginHost` の型。口は
-  `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`（`layers`・`view` は PL-1 で足した読む側と視点の操作だけ。ADR-0023 の改訂（PL-1））。React を import しないので、描く物は `ViewNode`（ReactNode と互換の型）で受け取る。
+  `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`（`layers`・`view` は PL-1 で足した読む側と視点の操作だけ。ADR-0023 の改訂（PL-1））。描く物は `ReactNode` で受け取る。React から import するのは型だけ。
 - **ホスト**: `src/core/plugin-host.ts` の `createPluginHost` が、プラグインを順に `activate` し、登録された物を React に依存しないストアとして持つ。
   `activate` の例外・知らない `apiVersion`・同じ id・同じキーのショートカット・アプリが使っているキー（`APP_SHORTCUT_KEYS`。PL-1 から Delete・Enter・Escape・Tab）・プラグインのプログラムの効果の失敗は、既存の `reportError`（`ErrorDialog` とログ）に流す。
   ショートカットの「入力欄では効かない」判定は、登録の種類（`harmless` → `isTypingTarget`、`irreversible` → `isFormControl`）でホストが行う。テストは `src/core/plugin-host.test.ts`。
 - **描画**: `src/ui/plugins/` が `useSyncExternalStore` でホストを読み、リボンの項目を `Toolbar.tsx` の「開く」の次の区切りの後（グループ `view`）に、
   ステータスの項目を `StatusBar.tsx` の fps の後に、ダイアログを既存の `Dialog` の枠で描く。プラグインの UI ごとに Error Boundary がある。`window` の `keydown` は `usePluginHost` が1つだけ登録する。
 - **組み込み**: `src/plugins/builtin.ts` に `pcv.view`（PL-1）。視点の文脈（`createViewContext`）は `useCopcViewer` がビューアごとに作り、レンダラの付け外し（`useRendererLifecycle`）とホストに渡す。
-- **層の規約**（`eslint.config.js`、テストは `src/layer-rules.test.ts`）: `src/plugin-api/**` は React・`src/ui`・`src/state`・`src/renderer`・`src/datasource` を、
-  `src/core/**` は React・`src/ui`・`src/state` を import しない（JSX も書かない）。`src/plugins/**` が import してよいのは `src/plugin-api`・自分のフォルダ・`react`・`lucide-react`・`src/ui/kit` だけ（RF-1 で先に入れた）。
+- **層の規約**（`eslint.config.js`、テストは `src/layer-rules.test.ts`）: `src/plugin-api/**` は `src/ui`・`src/state`・`src/renderer`・`src/datasource` を、
+  `src/core/**` は React・`src/ui`・`src/state` を import しない（どちらも JSX を書かない）。`src/plugin-api/**` が React から import してよいのは型だけ。`src/plugins/**` が import してよいのは `src/plugin-api`・自分のフォルダ・`react`・`lucide-react`・`src/ui/kit` だけ（RF-1 で先に入れた）。
 
 ## これから（まだ無い。決まっただけ）
 

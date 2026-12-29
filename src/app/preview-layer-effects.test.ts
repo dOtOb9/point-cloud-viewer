@@ -37,6 +37,7 @@ vi.mock("../renderer/gpu-resources", () => {
           firstDrawnAtMs: null,
         };
       }
+      readonly mapTiles = { isEmpty: () => true };
       drawFrame() {}
       readDepthWindow() {
         return Promise.resolve(new Float32Array(1));

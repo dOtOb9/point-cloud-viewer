@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OrbitCamera, MAX_PITCH } from "./orbit-camera";
-import { ISOMETRIC_PITCH, matchViewPreset, northOf, viewPresetAngles, VIEW_PRESET_IDS, type ViewPresetId } from "./view-presets";
+import { ISOMETRIC_PITCH, matchViewPreset, viewPresetAngles, VIEW_PRESET_IDS, type ViewPresetId } from "./view-presets";
+import { northOf } from "./up-axis";
 import type { Vec3 } from "./up-axis";
 
 const Z_UP: Vec3 = [0, 0, 1];

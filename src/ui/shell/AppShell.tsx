@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useLayerSelection } from "../../state/useLayerSelection";
+import { getLocalStorage } from "../../state/setting-storage";
 import { useTheme } from "../../state/useTheme";
 import { useFileDrop } from "../../state/useFileDrop";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
@@ -34,6 +35,7 @@ import { UnsupportedDeviceScreen } from "./UnsupportedDeviceScreen";
 import { UpdateNotice } from "../status/UpdateNotice";
 import { builtinPlugins } from "../../plugins/builtin";
 import { usePluginHost } from "../plugins/usePluginHost";
+import { PluginCornerItems } from "../plugins/PluginCornerItems";
 import { PluginDialogs } from "../plugins/PluginDialogs";
 import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
 import { hasConvertingPreview } from "../../app/preview-layer";
@@ -49,7 +51,7 @@ export function AppShell() {
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
-  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext });
+  const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext, storage: getLocalStorage() });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
@@ -129,7 +131,10 @@ export function AppShell() {
         open={layerOpen}
         onToggleOpen={() => setLayerOpen((v) => !v)}
         glassEnabled={glassEnabled}
+        pluginHost={pluginHost}
       />
+
+      <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} sectionPanelOpen={viewer.section.sectionView.openLayerId !== null} />
 
       <StatusBar
         status={viewer.status}

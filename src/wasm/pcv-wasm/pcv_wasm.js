@@ -792,6 +792,18 @@ export function lastAllocationFailureMessage() {
 }
 
 /**
+ * @param {any} view
+ * @returns {any}
+ */
+export function mapTilesCovering(view) {
+    const ret = wasm.mapTilesCovering(view);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
  * @returns {number}
  */
 export function opfsScratchPoolSize() {

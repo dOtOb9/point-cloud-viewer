@@ -23,6 +23,16 @@ function invokedCommands(): string[] {
   return core.invoke.mock.calls.map((call) => call[0]);
 }
 
+describe("TauriSource.mapTilesCovering", () => {
+  it("asks Rust for the tiles of the view", async () => {
+    const cover = { supported: true, tiles: [] };
+    core.invoke.mockResolvedValueOnce(cover);
+    const view = { epsg: 6677, minX: 0, minY: 0, maxX: 1, maxY: 1, unitsPerPixel: 1 };
+    expect(await new TauriSource().mapTilesCovering(view)).toEqual(cover);
+    expect(core.invoke).toHaveBeenCalledWith("map_tiles_covering", { view });
+  });
+});
+
 describe("TauriSource.tools.cancel", () => {
   it("reaches the cancel command shared with conversion", async () => {
     new TauriSource().tools.cancel();

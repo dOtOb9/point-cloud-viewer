@@ -10,6 +10,7 @@ interface SyntheticLasOptions {
   offsetX?: number;
   offsetY?: number;
   offsetZ?: number;
+  epsg?: number;
 }
 
 interface SyntheticPoint {
@@ -96,7 +97,13 @@ function lasFieldWriter(view: DataView) {
   };
 }
 
-const NO_VARIABLE_LENGTH_RECORDS = 0;
+const RECORD_HEADER_SIZE = 54;
+const WKT_RECORD_ID = 2112;
+
+function wktWithEpsg(epsg: number): string {
+  return `PROJCS["pcv-e2e",AUTHORITY["EPSG","${epsg}"]]\0`;
+}
+
 const RETURN_NUMBER_1_OF_1_RETURNS = 1 | (1 << 3);
 
 export function buildSyntheticLas(options: SyntheticLasOptions = {}): Uint8Array {
@@ -107,7 +114,10 @@ export function buildSyntheticLas(options: SyntheticLasOptions = {}): Uint8Array
   const offsetZ = options.offsetZ ?? 0;
   const points = generatePoints(pointCount, seed);
 
-  const totalSize = HEADER_SIZE + pointCount * POINT_RECORD_LENGTH;
+  const wkt = options.epsg === undefined ? "" : wktWithEpsg(options.epsg);
+  const recordCount = wkt.length > 0 ? 1 : 0;
+  const pointDataOffset = HEADER_SIZE + recordCount * RECORD_HEADER_SIZE + wkt.length;
+  const totalSize = pointDataOffset + pointCount * POINT_RECORD_LENGTH;
   const buffer = new ArrayBuffer(totalSize);
   const w = lasFieldWriter(new DataView(buffer));
 
@@ -132,8 +142,8 @@ export function buildSyntheticLas(options: SyntheticLasOptions = {}): Uint8Array
   w.u16("File Creation Day of Year", 1);
   w.u16("File Creation Year", 2024);
   w.u16("Header Size", HEADER_SIZE);
-  w.u32("Offset to point data", HEADER_SIZE);
-  w.u32("Number of Variable Length Records", NO_VARIABLE_LENGTH_RECORDS);
+  w.u32("Offset to point data", pointDataOffset);
+  w.u32("Number of Variable Length Records", recordCount);
   w.u8("Point Data Record Format", POINT_RECORD_FORMAT);
   w.u16("Point Data Record Length", POINT_RECORD_LENGTH);
   w.u32("Legacy Number of point records", pointCount);
@@ -154,6 +164,15 @@ export function buildSyntheticLas(options: SyntheticLasOptions = {}): Uint8Array
 
   if (w.offset() !== HEADER_SIZE) {
     throw new Error(`ヘッダーの組み立てが${HEADER_SIZE}バイトからずれている: ${w.offset()}`);
+  }
+
+  if (recordCount > 0) {
+    w.u16("Reserved", 0);
+    w.ascii("User ID", "LASF_Projection", 16);
+    w.u16("Record ID", WKT_RECORD_ID);
+    w.u16("Record Length After Header", wkt.length);
+    w.ascii("Description", "", 32);
+    w.ascii("OGC WKT CRS", wkt, wkt.length);
   }
 
   for (const p of points) {

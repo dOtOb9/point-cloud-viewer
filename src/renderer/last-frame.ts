@@ -36,7 +36,7 @@ export function cursorDirection(frame: LastFrame, camera: OrbitCamera, canvas: C
   const ndcX = (x / canvas.width) * 2 - 1;
   const ndcY = 1 - (y / canvas.height) * 2;
   const aspect = canvas.width / Math.max(canvas.height, 1);
-  const { right, up } = cameraBasis(camera.eye(), camera.target, camera.getUpAxis());
+  const { right, up } = cameraBasis(camera.eye(), camera.target, camera.screenUp());
   return orthoCursorZoomDirection(right, up, ndcX, ndcY, aspect, frame.projection.halfHeight, camera.distance);
 }
 

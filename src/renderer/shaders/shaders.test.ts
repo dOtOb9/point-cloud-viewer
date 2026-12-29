@@ -33,7 +33,7 @@ describe("shader files that the TypeScript side completes", () => {
     const doubleBlankLines = Object.entries(shaders)
       .filter(([, text]) => /\r?\n[ \t]*\r?\n[ \t]*\r?\n/.test(text))
       .map(([path]) => path);
-    expect(Object.keys(shaders).length).toBe(5);
+    expect(Object.keys(shaders).length).toBe(7);
     expect(doubleBlankLines).toEqual([]);
   });
 });

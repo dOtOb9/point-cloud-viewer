@@ -7,6 +7,8 @@ import { useLayerSelection } from "../../state/useLayerSelection";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
+import type { PluginHostCore } from "../../core/plugin-host";
+import { PluginBackgrounds } from "../plugins/PluginBackgrounds";
 import { LayerActions } from "./LayerActions";
 import { LayerInfoSection } from "./LayerInfoSection";
 import { LayerList } from "./LayerList";
@@ -25,11 +27,12 @@ interface Props {
   open: boolean;
   onToggleOpen: () => void;
   glassEnabled: boolean;
+  pluginHost: PluginHostCore;
 }
 
-export function LayerPanel({ layers, preview, status, display, toolContext, isBrowser, open, onToggleOpen, glassEnabled }: Props) {
+export function LayerPanel({ layers, preview, status, display, toolContext, isBrowser, open, onToggleOpen, glassEnabled, pluginHost }: Props) {
   const narrow = useNarrowViewport();
-  const { selectedLayer } = useLayerSelection(layers);
+  const { selectedLayer, layers: openLayers } = useLayerSelection(layers);
   const tree = (
     <div className="flex flex-col gap-1">
       <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー</h3>
@@ -54,6 +57,12 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
         <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />
       </div>
       <LayerActions layers={layers} preview={preview} />
+      {openLayers.length > 0 && (
+        <div className="flex flex-col gap-2 empty:hidden">
+          <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">背景</h3>
+          <PluginBackgrounds host={pluginHost} />
+        </div>
+      )}
       <LayerStatsDetails display={display} nodeCount={selectedLayer?.nodeCount ?? 0} />
     </section>
   );
@@ -87,7 +96,7 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
   }
 
   return (
-    <div className="pointer-events-none absolute bottom-14 left-3 top-28 z-10">
+    <div className="pointer-events-none absolute bottom-[10.75rem] left-3 top-28 z-10">
       {mounted && <div className="absolute left-0 top-0 flex max-h-full">{panelBody}</div>}
 
       <button

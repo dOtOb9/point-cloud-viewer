@@ -115,6 +115,8 @@ export function inspectLasHeaderSummary(file: File): any;
 
 export function lastAllocationFailureMessage(): string | undefined;
 
+export function mapTilesCovering(view: any): any;
+
 export function opfsScratchPoolSize(): number;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -137,6 +139,7 @@ export interface InitOutput {
     readonly lastAllocationFailureMessage: () => [number, number];
     readonly lazrangedecompressor_feed: (a: number, b: number) => [number, number, number, number];
     readonly lazrangedecompressor_new: (a: any, b: number, c: number) => [number, number, number];
+    readonly mapTilesCovering: (a: any) => [number, number, number];
     readonly opfsScratchPoolSize: () => number;
     readonly wasmconverter_feed: (a: number, b: number) => [number, number, number];
     readonly wasmconverter_finish: (a: number) => [number, number, number];

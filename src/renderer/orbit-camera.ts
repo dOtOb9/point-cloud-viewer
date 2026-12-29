@@ -1,5 +1,6 @@
 import { lookAt, type Mat4 } from "./mat4";
-import { DEFAULT_UP_AXIS, horizontalBasis, type Vec3 } from "./up-axis";
+import { DEFAULT_UP_AXIS, horizontalBasis, northOf, type Vec3 } from "./up-axis";
+import { orthoHalfHeight } from "./projection";
 import { computeTwoPointerGesture, type TouchPoint } from "./touch-gesture";
 import {
   INERTIA_STOP_PAN_PX_PER_SEC,
@@ -56,6 +57,8 @@ export class OrbitCamera {
   private minPanDistance = 0;
 
   private upAxis: Vec3 = DEFAULT_UP_AXIS;
+  private mapView = false;
+  private viewportHeightCss = 1;
 
   motionEnabled = true;
 
@@ -80,11 +83,35 @@ export class OrbitCamera {
     return this.upAxis;
   }
 
+  setMapView(enabled: boolean): void {
+    this.cancelMotion();
+    this.mapView = enabled;
+  }
+
+  isMapView(): boolean {
+    return this.mapView;
+  }
+
+  setViewportHeightCss(height: number): void {
+    this.viewportHeightCss = Math.max(1, height);
+  }
+
+  screenUp(): Vec3 {
+    return this.mapView ? northOf(this.upAxis) : this.upAxis;
+  }
+
   setSceneScale(diagonal: number): void {
     this.minPanDistance = diagonal * MIN_PAN_DISTANCE_RATIO;
   }
 
   eye(): [number, number, number] {
+    if (this.mapView) {
+      return [
+        this.target[0] + this.distance * this.upAxis[0],
+        this.target[1] + this.distance * this.upAxis[1],
+        this.target[2] + this.distance * this.upAxis[2],
+      ];
+    }
     const { right, forward } = horizontalBasis(this.upAxis);
     const cosP = Math.cos(this.pitch);
     const sinP = Math.sin(this.pitch);
@@ -103,7 +130,7 @@ export class OrbitCamera {
   }
 
   viewMatrix(): Mat4 {
-    return lookAt(this.eye(), this.target, this.upAxis);
+    return lookAt(this.eye(), this.target, this.screenUp());
   }
 
   startRotateInertia(yawRate: number, pitchRate: number): void {
@@ -253,6 +280,7 @@ export class OrbitCamera {
   }
 
   rotate(dYaw: number, dPitch: number): void {
+    if (this.mapView) return;
     this.yaw += dYaw;
     this.pitch = clamp(this.pitch + dPitch, MIN_PITCH, MAX_PITCH);
   }
@@ -269,13 +297,18 @@ export class OrbitCamera {
     this.distance = clamp(this.distance * factor, MIN_DISTANCE, MAX_DISTANCE);
   }
 
+  private panUnitsPerPixel(): number {
+    if (this.mapView) return (2 * orthoHalfHeight(this.distance)) / this.viewportHeightCss;
+    return Math.max(this.distance, this.minPanDistance) * PAN_SPEED_PER_PIXEL_AND_DISTANCE;
+  }
+
   pan(dxScreen: number, dyScreen: number): void {
     const eye = this.eye();
     const forward = normalize(sub(this.target, eye));
-    const right = normalize(cross(forward, this.upAxis));
+    const right = normalize(cross(forward, this.screenUp()));
     const up = normalize(cross(right, forward));
 
-    const speed = Math.max(this.distance, this.minPanDistance) * PAN_SPEED_PER_PIXEL_AND_DISTANCE;
+    const speed = this.panUnitsPerPixel();
     const move: [number, number, number] = [
       -right[0] * dxScreen * speed + up[0] * dyScreen * speed,
       -right[1] * dxScreen * speed + up[1] * dyScreen * speed,
@@ -321,6 +354,9 @@ export function attachOrbitControls(
 ): () => void {
   canvas.style.touchAction = "none";
 
+  const dragPans = (button: number) => button === 1 || (button === 0 && camera.isMapView());
+  const dragRotates = (button: number) => button === 0 && !camera.isMapView();
+
   const pointers = new Map<number, TrackedPointer>();
   const velocity = new VelocityTracker();
   let tapDown: { t: number; x: number; y: number } | null = null;
@@ -344,10 +380,10 @@ export function attachOrbitControls(
     if (pointers.size === 1) {
       const dx = e.clientX - prevPoint.x;
       const dy = e.clientY - prevPoint.y;
-      if (prevPoint.button === 0) {
+      if (dragRotates(prevPoint.button)) {
         camera.rotate(-dx * ROTATE_SPEED, dy * ROTATE_SPEED);
         velocity.add(e.timeStamp, e.clientX, e.clientY);
-      } else if (prevPoint.button === 1) {
+      } else if (dragPans(prevPoint.button)) {
         camera.pan(dx, dy);
         velocity.add(e.timeStamp, e.clientX, e.clientY);
       }
@@ -380,9 +416,9 @@ export function attachOrbitControls(
 
     if (wasOnlyPointer && e.type === "pointerup") {
       const [vx, vy] = velocity.velocity(e.timeStamp);
-      if (released.button === 0) {
+      if (dragRotates(released.button)) {
         camera.startRotateInertia(-vx * ROTATE_SPEED, vy * ROTATE_SPEED);
-      } else if (released.button === 1) {
+      } else if (dragPans(released.button)) {
         camera.startPanInertia(vx, vy);
       }
     }

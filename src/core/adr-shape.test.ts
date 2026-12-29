@@ -50,7 +50,7 @@ function lastPluginHostPartsInAdr(markdown: string): string[] {
 
 function hostGivenToPlugins(): PluginHost {
   let given: PluginHost | null = null;
-  createPluginHost({ reportError: () => {}, view: createViewContext() }).activate([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => void (given = host) }]);
+  createPluginHost({ reportError: () => {}, view: createViewContext() }).activate([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => ((given = host), () => {}) }]);
   return given!;
 }
 

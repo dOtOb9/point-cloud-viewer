@@ -277,10 +277,8 @@ describe("audit RF-0/1/15-RP R1: file extensions the old greps also saw", () => 
 describe("PL-0: src/plugin-api and src/core", () => {
   const pluginApiForbidden = [
     'import { useState } from "react";',
-    'import type { ReactNode } from "react";',
     'export { useState } from "react";',
     'export const f = () => import("react");',
-    'export type A = import("react").ReactNode;',
     'import { Dialog } from "../ui/dialogs/Dialog";',
     'export { Dialog } from "../ui/dialogs/Dialog";',
     'export const f = () => import("../ui/dialogs/Dialog");',
@@ -308,6 +306,8 @@ describe("PL-0: src/plugin-api and src/core", () => {
   });
 
   it.each([
+    'import type { ReactNode } from "react";',
+    'export type A = import("react").ReactNode;',
     'import type { Update } from "../app/tea";',
     'export type { Update } from "../app/tea";',
     'import { thing } from "./thing";',

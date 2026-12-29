@@ -1,7 +1,8 @@
-import type { PluginHost, ViewNode } from "../../plugin-api";
+import type { ReactNode } from "react";
+import type { PluginHost } from "../../plugin-api";
 import type { ViewEffects } from "./model";
 
-export function createViewEffects(host: PluginHost, renderDialogBody: () => ViewNode): ViewEffects {
+export function createViewEffects(host: PluginHost, renderDialogBody: () => ReactNode): ViewEffects {
   return {
     openDialog(dispatch) {
       host.dialogs.open({
