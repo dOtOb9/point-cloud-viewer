@@ -135,7 +135,7 @@ fn write_points<W: Write + Seek + Send + Sync + std::fmt::Debug + 'static>(
                 z: f64::from(shade % 100) * 0.01,
                 intensity: shade,
                 gps_time: (point_format != 2).then(|| f64::from(i)),
-                color: has_color.then(|| las::Color {
+                color: has_color.then_some(las::Color {
                     red: shade,
                     green: shade / 2,
                     blue: shade / 3,
@@ -316,13 +316,16 @@ fn read_points_with_range_reader(bytes: &[u8]) -> Result<u64, String> {
     Ok(reader.read_points(PointQuery::all()).map_err(text)?.len() as u64)
 }
 
-type Read_ = fn(&[u8]) -> Result<u64, String>;
+type ReadAll = fn(&[u8]) -> Result<u64, String>;
 
-const COPC_READS: [(&str, Read_); 4] = [
+const COPC_READS: [(&str, ReadAll); 4] = [
     ("pcv_core::CopcFile::read_node", read_with_pcv_core),
     ("CopcReader::read_node", read_nodes_with_copc_reader),
     ("CopcFile::decompress_chunk", read_chunks_with_copc_reader),
-    ("CopcRangeReader::read_points", read_points_with_range_reader),
+    (
+        "CopcRangeReader::read_points",
+        read_points_with_range_reader,
+    ),
 ];
 
 fn read_with_sequential_las(bytes: &[u8]) -> Result<u64, String> {
@@ -333,7 +336,7 @@ fn read_with_parallel_las(bytes: &[u8]) -> Result<u64, String> {
     read_with_las(bytes, LazParallelism::Yes)
 }
 
-const LAS_READS: [(&str, Read_); 2] = [
+const LAS_READS: [(&str, ReadAll); 2] = [
     ("sequential las::Reader", read_with_sequential_las),
     ("parallel las::Reader", read_with_parallel_las),
 ];
@@ -407,7 +410,6 @@ fn more_chunks_than_bytes_before_the_chunk_table_are_refused() {
     assert!(error.to_string().contains("chunks"), "{error}");
 }
 
-
 fn variable_size_laz(chunk_points: &[u32]) -> Vec<u8> {
     let vlr = laz::LazVlrBuilder::default()
         .with_point_format(6, 0)
@@ -468,7 +470,9 @@ fn rewrite_chunk_table(
     let mut table = ChunkTable::with_capacity(entries.len());
     entries.into_iter().for_each(|entry| table.push(entry));
     let mut changed = data[..table_start].to_vec();
-    table.write_to(&mut changed, vlr).expect("write chunk table");
+    table
+        .write_to(&mut changed, vlr)
+        .expect("write chunk table");
     changed
 }
 
@@ -723,15 +727,14 @@ fn mutated_reads(seed: u64, cases: u64, point_format: u8) -> Tally {
         let mut bytes = original.clone();
         let region = regions[case as usize % regions.len()].clone();
         mutate(&mut bytes, region, &mut random);
-        let las_reads: &[(&str, Read_)] = if las_would_read_an_evlr_longer_than_the_file(&bytes) {
+        let las_reads: &[(&str, ReadAll)] = if las_would_read_an_evlr_longer_than_the_file(&bytes) {
             tally.left_to_the_las_crate += 1;
             &[]
         } else {
             &LAS_READS
         };
         for (name, read) in COPC_READS.iter().chain(las_reads) {
-            let (result, peak) =
-                peak_growth_of(|| catch_unwind(AssertUnwindSafe(|| read(&bytes))));
+            let (result, peak) = peak_growth_of(|| catch_unwind(AssertUnwindSafe(|| read(&bytes))));
             assert!(
                 peak <= PEAK_LIMIT,
                 "seed {seed:#x} case {case}: {name} took {peak} bytes of memory"
