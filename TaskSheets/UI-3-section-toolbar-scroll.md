@@ -62,6 +62,13 @@ Windows の Chromium（Playwright、ヘッドレス）で、2000 点の合成デ
 
 画像は `C:\tmp\ui-3\` の `before-*.png` と `after-*.png`。
 
+### 検査の結果
+
+- `typecheck`・`lint`・`check:circular`・`check:docs`・`check:comments`・`build` は通った
+- `npm run test` は、1回目の全体の実行で 1件が落ちた。末尾しか残していなかったので、落ちたテストの名前は分からない。全出力を残した2回目は 2158件が通り、40件を飛ばした。1回目の失敗の原因は未確認
+- `e2e/web-tools.spec.ts` は断面のテストを含む 7件が通った
+- 足したテスト 5件のうち 4件は、直す前の `SectionPanel.tsx` で落ちる。残りの1件は、ドラッグせずに押すと今までどおり動くことを見る
+
 ### 触ったファイル
 
 - `src/ui/section/SectionPanel.tsx`
