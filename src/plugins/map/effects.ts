@@ -13,9 +13,11 @@ interface Background {
   timer: ReturnType<typeof setInterval>;
 }
 
-export function createMapEffects(host: PluginHost, mayRequest: () => boolean): MapEffects {
-  let background: Background | null = null;
+export interface RunningBackground {
+  current: Background | null;
+}
 
+export function createMapEffects(host: PluginHost, running: RunningBackground, mayRequest: () => boolean): MapEffects {
   function startBackground(dispatch: Dispatch<MapMsg>): void {
     stopBackground();
     const loading = createTileLoading({
@@ -34,15 +36,15 @@ export function createMapEffects(host: PluginHost, mayRequest: () => boolean): M
       });
     };
     const timer = setInterval(follow, FOLLOW_VIEW_INTERVAL_MS);
-    background = { loading, timer };
+    running.current = { loading, timer };
     follow();
   }
 
   function stopBackground(): void {
-    if (!background) return;
-    clearInterval(background.timer);
-    background.loading.stopped = true;
-    background = null;
+    if (!running.current) return;
+    clearInterval(running.current.timer);
+    running.current.loading.stopped = true;
+    running.current = null;
     host.map.clearTiles();
   }
 
@@ -52,10 +54,10 @@ export function createMapEffects(host: PluginHost, mayRequest: () => boolean): M
     startBackground,
     stopBackground,
     clearTiles: () => {
-      if (background) hideTiles(background.loading);
+      if (running.current) hideTiles(running.current.loading);
     },
     retry: () => {
-      if (background) retryNow(background.loading);
+      if (running.current) retryNow(running.current.loading);
     },
     savePermission: (chosen) => () => host.settings.write(PERMISSION_SETTING, chosen),
     saveVisible: (visible) => () => host.settings.write(VISIBLE_SETTING, String(visible)),
