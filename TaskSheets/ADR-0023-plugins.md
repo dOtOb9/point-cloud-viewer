@@ -210,3 +210,15 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 
 - 副作用を `index.ts` に集める案: 何を登録するかと、どう実行するかが1つのファイルに混ざる
 - タイマーと読み込み中のタイルを Model に入れる案: 読み込み中のタイルの一覧は `updateMap` を通らずに書き換わるので、Model を変えるのは `updateMap` だけという形が崩れる
+
+## 改訂（2026-12-29）: `src/plugin-api` は React の型だけを import してよい
+
+所有者の決定（2026-12-29）。描く物の型を、`ViewNode` から React の `ReactNode` に変えた。上の PL-0 の改訂にある「`src/plugin-api` は React を import しない（型も）」を、次のように改める。
+
+- `src/plugin-api` は `import type { ReactNode } from "react"` のように、React の型だけを import してよい。関数や部品の import と JSX は、これまでどおり書かない
+- `render` と `picture` は `ReactNode` を返す。`ViewNode` は消した
+- `src/core` の決まりは変えない。React は型も import しない
+
+`ViewNode` は、React の型を使えないために置いた代わりの型だった。`object` を含むので、React が描けない物を返しても型エラーにならなかった。プラグインは React を使ってよく、描くのも React だけなので、`src/plugin-api` で型を隠しても得る物がない。型も禁じた理由は PL-0 のタスクシートにもこの ADR にも書かれていなかった。
+
+アイコンの型 `IconComponent`（`object`）は変えていない。
