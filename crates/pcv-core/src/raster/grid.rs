@@ -1,5 +1,5 @@
 use crate::raster::RasterError;
-use copc_core::LasPointRecord;
+use crate::selected_points::{FieldNotRead, PointFields, SelectedPoint};
 
 pub const NODATA: f32 = -9999.0;
 
@@ -117,6 +117,10 @@ impl ClassFilter {
         Self { mask }
     }
 
+    pub fn needs_classification(&self) -> bool {
+        self.mask.contains(&false)
+    }
+
     pub fn accepts(&self, classification: u8) -> bool {
         self.mask[usize::from(classification)]
     }
@@ -186,15 +190,25 @@ impl CellAccumulator {
         self.accepted
     }
 
-    pub fn add_record(&mut self, p: &LasPointRecord) {
-        self.add(
-            p.x,
-            p.y,
-            p.z,
-            p.intensity,
-            p.classification,
-            [p.red, p.green, p.blue],
-        );
+    pub fn needed_fields(&self) -> PointFields {
+        PointFields {
+            classification: self.classes.needs_classification(),
+            intensity: self.value == RasterValue::IntensityMean,
+            rgb: self.value == RasterValue::RgbMean,
+        }
+    }
+
+    pub fn add_point(&mut self, p: &SelectedPoint) -> Result<(), FieldNotRead> {
+        let needed = self.needed_fields();
+        let classification = if needed.classification {
+            p.classification()?
+        } else {
+            0
+        };
+        let intensity = if needed.intensity { p.intensity()? } else { 0 };
+        let rgb = if needed.rgb { p.rgb()? } else { [0; 3] };
+        self.add(p.x, p.y, p.z, intensity, classification, rgb);
+        Ok(())
     }
 
     pub fn add(&mut self, x: f64, y: f64, z: f64, intensity: u16, class: u8, rgb: [u16; 3]) {

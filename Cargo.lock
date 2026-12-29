@@ -2781,6 +2781,7 @@ dependencies = [
  "copc-reader",
  "copc-writer",
  "las",
+ "laz",
  "serde",
  "serde_json",
  "spade",
