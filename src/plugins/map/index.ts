@@ -41,17 +41,17 @@ function activateMap(host: PluginHost): () => void {
     picture: () => createElement(MapSketch),
     onVisibleChange: (visible) => program.dispatch({ type: "visibleChanged", visible }),
   });
-  const stopUpdatingButton = program.subscribe(() => backgroundButtonHandle.update(backgroundButtonState(program.getModel())));
+  const unsubscribeFromProgram = program.subscribe(() => backgroundButtonHandle.update(backgroundButtonState(program.getModel())));
   const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
-  const stopFollowingLayers = host.layers.subscribe(followLayers);
+  const unsubscribeFromLayers = host.layers.subscribe(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
-  const stopFollowingMap = host.map.subscribe(followMap);
+  const unsubscribeFromMap = host.map.subscribe(followMap);
   followLayers();
   followMap();
   return () => {
-    stopFollowingMap();
-    stopFollowingLayers();
-    stopUpdatingButton();
+    unsubscribeFromMap();
+    unsubscribeFromLayers();
+    unsubscribeFromProgram();
     program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();
   };

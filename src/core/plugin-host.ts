@@ -203,12 +203,12 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
 
   function subscribeReported(pluginId: string, subscribe: (listener: () => void) => () => void, listener: () => void): () => void {
     if (!active.has(pluginId)) return () => {};
-    const stopListening = subscribe(() => runReported(pluginId, listener));
+    const unsubscribeFromStore = subscribe(() => runReported(pluginId, listener));
     const ofPlugin = subscriptions.get(pluginId) ?? new Set<() => void>();
     subscriptions.set(pluginId, ofPlugin);
     const unsubscribe = () => {
       if (!ofPlugin.delete(unsubscribe)) return;
-      stopListening();
+      unsubscribeFromStore();
     };
     ofPlugin.add(unsubscribe);
     return unsubscribe;
