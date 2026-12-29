@@ -69,7 +69,8 @@ const APP_TEST_FILES = ["src/app/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 const APP_LAYER = [TAURI, REACT, STATE_HOOKS, UNNORMALIZED, PLATFORM_SOURCES];
 const PLUGIN_API_REACT = {
   regex: REACT.regex,
-  message: "src/plugin-api は型と小さな関数だけで、React を import しない（ADR-0023）。描く物の型は ViewNode を使う。",
+  allowTypeImports: true,
+  message: "src/plugin-api が React から import してよいのは型だけ（import type。ADR-0023）。",
 };
 const PLUGIN_API_LAYERS = {
   regex: "(^|/)(ui|state|renderer|datasource)(/|$)",
@@ -77,7 +78,7 @@ const PLUGIN_API_LAYERS = {
 };
 const PLUGIN_API_JSX = ["JSXElement", "JSXFragment"].map((selector) => ({
   selector,
-  message: "src/plugin-api は React を知らない（JSX を書かない）。ADR-0023",
+  message: "src/plugin-api は型と小さな関数だけで、JSX を書かない。ADR-0023",
 }));
 const CORE_REACT = {
   regex: REACT.regex,
@@ -125,7 +126,7 @@ function layerRules(patterns, extraSyntax = []) {
     const { message } = pattern;
     const literal = selectorLiteral(pattern);
     for (const condition of staticStringIs("source", literal)) syntax.push({ selector: `ImportExpression${condition}`, message });
-    syntax.push({ selector: `TSImportType[source.value=${literal}]`, message });
+    if (!pattern.allowTypeImports) syntax.push({ selector: `TSImportType[source.value=${literal}]`, message });
     for (const condition of staticStringIs("arguments.0", literal)) {
       syntax.push({ selector: `CallExpression[callee.name="require"]${condition}`, message });
     }

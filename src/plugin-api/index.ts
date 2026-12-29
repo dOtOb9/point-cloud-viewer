@@ -1,10 +1,10 @@
+import type { ReactNode } from "react";
 import type { EffectFailed, Program, Update } from "../app/tea";
 
 export type { Dispatch, Effect, EffectFailed, Program, Update } from "../app/tea";
 
 export const PLUGIN_API_VERSION = 1;
 
-export type ViewNode = object | string | number | boolean | null | undefined;
 export type IconComponent = object;
 
 export type RibbonGroup = "view";
@@ -25,14 +25,14 @@ export interface RibbonHandle {
 }
 
 export interface StatusItem {
-  render(): ViewNode;
+  render(): ReactNode;
 }
 
 export type CornerPlace = "bottomLeft" | "bottomRight";
 
 export interface CornerItem {
   place: CornerPlace;
-  render(): ViewNode;
+  render(): ReactNode;
 }
 
 export interface Background {
@@ -40,7 +40,7 @@ export interface Background {
   visible: boolean;
   enabled?: boolean;
   note?: string;
-  picture(): ViewNode;
+  picture(): ReactNode;
   onVisibleChange(visible: boolean): void;
 }
 
@@ -55,7 +55,7 @@ export interface DialogSpec {
   placement?: "center" | "side";
   width?: DialogWidth;
   closeButtonLabel?: string;
-  render(): ViewNode;
+  render(): ReactNode;
   onClose?(): void;
 }
 
