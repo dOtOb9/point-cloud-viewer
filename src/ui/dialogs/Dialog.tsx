@@ -17,7 +17,11 @@ interface Props {
   accent?: "primary" | "secondary" | "error";
 }
 
-const ACCENT_BORDER = { primary: "border-t-primary", secondary: "border-t-secondary", error: "border-t-error" } as const;
+const ACCENT_BORDER = {
+  primary: "border-t-primary dark:border-t-primary",
+  secondary: "border-t-secondary dark:border-t-secondary",
+  error: "border-t-error dark:border-t-error",
+} as const;
 
 const EXIT_MS = 120;
 
