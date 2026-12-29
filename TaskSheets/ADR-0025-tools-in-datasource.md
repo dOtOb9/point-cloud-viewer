@@ -161,6 +161,7 @@ PF-1b で `DataSource.ts` に下見の型と `onPreview` を、`tauri.ts` に下
 
 - 行番号を直した行: `PointCloudToolBackend` 120、`tools` 141、`TAURI_TOOLS` 598、`TauriSource` 287、`exportRasterGeoTiffTo` 564、`cancelLasConversionAndLogFailure` 143、`withToolProgress` 368、`webToolsOf` 41、`toolOptionsFor` 49、`exportRaster` 107、`setConversionProgress` 90。`cancelConversion`（656）、`mergeCopcs`（639）、`useRendererLifecycle`（26）は変わっていない
 - 口を2つ足したことで正しくなくなった文を直した行: `PointCloudToolBackend`（宣言の場所）、`TAURI_TOOLS`（小さな関数の数）、`webToolsOf`（足したもの）
+
 今の宣言は次のとおりで、`src/datasource/adr-0025-shape.test.ts` は最後の宣言の節と「口の一覧:」の行をコードと突き合わせる。
 
 ```ts
