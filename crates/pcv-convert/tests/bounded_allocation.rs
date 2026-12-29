@@ -385,6 +385,11 @@ fn a_huge_chunk_count_in_the_chunk_table_is_an_error() {
     for (name, read) in LAS_READS {
         let _ = assert_bounded(name, || read(&bytes));
     }
+    assert_refused("ChunkTable::read", || {
+        let mut source = Cursor::new(&bytes);
+        source.set_position(table as u64);
+        ChunkTable::read(&mut source, true).map_err(text)
+    });
 }
 
 #[test]
@@ -595,6 +600,49 @@ fn skipping_a_huge_layer_of_a_source_that_cannot_seek_is_an_error() {
         let mut point = vec![0u8; vlr.items_size() as usize];
         decompressor.decompress_next(&mut point).map_err(text)
     });
+}
+
+const POINT6_GPS_TIME_AT: usize = 22;
+const POINT6_LAYER_COUNT: usize = 9;
+
+fn layered_chunk_with_changing_gps_time() -> (Vec<u8>, LazVlr) {
+    let vlr = laz::LazVlrBuilder::default()
+        .with_point_format(6, 0)
+        .expect("point format")
+        .with_variable_chunk_size()
+        .build();
+    let record_size = vlr.items_size() as usize;
+    let mut points = vec![0u8; record_size * 500];
+    for (i, point) in points.chunks_exact_mut(record_size).enumerate() {
+        put(point, POINT6_GPS_TIME_AT, &(i as f64 * 0.001).to_le_bytes());
+    }
+    let mut data = Cursor::new(Vec::new());
+    let mut compressor = laz::LasZipCompressor::new(&mut data, vlr.clone()).expect("compressor");
+    compressor.compress_many(&points).expect("compress");
+    compressor.done().expect("done");
+    drop(compressor);
+    let data = data.into_inner();
+    let chunk = data[8..u64_at(&data, 0) as usize].to_vec();
+    (chunk, vlr)
+}
+
+#[test]
+fn a_gps_time_layer_that_keeps_switching_sequences_is_an_error() {
+    let _measurement = measuring();
+    let (mut chunk, vlr) = layered_chunk_with_changing_gps_time();
+    let record_size = vlr.items_size() as usize;
+    let gps_layer_size_at = record_size + 4 + 4 * (POINT6_LAYER_COUNT - 1);
+    let gps_layer_start = chunk.len() - u32_at(&chunk, gps_layer_size_at) as usize;
+    chunk[gps_layer_start..].fill(0xff);
+
+    let error = assert_refused("layered gps time", || {
+        let mut decompressor = LayeredPointRecordDecompressor::new(Cursor::new(chunk.clone()));
+        decompressor.set_fields_from(vlr.items()).map_err(text)?;
+        let mut points = vec![0u8; record_size * 500];
+        decompressor.decompress_many(&mut points).map_err(text)
+    });
+
+    assert!(error.contains("switching"), "{error}");
 }
 
 #[test]
