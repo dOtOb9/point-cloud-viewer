@@ -25,6 +25,8 @@ point-cloud-viewer/
 │   │                     → rayon・copc-writer のフィーチャに依存しない。wasm にもコンパイルできる
 │   ├─ pcv-project/       案件ファイル(.pcvproj)の読み書きと、中の点群を展開せずに読む読み手（ADR-0026。PJ-1）
 │   │                     → Tauri にも pcv-core にも依存しない（テストだけ pcv-core を使う）。wasm にもコンパイルできる
+│   ├─ pcv-gpkg/          計測の結果から GeoPackage(.gpkg)のバイト列を作る（GP-1a。画面からはまだ呼ばない）
+│   │                     → Tauri にも他の crates にも依存しない。wasm にもコンパイルできる（SQLite の C を tools/wasm-cc の zig cc で作る）
 │   └─ pcv-wasm/          pcv-core を wasm-bindgen で包む層(ADR-0012)
 │                         → wasm固有の依存(wasm-bindgen/web-sys)はここに閉じる。
 │                           ルートのCargoワークスペースには入れていない

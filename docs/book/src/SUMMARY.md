@@ -26,6 +26,7 @@
   - [vendor/copc-writer と vendor/laz: ScratchFs・ADR-0019・seek の修正](./rust/copc-writer.md)
   - [pcv-import: PLY・PCD・E57 の読み込み（共通）](./rust/pcv-import.md)
   - [pcv-wasm: Web 版のための wasm 層](./rust/pcv-wasm.md)
+  - [pcv-gpkg: 計測の GeoPackage](./rust/pcv-gpkg.md)
   - [src-tauri: デスクトップ・Android の裏側](./rust/tauri-backend.md)
 - [フロントエンド]()
   - [src/datasource: データの入口](./frontend/datasource.md)
