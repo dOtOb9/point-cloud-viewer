@@ -479,6 +479,107 @@ fn ring_is_closed_once_and_turns_counterclockwise_from_the_first_point() {
     }
 }
 
+#[test]
+fn coordinates_and_values_are_stored_bit_for_bit_including_negative_ones() {
+    let third = 1.0 / 3.0;
+    let line = vec![
+        [-36999.12345678901, 0.1 + 0.2, third],
+        [500000.000000001, -0.7, -12.000000000000002],
+    ];
+    let ring = vec![
+        [-36999.12345678901, 0.1 + 0.2, third],
+        [-36998.12345678901, 0.1 + 0.2, -third],
+        [-36998.12345678901, 1.1 + 0.2, third],
+    ];
+    let distance = MeasurementValues::Distance {
+        distance_m: 12.345678901234567,
+        horizontal_m: 0.1 + 0.2,
+        vertical_m: -12.000000000000002,
+    };
+    let gpkg = written(
+        &[
+            Measurement {
+                name: "下り".to_string(),
+                points: line.clone(),
+                values: distance,
+            },
+            area("面", ring.clone()),
+        ],
+        None,
+    );
+
+    let bits = |points: &[Point]| -> Vec<[u64; 3]> {
+        points.iter().map(|p| p.map(f64::to_bits)).collect()
+    };
+    assert_eq!(bits(&geometries(&gpkg, "距離")[0].points), bits(&line));
+    let mut closed = ring.clone();
+    closed.push(ring[0]);
+    assert_eq!(bits(&geometries(&gpkg, "面積")[0].points), bits(&closed));
+    assert_eq!(
+        rows(
+            &gpkg,
+            "SELECT \"距離_m\", \"水平距離_m\", \"高低差_m\" FROM \"距離\""
+        ),
+        vec![vec![
+            real(12.345678901234567),
+            real(0.1 + 0.2),
+            real(-12.000000000000002)
+        ]]
+    );
+}
+
+#[test]
+fn an_empty_name_or_wkt_of_the_crs_counts_as_not_given() {
+    for wkt in ["", "\0\0"] {
+        let crs = Crs {
+            epsg: Some(6677),
+            name: Some(String::new()),
+            wkt: Some(wkt.to_string()),
+        };
+        let gpkg = written(&sample::measurements(), Some(&crs));
+
+        assert_eq!(
+            used_srs(&gpkg, 6677),
+            vec![
+                text("EPSG:6677"),
+                text("EPSG"),
+                int(6677),
+                text("undefined")
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_tiny_ring_at_large_coordinates_still_turns_counterclockwise() {
+    let at = |x: f64, y: f64| [500_000.0 + x, 3_950_000.0 + y, 0.0];
+    let counterclockwise = vec![
+        at(0.0, 0.0),
+        at(0.001, 0.0),
+        at(0.001, 0.001),
+        at(0.0, 0.001),
+    ];
+    let clockwise = vec![
+        counterclockwise[0],
+        counterclockwise[3],
+        counterclockwise[2],
+        counterclockwise[1],
+    ];
+    let gpkg = written(
+        &[
+            area("counterclockwise", counterclockwise.clone()),
+            area("clockwise", clockwise),
+        ],
+        None,
+    );
+
+    let mut expected = counterclockwise.clone();
+    expected.push(counterclockwise[0]);
+    for polygon in geometries(&gpkg, "面積") {
+        assert_eq!(polygon.points, expected);
+    }
+}
+
 fn error_of(measurement: Measurement) -> GpkgError {
     let valid = height("valid", vec![[0.0; 3], [0.0, 0.0, 1.0]]);
     write_geopackage(&[valid, measurement], None).unwrap_err()
