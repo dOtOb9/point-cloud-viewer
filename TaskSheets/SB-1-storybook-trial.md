@@ -68,7 +68,7 @@
 - 利用状況の送信は `core.disableTelemetry: true` で止めた
 - `typescript.reactDocgen: false` にした。型から説明文を作る `react-docgen` は任意の依存で、入れていない
 - 明暗の切り替えは addon を足さず `globalTypes` と decorator で `<html data-theme>` を変える
-- decorator の背景にはアプリの CSS に既にあるクラスだけを使う。Tailwind は `.storybook/` のクラス名も拾うので、新しいクラス（最初は `h-screen`・`bg-slate-100`）を書くとアプリの CSS が増えた
+- decorator の背景にはアプリの CSS に既にあるクラスだけを使う。Tailwind は `.storybook/` に書いたクラス名も拾うので、最初に書いた、画面の高さいっぱいにする指定と薄い灰色の背景の指定は、アプリの CSS を増やした
 - `tsconfig.json` の `include` に `.storybook/**/*` を足した。`".storybook"` とだけ書くと、`tsc --listFilesOnly` の一覧に出なかった
 - `eslint.config.js` の `ignores` と `.gitignore` に、出力先の `storybook-static` を足した。ルールは変えていない
 - `knip.json` は変えていない（`package.json` の scripts にも CI にも knip の実行が無い）
@@ -104,3 +104,20 @@
 - 「コピー」ボタンなど、撮影で押していない操作
 - 開発サーバーを起動したまま story を書き換えて結果を読み直したのは、上の偽物を試した1回だけ
 - CI（push していない）
+
+### 実装の記録 R2（監査 R1 の指摘を直した）
+
+- F-1: R1 の記録に書いた2つのクラス名を言葉に直した。Tailwind は文書も読むので、クラス名を書くだけでアプリの CSS に入っていた。R1 で「`dist/` が一致した」と書いた比較は、記録を書く前に、story だけを外したビルドと比べたもので、この増加は見えなかった
+- F-2: `npm run storybook` に `--no-version-updates` を足した。このオプションがあると、`core-server/index.js` は更新確認を始めない
+- 確認先を手元の偽のサーバーに向け（`STORYBOOK_VERSION_BASE`）、確認の記録のキャッシュを消してから、空きポート 6792 で起動した。オプションなしでは `/versions.json?current=11.1.2` への要求が1件届き、ありでは0件だった。どちらも `ConversionDialog` の story がエラー無しで出た
+- 見た通信はこの偽のサーバーに届いた分だけ。開発サーバーのほかの通信と、管理画面を開いたブラウザからの通信は見ていない
+- この記録を書き終えた後の状態で、`c766126`（base）の `dist/` と HEAD の `dist/` を `diff -r` で比べ、一致した。CSS はどちらも 36.71 kB。base には、監査役が展開した `C:\tmp\sb-1-audit\base\` を使い、中身が `git archive c766126` と同じことを先に確かめた（改行コードの違いは無視した）
+
+## 監査の記録
+
+### ループ R1（APPROVE）
+
+| 指摘 | 重さ | 内容 | 対応 |
+|---|---|---|---|
+| F-1 | should | 記録に書いた2つのクラス名を Tailwind が拾い、アプリの CSS が 77 バイト増えた | R2 で言葉に直した。再発防止は `TaskSheets/RECURRENCE.md` の SB-1 |
+| F-2 | nit | `npm run storybook` の更新確認が、今のバージョン番号を `storybook.js.org` に送ることがある | R2 で `--no-version-updates` を足した |
