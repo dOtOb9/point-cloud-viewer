@@ -1,4 +1,4 @@
-# vendor/copc-writer と vendor/laz: ScratchFs・ADR-0019・seek の修正
+# vendor/copc-writer と vendor/laz: ScratchFs・ADR-0019・seek と壊れたファイルの修正
 
 [`vendor/copc-writer`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/copc-writer) は crates.io の `copc-writer` 0.9.0
 （`copc-core`/`copc-reader` と同じ `roteiro-gis/copc-rust` の姉妹クレート、MIT OR Apache-2.0）
@@ -144,9 +144,11 @@ ADR-0019 で run がレコードを運ぶようになったので、レコード
   渋谷4枚(30,043,046点)を旧版と新版で 1 スレッド圧縮して SHA-256 が一致したこと(`TaskSheets/BENCH-conversion-profile.md` の "after L3-C")。
 - なくなったもの: `SpillReader` の `xyz_at`・`record_at`・`record_into`(1レコードの乱数アクセス。本番では使われていませんでした)と `RecordDecoder`。
 
-## vendor/laz: 可変長チャンクの seek の修正
+## vendor/laz: 可変長チャンクの seek と、壊れたファイルの扱い
 
-[`vendor/laz`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/laz) は crates.io の `laz` 0.12.2 の複製に、**1箇所だけ**直しを当てたものです([`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md))。
+[`vendor/laz`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/laz) は crates.io の `laz` 0.12.2 の複製に、2つの変更を当てたものです([`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md))。
+
+1つめは可変長チャンクの seek の修正です。
 
 - 場所: `src/laszip/sequential/decompression.rs` の `LasZipDecompressor::seek`。
 - 問題: 目的の点を含むチャンクを見つけたあと、チャンクの中の位置を `point_idx % チャンクの点数` で求めていました。これは全チャンクの点数が同じときだけ正しい式です。
@@ -159,6 +161,10 @@ ADR-0019 で run がレコードを運ぶようになったので、レコード
 - 設定の場所: ルートの `Cargo.toml` と `crates/pcv-wasm/Cargo.toml` の**両方**の `[patch.crates-io]`(`copc-reader`・`copc-writer` と同じ。片方を忘れると、その側だけ直っていない)。
 - 外せる条件: 上流の `laz` が可変長チャンクのオフセットを正しく計算するようになったとき。上のテストが `[patch.crates-io]` の `laz` 行なしで通ることを確かめてから外す。
 
+2つめは、壊れた点群を読んでもアプリが終了しないようにする変更です（LZ-1）。上流は、ファイルに書かれた大きさをそのまま使ってメモリを確保していました。
+確保の失敗は panic ではないので `catch_unwind` で受け止められず、プロセスが終わります。今は、実際に読めた分だけバッファを伸ばし、足りなければエラーを返します。
+GPS 時刻の復号が壊れたデータで再帰し続け、スタックを使い切る不具合も直しました。箇所の一覧は `PATCH.md`、テストは `crates/pcv-convert/tests/bounded_allocation.rs` です。
+
 ## いつ削除するか
 
 `PATCH.md` の「いつ削除するか」節を参照してください。この改修は上流に
@@ -170,4 +176,4 @@ ADR-0019 で run がレコードを運ぶようになったので、レコード
 - [`vendor/copc-writer/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/PATCH.md) — 改修の全文と実機不具合の調査記録
 - [`crates/pcv-wasm/src/opfs.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/opfs.rs) — `OpfsScratchFs` の実装
 - [`vendor/copc-writer/src/lod.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/src/lod.rs)・[`node_pipeline.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/src/node_pipeline.rs) — ADR-0019 の LOD とノード圧縮
-- [`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md) — seek の修正
+- [`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md) — seek の修正と、壊れたファイルの扱い

@@ -2,7 +2,7 @@
 
 [`vendor/copc-reader`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/copc-reader) は、crates.io の `copc-reader` 0.9.0
 （[`roteiro-gis/copc-rust`](https://github.com/roteiro-gis/copc-rust)、MIT OR Apache-2.0）をそのまま複製し、
-2箇所に修正・追加を当てたものです。ルートの `Cargo.toml` の `[patch.crates-io]`
+4箇所に修正・追加を当てたものです。ルートの `Cargo.toml` の `[patch.crates-io]`
 で、依存解決がこのローカルコピーを使うように差し替えられています。
 
 経緯の全文は [`vendor/copc-reader/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-reader/PATCH.md) にあります。ここでは要点だけ書きます。
@@ -50,6 +50,15 @@ COPC の hierarchy エントリは、ノード1つぶんの点データが**フ�
 （境界面の bbox 判定が両端 inclusive だったことによるもの）も一緒に解消しました。
 `pcv-core` 側が持っていた対症療法のフィルタ（`point_belongs_to_key`）は不要になり、
 削除されています。詳細な実測は [ADR-0007 の追記](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) を参照してください。
+
+## 修正3: 圧縮されたままのノードと生レコードを取り出す
+
+カットがノードを圧縮されたまま別の COPC へ写すために、`read_node_chunk` と `decompress_chunk` を足しました（CP-1）。
+
+## 修正4: ファイルに書かれた大きさを信用して確保しない
+
+階層の点数が壊れていると、点を読む前に巨大な確保をしてプロセスが終了していました（LZ-1）。
+点の列は伸長しながら伸ばし、LASzip の項目の大きさがヘッダーの点レコード長と違うファイルは、伸長器を作る前に断ります。
 
 ## いつ消せるか
 
