@@ -196,3 +196,17 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - 外部のプラグインの「権限」の節にある通信の制限は、組み込みのプラグインには掛けていない。`pcv.map` は `fetch` を直接呼ぶ
 
 - 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`settings`・`program`
+
+## 改訂（2026-12-29）: 状態は Model だけに置き、動いている物は `index.ts` で作る
+
+所有者の決定（2026-12-29）。
+
+- 状態は Model だけに置く。画面の表示か `update` の判断に使う物は、必ず Model に入れる
+- タイマーのように、副作用が動かしていて、後で止めたり続けたりするためだけに要る物は、`index.ts` で作って `effects.ts` に引数で渡す。`effects.ts` の関数の中に隠さない
+
+きっかけは `pcv.map` である。視点を追うタイマーと読み込み中のタイルを `createMapEffects` の中の変数に持っていて、`index.ts` からは見えなかった。`RunningBackground` を `index.ts` で作って渡す形に直した。`pcv.view` の `effects.ts` はこうした物を持っていないので、変えていない。
+
+採らなかった案は2つある。
+
+- 副作用を `index.ts` に集める案: 何を登録するかと、どう実行するかが1つのファイルに混ざる
+- タイマーと読み込み中のタイルを Model に入れる案: 読み込み中のタイルの一覧は `updateMap` を通らずに書き換わるので、Model を変えるのは `updateMap` だけという形が崩れる
