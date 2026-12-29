@@ -17,6 +17,7 @@ mod lod;
 #[cfg(test)]
 mod lod_reference;
 mod metadata;
+mod node_copy;
 mod node_pipeline;
 mod record;
 mod scratch;
@@ -28,6 +29,7 @@ mod writer;
 pub(crate) const CANCEL_POLL_STRIDE: usize = 4_096;
 
 pub use metadata::CopcWriteMetadata;
+pub use node_copy::{write_copc_from_nodes, FinishedNode, NodeEncoder, OctreeShape};
 pub use record::LasTransform;
 #[cfg(feature = "native-fs")]
 pub use scratch::NativeScratchFs;

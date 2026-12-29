@@ -660,3 +660,15 @@ keeps is lost.
   quantized), `src/lod.rs` (`quantized_records_match_index_reference_for_grid_points`), `tests/compact_records_match_wide.rs`
   (quantized and wide spills give byte-identical COPC files, with colour and without, with and without GPS, one thread, disk
   and memory levels), `tests/lod_runs_bounded.rs` and `tests/heap_is_bounded.rs` (both forms).
+
+## CP-1: write a COPC file from finished nodes
+
+`src/node_copy.rs` writes a COPC file from nodes that already belong to an octree (`write_copc_from_nodes`), without a
+spill file and without building the octree again. The cut (`crates/pcv-convert/src/extract.rs`) uses it.
+
+- `NodeEncoder` makes a `FinishedNode` from a compressed chunk of the source (`copy_chunk`) or from raw records (`compress`).
+  It also gathers the bounds, the GPS time range and the return counts of the node.
+- `accepts_chunks_compressed_with` compares the LAZ items (type, size, version). A chunk may be copied only when they are equal.
+- Ancestors that lost all their points get a hierarchy entry with 0 points, so every node has a parent entry.
+- `write_copc_from_spill` was split: `write_copc_file` holds the part both writers share (header, VLRs, hierarchy, COPC info).
+  The header is written once as a placeholder and again at the end, because the bounds and counts are known only then.

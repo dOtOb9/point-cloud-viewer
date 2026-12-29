@@ -8,6 +8,7 @@ use copc_core::{
 };
 use las::point::Format as LasPointFormat;
 use las::{Point, Transform, Vector};
+use laz::las::selective::DecompressionSelection;
 use laz::record::{LayeredPointRecordDecompressor, RecordDecompressor};
 use laz::LazVlr;
 
@@ -74,6 +75,42 @@ impl CopcReader<BufReader<File>> {
     }
 }
 
+/// One node as it is stored in the file: a compressed standalone LAZ chunk.
+pub struct NodeChunk {
+    pub key: VoxelKey,
+    pub point_count: usize,
+    pub bytes: Vec<u8>,
+}
+
+impl CopcFile {
+    pub fn decompress_chunk(
+        &self,
+        chunk: &NodeChunk,
+        selection: DecompressionSelection,
+    ) -> Result<Vec<u8>> {
+        let mut decompressor =
+            LayeredPointRecordDecompressor::new(Cursor::new(chunk.bytes.as_slice()));
+        let record_size = configure_layered_decompressor(&mut decompressor, self.laszip_vlr())?;
+        let expected = usize::from(self.header().point_data_record_length);
+        if record_size != expected {
+            return Err(Error::InvalidData(format!(
+                "LASzip item size is {record_size} bytes, but LAS point record length is {expected} bytes"
+            )));
+        }
+        decompressor.set_selection(selection);
+        let total = record_size
+            .checked_mul(chunk.point_count)
+            .ok_or_else(|| Error::InvalidData("node record size overflow".into()))?;
+        let mut records = vec![0u8; total];
+        for record in records.chunks_exact_mut(record_size) {
+            decompressor
+                .decompress_next(record)
+                .map_err(|e| Error::io("decompress COPC point", e))?;
+        }
+        Ok(records)
+    }
+}
+
 impl<R: Read + Seek + Send> CopcReader<R> {
     /// Open a COPC reader from an already-open stream.
     pub fn open(mut source: R) -> Result<Self> {
@@ -125,6 +162,22 @@ impl<R: Read + Seek + Send> CopcReader<R> {
             PointQuery::new(lod, bounds),
             Some(cancel),
         )
+    }
+
+    pub fn read_node_chunk(&mut self, key: VoxelKey) -> Result<NodeChunk> {
+        let entry = *self
+            .file
+            .hierarchy()
+            .get(&key)
+            .filter(|entry| entry.has_point_data())
+            .ok_or_else(|| Error::InvalidInput(format!("no point data for key {key:?}")))?;
+        let mut bytes = Vec::new();
+        let point_count = read_chunk_bytes(&mut self.source, entry, &mut bytes)?;
+        Ok(NodeChunk {
+            key,
+            point_count,
+            bytes,
+        })
     }
 
     /// Reads exactly one hierarchy node's own point chunk.

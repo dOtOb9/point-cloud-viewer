@@ -1,10 +1,8 @@
-use std::path::PathBuf;
+use std::path::Path;
 use std::time::Instant;
 
 use copc_core::NeverCancel;
-use copc_writer::CopcWriterParams;
-use pcv_convert::extract::extract_path_and_timings;
-use pcv_convert::stage_timings::ConversionStageTimings;
+use pcv_convert::extract::{extract_path, ExtractLimits};
 use pcv_core::extract::{ExtractFilter, OrientedBox};
 
 fn main() {
@@ -22,7 +20,7 @@ fn main() {
         return;
     }
     if args.len() < 8 {
-        eprintln!("usage: extract_copc <input> <output> minx miny minz maxx maxy maxz [spill_dir]");
+        eprintln!("usage: extract_copc <input> <output> minx miny minz maxx maxy maxz [workers]");
         std::process::exit(2);
     }
     let numbers: Result<Vec<f64>, _> = args[2..8].iter().map(|s| s.parse::<f64>()).collect();
@@ -30,10 +28,10 @@ fn main() {
         eprintln!("box coordinates are not numbers");
         std::process::exit(2);
     };
-    let spill_dir: PathBuf = args
-        .get(8)
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let mut limits = ExtractLimits::default();
+    if let Some(workers) = args.get(8).and_then(|s| s.parse().ok()) {
+        limits.workers = workers;
+    }
 
     let filter = ExtractFilter::OrientedBox(OrientedBox {
         center: [
@@ -50,30 +48,19 @@ fn main() {
     });
 
     let started = Instant::now();
-    let mut timings = ConversionStageTimings::default();
-    let result = extract_path_and_timings(
-        &PathBuf::from(&args[0]),
-        filter,
-        &PathBuf::from(&args[1]),
-        &spill_dir,
-        &CopcWriterParams::default(),
+    let result = extract_path(
+        Path::new(&args[0]),
+        &filter,
+        Path::new(&args[1]),
+        limits,
         &NeverCancel,
         |_| {},
-        &mut timings,
     );
     match result {
         Ok(summary) => {
-            println!("output points: {}", summary.point_count);
-            println!(
-                "nodes: total {} / selected {} / read {}",
-                summary.stats.nodes_total, summary.stats.nodes_selected, summary.stats.nodes_read
-            );
-            println!(
-                "points read: {} (max held at once: {})",
-                summary.stats.points_scanned, summary.stats.max_buffered_points
-            );
             println!("elapsed: {:.2} s", started.elapsed().as_secs_f64());
-            println!("breakdown: {timings:?}");
+            println!("{limits:?}");
+            println!("{summary:#?}");
         }
         Err(e) => {
             eprintln!("failed: {e}");

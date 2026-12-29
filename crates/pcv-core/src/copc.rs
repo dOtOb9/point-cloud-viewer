@@ -289,6 +289,7 @@ where
     Hierarchy { nodes }
 }
 
+const ENOUGH_POINTS_TO_DETECT_COLOR_DEPTH: usize = 10_000;
 const LAS_SPEC_COLOR_DEPTH: ColorBitDepth = ColorBitDepth::Sixteen;
 
 fn detect_color_bit_depth<R>(
@@ -302,25 +303,29 @@ where
     if !has_color {
         return Ok(None);
     }
-    let Some(node) = hierarchy
-        .get(NodeKey::root())
-        .or_else(|| hierarchy.nodes().next())
-    else {
+    if hierarchy.is_empty() {
         return Ok(Some(LAS_SPEC_COLOR_DEPTH));
-    };
-    let key = node.key;
-    let target_key = VoxelKey::from(key);
-    let points = reader
-        .read_node(target_key)
-        .map_err(|source| CopcError::ReadNode { key, source })?;
-    let colors = points
-        .into_iter()
-        .filter_map(|p| p.color)
-        .map(|c| (c.red, c.green, c.blue));
-    Ok(Some(color_depth::detect(colors)))
+    }
+    let mut points_seen = 0;
+    for node in hierarchy.nodes() {
+        let key = node.key;
+        let points = reader
+            .read_node(VoxelKey::from(key))
+            .map_err(|source| CopcError::ReadNode { key, source })?;
+        points_seen += points.len();
+        let colors = points
+            .into_iter()
+            .filter_map(|p| p.color)
+            .map(|c| (c.red, c.green, c.blue));
+        let depth = color_depth::detect(colors);
+        if depth == ColorBitDepth::Sixteen || points_seen >= ENOUGH_POINTS_TO_DETECT_COLOR_DEPTH {
+            return Ok(Some(depth));
+        }
+    }
+    Ok(Some(ColorBitDepth::Eight))
 }
 
-pub(crate) fn voxel_bounds(key: VoxelKey, info: &CopcInfo) -> ([f64; 3], [f64; 3]) {
+pub fn voxel_bounds(key: VoxelKey, info: &CopcInfo) -> ([f64; 3], [f64; 3]) {
     let side = (info.halfsize * 2.0) / 2f64.powi(key.level);
     let root_min = [
         info.center.0 - info.halfsize,
@@ -448,6 +453,12 @@ mod copc_file_tests {
         green: u16,
         blue: u16,
     ) -> (tempfile::TempDir, std::path::PathBuf, usize) {
+        synthetic_copc_file_colored_by(|_| (red, green, blue))
+    }
+
+    fn synthetic_copc_file_colored_by(
+        color_of: impl Fn(usize) -> (u16, u16, u16),
+    ) -> (tempfile::TempDir, std::path::PathBuf, usize) {
         let mut points = Vec::new();
         let point_total = 500;
         for i in 0..point_total {
@@ -471,9 +482,9 @@ mod copc_file_tests {
                 scan_angle: 0.0,
                 point_source_id: 1,
                 gps_time: 1.0e9 + i as f64,
-                red,
-                green,
-                blue,
+                red: color_of(i).0,
+                green: color_of(i).1,
+                blue: color_of(i).2,
                 extra_bytes: Vec::new(),
             });
         }
@@ -555,6 +566,28 @@ mod copc_file_tests {
             ),
             "16bitの色は引き続き上位バイトへ落とされるべき"
         );
+    }
+
+    #[test]
+    fn color_depth_is_not_decided_by_a_small_dark_root_alone() {
+        const ONLY_BRIGHT_POINT: usize = 1;
+        let (_dir, path, _) = synthetic_copc_file_colored_by(|index| {
+            if index == ONLY_BRIGHT_POINT {
+                (40_000, 40_000, 40_000)
+            } else {
+                (100, 100, 100)
+            }
+        });
+        let root_is_dark = CopcReader::from_path(&path)
+            .expect("open")
+            .read_node(VoxelKey::root())
+            .expect("root")
+            .iter()
+            .all(|point| point.color.is_some_and(|color| color.red == 100));
+        assert!(root_is_dark);
+
+        let file = CopcFile::open(&path).expect("open");
+        assert_eq!(file.color_bit_depth, Some(ColorBitDepth::Sixteen));
     }
 
     #[test]

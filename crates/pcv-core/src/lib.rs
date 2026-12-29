@@ -17,7 +17,9 @@ pub mod thin;
 pub mod thin_filter_job;
 pub mod tiles;
 
-pub use copc::{CloudInfo, CopcError, CopcFile, Hierarchy, HierarchyNode, NodeKey, Result};
+pub use copc::{
+    voxel_bounds, CloudInfo, CopcError, CopcFile, Hierarchy, HierarchyNode, NodeKey, Result,
+};
 pub use node_format::{
     encode_node, NodeBuffer, NodePoint, FLAG_CLASSIFICATION, FLAG_COLOR, FLAG_INTENSITY,
     HEADER_BYTES, MAGIC, POINT_STRIDE, VERSION,

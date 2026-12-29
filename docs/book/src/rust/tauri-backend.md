@@ -85,7 +85,7 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 
 | コマンド | 内容 |
 |---|---|
-| `extract_copc` | 点の選択・断面(L2-C)。`pcv_convert::extract::extract_path_and_timings` を呼び、結果の COPC のパスを返す |
+| `extract_copc` | 点の選択・断面(L2-C)。`pcv_convert::extract::extract_path` を呼び、結果の COPC のパスを返す |
 | `merge_copcs` | 開いている複数レイヤーの結合(L2-C)。`merge_paths_and_timings` を呼ぶ |
 | `thin_copc`・`filter_copc` | 間引き・外れ値のフィルタ。`pcv_convert::thin_filter` を呼ぶ |
 | `dtm_copc` | 地表面(DTM)。`pcv_convert::dtm::dtm_path_desktop` を呼ぶ |
