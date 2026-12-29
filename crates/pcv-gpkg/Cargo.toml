@@ -1,0 +1,21 @@
+[package]
+name = "pcv-gpkg"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "計測の結果から GeoPackage のバイト列を作る。tauri に依存しない(GP-1a)"
+
+[dependencies]
+thiserror = "2"
+
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "serialize"] }
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+rusqlite = { version = "0.40.2", default-features = false, features = ["ffi-sqlite-wasm-rs", "modern_sqlite", "serialize"] }
+
+[dev-dependencies]
+tempfile = "3"
+
