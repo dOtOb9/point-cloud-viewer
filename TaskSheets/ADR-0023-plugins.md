@@ -222,3 +222,12 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 `ViewNode` は、React の型を使えないために置いた代わりの型だった。`object` を含むので、React が描けない物を返しても型エラーにならなかった。プラグインは React を使ってよく、描くのも React だけなので、`src/plugin-api` で型を隠しても得る物がない。型も禁じた理由は PL-0 のタスクシートにもこの ADR にも書かれていなかった。
 
 アイコンの型 `IconComponent`（`object`）は変えていない。
+
+## 改訂（2026-12-29）: `layers`・`view`・`map` の `subscribe` を `onChange` に変える
+
+所有者の決定（2026-12-29）。`host.map.subscribe(followMap)` では、何が起きたら `followMap` が呼ばれるのかを名前から読み取れなかった。`host.map.onChange(followMap)` なら「地図が変わったら呼ぶ」と読める。
+
+- 変えたのは、プラグインに見せる `layers`・`view`・`map` の名前だけで、動きは同じである。戻り値もこれまでどおり登録を解除する関数である
+- `program.subscribe` とストアの `subscribe` は変えない。React の `useSyncExternalStore` にそのまま渡す関数で、`subscribe` は React の文書でも使われている名前である
+
+これより前の節にある `layers.subscribe`・`view.subscribe` は `onChange` に読み替える。外部のプラグインはまだ無いので、`apiVersion` は上げない。
