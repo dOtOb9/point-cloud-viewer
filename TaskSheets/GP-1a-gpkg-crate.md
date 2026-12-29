@@ -250,3 +250,11 @@ AC-8 は、固定の入力の名前を1つ変えて `node scripts/check-gpkg-was
 - 座標を `f32` にする、値を `f32` にする、値を絶対値にする
 - 空の WKT を除かない、空の名前を除かない、輪の向きの計算で始点を引かない
 - 面の位置の検査を外す、位置でなく点を数える、輪の隣り合う重複を消す
+
+R2 のコードのコミットの後に実行した結果。
+
+- `npm run check:all`: 13 項目すべて OK（`Test Files 166 passed`、`Tests 2153 passed | 40 skipped`）。今回は `vitest` は落ちなかった
+- `cargo test --workspace`: 終了コード 0。合計 563 passed、0 failed、4 ignored。`pcv-gpkg` は 21 passed
+- `node scripts/check-gpkg-wasm.mjs`: OK。`wasm-bindgen` を通した後の wasm は 1,427,571 バイト（gzip 572,905 バイト）
+- `yomiyasu_lint`（`--doc-type formal`）: このシート、`TaskSheets/RECURRENCE.md`、`docs/book/src/rust/pcv-gpkg.md` は、どれも error 0 件。GP-1a で足した範囲に直すべき warn はない
+- `scripts/check-gpkg-wasm.mjs` の2つの停止は、`PATH` から `uv` を外した実行と、`--out-dir` に値を付けない実行で確かめた
