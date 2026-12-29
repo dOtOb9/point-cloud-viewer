@@ -13,6 +13,7 @@ use pcv_core::dtm::{
 };
 use pcv_core::raster::output::missing_crs_warning;
 
+use crate::input::{InputReader, PointCloudInput};
 use crate::streaming::ReadProgress;
 use crate::write_metadata::copc_write_metadata_from_source_header;
 
@@ -22,13 +23,13 @@ pub enum DtmRunError {
     Dtm(#[from] DtmError),
     #[error("{path}: 点群(COPC)として開けませんでした: {source}")]
     Open {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: copc_core::Error,
     },
     #[error("{path}: ヘッダーを読めませんでした: {source}")]
     OpenHeader {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: las::Error,
     },
@@ -73,7 +74,7 @@ pub struct DtmSummary {
 
 struct DtmRecords<'a> {
     job: &'a mut DtmJob,
-    reader: &'a mut CopcReader<std::io::BufReader<File>>,
+    reader: &'a mut CopcReader<InputReader>,
     buffer: VecDeque<LasPointRecord>,
     done: bool,
     cancel: &'a (dyn CancelCheck + Sync),
@@ -117,7 +118,7 @@ impl Iterator for DtmRecords<'_> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn dtm_path(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     request: DtmRequest,
     max_particles: u64,
     max_cells: u64,
@@ -128,7 +129,7 @@ pub fn dtm_path(
     mut on_progress: impl FnMut(ReadProgress) + Send,
 ) -> Result<DtmSummary, DtmRunError> {
     let result = dtm_inner(
-        source,
+        &source.into(),
         request,
         max_particles,
         max_cells,
@@ -148,7 +149,7 @@ pub fn dtm_path(
 
 #[allow(clippy::too_many_arguments)]
 pub fn dtm_path_desktop(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     request: DtmRequest,
     outputs: &DtmOutputs,
     spill_dir: &Path,
@@ -179,7 +180,7 @@ pub fn dtm_path_desktop(
 
 #[allow(clippy::too_many_arguments)]
 fn dtm_inner(
-    source: &Path,
+    source: &PointCloudInput,
     request: DtmRequest,
     max_particles: u64,
     max_cells: u64,
@@ -190,9 +191,10 @@ fn dtm_inner(
     on_progress: &mut (dyn FnMut(ReadProgress) + Send),
 ) -> Result<DtmSummary, DtmRunError> {
     request.validate()?;
-    let header_reader =
-        las::Reader::from_path(source).map_err(|source_err| DtmRunError::OpenHeader {
-            path: source.to_path_buf(),
+    let header_reader = source
+        .open_las()
+        .map_err(|source_err| DtmRunError::OpenHeader {
+            path: source.clone(),
             source: source_err,
         })?;
     let header = header_reader.header();
@@ -204,8 +206,8 @@ fn dtm_inner(
     };
     drop(header_reader);
 
-    let mut reader = CopcReader::from_path(source).map_err(|e| DtmRunError::Open {
-        path: source.to_path_buf(),
+    let mut reader = source.open_copc().map_err(|e| DtmRunError::Open {
+        path: source.clone(),
         source: e,
     })?;
     let params: DtmParams = request.to_params(max_particles, max_cells);
