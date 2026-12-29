@@ -10,6 +10,7 @@ pub mod crs_override;
 pub mod disk_space;
 pub mod dtm;
 pub mod extract;
+pub mod input;
 pub mod merge;
 pub mod output_path;
 pub mod preview;

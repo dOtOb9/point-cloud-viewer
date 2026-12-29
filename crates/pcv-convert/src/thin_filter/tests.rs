@@ -3,6 +3,7 @@
 use super::*;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use copc_core::NeverCancel;
 use copc_writer::{
