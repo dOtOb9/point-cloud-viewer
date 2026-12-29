@@ -98,16 +98,27 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 います。これにより、Worker を実際に起動できない `vitest` 環境でも
 メッセージの組み立てが正しいかをテストできます。
 
-ノード読み出し用の Web Worker は1本だけ生成されます（`web.ts` の `createRealWorker`）。デスクトップ版の
+`WebSource` は、同じ `copc.worker.ts` を2つの Worker として動かします（CP-9）。
+
+| Worker | 作るとき | 受け持つ要求 |
+|---|---|---|
+| 表示用（`displayWorker`） | `WebSource` を作ったとき | 開く・ノードの読み出し・閉じる・地図のタイルの計算 |
+| 処理用（`processingWorker`） | 最初の処理のとき | 変換と下見のノード・断面・カットなどのツール・ラスタ化 |
+
+処理の間は処理用の Worker が何秒も返事をしないことがありますが、ノードは表示用から読めるので、視点を動かした先の点が出ます。
+断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`openForProcessing`）。`close` は両方で閉じます。
+要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-connection.ts) の `WorkerConnection` が持ちます。
+
+ノードの読み出しに使う Worker は1つなので、デスクトップ版の
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
 変換の読み込み段階だけは、メモリを共有しない LAZ 展開専用 Worker（`laz-decompress.worker.ts`。範囲分割は `decompress-partition.ts`）を複数立てて並列化します（SharedArrayBuffer が使えないため）。
 
 ### Worker が止まったとき
 
-Worker の生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。
+どちらの Worker も、生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。片方が止まっても、もう片方で待っている処理は続きます。
 
-- **Worker が落ちた**（`onerror`）: 待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
-- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。変換やツールの途中なら、次の変換・ツール・開く操作で作り直し、それまでのノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。ノードの読み出しの途中なら、次の読み出しで作り直します。動いている変換やツールは止めません
+- **Worker が落ちた**（`onerror`）: その Worker で待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
+- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。処理用の Worker が変換やツールの途中でトラップしたら、次の変換・ツールで作り直し、それまでの下見のノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。ノードの読み出しの途中なら、次の読み出しで作り直します。動いている変換やツールは止めません
 - 作り直した Worker には、開いている点群を同じ `cloudId` で開き直してから、次の要求を送ります
 
 いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-recovery.ts) の `needsFreshWorker` です。
