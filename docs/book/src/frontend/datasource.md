@@ -118,8 +118,9 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 どちらの Worker も、生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。片方が止まっても、もう片方で待っている処理は続きます。
 
 - **Worker が落ちた**（`onerror`）: その Worker で待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
-- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。処理用の Worker が変換やツールの途中でトラップしたら、次の変換・ツールで作り直し、それまでの下見のノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。ノードの読み出しの途中なら、次の読み出しで作り直します。動いている変換やツールは止めません
+- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。処理用の Worker が変換やツールの途中でトラップしたら、次の変換・ツールで作り直し、それまでの下見のノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。点群を開く途中やノードの読み出しの途中なら、次の要求で作り直します。動いている変換やツールは止めません
 - 作り直した Worker には、開いている点群を同じ `cloudId` で開き直してから、次の要求を送ります
+- 処理用の Worker が wasm を読み込んでいる間に届いた中止は、処理の id で覚えておき（`worker/state.ts` の `cancelJob`）、処理が始まったときに中止します
 
 いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-recovery.ts) の `needsFreshWorker` です。
 
