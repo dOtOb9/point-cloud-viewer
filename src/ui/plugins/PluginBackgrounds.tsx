@@ -12,7 +12,7 @@ function SwitchMark({ on }: { on: boolean }) {
   );
 }
 
-function BackgroundCard({ entry, onVisibleChange }: { entry: Registered<Background>; onVisibleChange: (visible: boolean) => void }) {
+function BackgroundButton({ entry, onVisibleChange }: { entry: Registered<Background>; onVisibleChange: (visible: boolean) => void }) {
   const { name, visible, note, picture } = entry.item;
   return (
     <button
@@ -22,7 +22,7 @@ function BackgroundCard({ entry, onVisibleChange }: { entry: Registered<Backgrou
       aria-label={`${name}を表示`}
       disabled={!isEnabled(entry.item)}
       onClick={() => onVisibleChange(!visible)}
-      data-testid="background-card"
+      data-testid="background-button"
       className="block w-full overflow-hidden rounded-xl border border-black/15 bg-white text-left text-xs text-slate-800 shadow enabled:cursor-pointer disabled:cursor-not-allowed"
     >
       <span className={`block h-12 overflow-hidden transition ${visible ? "" : "opacity-40 grayscale"}`}>
@@ -45,7 +45,7 @@ export function PluginBackgrounds({ host }: { host: PluginHostCore }) {
     <>
       {backgrounds.map((entry) => (
         <PluginErrorBoundary key={entry.key} pluginId={entry.pluginId} onError={host.report}>
-          <BackgroundCard entry={entry} onVisibleChange={(visible) => host.changeBackgroundVisible(entry, visible)} />
+          <BackgroundButton entry={entry} onVisibleChange={(visible) => host.changeBackgroundVisible(entry, visible)} />
         </PluginErrorBoundary>
       ))}
     </>

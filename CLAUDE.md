@@ -95,7 +95,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `map-mode-button` | `src/plugins/map/view/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
 | `sketch-2d`・`sketch-3d` | `src/plugins/map/view/ViewSketch.tsx` | 切り替えボタンの「2D」「3D」の絵。押した後に絵が替わることを見る |
 | `map-permission-allow`・`map-permission-deny` | `src/plugins/map/view/PermissionCard.tsx` | 地理院地図の通信を許可する・しないボタン |
-| `background-card` | `src/ui/plugins/PluginBackgrounds.tsx` | 「背景」の欄の「地理院地図」のカード。E2E はスイッチを読み上げ用の名前「地理院地図を表示」で探す |
+| `background-button` | `src/ui/plugins/PluginBackgrounds.tsx` | 「背景」の欄の「地理院地図」のボタン。E2E はスイッチを読み上げ用の名前「地理院地図を表示」で探す |
 | `map-credit`・`map-notice` | `src/plugins/map/view/BackgroundCredit.tsx` | 地図の出典と、地図を重ねられない理由の文 |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |

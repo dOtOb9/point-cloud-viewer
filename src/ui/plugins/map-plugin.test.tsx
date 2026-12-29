@@ -86,13 +86,13 @@ describe("the map plugin's button", () => {
   });
 });
 
-describe("the map's card in the layer panel", () => {
+describe("the map's button in the layer panel", () => {
   it("offers only a switch, and says why it cannot be used when the points have no coordinate system", async () => {
     const { view, renderer, container } = shownMap({ hasPointCloud: false });
     renderer.shownMapAreas.mockReturnValue([{ minX: 0, minY: 0, maxX: 1, maxY: 1, unitsPerPixel: 1 }]);
     await act(async () => view.pointCloud.set(true));
-    const card = container.querySelector("[data-testid=background-card]") as HTMLButtonElement;
-    expect([card.getAttribute("role"), card.getAttribute("aria-checked"), card.disabled]).toEqual(["switch", "false", true]);
-    expect(card.textContent).toContain("座標系が分からない");
+    const button = container.querySelector("[data-testid=background-button]") as HTMLButtonElement;
+    expect([button.getAttribute("role"), button.getAttribute("aria-checked"), button.disabled]).toEqual(["switch", "false", true]);
+    expect(button.textContent).toContain("座標系が分からない");
   });
 });

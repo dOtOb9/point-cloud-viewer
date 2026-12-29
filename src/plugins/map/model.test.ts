@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Effect } from "../../plugin-api";
 import {
-  cardState,
+  backgroundButtonState,
   initialMapModel,
   isBackgroundShown,
   isPermissionAsked,
@@ -95,7 +95,7 @@ describe("the permission to talk to the map server", () => {
 
   it("is given by switching the background on, whose card says what is sent", () => {
     for (const permission of ["notAsked", "denied"] as const) {
-      expect(cardState(covered(permission)).note).toContain("国土地理院に伝わります");
+      expect(backgroundButtonState(covered(permission)).note).toContain("国土地理院に伝わります");
       expect(run(covered(permission), SHOWN)[0].permission).toBe("allowed");
     }
   });
@@ -122,7 +122,7 @@ describe("what the map says when there is no background", () => {
 
   it("leaves the coordinate system to the card in 3D", () => {
     expect(at({ open: false, coverage: "noCrs" })).toBeNull();
-    expect(cardState({ ...withCloud("allowed"), coverage: "noCrs" })).toEqual({
+    expect(backgroundButtonState({ ...withCloud("allowed"), coverage: "noCrs" })).toEqual({
       visible: false,
       enabled: false,
       note: "座標系が分からないため、地図を重ねられません",

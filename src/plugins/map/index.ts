@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { PLUGIN_API_VERSION, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createMapEffects, PERMISSION_SETTING, VISIBLE_SETTING, type RunningBackground } from "./effects";
-import { cardState, initialMapModel, isTileLoadingAllowed, parsePermission, updateMap, type MapModel, type MapMsg } from "./model";
+import { backgroundButtonState, initialMapModel, isTileLoadingAllowed, parsePermission, updateMap, type MapModel, type MapMsg } from "./model";
 import { BackgroundCredit } from "./view/BackgroundCredit";
 import { MapModeButton } from "./view/MapModeButton";
 import { MapSketch } from "./view/MapSketch";
@@ -35,13 +35,13 @@ function activateMap(host: PluginHost): () => void {
     render: () => createElement(BackgroundCredit, { program }) 
   });
   
-  const backgroundCardHandle = host.backgrounds.add({
+  const backgroundButtonHandle = host.backgrounds.add({
     name: "地理院地図",
-    ...cardState(program.getModel()),
+    ...backgroundButtonState(program.getModel()),
     picture: () => createElement(MapSketch),
     onVisibleChange: (visible) => program.dispatch({ type: "visibleChanged", visible }),
   });
-  const stopUpdatingCard = program.subscribe(() => backgroundCardHandle.update(cardState(program.getModel())));
+  const stopUpdatingButton = program.subscribe(() => backgroundButtonHandle.update(backgroundButtonState(program.getModel())));
   const followLayers = () => program.dispatch({ type: "layersChanged", pointCloud: host.layers.hasPointCloud() });
   const stopFollowingLayers = host.layers.subscribe(followLayers);
   const followMap = () => program.dispatch({ type: "mapChanged", open: host.map.isOpen() });
@@ -51,7 +51,7 @@ function activateMap(host: PluginHost): () => void {
   return () => {
     stopFollowingMap();
     stopFollowingLayers();
-    stopUpdatingCard();
+    stopUpdatingButton();
     program.dispatch({ type: "layersChanged", pointCloud: false });
     host.map.close();
   };

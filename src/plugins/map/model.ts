@@ -105,7 +105,7 @@ export function noticeOf(model: MapModel): string | null {
   return isTileLoadingAllowed(model) && model.requestError !== null ? "地図を読み込めません" : null;
 }
 
-export function cardState(model: MapModel): { visible: boolean; enabled: boolean; note: string } {
+export function backgroundButtonState(model: MapModel): { visible: boolean; enabled: boolean; note: string } {
   const allowed = model.permission === "allowed";
   return {
     visible: isBackgroundShown(model),
