@@ -257,10 +257,15 @@ fn summarize_headers_inner(
 }
 
 struct CurrentFile {
+    input: PointCloudInput,
     reader: las::Reader,
     point_data: las::PointData,
     batch: VecDeque<las::Result<las::Point>>,
     exhausted: bool,
+}
+
+fn read_failure(input: &PointCloudInput, error: las::Error) -> copc_core::Error {
+    copc_core::Error::Las(format!("{input}: {error}"))
 }
 
 fn no_op_progress(_: ReadProgress) {}
@@ -311,6 +316,7 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
                     .for_header(reader.header())
                     .build();
                 self.current = Some(CurrentFile {
+                    input: path,
                     reader,
                     point_data,
                     batch: VecDeque::new(),
@@ -318,7 +324,7 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
                 });
                 Some(Ok(()))
             }
-            Err(e) => Some(Err(copc_core::Error::Las(format!("{path}: {e}")))),
+            Err(e) => Some(Err(read_failure(&path, e))),
         }
     }
 
@@ -357,7 +363,7 @@ impl<F: FnMut(ReadProgress)> Iterator for MultiFileLasPoints<F> {
                 return Some(
                     result
                         .map(|point| LasPointRecord::from_las_point(&point))
-                        .map_err(|e| copc_core::Error::Las(e.to_string())),
+                        .map_err(|e| read_failure(&current.input, e)),
                 );
             }
             if current.exhausted {
@@ -372,7 +378,7 @@ impl<F: FnMut(ReadProgress)> Iterator for MultiFileLasPoints<F> {
                 Ok(_) => current.batch = current.point_data.points().collect(),
                 Err(e) => {
                     current.exhausted = true;
-                    return Some(Err(copc_core::Error::Las(e.to_string())));
+                    return Some(Err(read_failure(&current.input, e)));
                 }
             }
         }

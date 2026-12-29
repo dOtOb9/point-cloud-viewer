@@ -2,6 +2,8 @@ use std::fs::File;
 use std::io::{BufWriter, Cursor};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use copc_core::NeverCancel;
 use copc_reader::CopcReader;
@@ -9,10 +11,10 @@ use copc_writer::CopcWriterParams;
 use pcv_convert::dtm::{dtm_path, DtmOutputs};
 use pcv_convert::extract::{extract_path, ExtractLimits};
 use pcv_convert::input::PointCloudInput;
-use pcv_convert::merge::merge_paths_and_timings;
+use pcv_convert::merge::{merge_paths_and_timings, MergeError};
 use pcv_convert::raster::{rasterize_path, read_coarse_path};
 use pcv_convert::stage_timings::ConversionStageTimings;
-use pcv_convert::streaming::convert_path;
+use pcv_convert::streaming::{convert_path, AtomicCancel};
 use pcv_convert::thin_filter::{filter_path, thin_path, OutlierFilter, TilingParams};
 use pcv_core::dtm::{DtmOutputOptions, DtmRequest, LandXmlUnit};
 use pcv_core::extract::{ExtractFilter, OrientedBox};
@@ -700,4 +702,88 @@ fn merge_warnings_name_a_project_layer_by_the_project_and_the_layer() {
     assert_eq!(warnings.len(), 2, "{warnings:?}");
     assert_names_the_project_and_the_layer_without_the_id(&warnings[0], &project);
     assert!(warnings[1].starts_with("first.copc.laz: "), "{warnings:?}");
+}
+
+fn with_unreadable_points(copc: &[u8]) -> Vec<u8> {
+    let point_data = u32::from_le_bytes(copc[96..100].try_into().expect("offset")) as usize;
+    let chunk_table_bytes = copc[point_data..point_data + 8].try_into().expect("table");
+    let chunk_table = i64::from_le_bytes(chunk_table_bytes) as usize;
+    let mut broken = copc.to_vec();
+    broken[point_data + 8..chunk_table].fill(0);
+    broken
+}
+
+fn point_read_error(bytes: Vec<u8>) -> String {
+    let mut reader = las::Reader::new(Cursor::new(bytes)).expect("header is intact");
+    let mut points = las::PointDataBuilder::new()
+        .for_header(reader.header())
+        .build();
+    reader
+        .fill_points(u64::from(u32::MAX), &mut points)
+        .expect_err("points are unreadable")
+        .to_string()
+}
+
+#[test]
+fn merge_failing_while_reading_the_second_input_names_it_and_keeps_the_cause() {
+    let fixture = Fixture::new();
+    let out = fixture.output_dir("unreadable");
+    let broken = with_unreadable_points(&std::fs::read(&fixture.target_file).expect("target"));
+    let cause = point_read_error(broken.clone());
+
+    let single_file = out.join("broken.copc.laz");
+    std::fs::write(&single_file, &broken).expect("write");
+    let project = out.join("broken.pcvproj");
+    let in_project =
+        write_project_with_layer_names(&project, &[(BROKEN_LAYER_ID, BROKEN_LAYER_NAME, &broken)])
+            .remove(0);
+
+    for (second, shown) in [
+        (
+            PointCloudInput::from(&single_file),
+            single_file.display().to_string(),
+        ),
+        (
+            in_project,
+            format!("{} の中の {BROKEN_LAYER_NAME}", project.display()),
+        ),
+    ] {
+        let error = run_merge(
+            vec![(&fixture.first_file).into(), second],
+            &out.join("out.copc.laz"),
+        )
+        .expect_err("unreadable points");
+        assert_eq!(
+            error,
+            format!("COPC書き出しに失敗した: LAS/LAZ error: {shown}: {cause}")
+        );
+    }
+}
+
+#[test]
+fn a_cancelled_merge_is_reported_as_cancelled() {
+    let fixture = Fixture::new();
+    let out = fixture.output_dir("cancelled");
+    for second in [
+        PointCloudInput::from(&fixture.target_file),
+        fixture.target_in_project.clone(),
+    ] {
+        let cancel = AtomicCancel(Arc::new(AtomicBool::new(false)));
+        let flag = cancel.0.clone();
+        let spill = tempfile::tempdir().expect("spill");
+        let result = merge_paths_and_timings(
+            vec![PointCloudInput::from(&fixture.first_file), second],
+            &out.join("out.copc.laz"),
+            spill.path(),
+            &CopcWriterParams::new(400),
+            &cancel,
+            |_| flag.store(true, Ordering::Relaxed),
+            &mut ConversionStageTimings::default(),
+        );
+        assert!(flag.load(Ordering::Relaxed));
+        assert!(matches!(
+            result,
+            Err(MergeError::Write(copc_core::Error::Cancelled))
+        ));
+    }
 }
