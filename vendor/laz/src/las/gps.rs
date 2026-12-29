@@ -33,6 +33,7 @@ use byteorder::{LittleEndian, ReadBytesExt};
 use crate::packers::Packable;
 
 const LASZIP_GPS_TIME_MULTI: i32 = 500;
+const MAX_GPS_SEQUENCE_SWITCHES: u8 = 4;
 const LASZIP_GPS_TIME_MULTI_MINUS: i32 = -10;
 const LASZIP_GPS_TIME_MULTI_UNCHANGED: i32 =
     LASZIP_GPS_TIME_MULTI - LASZIP_GPS_TIME_MULTI_MINUS + 1;
@@ -474,6 +475,7 @@ pub mod v2 {
     use super::{
         GpsTime, LASZIP_GPS_TIME_MULTI, LASZIP_GPS_TIME_MULTI_CODE_FULL,
         LASZIP_GPS_TIME_MULTI_MINUS, LASZIP_GPS_TIME_MULTI_TOTAL, LASZIP_GPS_TIME_MULTI_UNCHANGED,
+        MAX_GPS_SEQUENCE_SWITCHES,
     };
 
     // Common parts for both a compressor and decompressor go here
@@ -867,8 +869,19 @@ pub mod v2 {
 
         fn decompress_with(
             &mut self,
+            decoder: &mut ArithmeticDecoder<R>,
+            buf: &mut [u8],
+        ) -> std::io::Result<()> {
+            self.decompress_after_switches(decoder, buf, 0)
+        }
+    }
+
+    impl GpsTimeDecompressor {
+        fn decompress_after_switches<R: Read>(
+            &mut self,
             mut decoder: &mut ArithmeticDecoder<R>,
             buf: &mut [u8],
+            switches: u8,
         ) -> std::io::Result<()> {
             let mut multi: i32;
             debug_assert!(self.common.last < 4);
@@ -941,7 +954,13 @@ pub mod v2 {
                     } else if multi > 2 {
                         // we switch to another sequence
                         self.common.last = (self.common.last + multi as usize - 2) & 3;
-                        self.decompress_with(&mut decoder, buf)?;
+                        if switches >= MAX_GPS_SEQUENCE_SWITCHES {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                "GPS time keeps switching between sequences",
+                            ));
+                        }
+                        self.decompress_after_switches(decoder, buf, switches + 1)?;
                     }
                 } else {
                     multi = decoder.decode_symbol(&mut self.common.gps_time_multi)? as i32;
@@ -1131,7 +1150,13 @@ pub mod v2 {
                         self.common.last = (self.common.last + multi as usize
                             - LASZIP_GPS_TIME_MULTI_CODE_FULL as usize)
                             & 3;
-                        self.decompress_with(&mut decoder, buf)?;
+                        if switches >= MAX_GPS_SEQUENCE_SWITCHES {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                "GPS time keeps switching between sequences",
+                            ));
+                        }
+                        self.decompress_after_switches(decoder, buf, switches + 1)?;
                     }
                 }
                 self.common

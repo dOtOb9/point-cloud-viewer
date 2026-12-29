@@ -524,6 +524,7 @@ pub mod v3 {
     const LASZIP_GPS_TIME_MULTI_CODE_FULL: i32 =
         LASZIP_GPS_TIME_MULTI - LASZIP_GPS_TIME_MULTI_MINUS + 1;
 
+    const MAX_GPS_SEQUENCE_SWITCHES: u8 = 4;
     const LASZIP_GPS_TIME_MULTI_TOTAL: i32 =
         LASZIP_GPS_TIME_MULTI - LASZIP_GPS_TIME_MULTI_MINUS + 5;
 
@@ -675,7 +676,7 @@ pub mod v3 {
     }
 
     impl LasPoint6Decompressor {
-        fn read_gps_time(&mut self) -> std::io::Result<()> {
+        fn read_gps_time(&mut self, switches: u8) -> std::io::Result<()> {
             let the_context = &mut self.contexts[self.current_context];
 
             let mut multi: i32;
@@ -723,9 +724,15 @@ pub mod v3 {
                         [the_context.gps_sequences.last] = 0;
                 } else {
                     // We switch to another sequence
+                    if switches >= MAX_GPS_SEQUENCE_SWITCHES {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "GPS time keeps switching between sequences",
+                        ));
+                    }
                     the_context.gps_sequences.last =
                         (the_context.gps_sequences.last + multi as usize - 1) & 3;
-                    self.read_gps_time()?;
+                    self.read_gps_time(switches + 1)?;
                 }
             } else {
                 multi = self
@@ -862,7 +869,13 @@ pub mod v3 {
                         + multi as usize
                         - LASZIP_GPS_TIME_MULTI_CODE_FULL as usize)
                         & 3;
-                    self.read_gps_time()?;
+                    if switches >= MAX_GPS_SEQUENCE_SWITCHES {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "GPS time keeps switching between sequences",
+                        ));
+                    }
+                    self.read_gps_time(switches + 1)?;
                 }
             }
             Ok(())
@@ -1127,7 +1140,7 @@ pub mod v3 {
             }
 
             if self.should_decompress.gps_time && gps_time_changed {
-                self.read_gps_time()?;
+                self.read_gps_time(0)?;
                 let gps_context = &self.contexts[self.current_context].gps_sequences;
                 self.contexts[self.current_context].last_point.gps_time =
                     gps_context.last_gps_times[gps_context.last].gps_time();
