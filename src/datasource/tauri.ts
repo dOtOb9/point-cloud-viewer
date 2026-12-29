@@ -583,7 +583,7 @@ async function saveText(fileName: string, text: string, format: TextFileFormat):
 async function choosePointCloudDestination(suggestedName: string): Promise<SaveDestination | null> {
   const path = await saveFileDialog({
     defaultPath: suggestedName,
-    filters: [{ name: "COPC", extensions: ["copc.laz"] }],
+    filters: [{ name: "COPC", extensions: ["laz"] }],
   });
   return path === null ? null : { kind: "file", path };
 }

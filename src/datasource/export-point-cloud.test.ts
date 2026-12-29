@@ -29,8 +29,17 @@ describe("the desktop export", () => {
     const destination = await tools.choosePointCloudDestination("site.copc.laz");
     await tools.exportPointCloud(cloud, destination!, {});
 
-    expect(save).toHaveBeenCalledWith({ defaultPath: "site.copc.laz", filters: [{ name: "COPC", extensions: ["copc.laz"] }] });
+    expect(save).toHaveBeenCalledWith({ defaultPath: "site.copc.laz", filters: [{ name: "COPC", extensions: ["laz"] }] });
     expect(invoke.mock.calls).toEqual([["export_point_cloud", { generation: 4, destination: "D:/out.copc.laz" }]]);
+  });
+
+  it("gives the Windows dialog an extension without a dot, so that .copc.laz is not added to the name again", async () => {
+    save.mockResolvedValue(null);
+
+    await new TauriSource().tools.choosePointCloudDestination("site.copc.laz");
+
+    const { filters } = save.mock.calls[0]?.[0] as { filters: { extensions: string[] }[] };
+    expect(filters.flatMap((filter) => filter.extensions).filter((extension) => extension.includes("."))).toEqual([]);
   });
 
   it("refuses to write without a chosen file", async () => {
