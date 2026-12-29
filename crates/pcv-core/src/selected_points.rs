@@ -118,6 +118,7 @@ pub fn read_selected_points<R: Read + Seek + Send>(
     key: VoxelKey,
     fields: PointFields,
 ) -> copc_core::Result<Vec<SelectedPoint>> {
+    refuse_records_shorter_than_their_format(reader.header())?;
     let chunk = reader.read_node_chunk(key)?;
     let records = reader.file().decompress_chunk(&chunk, fields.selection())?;
     drop(chunk);
@@ -130,6 +131,20 @@ pub fn read_selected_points<R: Read + Seek + Send>(
         .chunks_exact(usize::from(header.point_data_record_length))
         .map(|record| point_of_record(record, header, fields))
         .collect())
+}
+
+fn refuse_records_shorter_than_their_format(header: &LasHeader) -> copc_core::Result<()> {
+    let format_id = header.point_data_record_format & 0x3F;
+    let format = las::point::Format::new(format_id)
+        .map_err(|error| copc_core::Error::Las(error.to_string()))?;
+    if header.point_data_record_length < format.len() {
+        return Err(copc_core::Error::InvalidData(format!(
+            "point record length {} is smaller than point format {format_id} base length {}",
+            header.point_data_record_length,
+            format.len()
+        )));
+    }
+    Ok(())
 }
 
 fn point_of_record(record: &[u8], header: &LasHeader, fields: PointFields) -> SelectedPoint {
@@ -178,4 +193,6 @@ fn u16_at(record: &[u8], offset: usize) -> u16 {
 }
 
 #[cfg(test)]
-mod tests;
+mod format_tests;
+#[cfg(test)]
+pub(crate) mod tests;

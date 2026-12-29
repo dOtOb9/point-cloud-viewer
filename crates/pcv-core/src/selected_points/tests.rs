@@ -48,7 +48,10 @@ fn varied_points() -> Vec<CopcPointFields> {
         .collect()
 }
 
-fn open_copc(dir: &std::path::Path, has_color: bool) -> CopcReader<BufReader<File>> {
+pub(crate) fn open_varied_copc(
+    dir: &std::path::Path,
+    has_color: bool,
+) -> CopcReader<BufReader<File>> {
     let points = varied_points();
     let first = &points[0];
     let bounds = points.iter().fold(
@@ -71,7 +74,7 @@ fn open_copc(dir: &std::path::Path, has_color: bool) -> CopcReader<BufReader<Fil
     CopcReader::from_path(&path).expect("open")
 }
 
-fn node_keys(reader: &CopcReader<BufReader<File>>) -> Vec<VoxelKey> {
+pub(crate) fn node_keys(reader: &CopcReader<BufReader<File>>) -> Vec<VoxelKey> {
     reader
         .file()
         .hierarchy_entries()
@@ -83,7 +86,7 @@ fn node_keys(reader: &CopcReader<BufReader<File>>) -> Vec<VoxelKey> {
 #[test]
 fn every_field_is_the_same_as_in_the_fully_decompressed_node() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut reader = open_copc(dir.path(), true);
+    let mut reader = open_varied_copc(dir.path(), true);
     let mut classes = std::collections::BTreeSet::new();
     let mut compared = 0;
     for key in node_keys(&reader) {
@@ -110,7 +113,7 @@ fn every_field_is_the_same_as_in_the_fully_decompressed_node() {
 #[test]
 fn a_selected_field_does_not_depend_on_which_others_are_selected() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut reader = open_copc(dir.path(), true);
+    let mut reader = open_varied_copc(dir.path(), true);
     for key in node_keys(&reader) {
         let every = read_selected_points(&mut reader, key, EVERY_FIELD).expect("every");
         for choice in 0..8u8 {
@@ -140,7 +143,7 @@ fn a_selected_field_does_not_depend_on_which_others_are_selected() {
 #[test]
 fn asking_for_rgb_in_a_file_without_color_reads_the_rest_and_leaves_rgb_unread() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut reader = open_copc(dir.path(), false);
+    let mut reader = open_varied_copc(dir.path(), false);
     let key = node_keys(&reader)[0];
     let points = read_selected_points(&mut reader, key, EVERY_FIELD).expect("read");
     assert!(points.iter().all(|p| p.rgb().is_err()));
@@ -150,7 +153,7 @@ fn asking_for_rgb_in_a_file_without_color_reads_the_rest_and_leaves_rgb_unread()
 #[test]
 fn a_raster_from_the_needed_fields_is_the_same_as_from_every_field() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut reader = open_copc(dir.path(), true);
+    let mut reader = open_varied_copc(dir.path(), true);
     let header = reader.header();
     let spec = GridSpec::from_bounds(
         header.min_x,

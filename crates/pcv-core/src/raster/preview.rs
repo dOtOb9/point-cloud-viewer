@@ -304,6 +304,7 @@ impl<R: Read + Seek + Send> CoarseReader<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::selected_points::tests::{node_keys, open_varied_copc};
     use copc_writer::{
         write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
     };
@@ -443,6 +444,29 @@ mod tests {
         assert!(store.len() <= LARGE_CAP);
         assert!(!store.is_truncated());
         assert!(store.bytes_held() <= LARGE_CAP * std::mem::size_of::<CoarsePoint>());
+    }
+
+    #[test]
+    fn held_points_keep_the_color_intensity_and_class_of_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut reader = open_varied_copc(dir.path(), true);
+        let mut expected = Vec::new();
+        for key in node_keys(&reader) {
+            for p in reader.read_node(key).expect("full") {
+                let c = p.color.expect("color");
+                let class = u8::from(p.classification);
+                expected.push((p.x, p.y, class, p.intensity, [c.red, c.green, c.blue]));
+            }
+        }
+        let mut coarse = CoarseReader::new(reader, bounds(10), true, expected.len());
+        while !coarse.feed(100).expect("feed") {}
+        let held: Vec<_> = coarse
+            .finish()
+            .points
+            .iter()
+            .map(|p| (p.x, p.y, p.class, p.intensity, p.rgb))
+            .collect();
+        assert_eq!(held, expected);
     }
 
     #[test]
