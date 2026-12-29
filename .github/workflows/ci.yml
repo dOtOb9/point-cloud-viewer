@@ -52,6 +52,17 @@ jobs:
       - name: "PJ-1: pcv-project が wasm32 でビルドできる"
         run: cargo build -p pcv-project --target wasm32-unknown-unknown
 
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: wasm-bindgen-cli のバージョンを Cargo.lock に合わせる
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | tail -1 | cut -d '"' -f2)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: "GP-1a: pcv-gpkg が wasm32 でビルドでき、Node.js で GeoPackage を作れる"
+        run: node scripts/check-gpkg-wasm.mjs
+
   rust:
     runs-on: windows-latest
     steps:
