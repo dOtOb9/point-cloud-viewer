@@ -57,3 +57,50 @@
 残すと決めたら理由を ADR に書く。やめるなら、このブランチをマージせずに消す。
 
 ## 記録
+
+### 実装の記録 R1
+
+#### したことと、その方法を選んだ理由
+
+- `storybook` と `@storybook/react-vite`（どちらも 11.1.2）を `devDependencies` に足し、`.storybook/main.ts`・`preview.tsx` と4つの story を手で書いた。`storybook init` は、要らない addon・サンプル・設定の書き換えが入るので使っていない
+- `npm run storybook`（ポート 6006）と `npm run build-storybook` を足した
+- `.storybook/storybook.lock` は Storybook が自分で書くファイル。先頭に「Commit it」とあるので、そのまま git に入れた。中身は版と初回の日時とチェックサム
+- 利用状況の送信は `core.disableTelemetry: true` で止めた
+- `typescript.reactDocgen: false` にした。型から説明文を作る `react-docgen` は任意の依存で、入れていない
+- 明暗の切り替えは addon を足さず `globalTypes` と decorator で `<html data-theme>` を変える
+- decorator の背景にはアプリの CSS に既にあるクラスだけを使う。Tailwind は `.storybook/` のクラス名も拾うので、新しいクラス（最初は `h-screen`・`bg-slate-100`）を書くとアプリの CSS が増えた
+- `tsconfig.json` の `include` に `.storybook/**/*` を足した。`".storybook"` とだけ書くと、`tsc --listFilesOnly` の一覧に出なかった
+- `eslint.config.js` の `ignores` と `.gitignore` に、出力先の `storybook-static` を足した。ルールは変えていない
+- `knip.json` は変えていない（`package.json` の scripts にも CI にも knip の実行が無い）
+
+#### 偽物
+
+- `ConversionDialog` に渡す `OpenFilesContext` は story の中に型どおりに作った。型が全部の項目を必須にしているので、部品が使わない項目にも、何もしない関数や固定の値を入れた
+- `src/app/fake-layers.ts` の `previewWithoutRuns` は使えなかった。このファイルは `vitest` を import するので、開発サーバーで使うとダイアログが出ず、コンソールに `TypeError`（`customEqualityTesters`）が出た（試してから戻した）。この偽物を `src/app/` の別のファイルに移すのは範囲の外なので、移していない
+- `EdlDialog` のストアは story を表示するたびに `useState` で作る。コントロールパネルで値を変えたときも表示に反映されるように、`key` を変えて作り直す。コントロールは `edlEnabled` だけを出す
+
+#### 実行した結果
+
+- `npm run typecheck`・`lint`・`check:circular`・`check:docs`・`check:comments`・`check:wasm-paths`・`build`・`build-storybook` は終了コード 0。`npm run test` は 166 ファイル、2153 件成功、40 件スキップ
+- Rust は触っていないので、Rust の検査（`check:all` の cargo のステップを含む）は走らせていない。まとめて走らせる `check:all` も使っていない
+- `npm run build` の `dist/` は、`.storybook/` と story を一時的に外してビルドした `dist/` と `diff -r` で一致した
+- `package-lock.json` に増えた項目は 53 個。この PC に入ったのは 17 個（残りは他の OS・CPU 向け）。既存のパッケージの版は変わっていない
+- `npm audit` は導入の前後とも 18 件（moderate 12、high 4、critical 2）
+- `storybook build` の出力を Playwright の Chromium で開き、13 story を明暗 × 幅 1280px・375px の 52 枚撮った。コンソールのエラーと警告は 0 件、外部への要求は 0 件、横のはみ出しは無かった。画像は一覧にして目で見た（`C:\tmp\sb-1\shots\sheet-*.png`）
+- ツールバーで暗いテーマを選ぶと、表示中の story の `data-theme` が `dark` になった
+- EDL がオンの story のチェックを外し、オフの story でチェックを入れた後、それぞれを開き直すと初めの状態に戻っていた
+- `npm run storybook` に `-p 6791` を足して起動し、`ConversionDialog` の story がエラー無しで出て、Tailwind の角丸が効いていることを確かめた
+
+#### story を見て気付いた、部品の側のこと（直していない）
+
+- 暗いテーマでは、ダイアログの上の色の線が出ない（`EdlDialog` の `border-top-color` が、明るいテーマは緑、暗いテーマは白の 10%）。`glass.ts` の `dark:border-white/10` が、線の色を上書きしていると推定する
+- 長いエラー本文の `ErrorDialog` は、開いた時点で一番下までスクロールしている（本文の中で最初にフォーカスできる要素が、末尾の「履歴を見る」のため）
+
+アプリの画面ではどちらも確かめていない。
+
+#### 確かめていないこと
+
+- Chromium（ヘッドレス）以外のブラウザと、実機
+- 「コピー」ボタンなど、撮影で押していない操作
+- 開発サーバーを起動したまま story を書き換えて結果を読み直したのは、上の偽物を試した1回だけ
+- CI（push していない）
