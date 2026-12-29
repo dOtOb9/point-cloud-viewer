@@ -18,7 +18,7 @@ export interface RecoveringWorkerEvents {
 }
 
 export class RecoveringWorker {
-  private worker: WorkerLike | null;
+  private worker: WorkerLike | null = null;
   private trapped: TrappedDuring | null = null;
   private readonly opening = new Map<number, OpenRequest>();
   private readonly openClouds = new Map<number, OpenRequest>();
@@ -28,8 +28,10 @@ export class RecoveringWorker {
   constructor(
     private readonly createWorker: () => WorkerLike,
     private readonly events: RecoveringWorkerEvents,
-  ) {
-    this.worker = this.start();
+  ) {}
+
+  startEarly(): void {
+    this.worker ??= this.startAndReopenClouds();
   }
 
   post(request: WorkerRequest, activeJobId: number | null): void {
@@ -42,12 +44,17 @@ export class RecoveringWorker {
     if (request.type === "open") this.opening.set(request.id, request);
     if (request.type === "close") {
       this.openClouds.delete(request.cloudId);
+      this.forgetOpening(request.cloudId);
       this.reopenFailures.delete(request.cloudId);
     }
   }
 
   reopenFailureOf(cloudId: number): string | null {
     return this.reopenFailures.get(cloudId) ?? null;
+  }
+
+  private forgetOpening(cloudId: number): void {
+    for (const [id, request] of this.opening) if (request.cloudId === cloudId) this.opening.delete(id);
   }
 
   private start(): WorkerLike {

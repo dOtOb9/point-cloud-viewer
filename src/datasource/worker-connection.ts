@@ -1,0 +1,70 @@
+import { RecoveringWorker, type WorkerAnswer, type WorkerLike } from "./recovering-worker";
+import type { WorkerRequest, WorkerResponse } from "./web-protocol";
+
+export class WorkerReplacedError extends Error {}
+
+export interface WorkerConnectionEvents {
+  onUnrequestedAnswer(answer: WorkerAnswer): void;
+  onCrashed(message: string): void;
+}
+
+interface WaitingRequest {
+  resolve: (response: WorkerResponse) => void;
+  reject: (error: Error) => void;
+}
+
+export function rejectAll(waiting: Map<number, { reject: (error: Error) => void }>, error: Error): void {
+  const all = [...waiting.values()];
+  waiting.clear();
+  for (const { reject } of all) reject(error);
+}
+
+export class WorkerConnection {
+  private readonly worker: RecoveringWorker;
+  private readonly waiting = new Map<number, WaitingRequest>();
+
+  constructor(
+    createWorker: () => WorkerLike,
+    private readonly events: WorkerConnectionEvents,
+  ) {
+    this.worker = new RecoveringWorker(createWorker, {
+      onAnswer: (answer) => this.receive(answer),
+      onCrashed: (message) => {
+        rejectAll(this.waiting, new Error(message));
+        events.onCrashed(message);
+      },
+      onReplaced: () => rejectAll(this.waiting, new WorkerReplacedError("Worker を作り直したため中断しました。もう一度お試しください")),
+    });
+  }
+
+  startEarly(): void {
+    this.worker.startEarly();
+  }
+
+  post(request: WorkerRequest, activeJobId: number | null): void {
+    this.worker.post(request, activeJobId);
+  }
+
+  send(request: WorkerRequest, activeJobId: number | null): Promise<WorkerResponse> {
+    return new Promise((resolve, reject) => {
+      this.worker.post(request, activeJobId);
+      this.waiting.set(request.id, { resolve, reject });
+    });
+  }
+
+  throwIfReopenFailed(cloudId: number): void {
+    const failure = this.worker.reopenFailureOf(cloudId);
+    if (failure !== null) throw new Error(`点群を開き直せませんでした: ${failure}`);
+  }
+
+  private receive(answer: WorkerAnswer): void {
+    const waiting = this.waiting.get(answer.id);
+    if (!waiting) {
+      this.events.onUnrequestedAnswer(answer);
+      return;
+    }
+    this.waiting.delete(answer.id);
+    if (answer.type === "error") waiting.reject(new Error(answer.message));
+    else waiting.resolve(answer);
+  }
+}

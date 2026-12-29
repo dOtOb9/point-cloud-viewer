@@ -16,8 +16,9 @@ import { handleDtmStart, handleExtractStart, handleFilterStart, handleThinStart 
 let wasmReady: Promise<void> | null = null;
 
 function ensureWasmReady(): Promise<void> {
-  wasmReady ??= init().then(() => {
-    initPanicHook();
+  wasmReady ??= init().then(initPanicHook, (err: unknown) => {
+    wasmReady = null;
+    throw err;
   });
   return wasmReady;
 }

@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkerLike } from "./recovering-worker";
 import { WebSource } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
-import type { SectionLineRequest } from "./section-line";
-import type { SectionLineInput } from "./section-profile";
 import type { RasterExportRequest, RasterExportResult } from "./raster";
 
 const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
@@ -43,17 +41,15 @@ function makeSource(): { source: WebSource; worker: FakeWorker } {
   return { source: new WebSource(() => worker), worker };
 }
 
-const LINE: SectionLineInput = { a: [0, 0, 0], b: [10, 0, 0], up: [0, 0, 1] };
-const SECTION_REQUEST = {} as SectionLineRequest;
 const REQUEST = { cellSize: 1, value: "zMean", groundOnly: false, tiff: "colored", range: null } as unknown as RasterExportRequest;
 
 describe("WebSource.tools.cancel", () => {
-  it("sends the Worker's cancel for the running tool", () => {
+  it("sends the Worker's cancel for the running tool", async () => {
     const { source, worker } = makeSource();
-    void source.tools.computeSectionLine(1, LINE, SECTION_REQUEST, {});
-    const started = worker.sent[0];
+    void source.tools.mergeCopcs([source.registerFile(new File([], "a.copc.laz")), source.registerFile(new File([], "b.copc.laz"))], {});
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
     source.tools.cancel();
-    expect(worker.sent[1]).toEqual({ type: "convertCancel", id: started.id });
+    expect(worker.sent[1]).toEqual({ type: "convertCancel", id: worker.sent[0].id });
   });
 
   it("sends nothing when no tool is running", () => {

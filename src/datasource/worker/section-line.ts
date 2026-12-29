@@ -35,6 +35,10 @@ export async function handleSectionLineStart(request: SectionLineStartRequest): 
         fail("キャンセルされました", true);
         return;
       }
+      if (workerState.openFiles.get(request.cloudId) !== openFile) {
+        fail("断面線の元になるレイヤーが閉じられたため、計算を中止しました", false);
+        return;
+      }
     }
     const bytes = job.finish();
     const buffer = bytes.buffer as ArrayBuffer;

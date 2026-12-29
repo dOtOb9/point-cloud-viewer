@@ -49,7 +49,8 @@ import {
   type WorkerRequest,
   type WorkerResponse,
 } from "./web-protocol";
-import { RecoveringWorker, type WorkerAnswer, type WorkerLike } from "./recovering-worker";
+import type { WorkerAnswer, WorkerLike } from "./recovering-worker";
+import { rejectAll, WorkerConnection, WorkerReplacedError } from "./worker-connection";
 import { StaleNodeRequestError } from "./stale-node-error";
 import { webToolsOf } from "./web-tools";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
@@ -164,23 +165,21 @@ type ConvertEnd =
 type ConversionStarted = { kind: "converting"; end: Promise<ConvertEnd> };
 type WebStart = Exclude<ConversionOutcome, { kind: "converting" }> | ConversionStarted;
 
-interface PendingRequest {
-  resolve: (response: WorkerResponse) => void;
-  reject: (error: Error) => void;
-}
-
-class WorkerReplacedError extends Error {}
-
-function rejectAll(waiting: Map<number, { reject: (error: Error) => void }>, error: Error): void {
-  const all = [...waiting.values()];
-  waiting.clear();
-  for (const { reject } of all) reject(error);
+async function staleIfReplaced(key: string, read: Promise<WorkerResponse>): Promise<WorkerResponse> {
+  try {
+    return await read;
+  } catch (e) {
+    if (e instanceof WorkerReplacedError) throw new StaleNodeRequestError(key);
+    throw e;
+  }
 }
 
 export class WebSource implements DataSource {
   readonly tools: PointCloudToolBackend = webToolsOf(this);
-  private readonly worker: RecoveringWorker;
-  private readonly pending = new Map<number, PendingRequest>();
+  private readonly displayWorker: WorkerConnection;
+  private readonly processingWorker: WorkerConnection;
+  private readonly openFiles = new Map<number, File>();
+  private readonly openingForProcessing = new Map<number, Promise<unknown>>();
   private readonly localFiles = new Map<string, File>();
   private nextRequestId = 1;
   private nextCloudId = 1;
@@ -198,11 +197,15 @@ export class WebSource implements DataSource {
   private activeConvertId: number | null = null;
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
-    this.worker = new RecoveringWorker(createWorker, {
-      onAnswer: (answer) => this.handleResponse(answer),
-      onCrashed: (message) => this.failEverythingWaiting(message),
-      onReplaced: () => rejectAll(this.pending, new WorkerReplacedError("Worker を作り直したため中断しました。もう一度お試しください")),
+    this.displayWorker = new WorkerConnection(createWorker, {
+      onUnrequestedAnswer: () => {},
+      onCrashed: () => {},
     });
+    this.processingWorker = new WorkerConnection(createWorker, {
+      onUnrequestedAnswer: (answer) => this.receiveJobAnswer(answer),
+      onCrashed: (message) => this.failRunningJobs(message),
+    });
+    this.displayWorker.startEarly();
   }
 
   registerFile(file: File): string {
@@ -263,11 +266,12 @@ export class WebSource implements DataSource {
   async open(path: string): Promise<OpenedCloud> {
     const file = this.localFiles.get(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
-    const response = await this.send(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
+    const response = await this.sendToDisplay(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
     if (response.type !== "open-result") {
       throw new Error(`open()に対して予期しない応答: ${response.type}`);
     }
     this.lastBytesRead = response.bytesRead;
+    this.openFiles.set(response.generation, file);
     return {
       cloudId: response.generation,
       info: toCloudInfo(response.info),
@@ -276,9 +280,8 @@ export class WebSource implements DataSource {
   }
 
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
-    const reopenFailure = this.worker.reopenFailureOf(cloudId);
-    if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
-    const response = await this.sendNodeRead(key, buildReadNodeRequest(this.nextRequestId++, key, cloudId));
+    this.displayWorker.throwIfReopenFailed(cloudId);
+    const response = await staleIfReplaced(key, this.sendToDisplay(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
     if (response.type === "readNode-stale") {
       throw new StaleNodeRequestError(key);
     }
@@ -290,7 +293,7 @@ export class WebSource implements DataSource {
   }
 
   private async readPreviewNode(conversionId: number, key: string): Promise<ArrayBuffer> {
-    const response = await this.sendNodeRead(key, buildPreviewReadNodeRequest(this.nextRequestId++, conversionId, key));
+    const response = await staleIfReplaced(key, this.sendToProcessing(buildPreviewReadNodeRequest(this.nextRequestId++, conversionId, key)));
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
     if (response.type !== "preview-node") {
       throw new Error(`readPreviewNode()に対して予期しない応答: ${response.type}`);
@@ -299,14 +302,28 @@ export class WebSource implements DataSource {
   }
 
   private async discardPreview(conversionId: number): Promise<void> {
-    const response = await this.send(buildPreviewDiscardRequest(this.nextRequestId++, conversionId));
+    const response = await this.sendToProcessing(buildPreviewDiscardRequest(this.nextRequestId++, conversionId));
     if (response.type !== "preview-discarded") {
       throw new Error(`discardPreview()に対して予期しない応答: ${response.type}`);
     }
   }
 
+  private openForProcessing(cloudId: number): Promise<unknown> {
+    this.processingWorker.throwIfReopenFailed(cloudId);
+    const alreadyOpening = this.openingForProcessing.get(cloudId);
+    if (alreadyOpening) return alreadyOpening;
+    const file = this.openFiles.get(cloudId);
+    if (!file) throw new Error("断面のレイヤーが閉じられています");
+    const opening = this.sendToProcessing(buildOpenRequest(this.nextRequestId++, cloudId, file));
+    this.openingForProcessing.set(cloudId, opening);
+    opening.catch(() => this.openingForProcessing.delete(cloudId));
+    return opening;
+  }
+
   async readSectionProfile(cloudId: number, line: SectionLineInput, cap: number): Promise<SectionPoints> {
-    const response = await this.send(buildSectionProfileRequest(this.nextRequestId++, cloudId, line, cap));
+    const opened = this.openForProcessing(cloudId);
+    const read = this.sendToProcessing(buildSectionProfileRequest(this.nextRequestId++, cloudId, line, cap));
+    const [response] = await Promise.all([read, opened]);
     if (response.type !== "section-profile-result") {
       throw new Error(`readSectionProfile()に対して予期しない応答: ${response.type}`);
     }
@@ -328,13 +345,15 @@ export class WebSource implements DataSource {
     request: SectionLineRequest,
     options?: ToolOptions,
   ): Promise<SectionGroundLine> {
+    const opened = this.openForProcessing(cloudId);
     const id = this.nextRequestId++;
     this.activeConvertId = id;
     try {
-      const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const computed = new Promise<ArrayBuffer>((resolve, reject) => {
         this.sectionLinePending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.worker.post(buildSectionLineStartRequest(id, cloudId, line, request), this.activeConvertId);
+        this.processingWorker.post(buildSectionLineStartRequest(id, cloudId, line, request), this.activeConvertId);
       });
+      const [buffer] = await Promise.all([computed, opened]);
       return decodeSectionLine(buffer);
     } finally {
       if (this.activeConvertId === id) this.activeConvertId = null;
@@ -342,9 +361,13 @@ export class WebSource implements DataSource {
   }
 
   async close(cloudId: number): Promise<void> {
-    const response = await this.send(buildCloseRequest(this.nextRequestId++, cloudId));
-    if (response.type !== "close-result") {
-      throw new Error(`close()に対して予期しない応答: ${response.type}`);
+    this.openFiles.delete(cloudId);
+    const closing = [this.sendToDisplay(buildCloseRequest(this.nextRequestId++, cloudId))];
+    if (this.openingForProcessing.delete(cloudId)) {
+      closing.push(this.sendToProcessing(buildCloseRequest(this.nextRequestId++, cloudId)));
+    }
+    for (const response of await Promise.all(closing)) {
+      if (response.type !== "close-result") throw new Error(`close()に対して予期しない応答: ${response.type}`);
     }
   }
 
@@ -450,7 +473,7 @@ export class WebSource implements DataSource {
       this.convertPending.set(id, { resolve, onProgress, onPreview });
     });
     this.activeConvertId = id;
-    this.worker.post(request, this.activeConvertId);
+    this.processingWorker.post(request, this.activeConvertId);
     return { kind: "converting", end };
   }
 
@@ -480,7 +503,7 @@ export class WebSource implements DataSource {
     try {
       const done = await new Promise<ToolDone>((resolve, reject) => {
         this.toolPending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.worker.post(request, this.activeConvertId);
+        this.processingWorker.post(request, this.activeConvertId);
       });
       const file = await opfs.getConvertedFile(done.outputName);
       if (!file) {
@@ -580,7 +603,7 @@ export class WebSource implements DataSource {
   >();
 
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
-    const response = await this.send(buildMapTilesRequest(this.nextRequestId++, view));
+    const response = await this.sendToDisplay(buildMapTilesRequest(this.nextRequestId++, view));
     if (response.type !== "map-tiles-result") {
       throw new Error(`mapTilesCovering()に対して予期しない応答: ${response.type}`);
     }
@@ -590,7 +613,7 @@ export class WebSource implements DataSource {
   async openRasterPreview(path: string): Promise<RasterPreviewSession> {
     const file = this.fileForToolInput(path);
     const id = this.nextRequestId++;
-    const response = await this.send(buildRasterPreviewOpenRequest(id, file));
+    const response = await this.sendToProcessing(buildRasterPreviewOpenRequest(id, file));
     if (response.type !== "raster-preview-open-result") {
       throw new Error(`openRasterPreview()に対して予期しない応答: ${response.type}`);
     }
@@ -598,7 +621,7 @@ export class WebSource implements DataSource {
   }
 
   async renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage> {
-    const response = await this.send(buildRasterPreviewRenderRequest(this.nextRequestId++, sessionId, request));
+    const response = await this.sendToProcessing(buildRasterPreviewRenderRequest(this.nextRequestId++, sessionId, request));
     if (response.type !== "raster-preview-image") {
       throw new Error(`renderRasterPreview()に対して予期しない応答: ${response.type}`);
     }
@@ -607,7 +630,7 @@ export class WebSource implements DataSource {
 
   async closeRasterPreview(sessionId: number): Promise<void> {
     try {
-      await this.send(buildRasterPreviewCloseRequest(this.nextRequestId++, sessionId));
+      await this.sendToProcessing(buildRasterPreviewCloseRequest(this.nextRequestId++, sessionId));
     } catch (e) {
       console.error("closeRasterPreview failed", e);
     }
@@ -620,7 +643,7 @@ export class WebSource implements DataSource {
     try {
       const done = await new Promise<RasterDoneResponse>((resolve, reject) => {
         this.rasterPending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.worker.post(buildRasterStartRequest(id, file, request), this.activeConvertId);
+        this.processingWorker.post(buildRasterStartRequest(id, file, request), this.activeConvertId);
       });
       const baseName = file.name.replace(/\.laz$/i, "").replace(/\.copc$/i, "");
       const url = URL.createObjectURL(new Blob([done.geotiff as BlobPart], { type: "image/tiff" }));
@@ -655,38 +678,44 @@ export class WebSource implements DataSource {
 
   cancelConversion(): void {
     if (this.activeConvertId === null) return;
-    this.worker.post(buildConvertCancelRequest(this.activeConvertId), this.activeConvertId);
+    this.processingWorker.post(buildConvertCancelRequest(this.activeConvertId), this.activeConvertId);
   }
 
-  private send(request: WorkerRequest): Promise<WorkerResponse> {
-    return new Promise((resolve, reject) => {
-      this.worker.post(request, this.activeConvertId);
-      this.pending.set(request.id, { resolve, reject });
-    });
+  private sendToDisplay(request: WorkerRequest): Promise<WorkerResponse> {
+    return this.displayWorker.send(request, null);
   }
 
-  private async sendNodeRead(key: string, request: WorkerRequest): Promise<WorkerResponse> {
-    try {
-      return await this.send(request);
-    } catch (e) {
-      if (e instanceof WorkerReplacedError) throw new StaleNodeRequestError(key);
-      throw e;
-    }
+  private sendToProcessing(request: WorkerRequest): Promise<WorkerResponse> {
+    return this.processingWorker.send(request, this.activeConvertId);
   }
 
-  private failEverythingWaiting(message: string): void {
+  private failRunningJobs(message: string): void {
     this.activeConvertId = null;
     const error = new Error(message);
     const conversions = [...this.convertPending.values()];
     this.convertPending.clear();
     for (const { resolve } of conversions) resolve({ kind: "failed", message, cancelled: false });
-    rejectAll(this.pending, error);
     rejectAll(this.sectionLinePending, error);
     rejectAll(this.toolPending, error);
     rejectAll(this.rasterPending, error);
   }
 
-  private handleResponse(response: WorkerAnswer): void {
+  private failJob(id: number, message: string): void {
+    for (const waiting of [this.sectionLinePending, this.toolPending, this.rasterPending]) {
+      waiting.get(id)?.reject(new Error(message));
+      waiting.delete(id);
+    }
+    this.failConversion(id, message, false);
+  }
+
+  private failConversion(id: number, message: string, cancelled: boolean): void {
+    if (this.activeConvertId === id) this.activeConvertId = null;
+    const waiting = this.convertPending.get(id);
+    this.convertPending.delete(id);
+    waiting?.resolve({ kind: "failed", message, cancelled });
+  }
+
+  private receiveJobAnswer(response: WorkerAnswer): void {
     if (response.type === "convert-preview") {
       this.convertPending.get(response.id)?.onPreview?.(toConversionPreview(response.preview, this.previewAccess));
       return;
@@ -722,10 +751,8 @@ export class WebSource implements DataSource {
       waiting?.resolve(response.buffer);
       return;
     }
-    if (response.type === "section-line-failed") {
-      const waiting = this.sectionLinePending.get(response.id);
-      this.sectionLinePending.delete(response.id);
-      waiting?.reject(new Error(response.message));
+    if (response.type === "section-line-failed" || response.type === "tool-failed" || response.type === "error") {
+      this.failJob(response.id, response.message);
       return;
     }
     if (response.type === "tool-progress") {
@@ -751,32 +778,9 @@ export class WebSource implements DataSource {
       });
       return;
     }
-    if (response.type === "tool-failed") {
-      const waiting = this.toolPending.get(response.id);
-      this.toolPending.delete(response.id);
-      waiting?.reject(new Error(response.message));
-      const rasterWaiting = this.rasterPending.get(response.id);
-      this.rasterPending.delete(response.id);
-      rasterWaiting?.reject(new Error(response.message));
-      return;
-    }
     if (response.type === "convert-failed") {
-      if (this.activeConvertId === response.id) this.activeConvertId = null;
-      const waiting = this.convertPending.get(response.id);
-      this.convertPending.delete(response.id);
-      waiting?.resolve({ kind: "failed", message: response.message, cancelled: response.cancelled });
+      this.failConversion(response.id, response.message, response.cancelled);
       return;
     }
-
-    const pending = this.pending.get(response.id);
-    if (!pending) {
-      return;
-    }
-    this.pending.delete(response.id);
-    if (response.type === "error") {
-      pending.reject(new Error(response.message));
-      return;
-    }
-    pending.resolve(response);
   }
 }
