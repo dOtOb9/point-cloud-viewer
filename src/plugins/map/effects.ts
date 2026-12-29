@@ -9,8 +9,8 @@ export const PERMISSION_SETTING = "gsi-permission";
 export const VISIBLE_SETTING = "gsi-visible";
 
 interface Background {
-  loading: TileLoading;
-  timer: ReturnType<typeof setInterval>;
+  readonly loading: TileLoading;
+  readonly timer: ReturnType<typeof setInterval>;
 }
 
 export interface RunningBackground {
