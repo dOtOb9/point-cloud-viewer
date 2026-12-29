@@ -295,3 +295,57 @@ fn a_zip64_locator_with_no_room_for_its_record_is_refused() {
     let project = &zip64.bytes[zip64.locator..];
     assert_broken(project, "ZIP64 の終わりの記録がない", "no room");
 }
+
+fn behind_a_directory_without_a_signature(mut earlier_zip: Vec<u8>) -> Vec<u8> {
+    let directory = [0u8; 46];
+    let directory_offset = earlier_zip.len() as u32;
+    let mut end = small_project().split_off(end_record(&small_project()));
+    patch(&mut end, ENTRIES_ON_DISK, &1u16.to_le_bytes());
+    patch(&mut end, ENTRIES, &1u16.to_le_bytes());
+    patch(
+        &mut end,
+        DIRECTORY_BYTES,
+        &(directory.len() as u32).to_le_bytes(),
+    );
+    patch(&mut end, DIRECTORY_OFFSET, &directory_offset.to_le_bytes());
+    earlier_zip.extend(directory);
+    earlier_zip.extend(end);
+    earlier_zip
+}
+
+#[test]
+fn an_earlier_end_record_is_not_used_when_the_last_directory_has_no_signature() {
+    let error = error_of(&behind_a_directory_without_a_signature(small_project()));
+    assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
+fn an_earlier_directory_over_the_entry_limit_is_not_read() {
+    let names: Vec<String> = (0..=MAX_ENTRIES).map(|i| i.to_string()).collect();
+    let mut entries: Vec<(&str, &[u8])> = vec![("project.json", EMPTY_PROJECT.as_bytes())];
+    entries.extend(names.iter().map(|name| (name.as_str(), &b""[..])));
+    let error = error_of(&behind_a_directory_without_a_signature(zip_of(&entries)));
+    assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
+
+#[test]
+fn an_appended_empty_end_record_does_not_open_the_earlier_directory() {
+    let earlier = small_project();
+    let mut end = earlier[end_record(&earlier)..].to_vec();
+    patch(&mut end, ENTRIES_ON_DISK, &0u16.to_le_bytes());
+    patch(&mut end, ENTRIES, &0u16.to_le_bytes());
+    patch(&mut end, DIRECTORY_BYTES, &0u32.to_le_bytes());
+
+    let mut pointing_at_itself = end.clone();
+    patch(
+        &mut pointing_at_itself,
+        DIRECTORY_OFFSET,
+        &(earlier.len() as u32).to_le_bytes(),
+    );
+    let error = error_of(&[earlier.as_slice(), &pointing_at_itself].concat());
+    assert!(matches!(error, ProjectError::MissingManifest), "{error}");
+
+    patch(&mut end, DIRECTORY_OFFSET, &0u32.to_le_bytes());
+    let error = error_of(&[earlier, end].concat());
+    assert!(matches!(error, ProjectError::InvalidZip(_)), "{error}");
+}
