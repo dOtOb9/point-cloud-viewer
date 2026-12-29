@@ -94,6 +94,14 @@ it("ends a running section line with a clear message when its cloud is closed", 
   expect(world.linesFreed).toBe(1);
 });
 
+it("cancels a section line that is already running", async () => {
+  send({ type: "open", id: 10, cloudId: CLOUD_ID, file: new File([], "a.copc.laz") });
+  send({ type: "sectionLineStart", id: LINE_ID, cloudId: CLOUD_ID, line: {} as never, request: {} as never });
+  await answerOf("section-line-progress");
+  send({ type: "convertCancel", id: LINE_ID });
+  expect(await answerOf("section-line-failed")).toMatchObject({ id: LINE_ID, cancelled: true });
+});
+
 it("loads the wasm again for the next request after it could not be loaded", async () => {
   world.wasmFailures = 1;
   send({ type: "open", id: 10, cloudId: CLOUD_ID, file: new File([], "a.copc.laz") });

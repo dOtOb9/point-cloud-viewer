@@ -188,6 +188,14 @@ describe("WebSource after a wasm trap", () => {
     expect(newest().sent.map((r) => r.type)).toEqual(["open", "sectionLineStart"]);
   });
 
+  it("ends a request that was waiting for the processing worker when a section line replaces that worker", async () => {
+    const cloudId = await openCloud();
+    const preview = source.openRasterPreview(newFile());
+    processing().trap("job");
+    source.computeSectionLine(cloudId, {} as never, {} as never).catch(() => {});
+    await expect(preview).rejects.toThrow("Worker を作り直したため中断しました");
+  });
+
   it("starts the next job in a new processing worker and leaves the node reads of the display worker alone", async () => {
     const cloudId = await openCloud();
     const { result } = await startThinning();
