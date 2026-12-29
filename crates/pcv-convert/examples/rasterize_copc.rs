@@ -41,7 +41,7 @@ fn export(args: &[String]) {
     };
     let started = Instant::now();
     let result = rasterize_path(
-        &PathBuf::from(&args[0]),
+        PathBuf::from(&args[0]),
         RasterOptions {
             cell_size,
             value,
@@ -92,7 +92,7 @@ fn preview(args: &[String]) {
         .unwrap_or(PREVIEW_POINT_BUDGET as usize);
 
     let started = Instant::now();
-    let store = match read_coarse_path(&PathBuf::from(&args[0]), cap, &NeverCancel, |_| {}) {
+    let store = match read_coarse_path(PathBuf::from(&args[0]), cap, &NeverCancel, |_| {}) {
         Ok(store) => store,
         Err(e) => {
             eprintln!("failed: {e}");
