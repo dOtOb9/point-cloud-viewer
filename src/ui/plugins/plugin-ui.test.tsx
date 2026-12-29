@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Circle } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
+import type { Cleanup, PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
 import { createViewContext } from "../../app/view";
 import { createPluginHost, type PluginHostCore, type PluginHostState } from "../../core/plugin-host";
 import { PluginBackgrounds } from "./PluginBackgrounds";
@@ -18,8 +18,8 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
-  return { id, name: id, apiVersion: 1, activate };
+function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
+  return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
 }
 
 function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; reportError: (message: string) => void }) {

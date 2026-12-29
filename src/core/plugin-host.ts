@@ -22,6 +22,7 @@ import {
   type DialogSpec,
   type Background,
   type BackgroundHandle,
+  type Cleanup,
   type MapApi,
   type PcvPlugin,
   type PluginHost,
@@ -117,7 +118,7 @@ function withoutPlugin<T>(entries: readonly Registered<T>[], pluginId: string): 
 interface HostContext {
   readonly deps: PluginHostDeps;
   readonly store: Store<PluginHostState>;
-  readonly active: Map<string, () => void>;
+  readonly active: Map<string, Cleanup>;
   readonly subscriptions: Map<string, Set<() => void>>;
   nextKey: number;
 }
@@ -315,8 +316,7 @@ function activateOne(ctx: HostContext, plugin: PcvPlugin): void {
   }
   ctx.active.set(plugin.id, () => {});
   try {
-    const cleanup = plugin.activate(hostFor(ctx, plugin.id));
-    if (typeof cleanup === "function") ctx.active.set(plugin.id, cleanup);
+    ctx.active.set(plugin.id, plugin.activate(hostFor(ctx, plugin.id)));
   } catch (error) {
     ctx.active.delete(plugin.id);
     removeRegistrations(ctx, plugin.id);

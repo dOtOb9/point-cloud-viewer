@@ -1,12 +1,12 @@
 import { createElement } from "react";
-import { PLUGIN_API_VERSION, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
+import { PLUGIN_API_VERSION, type Cleanup, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createMapEffects, PERMISSION_SETTING, VISIBLE_SETTING, type RunningBackground } from "./effects";
 import { backgroundButtonState, initialMapModel, isTileLoadingAllowed, parsePermission, updateMap, type MapModel, type MapMsg } from "./model";
 import { BackgroundCredit } from "./view/BackgroundCredit";
 import { MapModeButton } from "./view/MapModeButton";
 import { MapSketch } from "./view/MapSketch";
 
-function activateMap(host: PluginHost): () => void {
+function activateMap(host: PluginHost): Cleanup {
   const program: Program<MapModel, MapMsg> = host.program<MapModel, MapMsg>(
     initialMapModel(
       parsePermission(host.settings.read(PERMISSION_SETTING)), 

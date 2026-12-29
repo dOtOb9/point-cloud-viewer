@@ -160,9 +160,11 @@ export interface PluginHost {
   ): Program<Model, Msg>;
 }
 
+export type Cleanup = () => void;
+
 export interface PcvPlugin {
   id: string;
   name: string;
   apiVersion: typeof PLUGIN_API_VERSION;
-  activate(host: PluginHost): void | (() => void);
+  activate(host: PluginHost): Cleanup;
 }

@@ -1,13 +1,13 @@
 import { createElement } from "react";
 import { Eye } from "lucide-react";
-import { PLUGIN_API_VERSION, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
+import { PLUGIN_API_VERSION, type Cleanup, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createViewEffects } from "./effects";
 import { VIEW_BUTTON_DISABLED_TITLE, VIEW_BUTTON_TITLE, VIEW_SHORTCUTS } from "./labels";
 import { initialViewModel, updateView, type ViewModel, type ViewMsg } from "./model";
 import { ViewDialogBody } from "./view/ViewDialogBody";
 import { ViewStatus } from "./view/ViewStatus";
 
-function activateView(host: PluginHost): () => void {
+function activateView(host: PluginHost): Cleanup {
   const program: Program<ViewModel, ViewMsg> = host.program<ViewModel, ViewMsg>(
     initialViewModel(host.layers.hasPointCloud(), host.view.get()),
     (model, msg) => updateView(model, msg, effects),

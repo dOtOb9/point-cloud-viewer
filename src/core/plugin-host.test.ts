@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BackgroundHandle, PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
+import type { BackgroundHandle, Cleanup, PcvPlugin, PluginHost, RibbonHandle, ShortcutHandle } from "../plugin-api";
 import { attachViewRenderer, createViewContext } from "../app/view";
 import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
 
-function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
-  return { id, name: id, apiVersion: 1, activate };
+function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
+  return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
 }
 
 function makeHost() {
@@ -141,7 +141,7 @@ describe("plugin host: cleanup", () => {
     expect(state.dialogs).toEqual([]);
   });
 
-  it("deactivates a plugin without a cleanup function too", () => {
+  it("deactivates a plugin whose cleanup does nothing too", () => {
     const { host } = makeHost();
     host.activate([fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))]);
     host.deactivate("a");

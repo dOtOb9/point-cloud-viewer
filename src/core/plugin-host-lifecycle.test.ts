@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createViewContext, type ViewContext } from "../app/view";
-import type { PcvPlugin, PluginHost } from "../plugin-api";
+import type { Cleanup, PcvPlugin, PluginHost } from "../plugin-api";
 import { createPluginHost } from "./plugin-host";
 
-function fakePlugin(id: string, activate: (host: PluginHost) => void | (() => void)): PcvPlugin {
-  return { id, name: id, apiVersion: 1, activate };
+function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
+  return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
 }
 
 interface SubscribingPart {
@@ -77,7 +77,7 @@ describe("every subscription a plugin makes through the host ends with the plugi
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it.each(Object.entries(SUBSCRIBING_PARTS))("%s: nothing is heard after deactivating a plugin that returned no cleanup", (_name, part) => {
+  it.each(Object.entries(SUBSCRIBING_PARTS))("%s: nothing is heard after deactivating a plugin whose cleanup does nothing", (_name, part) => {
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view });
     const listener = vi.fn();
