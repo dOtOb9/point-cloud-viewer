@@ -28,6 +28,7 @@
 - write_metadata: 元のLASヘッダーからCopcWriteMetadataを組み立てる(本体は pcv-import。ここは CRS の上書きを解決して渡すだけ)
 - crs_override:   元ヘッダーのCRSからWKT文字列を解決する
 - copc_detect:    拡張子ではなくヘッダーでCOPCかどうかを判定する
+- source_kind:    ファイルの先頭の印でCOPC・LAS/LAZ・E57/PLY/PCDを見分ける
 - cache:          同じファイルを二度変換しない(単一ファイル・複数ファイルの指紋)
 - output_path:    変換結果の置き場所を決める
 - disk_space:     変換前の空き容量チェック
