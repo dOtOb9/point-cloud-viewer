@@ -41,7 +41,7 @@ Web もデスクトップも同じ形式を開けます。
      COPC でなければ `startConversion` が、変換済みのファイル、OPFS、空き容量の順に確かめてから Worker に頼む。
      Worker に頼む内容は `conversionPlanFor` が形式と件数で決める。PCD・PLY・E57 と、それが1つでも混じる複数 `File` は `planPointFiles`（1本の経路。`WasmPointFileConverter` が形式ごとの読み元を使い分ける）、
      LAS/LAZ は1件なら `planSingleLas`、複数なら `planSeveralLas`。
-     `startConversion` は要求 id ごとの待ち（`web-running-jobs.ts` の `startConversion`）を**投函の前に**登録し、同じファイルの `receive` が
+     `startConversion` は要求 id ごとの待ち（`web-running-jobs.ts` の `startConversionJob`）を**投函の前に**登録し、同じファイルの `receiveJobAnswer` が
      `convert-progress` を `onProgress` へ、`convert-done` / `convert-failed` を待ちの解決に回す。
      完了したら `opfs.getConvertedFile` で読み戻し → `registerFile` → ダウンロード用の URL を作り、`ready` にする。読み戻せなければ `failed`。
    - **デスクトップ・Android の `TauriSource.prepareToOpen`**（`src/datasource/tauri.ts`）: まず `watchConversionEnd` で `conversion-progress` / `conversion-done` / `conversion-failed` を

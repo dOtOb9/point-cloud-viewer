@@ -139,7 +139,7 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 | `src/datasource/web-files.ts` | 登録したファイルと、どの点群がどのファイルか（`WebFiles`） |
 
 - クラスごとに分ける案は採らなかった。`web.ts` のクラスは `WebSource` だけで、分けても大きさが変わらない
-- `web-running-jobs.ts` はクラスにせず、待ちの表を作って返す関数（`createRunningJobs`）にした。クラスは長く生きる資源を持つものだけにする決まり（ADR-0021）があり、これは Worker を持たない
+- `web-running-jobs.ts` はクラスにせず、待ちの表と `activeId` を `RunningJobs` のデータに置き、それを引数で受け取る関数で扱う。最初は `createRunningJobs` の中の変数に隠していたが、状態が見えないので、所有者の指摘をきっかけに直した。クラスは長く生きる資源を持つものだけにする決まり（ADR-0021）があり、これは Worker を持たない
 - 上の記録と監査の記録に出てくる `activeConvertId` は、`web-running-jobs.ts` の `activeId` になった
 - 「予期しない応答」の確認は `worker-connection.ts` の `expectAnswer` にまとめた
 - 断面は一度 `web-section.ts` に分け、開いた点群の表もそこに持たせたが、開く・閉じるだけの関数に断面が出てくるので、所有者の指摘でやめた
@@ -152,7 +152,7 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 - Worker を作り直したときのエラーを `StaleNodeRequestError` に替えるだけだった `staleIfReplaced` は、所有者の指摘で消した。作り直したときに、親の `StaleRequestError` を最初から投げる。`NodeLoader` は `StaleRequestError` を見て黙って捨てる
 - テストはツールを `source.tools` から、変換を `prepareToOpen` から呼ぶ形に直した。変換の失敗は `PrepareOutcome` の形で確かめるようにした。中継だけを確かめていた `web-tools-forwarding.test.ts` は消し、代わりに、各ツールが Worker に送る要求を `web-tools.test.ts` で確かめる。空き容量の確認のテスト（`web-free-space.test.ts`）も足した
 - 上の計測は分割の前のもので、分割の後は測り直していない
-- 分割の後の差分はまだ監査を受けていない
+- 分割の後の差分は、`776ec7c` までが監査で APPROVE になった（下の R4）。その後の変更はまだ監査を受けていない
 
 ### 監査の記録
 
@@ -186,3 +186,15 @@ R1 の指摘は全部直ったと判定された。新しい指摘と対応:
 #### R3（2026-12-29、`096d6e1`、G-1 の直しだけ）: APPROVE
 
 指摘は記録の文についての nit 2件だけで、どちらも直した。
+
+#### R4（2026-12-30、`8221d27..776ec7c`、`web.ts` の分割）: APPROVE
+
+| 指摘 | 重さ | 対応 |
+|---|---|---|
+| F-1 ADR-0025 の行番号と、設計書の dtm・conversion の参照先が古い | should | 直した |
+| F-2 ツールの要求の値を取り違えてもテストが落ちない項目がある。一部は `web-protocol.test.ts` を消したために抜けた | should | `web-tools.test.ts` に足した。指摘された6つの値をわざと間違えると、どれもテストが落ちる。`wiring-mutations.mjs` で残った分の扱いは決めていない |
+| F-3 「まだ監査を受けていない」の行が古い | nit | 直した |
+| F-4 `open-result` と `readNode-result` の `bytesRead` を画面側で読む所が無くなった | nit | まだ直していない |
+| F-5 `check-task-sheet.mjs 8221d27` が、ADR-0026 の参照の行を直したために失敗する | nit | PR の本文に理由を書く |
+
+監査役の E2E は 18 件が通り、`web-map-credit` が1件失敗した。同じ失敗は `8221d27` でも出ている。
