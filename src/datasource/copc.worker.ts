@@ -46,7 +46,7 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
         handleOpen(request.id, request.cloudId, request.file);
         return;
       case "readNode":
-        handleReadNode(request.id, request.key, request.generation);
+        handleReadNode(request.id, request.key, request.cloudId);
         return;
       case "previewReadNode":
       case "previewDiscard": {

@@ -59,7 +59,7 @@ describe("WebSource.open", () => {
       },
       nodes: [],
       bytesRead: 128,
-      generation: 1,
+      cloudId: 1,
     });
 
     const opened = await openPromise;
@@ -110,7 +110,7 @@ describe("WebSource.readNode", () => {
       info: { point_count: 0, min: [0, 0, 0], max: [0, 0, 0], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
       nodes: [],
       bytesRead: 0,
-      generation: 7,
+      cloudId: 7,
     });
     const opened = await openPromise;
 
@@ -118,7 +118,7 @@ describe("WebSource.readNode", () => {
     const readReq = worker.sent[1];
     expect(readReq.type).toBe("readNode");
     if (readReq.type !== "readNode") throw new Error("unreachable");
-    expect(readReq.generation).toBe(7);
+    expect(readReq.cloudId).toBe(7);
   });
 
   it("readNode-stale応答はStaleNodeRequestErrorとしてrejectされる(ファイル切り替え時の不具合の修正)", async () => {

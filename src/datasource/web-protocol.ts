@@ -20,7 +20,7 @@ export interface ReadNodeRequest {
   type: "readNode";
   id: number;
   key: string;
-  generation: number;
+  cloudId: number;
 }
 
 export interface ConvertStartRequest {
@@ -122,7 +122,7 @@ export interface OpenResponse {
   info: CloudInfoDto;
   nodes: HierarchyNodeDto[];
   bytesRead: number;
-  generation: number;
+  cloudId: number;
 }
 
 export interface CloseResponse {

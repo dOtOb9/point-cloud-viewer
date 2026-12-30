@@ -59,9 +59,9 @@ export class WebSource implements DataSource {
 
     const opened = expectAnswer(response, "open-result", "open");
 
-    this.files.ofCloud.set(opened.generation, file);
+    this.files.ofCloud.set(opened.cloudId, file);
     return {
-      cloudId: opened.generation,
+      cloudId: opened.cloudId,
       info: toCloudInfo(opened.info),
       nodes: opened.nodes.map(toHierarchyNodeInfo),
     };
@@ -73,7 +73,7 @@ export class WebSource implements DataSource {
 
     const response = await staleIfReplaced(
       key,
-      this.displayWorker.send({ type: "readNode", id: this.nextRequestId++, key, generation: cloudId }),
+      this.displayWorker.send({ type: "readNode", id: this.nextRequestId++, key, cloudId }),
     );
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
 

@@ -54,7 +54,7 @@ class FakeWorker implements WorkerLike {
       info: { point_count: 1, min: [0, 0, 0], max: [1, 1, 1], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
       nodes: [],
       bytesRead: 0,
-      generation: cloudId,
+      cloudId,
     });
   }
   answerReadNode(): void {
