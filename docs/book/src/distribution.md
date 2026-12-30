@@ -21,8 +21,13 @@
 ## `release.yml`: インストーラと APK
 
 タグ（`v*`）を push すると、`check-version`（タグと `tauri.conf.json` の
-バージョン一致を検査）→ `windows`（MSI/NSIS をビルドし Release に添付）→
-`android`（debug 署名の APK をビルドし Release に添付）の順で走ります。
+バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、下書きの Release に添付）→
+`android`（debug 署名の APK をビルドし、ワークフローの成果物として残す）の順で走ります。
+
+- Release は下書きで作られます。インストーラーを入れて確かめてから、GitHub の画面で公開します
+- 説明文は `docs/releases/<タグ>.md`（日本語と英語）、画像は `docs/releases/images/` に置きます。タグを付ける前に用意します
+- インストーラーは英語と日本語です。MSI は言語ごとに1つ、NSIS は1つのファイルに両方が入り、Windows の言語に合わせて選ばれます。アプリの画面は日本語だけです
+- Android の APK は、保存などの不具合を直すまで Release に載せません
 
 **署名はしていません。** 当初は Tauri の updater プラグインによる署名付き自動
 更新を計画していましたが、所有者が「当面、署名鍵を作らない」と判断したため、
