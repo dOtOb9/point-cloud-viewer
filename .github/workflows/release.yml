@@ -87,22 +87,32 @@ jobs:
           link-to-sdk: true
       - name: NDK_HOME を設定する
         run: echo "NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
-      - name: 署名の鍵を用意する
+      - name: 署名の鍵の登録を確かめる
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'only-for-this-run' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="$RUNNER_TEMP/android-signing.keystore"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 が未登録なので、この実行だけの鍵で署名します。この APK は配布しないでください"
-            keytool -genkeypair -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias pcv \
-              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=point-cloud-viewer test"
+          if [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::署名の鍵が未登録です。ANDROID_KEYSTORE_BASE64 と ANDROID_KEYSTORE_PASSWORD を登録してください"
+              exit 1
+            fi
+            echo "::warning::署名の鍵が未登録なので、この実行だけの鍵で署名します。この APK は配布しないでください"
+            exit 0
           fi
-          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 と ANDROID_KEYSTORE_PASSWORD の片方しか登録されていません"
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/check.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias pcv > /dev/null; then
+            echo "::error::登録された鍵を開けません。パスワードと、別名が pcv であることを確かめてください"
+            exit 1
+          fi
       - run: npm ci
       - name: tauri android init
         run: npm run tauri android init
@@ -113,9 +123,18 @@ jobs:
       - name: APKに署名する(zipalign→apksigner)
         shell: bash
         env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'only-for-this-run' }}
         run: |
           set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/android-signing.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            keytool -genkeypair -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias pcv \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=point-cloud-viewer test"
+          fi
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk')
           OUT_DIR=$(dirname "$UNSIGNED")
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -1)
