@@ -9,7 +9,6 @@ import {
   buildMapTilesRequest,
   buildOpenRequest,
   buildReadNodeRequest,
-  makeFileKey,
 } from "./web-protocol";
 import { createRunningJobs } from "./web-running-jobs";
 import { createWebSections, type WebSections } from "./web-section";
@@ -55,7 +54,7 @@ export class WebSource implements DataSource {
   }
 
   registerFile(file: File): string {
-    const key = makeFileKey(this.nextFileSequence++);
+    const key = `file:${this.nextFileSequence++}`;
     this.localFiles.set(key, file);
     return key;
   }

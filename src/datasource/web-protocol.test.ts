@@ -16,16 +16,7 @@ import {
   buildPointFileConvertStartRequest,
   buildReadNodeRequest,
   DEFAULT_MAX_POINTS_PER_NODE,
-  makeFileKey,
 } from "./web-protocol";
-
-describe("makeFileKey", () => {
-  it("連番ごとに異なるキーを作る(登録したFileの取り違えを防ぐ)", () => {
-    expect(makeFileKey(0)).toBe("file:0");
-    expect(makeFileKey(1)).toBe("file:1");
-    expect(makeFileKey(0)).not.toBe(makeFileKey(1));
-  });
-});
 
 describe("buildOpenRequest / buildReadNodeRequest", () => {
   it("openリクエストを組み立てる", () => {

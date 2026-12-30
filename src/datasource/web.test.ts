@@ -23,6 +23,14 @@ function makeSource(): { source: WebSource; worker: FakeWorker } {
   return { source, worker };
 }
 
+describe("WebSource.registerFile", () => {
+  it("gives every file its own key, even two files of the same name", () => {
+    const { source } = makeSource();
+    expect(source.registerFile(new File([], "a.copc.laz"))).toBe("file:0");
+    expect(source.registerFile(new File([], "a.copc.laz"))).toBe("file:1");
+  });
+});
+
 describe("WebSource.open", () => {
   it("registerFileで登録したFileをopenリクエストに乗せる", async () => {
     const { source, worker } = makeSource();

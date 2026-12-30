@@ -253,10 +253,6 @@ export function buildReadNodeRequest(id: number, key: string, generation: number
   return { type: "readNode", id, key, generation };
 }
 
-export function makeFileKey(sequence: number): string {
-  return `file:${sequence}`;
-}
-
 export const DEFAULT_MAX_POINTS_PER_NODE = 100_000;
 
 export function buildConvertStartRequest(
