@@ -30,8 +30,14 @@ impl Eq for FileOpener {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointCloudInput {
     path: PathBuf,
-    opener: Option<FileOpener>,
-    entry: Option<Box<ProjectEntry>>,
+    source: Box<InputSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum InputSource {
+    PlainFile,
+    OpenedBy(FileOpener),
+    InProject(ProjectEntry),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,8 +51,7 @@ impl PointCloudInput {
     pub fn in_project(project: PathBuf, entry_name: String, start: u64, length: u64) -> Self {
         Self {
             path: project,
-            opener: None,
-            entry: Some(Box::new(ProjectEntry {
+            source: Box::new(InputSource::InProject(ProjectEntry {
                 name: entry_name,
                 start,
                 length,
@@ -60,17 +65,23 @@ impl PointCloudInput {
     ) -> Self {
         Self {
             path: name,
-            opener: Some(FileOpener(Arc::new(open))),
-            entry: None,
+            source: Box::new(InputSource::OpenedBy(FileOpener(Arc::new(open)))),
+        }
+    }
+
+    fn project_entry(&self) -> Option<&ProjectEntry> {
+        match self.source.as_ref() {
+            InputSource::InProject(entry) => Some(entry),
+            InputSource::PlainFile | InputSource::OpenedBy(_) => None,
         }
     }
 
     pub fn is_in_project(&self) -> bool {
-        self.entry.is_some()
+        self.project_entry().is_some()
     }
 
     pub fn file_name(&self) -> Option<&OsStr> {
-        match &self.entry {
+        match self.project_entry() {
             None => self.path.file_name(),
             Some(entry) => Path::new(&entry.name).file_name(),
         }
@@ -88,16 +99,16 @@ impl PointCloudInput {
     }
 
     fn open_file(&self) -> io::Result<File> {
-        match &self.opener {
-            Some(FileOpener(open)) => open(),
-            None => File::open(&self.path),
+        match self.source.as_ref() {
+            InputSource::OpenedBy(FileOpener(open)) => open(),
+            InputSource::PlainFile | InputSource::InProject(_) => File::open(&self.path),
         }
     }
 
     fn open_reader(&self) -> io::Result<InputReader> {
         let file = self.open_file()?;
         let file_size = file.metadata()?.len();
-        let (start, length) = match &self.entry {
+        let (start, length) = match self.project_entry() {
             None => (0, file_size),
             Some(entry) => (entry.start, entry.length),
         };
@@ -116,7 +127,7 @@ impl PointCloudInput {
 
 impl fmt::Display for PointCloudInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.entry {
+        match self.project_entry() {
             None => write!(f, "{}", self.path.display()),
             Some(entry) => write!(f, "{} の中の {}", self.path.display(), entry.name),
         }
@@ -127,8 +138,7 @@ impl From<PathBuf> for PointCloudInput {
     fn from(path: PathBuf) -> Self {
         Self {
             path,
-            opener: None,
-            entry: None,
+            source: Box::new(InputSource::PlainFile),
         }
     }
 }
