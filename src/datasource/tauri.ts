@@ -1,5 +1,5 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { getVersion } from "@tauri-apps/api/app";
+import { getVersion, onBackButtonPress } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
@@ -35,7 +35,7 @@ import {
   type ConversionStageBreakdown,
   type ConversionStageBreakdownDto,
 } from "./conversion-dto";
-import { isTauriEnvironment } from "./environment";
+import { isAndroidApp, isTauriEnvironment } from "./environment";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmFileKind, DtmRequest, DtmResult } from "./dtm";
@@ -80,6 +80,16 @@ export async function getAppVersion(): Promise<string> {
 
 export async function openReleasePage(url: string): Promise<void> {
   await openUrl(url);
+}
+
+export async function onAndroidBackButton(onPress: () => void): Promise<() => void> {
+  if (!isAndroidApp()) return () => {};
+  const listener = await onBackButtonPress(onPress);
+  return () => void listener.unregister();
+}
+
+export async function exitApp(): Promise<void> {
+  await invoke("exit_app");
 }
 
 export async function onFilesDropped(

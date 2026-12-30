@@ -15,6 +15,7 @@ const SOURCES: [string, string][] = Object.entries(RAW).map(([path, text]) => [
 ]);
 
 const KEYBOARD_FILES = [
+  "src/app/back-button.ts",
   "src/app/canvas-tools.ts",
   "src/ui/dialogs/Dialog.tsx",
   "src/ui/layers/LayerActions.tsx",
