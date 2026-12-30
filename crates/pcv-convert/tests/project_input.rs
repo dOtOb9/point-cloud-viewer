@@ -599,3 +599,34 @@ fn errors_of_a_single_file_read_the_same_as_before() {
         ))
     );
 }
+
+#[test]
+fn every_tool_reads_an_input_that_only_its_opener_can_open() {
+    let fixture = Fixture::new();
+    for (name, run) in every_tool() {
+        let file = fixture.target_file.clone();
+        let input = PointCloudInput::opened_by(
+            PathBuf::from("content://provider/document/msf%3A37"),
+            move || std::fs::File::open(&file),
+        );
+        let out = fixture.output_dir(&format!("opener-{name}"));
+        run(input, &out).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+}
+
+#[test]
+fn every_tool_reports_why_the_opener_failed() {
+    let fixture = Fixture::new();
+    for (name, run) in every_tool() {
+        let input = PointCloudInput::opened_by(PathBuf::from("content://gone"), || {
+            Err(std::io::Error::other("permission was revoked"))
+        });
+        let out = fixture.output_dir(&format!("opener-fails-{name}"));
+        let message = run(input, &out).expect_err(name);
+        assert!(
+            message.contains("permission was revoked"),
+            "{name}: {message}"
+        );
+        assert!(message.contains("content://gone"), "{name}: {message}");
+    }
+}

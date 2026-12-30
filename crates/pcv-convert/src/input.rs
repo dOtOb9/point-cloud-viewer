@@ -3,15 +3,34 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use copc_reader::CopcReader;
 use pcv_project::RangeReader;
 
 pub(crate) type InputReader = BufReader<RangeReader<File>>;
 
+#[derive(Clone)]
+struct FileOpener(Arc<dyn Fn() -> io::Result<File> + Send + Sync>);
+
+impl fmt::Debug for FileOpener {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FileOpener")
+    }
+}
+
+impl PartialEq for FileOpener {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for FileOpener {}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointCloudInput {
     path: PathBuf,
+    opener: Option<FileOpener>,
     entry: Option<Box<ProjectEntry>>,
 }
 
@@ -26,11 +45,23 @@ impl PointCloudInput {
     pub fn in_project(project: PathBuf, entry_name: String, start: u64, length: u64) -> Self {
         Self {
             path: project,
+            opener: None,
             entry: Some(Box::new(ProjectEntry {
                 name: entry_name,
                 start,
                 length,
             })),
+        }
+    }
+
+    pub fn opened_by(
+        name: PathBuf,
+        open: impl Fn() -> io::Result<File> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            path: name,
+            opener: Some(FileOpener(Arc::new(open))),
+            entry: None,
         }
     }
 
@@ -56,8 +87,15 @@ impl PointCloudInput {
         las::Reader::new(self.open_reader()?)
     }
 
+    fn open_file(&self) -> io::Result<File> {
+        match &self.opener {
+            Some(FileOpener(open)) => open(),
+            None => File::open(&self.path),
+        }
+    }
+
     fn open_reader(&self) -> io::Result<InputReader> {
-        let file = File::open(&self.path)?;
+        let file = self.open_file()?;
         let file_size = file.metadata()?.len();
         let (start, length) = match &self.entry {
             None => (0, file_size),
@@ -87,7 +125,11 @@ impl fmt::Display for PointCloudInput {
 
 impl From<PathBuf> for PointCloudInput {
     fn from(path: PathBuf) -> Self {
-        Self { path, entry: None }
+        Self {
+            path,
+            opener: None,
+            entry: None,
+        }
     }
 }
 
