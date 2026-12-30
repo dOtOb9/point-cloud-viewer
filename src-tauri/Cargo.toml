@@ -1,6 +1,6 @@
 [package]
 name = "pcv-tauri"
-version = "0.1.5"
+version = "0.1.6"
 description = "Point Cloud Viewer - Tauri shell"
 license.workspace = true
 authors.workspace = true
