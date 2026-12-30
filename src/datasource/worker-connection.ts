@@ -1,17 +1,6 @@
 import { RecoveringWorker, type WorkerAnswer, type WorkerLike } from "./recovering-worker";
-import { StaleNodeRequestError } from "./stale-node-error";
+import { StaleRequestError } from "./stale-node-error";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
-
-class WorkerReplacedError extends Error {}
-
-export async function staleIfReplaced(key: string, read: Promise<WorkerResponse>): Promise<WorkerResponse> {
-  try {
-    return await read;
-  } catch (e) {
-    if (e instanceof WorkerReplacedError) throw new StaleNodeRequestError(key);
-    throw e;
-  }
-}
 
 export interface WorkerConnectionOptions {
   activeJobId(): number | null;
@@ -58,7 +47,7 @@ export class WorkerConnection {
         rejectAll(this.waiting, new Error(message));
         options.onCrashed(message);
       },
-      onReplaced: () => rejectAll(this.waiting, new WorkerReplacedError("Worker を作り直したため中断しました。もう一度お試しください")),
+      onReplaced: () => rejectAll(this.waiting, new StaleRequestError("Worker を作り直したため中断しました。もう一度お試しください")),
     });
   }
 

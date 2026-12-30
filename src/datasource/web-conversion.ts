@@ -18,7 +18,7 @@ import { checkInsufficientSpace } from "./web-free-space";
 import type { Processing } from "./web-processing";
 import { DEFAULT_MAX_POINTS_PER_NODE, type PointFileFormat, type WorkerRequest } from "./web-protocol";
 import type { ConvertEnd } from "./web-running-jobs";
-import { expectAnswer, staleIfReplaced } from "./worker-connection";
+import { expectAnswer } from "./worker-connection";
 
 const POINT_COUNT_ESTIMATORS: Record<PointFileFormat, (file: File) => Promise<number | null>> = {
   lasLaz: estimatePointCountForLasFile,
@@ -190,10 +190,7 @@ function pointFileFormatOf(file: File): PointFileFormat {
 function previewAccessOf(processing: Processing): PreviewAccess {
   return {
     readNode: async (conversionId, key) => {
-      const response = await staleIfReplaced(
-        key,
-        processing.worker.send({ type: "previewReadNode", id: processing.nextRequestId(), conversionId, key }),
-      );
+      const response = await processing.worker.send({ type: "previewReadNode", id: processing.nextRequestId(), conversionId, key });
       if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
       return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
     },

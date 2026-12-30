@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversionPreviewDto } from "./conversion-preview";
 import type { ConversionPreview, PrepareOptions, PrepareOutcome } from "./DataSource";
 import type { WorkerLike } from "./recovering-worker";
-import { StaleNodeRequestError } from "./stale-node-error";
+import { StaleRequestError } from "./stale-node-error";
 import { WebSource } from "./web";
 import type { TrappedDuring, WorkerRequest, WorkerResponse } from "./web-protocol";
 
@@ -224,7 +224,7 @@ describe("WebSource after a wasm trap", () => {
     display().trap("read");
     source.readNode(cloudId, "1-0-0-0").catch(() => {});
     expect(newest().sent.map((r) => r.type)).toEqual(["open", "readNode"]);
-    await expect(interrupted).rejects.toBeInstanceOf(StaleNodeRequestError);
+    await expect(interrupted).rejects.toBeInstanceOf(StaleRequestError);
   });
 
   it("does not keep replacing the display worker for a cloud that traps whenever it is opened again", async () => {

@@ -6,7 +6,7 @@ import { prepareWebFilesToOpen } from "./web-conversion";
 import { createWebFiles, type WebFiles } from "./web-files";
 import { cancelActiveJob, closeInProcessing, createProcessing, type Processing } from "./web-processing";
 import { webToolsOf } from "./web-tools";
-import { expectAnswer, staleIfReplaced, WorkerConnection } from "./worker-connection";
+import { expectAnswer, WorkerConnection } from "./worker-connection";
 
 function createRealWorker(): WorkerLike {
   return new Worker(new URL("./copc.worker.ts", import.meta.url), {
@@ -72,10 +72,7 @@ export class WebSource implements DataSource {
     const reopenFailure = this.displayWorker.reopenFailureOf(cloudId);
     if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
 
-    const response = await staleIfReplaced(
-      key,
-      this.displayWorker.send({ type: "readNode", id: this.nextRequestId++, key, cloudId }),
-    );
+    const response = await this.displayWorker.send({ type: "readNode", id: this.nextRequestId++, key, cloudId });
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
 
     return expectAnswer(response, "readNode-result", "readNode").buffer;

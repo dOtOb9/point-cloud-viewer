@@ -1,6 +1,6 @@
 import type { NodeReader } from "../datasource/DataSource";
 import { parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
-import { StaleNodeRequestError } from "../datasource/stale-node-error";
+import { StaleRequestError } from "../datasource/stale-node-error";
 
 export interface NodeLoadRequest {
   key: string;
@@ -119,7 +119,7 @@ export class NodeLoader {
         this.onLoaded(key, parsed);
       })
       .catch((error: unknown) => {
-        if (error instanceof StaleNodeRequestError) return;
+        if (error instanceof StaleRequestError) return;
         if (!isCurrent()) return;
         this.onFailed(key, error);
       })
