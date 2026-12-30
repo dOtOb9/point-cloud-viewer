@@ -43,7 +43,7 @@ import {
   type WorkerResponse,
 } from "./web-protocol";
 import type { WorkerLike } from "./recovering-worker";
-import { WorkerConnection, WorkerReplacedError } from "./worker-connection";
+import { expectAnswer, WorkerConnection, WorkerReplacedError } from "./worker-connection";
 import { StaleNodeRequestError } from "./stale-node-error";
 import { checkInsufficientSpace } from "./web-free-space";
 import { createRunningJobs, type ConversionProgressCallback, type ConvertEnd } from "./web-running-jobs";
@@ -186,15 +186,13 @@ export class WebSource implements DataSource {
     const file = this.localFiles.get(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
     const response = await this.sendToDisplay(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
-    if (response.type !== "open-result") {
-      throw new Error(`open()に対して予期しない応答: ${response.type}`);
-    }
-    this.lastBytesRead = response.bytesRead;
-    this.openFiles.set(response.generation, file);
+    const opened = expectAnswer(response, "open-result", "open");
+    this.lastBytesRead = opened.bytesRead;
+    this.openFiles.set(opened.generation, file);
     return {
-      cloudId: response.generation,
-      info: toCloudInfo(response.info),
-      nodes: response.nodes.map(toHierarchyNodeInfo),
+      cloudId: opened.generation,
+      info: toCloudInfo(opened.info),
+      nodes: opened.nodes.map(toHierarchyNodeInfo),
     };
   }
 
@@ -205,27 +203,20 @@ export class WebSource implements DataSource {
     if (response.type === "readNode-stale") {
       throw new StaleNodeRequestError(key);
     }
-    if (response.type !== "readNode-result") {
-      throw new Error(`readNode()に対して予期しない応答: ${response.type}`);
-    }
-    this.lastBytesRead = response.bytesRead;
-    return response.buffer;
+    const node = expectAnswer(response, "readNode-result", "readNode");
+    this.lastBytesRead = node.bytesRead;
+    return node.buffer;
   }
 
   private async readPreviewNode(conversionId: number, key: string): Promise<ArrayBuffer> {
     const response = await staleIfReplaced(key, this.sendToProcessing(buildPreviewReadNodeRequest(this.nextRequestId++, conversionId, key)));
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
-    if (response.type !== "preview-node") {
-      throw new Error(`readPreviewNode()に対して予期しない応答: ${response.type}`);
-    }
-    return response.buffer;
+    return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
   }
 
   private async discardPreview(conversionId: number): Promise<void> {
     const response = await this.sendToProcessing(buildPreviewDiscardRequest(this.nextRequestId++, conversionId));
-    if (response.type !== "preview-discarded") {
-      throw new Error(`discardPreview()に対して予期しない応答: ${response.type}`);
-    }
+    expectAnswer(response, "preview-discarded", "discardPreview");
   }
 
   private openForProcessing(cloudId: number): Promise<unknown> {
@@ -243,10 +234,7 @@ export class WebSource implements DataSource {
     const opened = this.openForProcessing(cloudId);
     const read = this.sendToProcessing(buildSectionProfileRequest(this.nextRequestId++, cloudId, line, cap));
     const [response] = await Promise.all([read, opened]);
-    if (response.type !== "section-profile-result") {
-      throw new Error(`readSectionProfile()に対して予期しない応答: ${response.type}`);
-    }
-    return decodeSectionProfile(response.buffer);
+    return decodeSectionProfile(expectAnswer(response, "section-profile-result", "readSectionProfile").buffer);
   }
 
   async computeSectionLine(
@@ -275,7 +263,7 @@ export class WebSource implements DataSource {
       closing.push(this.sendToProcessing(buildCloseRequest(this.nextRequestId++, cloudId)));
     }
     for (const response of await Promise.all(closing)) {
-      if (response.type !== "close-result") throw new Error(`close()に対して予期しない応答: ${response.type}`);
+      expectAnswer(response, "close-result", "close");
     }
   }
 
@@ -487,28 +475,19 @@ export class WebSource implements DataSource {
 
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
     const response = await this.sendToDisplay(buildMapTilesRequest(this.nextRequestId++, view));
-    if (response.type !== "map-tiles-result") {
-      throw new Error(`mapTilesCovering()に対して予期しない応答: ${response.type}`);
-    }
-    return response.cover;
+    return expectAnswer(response, "map-tiles-result", "mapTilesCovering").cover;
   }
 
   async openRasterPreview(path: string): Promise<RasterPreviewSession> {
     const file = this.fileForToolInput(path);
     const id = this.nextRequestId++;
     const response = await this.sendToProcessing(buildRasterPreviewOpenRequest(id, file));
-    if (response.type !== "raster-preview-open-result") {
-      throw new Error(`openRasterPreview()に対して予期しない応答: ${response.type}`);
-    }
-    return { id, info: response.info };
+    return { id, info: expectAnswer(response, "raster-preview-open-result", "openRasterPreview").info };
   }
 
   async renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage> {
     const response = await this.sendToProcessing(buildRasterPreviewRenderRequest(this.nextRequestId++, sessionId, request));
-    if (response.type !== "raster-preview-image") {
-      throw new Error(`renderRasterPreview()に対して予期しない応答: ${response.type}`);
-    }
-    return decodePreviewImage(response.buffer);
+    return decodePreviewImage(expectAnswer(response, "raster-preview-image", "renderRasterPreview").buffer);
   }
 
   async closeRasterPreview(sessionId: number): Promise<void> {

@@ -19,6 +19,15 @@ export function rejectAll(waiting: Map<number, { reject: (error: Error) => void 
   for (const { reject } of all) reject(error);
 }
 
+export function expectAnswer<T extends WorkerResponse["type"]>(
+  response: WorkerResponse,
+  type: T,
+  caller: string,
+): Extract<WorkerResponse, { type: T }> {
+  if (response.type !== type) throw new Error(`${caller}()に対して予期しない応答: ${response.type}`);
+  return response as Extract<WorkerResponse, { type: T }>;
+}
+
 export class WorkerConnection {
   private readonly worker: RecoveringWorker;
   private readonly waiting = new Map<number, WaitingRequest>();
