@@ -37,12 +37,12 @@
 
 1. `src-tauri/src/conversion.rs` `start_las_conversion` — パスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
 2. 同 `decide_and_start` — 次を順に確かめ、変換が要るときだけ別スレッドを起こす。
-   - `pcv_convert::cache::fingerprint_of_file` と `copc_detect::is_copc_reader`: 既に COPC なら `AlreadyCopc` を返して終わり。
+   - `pcv_convert::cache::fingerprint_of_file` と `source_kind::identify`: ファイルの先頭の印で COPC・LAS/LAZ・E57/PLY/PCD を見分ける(印で決まらず LAS としても読めないときだけ拡張子を使う。Android の URI には拡張子が無いものがあるため)。既に COPC なら `AlreadyCopc` を返して終わり。
    - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。
    - `cache::needs_reconversion`: 変換済みなら `Cached` を返して終わり。
    - `resolve_spill_dir` と `redirect_os_temp_dir`: 一時ファイルの置き場所を決め、`std::env::temp_dir()` も同じ場所に向ける(copc-writer が OS の一時領域を使うため)。
    - `disk_space::free_bytes_at` / `has_enough_free_space`: 入力の約11倍の空きが無ければ `InsufficientSpace`。
-3. 同 `run_conversion_thread` — 拡張子で経路を選ぶ(`import::detect_format`)。LAS/LAZ は `pcv_convert::streaming::convert_and_timings`、E57/PLY/PCD は `pcv_convert::import::convert_to_copc_and_timings`。
+3. 同 `run_conversion_thread` — 見分けた形式で経路を選ぶ。LAS/LAZ は `pcv_convert::streaming::convert_and_timings`、E57/PLY/PCD は `pcv_convert::import::convert_to_copc_and_timings`。
    進捗は `conversion-progress` イベント、完了は `conversion-done`、失敗は `conversion-failed`。
    フロントでは `tauri.ts` の `TauriSource.prepareToOpen` が、コマンドを呼ぶ**前に** `watchConversionEnd` でこの3つを購読し、完了／失敗を待つ。
 4. `crates/pcv-convert/src/streaming.rs` `convert_and_timings` — `las::Reader` を作り、ヘッダーから `StreamingLayout`(`copc_core`)と出力メタデータ(`write_metadata::copc_write_metadata_from_source_header`)を作る。点を1バッチずつ読む `BatchedLasPoints`(イテレータ)を作る。
