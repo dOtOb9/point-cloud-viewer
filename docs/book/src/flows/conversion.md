@@ -35,7 +35,7 @@
 
 ### 3-A. デスクトップ・Android
 
-1. `src-tauri/src/conversion.rs` `start_las_conversion` — パスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
+1. `src-tauri/src/conversion.rs` `start_las_conversion` — ブロッキングスレッドに移り(`run_blocking`)、`check_and_start_one` がパスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
 2. 同 `decide_and_start` — 次を順に確かめ、変換が要るときだけ別スレッドを起こす。
    - `pcv_convert::cache::fingerprint_of_file` と `source_kind::identify`: ファイルの先頭の印で COPC・LAS/LAZ・E57/PLY/PCD を見分ける(印で決まらず LAS としても読めないときだけ拡張子を使う。Android の URI には拡張子が無いものがあるため)。既に COPC なら `AlreadyCopc` を返して終わり。
    - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。
@@ -74,7 +74,7 @@
 
 ### 3-C. 複数ファイルの結合(デスクトップ)
 
-1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — パスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
+1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — 同じくブロッキングスレッドに移り、`check_and_start_merge` がパスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
 2. `crates/pcv-convert/src/merge.rs` `merge_paths_and_timings` — `summarize_headers_lenient` で全ファイルのヘッダーだけ読み、レイアウト(点形式・色・extra bytes)の一致を確認する。
 3. 同 `MultiFileLasPoints::with_progress` — ファイルを順に開いて1本のイテレータにする。以降は 3-A の step 5 以降と同じ(`write_streaming_with_cancel_and_timings`)。
 4. CRS の扱い(寛容モード、L2-C):

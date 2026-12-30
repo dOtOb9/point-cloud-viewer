@@ -34,13 +34,13 @@
    Windows と Android では `http://pcv.localhost/...`、macOS と Linux では `pcv://localhost/...` の形になる。**区切りの `/` も1セグメントとしてまるごとパーセントエンコードされて届く**。
 2. `src-tauri/src/lib.rs` `handle_pcv_protocol` — 非同期のスキームハンドラ。`parse_pcv_path` で**先にパーセントデコードしてから** `PcvNodeRequest { generation, key }` に解析する。重い読み出しは `tauri::async_runtime::spawn_blocking` に逃がす。
 3. `src-tauri/src/copc_state.rs` `read_node_bytes(state, generation, key)` — `CopcState`(`generation` → `Arc<CopcPool>` の表)のロックは `Arc` を複製する一瞬だけ持つ。表に無い世代は `ReadNodeError::Stale`。
-4. 同 `CopcPool::checkout` — プール(論理コア数ぶん開いた独立の `CopcFile`)から1本借りる。空きが無ければ `Condvar` で返却を待つ。
+4. `src-tauri/src/copc_pool.rs` `CopcPool::checkout` — プール(独立に開いた `CopcFile` の集まり)から1本借りる。空きが無ければ、論理コア数までは新しく開き、それ以上は `Condvar` で返却を待つ。
 5. `crates/pcv-core/src/copc.rs` `CopcFile::read_node` — hierarchy の `offset` / `byte_size` へ直接 seek し、そのノードの LAZ チャンクだけを展開(`copc-reader` の `CopcReader::read_node`)。色のビット深度を8ビットに直し、`crates/pcv-core/src/node_format.rs` `encode_node` が、ノードの原点を f32 に丸めた相対座標のバイナリにする。
 6. `copc_state.rs` に戻り、`file.read_node(key)` の呼び出しだけを `catch_unwind` で囲む。panic したリーダーはプールに返さず捨て、`replenish_after_panic` で開き直して補充する(ADR-0013)。`checkin` で返却。
 7. `lib.rs` — 結果を HTTP 応答にする。成功は 200(`octet_stream_response`)、通常のエラーは 400(`bad_request_response`)、panic は 500(`internal_server_error_response`、本文に panic メッセージ)、古い世代は 409(`stale_generation_response`)。
    `tauri.ts` は 409 を `StaleNodeRequestError`(黙って捨てる)にし、それ以外の失敗は本文を読んでエラーメッセージにする。
 
-ファイルを開く・閉じる側: `src/datasource/tauri.ts` `TauriSource.open` → `invoke("open_copc")` → `src-tauri/src/copc_state.rs` `open_copc`(パスなら `CopcPool::open_path`、`content://` なら `open_uri`)→ `open_copc_impl`(hierarchy と info を返し、`generation` を1つ進めて表に足す)。
+ファイルを開く・閉じる側: `src/datasource/tauri.ts` `TauriSource.open` → `invoke("open_copc")` → `src-tauri/src/copc_state.rs` `open_copc`(ブロッキングスレッドに移り、パスなら `CopcPool::open_path`、`content://` なら `open_uri`)→ `open_copc_impl`(hierarchy と info を返し、`generation` を1つ進めて表に足す)。
 `TauriSource.close` → `close_copc`(表から外すだけ。読み出し中のリクエストは `Arc` を持っているので、終わるまでハンドルは生きる)。
 
 ### 3-C. Web
@@ -71,7 +71,7 @@
 - 1ノードの点数はファイルを書いたときの `max_points_per_node`(既定100,000)が上限なので、バッファは点の総数に依存しません。
 - Tauri のリーダープール: 論理コア数(`default_pool_size`)。フロントの同時リクエスト数も論理コア数で、揃えてある。超えた分はプールが `Condvar` で待たせるだけで害は無い。
   実測(`TaskSheets/ADR-0007-pcv-protocol-concurrency.md` の追記): 1ノードの読みは単スレッドで約88msから約8.7msに下がり、20論理コアで 1→114.6、20→1123.6 nodes/s と伸びた。
-- 開いたファイルのハンドルは `generation` ごとに `pool_size` 本。`File::try_clone()` は使わない(複製はシーク位置を共有し、並行読みが壊れるため)。
+- 開いたファイルのハンドルは `generation` ごとに1本から始まり、足りなくなると上限(論理コア数)まで増える。`File::try_clone()` は使わない(複製はシーク位置を共有し、並行読みが壊れるため)。
 
 ## 5. 関連する ADR・タスクシートと落とし穴
 

@@ -15,6 +15,7 @@ use pcv_convert::{cache, disk_space, output_path};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
+use crate::blocking::run_blocking;
 use crate::conversion_preview::{next_conversion_id, PreviewEvent, PreviewSession, PreviewState};
 
 pub const EVENT_PROGRESS: &str = "conversion-progress";
@@ -181,7 +182,7 @@ pub enum ConversionOutcome {
 }
 
 pub fn redirect_os_temp_dir(dir: &Path) {
-    // SAFETY: only called while no other thread reads the environment (app setup, or before the conversion thread starts).
+    // SAFETY: Windows allows this from any thread; elsewhere std locks its own environment access, and we know of no C library here that calls getenv while a command runs.
     unsafe {
         if cfg!(windows) {
             std::env::set_var("TMP", dir);
@@ -203,12 +204,29 @@ pub fn cancel_las_conversion(state: State<ConversionState>) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn start_las_conversion(
+pub async fn start_las_conversion(
     app: AppHandle,
     path: String,
     temp_dir: Option<String>,
-    state: State<ConversionState>,
 ) -> Result<ConversionOutcome, String> {
+    run_blocking(move || check_and_start_one(app, path, temp_dir)).await
+}
+
+#[tauri::command]
+pub async fn start_multi_las_conversion(
+    app: AppHandle,
+    paths: Vec<String>,
+    temp_dir: Option<String>,
+) -> Result<ConversionOutcome, String> {
+    run_blocking(move || check_and_start_merge(app, paths, temp_dir)).await
+}
+
+fn check_and_start_one(
+    app: AppHandle,
+    path: String,
+    temp_dir: Option<String>,
+) -> Result<ConversionOutcome, String> {
+    let state = app.state::<ConversionState>();
     match FilePath::from_str(&path).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
         FilePath::Path(source_path) => {
             let file = std::fs::File::open(&source_path)
@@ -244,15 +262,13 @@ pub fn start_las_conversion(
     }
 }
 
-#[tauri::command]
-pub fn start_multi_las_conversion(
+fn check_and_start_merge(
     app: AppHandle,
     paths: Vec<String>,
     temp_dir: Option<String>,
-    state: State<ConversionState>,
 ) -> Result<ConversionOutcome, String> {
     if paths.len() == 1 {
-        return start_las_conversion(app, paths[0].clone(), temp_dir, state);
+        return check_and_start_one(app, paths[0].clone(), temp_dir);
     }
     if paths.is_empty() {
         return Err("ファイルが選択されていない".to_string());
@@ -298,7 +314,7 @@ pub fn start_multi_las_conversion(
         });
     }
 
-    let job = state.begin()?;
+    let job = app.state::<ConversionState>().begin()?;
     let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
     redirect_os_temp_dir(&spill_dir);
     std::fs::create_dir_all(&spill_dir).map_err(|e| {
