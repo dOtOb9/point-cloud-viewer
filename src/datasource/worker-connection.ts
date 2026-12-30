@@ -34,7 +34,11 @@ export function expectAnswer<T extends WorkerResponse["type"]>(
   type: T,
   caller: string,
 ): Extract<WorkerResponse, { type: T }> {
-  if (response.type !== type) throw new Error(`${caller}()に対して予期しない応答: ${response.type}`);
+
+  if (response.type !== type) {
+    throw new Error(`${caller}()に対して予期しない応答: ${response.type}`);
+  }
+
   return response as Extract<WorkerResponse, { type: T }>;
 }
 
