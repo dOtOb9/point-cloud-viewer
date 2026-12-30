@@ -64,7 +64,6 @@ describe("WebSource.open", () => {
 
     const opened = await openPromise;
     expect(opened.info.pointCount).toBe(10);
-    expect(source.getLastBytesRead()).toBe(128);
   });
 
   it("未登録のfile:キーを渡すとWorkerに送らずに拒否する", async () => {

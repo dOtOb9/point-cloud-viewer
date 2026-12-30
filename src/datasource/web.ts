@@ -30,7 +30,6 @@ export class WebSource implements DataSource {
   private nextRequestId = 1;
   private nextCloudId = 1;
   private nextFileSequence = 0;
-  private lastBytesRead = 0;
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
     const jobs = createRunningJobs();
@@ -77,7 +76,6 @@ export class WebSource implements DataSource {
 
     const opened = expectAnswer(response, "open-result", "open");
 
-    this.lastBytesRead = opened.bytesRead;
     this.sections.cloudOpened(opened.generation, file);
     return {
       cloudId: opened.generation,
@@ -91,9 +89,7 @@ export class WebSource implements DataSource {
     if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
     const response = await staleIfReplaced(key, this.displayWorker.send(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
-    const node = expectAnswer(response, "readNode-result", "readNode");
-    this.lastBytesRead = node.bytesRead;
-    return node.buffer;
+    return expectAnswer(response, "readNode-result", "readNode").buffer;
   }
 
   async close(cloudId: number): Promise<void> {
@@ -110,8 +106,4 @@ export class WebSource implements DataSource {
   }
 
   async reportToBackendConsole(): Promise<void> {}
-
-  getLastBytesRead(): number {
-    return this.lastBytesRead;
-  }
 }

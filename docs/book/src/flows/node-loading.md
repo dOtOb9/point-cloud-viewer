@@ -81,4 +81,4 @@
   - **パーセントデコードを忘れない。** v0.1.3 では区切りに `:` を使い、Rust 側がデコードしていなかったため、全ノードが「unknown pcv:// path」で失敗した。Rust のテストは `read_node_bytes` を直接呼んでいて、この壊れ方を検出できなかった。現在は区切りを `/` にし、`parse_pcv_path` が先にデコードする。
   - 「古い世代」は**エラーではない**。ファイルを切り替えた直後に届く古い応答は、バナーに出さず黙って捨てる(`StaleNodeRequestError`)。逆に、本物の失敗を Stale として握りつぶさないこと。
   - `NodeLoader.reset()`(ファイル切り替え)は取得中の Promise を止めません。結果が届いたときに「始めた時点の世代」と比べて捨てているだけです。
-  - Web では `WasmCopcFile.read_node` が `bytes_read` で積算するバイト数を見れば、「ファイル全体を読んでいない」ことを確かめられます(`WebSource.getLastBytesRead`)。
+  - Web では `WasmCopcFile.read_node` が `bytes_read` で積算するバイト数を見れば、「ファイル全体を読んでいない」ことを確かめられます。
