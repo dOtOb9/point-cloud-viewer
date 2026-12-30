@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { buildSyntheticLas } from "../scripts/make-test-las";
+import { clickUntilAPointIsPicked } from "./pick-point";
 
 const SOURCE_POINT_COUNT = 2000;
 const CONVERSION_TIMEOUT_MS = 45_000;
@@ -74,16 +75,6 @@ async function clickCanvasAt(page: Page, fractions: Array<[number, number]>): Pr
   const box = await page.locator("canvas").first().boundingBox();
   if (!box) throw new Error("the viewer canvas has no box");
   for (const [x, y] of fractions) await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
-}
-
-async function clickUntilAPointIsPicked(page: Page, at: [number, number], picked: Locator): Promise<void> {
-  const nothingPicked = page.getByTestId("layer-tool-hud").getByText("点がありません");
-  await expect(async () => {
-    await expect(nothingPicked).toHaveCount(0);
-    await clickCanvasAt(page, [at]);
-    await expect(picked.or(nothingPicked)).toBeVisible();
-    expect(await picked.isVisible()).toBe(true);
-  }).toPass({ timeout: TOOL_TIMEOUT_MS });
 }
 
 async function drawPolygonUntilTheCameraIsStill(page: Page, corners: Array<[number, number]>): Promise<void> {
