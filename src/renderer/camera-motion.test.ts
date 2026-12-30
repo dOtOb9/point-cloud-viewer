@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OrbitCamera } from "./orbit-camera";
-import { INERTIA_MAX_SPEED_PX_PER_SEC, INERTIA_TAU_MS, VelocityTracker } from "./animation";
+import { INERTIA_MAX_SPEED_PX_PER_SEC, INERTIA_MAX_STEP_MS, INERTIA_TAU_MS, VelocityTracker } from "./animation";
 
 function run(camera: OrbitCamera, totalMs: number, fps: number): void {
   const dt = 1000 / fps;
@@ -27,6 +27,18 @@ describe("AN-2 慣性", () => {
     const stopped = cam.yaw;
     run(cam, 1000, 60);
     expect(cam.yaw).toBe(stopped);
+  });
+
+  it("turns no further in one long frame than in the longest allowed step", () => {
+    const yawAfter = (dtMs: number) => {
+      const cam = new OrbitCamera([0, 0, 0], 100);
+      const before = cam.yaw;
+      cam.startRotateInertia(15, 0);
+      cam.update(dtMs);
+      return cam.yaw - before;
+    };
+    expect(yawAfter(1000)).toBeCloseTo(yawAfter(INERTIA_MAX_STEP_MS), 10);
+    expect(yawAfter(1000)).toBeLessThan(Math.PI / 4);
   });
 
   it("パンの慣性も止まる", () => {

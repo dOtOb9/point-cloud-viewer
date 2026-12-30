@@ -30,6 +30,7 @@ export const INERTIA_SAMPLE_WINDOW_MS = 100;
 export const INERTIA_MAX_IDLE_MS = 60;
 export const INERTIA_MIN_SAMPLE_SPAN_MS = 10;
 export const INERTIA_MAX_SPEED_PX_PER_SEC = 3000;
+export const INERTIA_MAX_STEP_MS = 50;
 export const INERTIA_STOP_ROTATE_RAD_PER_SEC = 0.05;
 export const INERTIA_STOP_PAN_PX_PER_SEC = 8;
 
