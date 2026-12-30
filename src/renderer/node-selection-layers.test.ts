@@ -136,7 +136,7 @@ describe("NodeCache.removeByPrefix", () => {
       key,
       origin: [0, 0, 0],
       pointCount,
-      vertexBuffer: buffer("vertex"),
+      pointBuffer: buffer("vertex"),
       uniformBuffer: buffer("uniform"),
       bindGroup: {} as GPUBindGroup,
       firstDrawnAtMs: null,
