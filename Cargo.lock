@@ -2753,7 +2753,6 @@ dependencies = [
 name = "pcv-convert"
 version = "0.1.0"
 dependencies = [
- "byteorder",
  "chrono",
  "copc-core",
  "copc-reader",
@@ -2827,6 +2826,7 @@ dependencies = [
  "copc-core",
  "copc-writer",
  "env_logger",
+ "libc",
  "log",
  "pcv-convert",
  "pcv-core",

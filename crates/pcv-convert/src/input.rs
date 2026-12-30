@@ -3,16 +3,41 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use copc_reader::CopcReader;
 use pcv_project::RangeReader;
 
 pub(crate) type InputReader = BufReader<RangeReader<File>>;
 
+#[derive(Clone)]
+struct FileOpener(Arc<dyn Fn() -> io::Result<File> + Send + Sync>);
+
+impl fmt::Debug for FileOpener {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FileOpener")
+    }
+}
+
+impl PartialEq for FileOpener {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for FileOpener {}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointCloudInput {
     path: PathBuf,
-    entry: Option<Box<ProjectEntry>>,
+    source: Box<InputSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum InputSource {
+    PlainFile,
+    OpenedBy(FileOpener),
+    InProject(ProjectEntry),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +51,7 @@ impl PointCloudInput {
     pub fn in_project(project: PathBuf, layer_name: String, start: u64, length: u64) -> Self {
         Self {
             path: project,
-            entry: Some(Box::new(ProjectEntry {
+            source: Box::new(InputSource::InProject(ProjectEntry {
                 layer_name,
                 start,
                 length,
@@ -34,19 +59,36 @@ impl PointCloudInput {
         }
     }
 
+    pub fn opened_by(
+        name: PathBuf,
+        open: impl Fn() -> io::Result<File> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            path: name,
+            source: Box::new(InputSource::OpenedBy(FileOpener(Arc::new(open)))),
+        }
+    }
+
+    fn project_entry(&self) -> Option<&ProjectEntry> {
+        match self.source.as_ref() {
+            InputSource::InProject(entry) => Some(entry),
+            InputSource::PlainFile | InputSource::OpenedBy(_) => None,
+        }
+    }
+
     pub fn is_in_project(&self) -> bool {
-        self.entry.is_some()
+        self.project_entry().is_some()
     }
 
     pub fn file_name(&self) -> Option<&OsStr> {
-        match &self.entry {
+        match self.project_entry() {
             None => self.path.file_name(),
             Some(_) => None,
         }
     }
 
     pub(crate) fn surface_name(&self) -> &str {
-        match &self.entry {
+        match self.project_entry() {
             None => self
                 .path
                 .file_name()
@@ -69,10 +111,17 @@ impl PointCloudInput {
         las::Reader::new(self.open_reader()?)
     }
 
+    fn open_file(&self) -> io::Result<File> {
+        match self.source.as_ref() {
+            InputSource::OpenedBy(FileOpener(open)) => open(),
+            InputSource::PlainFile | InputSource::InProject(_) => File::open(&self.path),
+        }
+    }
+
     fn open_reader(&self) -> io::Result<InputReader> {
-        let file = File::open(&self.path)?;
+        let file = self.open_file()?;
         let file_size = file.metadata()?.len();
-        let (start, length) = match &self.entry {
+        let (start, length) = match self.project_entry() {
             None => (0, file_size),
             Some(entry) => (entry.start, entry.length),
         };
@@ -91,7 +140,7 @@ impl PointCloudInput {
 
 impl fmt::Display for PointCloudInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.entry {
+        match self.project_entry() {
             None => write!(f, "{}", self.path.display()),
             Some(entry) => write!(f, "{} の中の {}", self.path.display(), entry.layer_name),
         }
@@ -100,7 +149,10 @@ impl fmt::Display for PointCloudInput {
 
 impl From<PathBuf> for PointCloudInput {
     fn from(path: PathBuf) -> Self {
-        Self { path, entry: None }
+        Self {
+            path,
+            source: Box::new(InputSource::PlainFile),
+        }
     }
 }
 

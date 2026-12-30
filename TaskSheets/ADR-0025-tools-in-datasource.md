@@ -23,11 +23,11 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 |---|---|---|
 | `src/datasource/DataSource.ts:114` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
 | `src/datasource/DataSource.ts:133` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
-| `src/datasource/tauri.ts:576` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
+| `src/datasource/tauri.ts:607` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
 | `src/datasource/tauri.ts:284` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
-| `src/datasource/tauri.ts:557` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
+| `src/datasource/tauri.ts:588` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
 | `src/datasource/tauri.ts:140` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
-| `src/datasource/tauri.ts:361` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
+| `src/datasource/tauri.ts:382` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
 | `src/datasource/web-tools.ts:20` | `webToolsOf` | Web の口は、処理用の Worker に頼む関数を並べたオブジェクト（CP-9 で変わった。末尾の「改訂（CP-9）」）。書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` もここにある |
 | `src/datasource/web-processing.ts:43` | `cancelActiveJob` | Web のキャンセルは、Worker に実行中の処理の id（`web-running-jobs.ts` の `activeId`）の `convertCancel` を送る。`activeId` は変換とツールで 1 つの枠を共有する |
 | `src/datasource/web-tools.ts:34` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |

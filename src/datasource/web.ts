@@ -1,3 +1,4 @@
+import { basenameOfPath } from "./file-name";
 import type { DataSource, MapTileCover, MapView, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
 import { toCloudInfo, toHierarchyNodeInfo } from "./copc-dto";
 import type { WorkerLike } from "./recovering-worker";
@@ -37,6 +38,10 @@ export class WebSource implements DataSource {
 
   registerFile(file: File): string {
     return this.files.register(file);
+  }
+
+  async fileNameOf(path: string): Promise<string> {
+    return basenameOfPath(path);
   }
 
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {

@@ -7,6 +7,7 @@ import { useFileDrop } from "../../state/useFileDrop";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
 import { useWebGpuSupport } from "../../state/useWebGpuSupport";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
+import { useBackButton } from "../../state/useBackButton";
 import { useCanvasTools } from "../../state/useCanvasTools";
 import { useProgramModel } from "../../state/useProgramModel";
 import { MeasureHud } from "../tools/MeasureHud";
@@ -26,6 +27,7 @@ import { ToolProgressDialog } from "../tools/ToolProgressDialog";
 import { ViewerPanel } from "./ViewerPanel";
 import { ConversionDialog } from "../dialogs/ConversionDialog";
 import { ErrorDialog } from "../dialogs/ErrorDialog";
+import { ExitDialog } from "../dialogs/ExitDialog";
 import { glassSurfaceClass } from "../common/glass";
 import { LayerPanel } from "../layers/LayerPanel";
 import { Toolbar } from "../toolbar/Toolbar";
@@ -53,6 +55,7 @@ export function AppShell() {
   const update = useUpdateCheck();
   const pluginHost = usePluginHost(builtinPlugins, { reportError: viewer.errors.reportError, view: viewer.viewContext, storage: getLocalStorage() });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
+  const backButton = useBackButton({ canvasTools, layers: viewer.layers, getStatus: viewer.getStatus });
 
   const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -181,6 +184,7 @@ export function AppShell() {
 
       <ConversionDialog status={viewer.status} fileOpen={viewer.fileOpen} open={conversionDialogVisible} onClose={() => setConversionDialogOpen(false)} />
       <PreviewRemovalDialog preview={viewer.preview} />
+      <ExitDialog asking={backButton.askingToExit} onExit={backButton.exit} />
 
       <UpdateNotice update={update} glassEnabled={glassEnabled} />
 

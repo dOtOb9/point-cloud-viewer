@@ -1,3 +1,4 @@
+import { basenameOfPath } from "../datasource/file-name";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ConversionPreview, DataSource, PrepareOptions, PrepareOutcome } from "../datasource/DataSource";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, type ParsedNode } from "../datasource/node-format";
@@ -130,6 +131,7 @@ function makeHarness(): Harness {
   );
   const source = {
     prepareToOpen,
+    fileNameOf: async (path: string) => basenameOfPath(path),
     open: vi.fn(async () => ({
       cloudId: 3,
       info: { pointCount: 5_000_000, min: [0, 0, 0], max: [100, 100, 100], scale: [1, 1, 1], offset: [0, 0, 0], hasColor: true, crs: { name: "", kind: "none" } },
