@@ -65,6 +65,25 @@ describe("pressBackButton", () => {
     expect([first.closed.mock.calls.length, last.closed.mock.calls.length]).toEqual([0, 1]);
   });
 
+  it("closes a panel that covers the screen after dialogs and before tools", () => {
+    const { element, closed } = showClosable("dialog");
+    const closer = document.createElement("button");
+    closer.setAttribute("data-closes-covering-panel", "true");
+    const panelClosed = vi.fn(() => closer.remove());
+    closer.addEventListener("click", panelClosed);
+    document.body.appendChild(closer);
+    toggleMeasure(canvasTools, "distance");
+    pressBackButton(context());
+    expect([closed.mock.calls.length, panelClosed.mock.calls.length]).toEqual([1, 0]);
+    element.remove();
+    pressBackButton(context());
+    expect(panelClosed).toHaveBeenCalledTimes(1);
+    expect(canvasTools.measure.getModel().mode).toBe("distance");
+    pressBackButton(context());
+    expect(canvasTools.measure.getModel().mode).toBeNull();
+    expect(askBeforeExit).not.toHaveBeenCalled();
+  });
+
   it("leaves the active measuring or layer tool before asking to exit", () => {
     toggleMeasure(canvasTools, "area");
     pressBackButton(context());

@@ -1,6 +1,7 @@
 import { isAnyToolActive, stopActiveTool, type CanvasTools } from "./canvas-tools";
 
 const CLOSABLE_SELECTOR = '[role="dialog"], [role="menu"]';
+const COVERING_PANEL_CLOSER_SELECTOR = "[data-closes-covering-panel]";
 
 export interface BackButtonContext {
   canvasTools: CanvasTools;
@@ -11,8 +12,11 @@ export interface BackButtonContext {
 
 export function pressBackButton(ctx: BackButtonContext): void {
   const closable = topmostClosable();
+  const coveringPanelCloser = document.querySelector<HTMLElement>(COVERING_PANEL_CLOSER_SELECTOR);
   if (closable) {
     pressEscapeOn(closable);
+  } else if (coveringPanelCloser) {
+    coveringPanelCloser.click();
   } else if (isAnyToolActive(ctx.canvasTools)) {
     stopActiveTool(ctx.canvasTools);
   } else if (ctx.hasWorkToLose()) {
