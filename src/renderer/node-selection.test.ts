@@ -4,6 +4,7 @@ import { lookAt, multiply, perspective, type Mat4 } from "./mat4";
 import { selectNodesForFrame, type NodeSelectionCache, type NodeSelectionResult } from "./node-selection";
 import type { HierarchyNodeInfo } from "../datasource/DataSource";
 import type { CachedNode } from "./node-cache";
+import type { PointCell } from "./point-cells";
 
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
@@ -30,6 +31,7 @@ function cachedNodeOf({ key, pointCount, boundsMin, boundsMax }: HierarchyNodeIn
     origin: [0, 0, 0],
     pointCount,
     cells: [{ firstPoint: 0, pointCount, boundsMin: [...boundsMin], boundsMax: [...boundsMax] }],
+    occupiedArea: (boundsMax[0] - boundsMin[0]) * (boundsMax[1] - boundsMin[1]),
     pointBuffer: {} as GPUBuffer,
     uniformBuffer: {} as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
@@ -39,7 +41,7 @@ function cachedNodeOf({ key, pointCount, boundsMin, boundsMax }: HierarchyNodeIn
 
 function cacheOf(nodes: readonly HierarchyNodeInfo[]): NodeSelectionCache {
   const byKey = new Map(nodes.map((node) => [node.key, cachedNodeOf(node)]));
-  return { get: (key) => byKey.get(key) };
+  return { get: (key) => byKey.get(key), peek: (key) => byKey.get(key) };
 }
 
 interface Limits {
@@ -124,7 +126,65 @@ describe("the point budget", () => {
   });
 });
 
+describe("how densely nodes are drawn", () => {
+  it("counts nodes that are not loaded yet, so the picture does not thin out when they arrive", () => {
+    const loaded = box("loaded", 1000, [-1, 0, 0]);
+    const result = select([loaded, box("missing", 1000, [1, 0, 0])], { pointBudget: 1000, cached: [loaded] });
+    expect(drawnPoints(result)).toBeLessThanOrEqual(500);
+  });
+
+  it("does not draw a fine node whose neighbours do not fit in the load budget", () => {
+    const { toDraw } = select(TREE, { loadBudget: 2500, cached: TREE });
+    expect(toDraw.map((node) => node.key)).toEqual([COARSE.key]);
+  });
+
+  it("leaves out the cells outside the view", () => {
+    const inside = { firstPoint: 0, pointCount: 600, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] } as PointCell;
+    const outside = { firstPoint: 600, pointCount: 400, boundsMin: [500, -1, -1], boundsMax: [502, 1, 1] } as PointCell;
+    const wide = box("wide", 1000, [0, 0, 0], 1004);
+    const node = { ...cachedNodeOf(wide), cells: [inside, outside] };
+    const viewProj = testViewProj();
+    const cache = { get: () => node, peek: () => node };
+    const { portions } = selectNodesForFrame([wide], frustumPlanes(viewProj), viewProj, CANVAS_WIDTH, CANVAS_HEIGHT, PLENTY, PLENTY, cache);
+    expect(portions.get("wide")?.runs).toEqual([{ firstPoint: 0, pointCount: 600 }]);
+  });
+
+  it("treats a node around the camera as close, not as far as its part behind the camera", () => {
+    const around = box("around", 1000, [0, 0, 10], 30);
+    const { portions } = select([around], { pointBudget: 500, cached: [around] });
+    expect(portions.get("around")?.shareAtUnitDepth).toBeLessThanOrEqual(0.5);
+  });
+
+  it("gives a node with points in half of its box the same density as a full one", () => {
+    const full = box("full", 1000, [-2, 0, 0], 2);
+    const half = box("half", 500, [2, 0, 0], 2);
+    const halfLoaded = { ...cachedNodeOf(half), occupiedArea: 2 };
+    const cached = new Map([["full", cachedNodeOf(full)], ["half", halfLoaded]]);
+    const viewProj = testViewProj();
+    const cache = { get: (key: string) => cached.get(key), peek: (key: string) => cached.get(key) };
+    const { portions } = selectNodesForFrame([full, half], frustumPlanes(viewProj), viewProj, CANVAS_WIDTH, CANVAS_HEIGHT, 700, PLENTY, cache);
+    expect(portions.get("half")?.shareAtUnitDepth).toBeCloseTo(portions.get("full")!.shareAtUnitDepth);
+  });
+});
+
 describe("the load budget", () => {
+  it("requests a distant coarse node before a near fine one", () => {
+    const farRoot = box("far", 1000, [0, 0, -30], 4);
+    const wanted = select([COARSE, box("1-0-0-0", 1000, [-1, -1, 1], 2), farRoot], { loadBudget: 2000 }).wanted;
+    expect(wanted.map((node) => node.key).sort()).toEqual([COARSE.key, "far"]);
+  });
+
+  it.each([10, 12, 20, 22, 24, 34, 36, 40])("requests a dense node around the camera that fits only in part, in a box of %i", (size) => {
+    const root = box("0-0-0-0", 1000, [0, 0, 10], size);
+    const dense = box("1-0-0-0", 1000, [0, 0, 10], size / 2);
+    const { wanted } = select([root, dense], { pointBudget: 1020, cached: [root] });
+    expect(wanted.map((node) => node.key)).toEqual([dense.key]);
+  });
+
+  it("does not request fine nodes when the point budget is spent on the coarse one", () => {
+    expect(select(TREE, { pointBudget: 500 }).wanted.map((node) => node.key)).toEqual([COARSE.key]);
+  });
+
   it.each([1000, 2500, 4000])("requests at most %i points in total, coarse nodes first", (loadBudget) => {
     const wanted = select(TREE, { loadBudget }).wanted.map((node) => node.key);
     expect(wanted.length * 1000).toBeLessThanOrEqual(loadBudget);

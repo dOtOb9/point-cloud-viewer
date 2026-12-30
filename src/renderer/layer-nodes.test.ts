@@ -29,6 +29,7 @@ function cachedNode(nodeKey: string, pointCount = 100): CachedNode {
     origin: [0, 0, 0],
     pointCount,
     cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
     pointBuffer: fakeBuffer() as unknown as GPUBuffer,
     uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
     bindGroup: {} as GPUBindGroup,

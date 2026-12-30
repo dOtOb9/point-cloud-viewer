@@ -7,6 +7,11 @@ export interface PointGroup {
   shareCoveredByAncestors: number;
 }
 
+export interface DensityRange {
+  affordable: number;
+  tooDense: number;
+}
+
 const DENSITY_SEARCH_STEPS = 14;
 const FIRST_GUESS_DIVISOR = 16;
 
@@ -18,16 +23,16 @@ export function shownPointsOf(group: PointGroup, densityAtUnitDepth: number): nu
   return pointsShownAtShare(group.pointCount, densityAtUnitDepth * group.sharePerDensity - group.shareCoveredByAncestors);
 }
 
-export function densityWithinBudget(groups: readonly PointGroup[], highestDensity: number, pointBudget: number): number {
+export function densityWithinBudget(groups: readonly PointGroup[], highestDensity: number, pointBudget: number): DensityRange {
   let affordable = 0;
   let tooDense = highestDensity;
-  if (totalShownPoints(groups, highestDensity) <= pointBudget) return highestDensity;
+  if (totalShownPoints(groups, highestDensity) <= pointBudget) return { affordable: highestDensity, tooDense: highestDensity };
   for (let step = 0; step < DENSITY_SEARCH_STEPS; step++) {
     const guess = affordable > 0 ? Math.sqrt(affordable * tooDense) : tooDense / FIRST_GUESS_DIVISOR;
     if (totalShownPoints(groups, guess) <= pointBudget) affordable = guess;
     else tooDense = guess;
   }
-  return affordable;
+  return { affordable, tooDense };
 }
 
 function totalShownPoints(groups: readonly PointGroup[], densityAtUnitDepth: number): number {

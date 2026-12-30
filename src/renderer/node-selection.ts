@@ -60,6 +60,7 @@ function treeOf(hierarchy: readonly LayerHierarchyNode[]): HierarchyTree {
 
 export interface NodeSelectionCache {
   get(key: string): CachedNode | undefined;
+  peek(key: string): CachedNode | undefined;
 }
 
 export interface WantedNode {
@@ -120,7 +121,7 @@ export function selectNodesForLayers(
   minSpacingPixels: number = MIN_NODE_SPACING_PIXELS,
 ): NodeSelectionResult {
   const highestDensity = (pixelsPerUnitAtUnitDepth(viewProj, canvasHeight) / minSpacingPixels) ** 2;
-  const candidates = candidatesInView(layers, planes, viewProj, highestDensity);
+  const candidates = candidatesInView(layers, planes, viewProj, highestDensity, cache);
   const { loadable, densityLimit } = candidatesWithinLoadBudget(candidates, loadBudget, highestDensity);
 
   const loaded: { node: CachedNode; candidate: Candidate; cells: CellInView[] }[] = [];
@@ -131,7 +132,7 @@ export function selectNodesForLayers(
     else missing.push(candidate);
   }
   const groups: PointGroup[] = [...loaded.flatMap(({ cells }) => cells), ...missing];
-  const density = densityWithinBudget(groups, densityLimit, pointBudget);
+  const { affordable: density, tooDense } = densityWithinBudget(groups, densityLimit, pointBudget);
 
   const toDraw: CachedNode[] = [];
   const portions = new Map<string, NodePortion>();
@@ -143,7 +144,7 @@ export function selectNodesForLayers(
   }
 
   const wanted = missing
-    .filter((candidate) => candidate.startsAtDensity < density)
+    .filter((candidate) => candidate.startsAtDensity < tooDense)
     .map(({ key, boundsMin, boundsMax, startsAtDensity }) => {
       const centerWeight = centerPriorityWeight(viewProj, boundsMin, boundsMax, canvasWidth, canvasHeight, centerPriorityStrength, minCenterPriorityWeight);
       return { key, priority: centerWeight / Math.sqrt(startsAtDensity + highestDensity * ROOT_DENSITY_FRACTION) };
@@ -153,6 +154,7 @@ export function selectNodesForLayers(
 
 const ROOT_DENSITY_FRACTION = 1e-12;
 const NEAREST_DEPTH_FLOOR = 1e-3;
+const SMALLEST_OCCUPIED_FRACTION = 1 / 4;
 
 interface DensityPerArea {
   ancestorsPerArea: number;
@@ -171,7 +173,13 @@ interface CellInView extends PointGroup {
   firstPoint: number;
 }
 
-function candidatesInView(layers: readonly SelectionLayer[], planes: Plane[], viewProj: Mat4, highestDensity: number): Candidate[] {
+function candidatesInView(
+  layers: readonly SelectionLayer[],
+  planes: Plane[],
+  viewProj: Mat4,
+  highestDensity: number,
+  cache: NodeSelectionCache,
+): Candidate[] {
   const candidates: Candidate[] = [];
   const visit = (layer: SelectionLayer, tree: HierarchyTree, index: number, ancestorsPerArea: number): void => {
     const { key, pointCount, boundsMin, boundsMax } = layer.hierarchy[index];
@@ -179,7 +187,7 @@ function candidatesInView(layers: readonly SelectionLayer[], planes: Plane[], vi
     const nearestDepth = nearestDepthOfBox(viewProj, boundsMin, boundsMax);
     const startsAtDensity = ancestorsPerArea * nearestDepth ** 2;
     if (startsAtDensity >= highestDensity) return;
-    const ownPerArea = pointCount / largestFaceArea(boundsMin, boundsMax);
+    const ownPerArea = pointCount / areaCoveredByPoints(cache.peek(layer.keyPrefix + key), largestFaceArea(boundsMin, boundsMax));
     if (pointCount > 0) {
       const group = pointGroupOf(pointCount, { ancestorsPerArea, ownPerArea }, nearestDepth);
       candidates.push({ key: layer.keyPrefix + key, boundsMin, boundsMax, startsAtDensity, nearestDepth, ancestorsPerArea, ownPerArea, ...group });
@@ -239,6 +247,11 @@ function portionOf(cells: readonly CellInView[], { ancestorsPerArea, ownPerArea 
     else runs.push({ firstPoint: cell.firstPoint, pointCount });
   }
   return { drawnPoints, runs, shareAtUnitDepth: density / ownPerArea, shareCoveredByAncestors: ancestorsPerArea / ownPerArea };
+}
+
+function areaCoveredByPoints(loadedNode: CachedNode | undefined, faceArea: number): number {
+  if (!loadedNode) return faceArea;
+  return Math.min(faceArea, Math.max(loadedNode.occupiedArea, faceArea * SMALLEST_OCCUPIED_FRACTION));
 }
 
 function largestFaceArea(min: readonly [number, number, number], max: readonly [number, number, number]): number {

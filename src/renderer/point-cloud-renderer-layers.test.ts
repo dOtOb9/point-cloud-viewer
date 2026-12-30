@@ -26,6 +26,11 @@ const gpuLog = vi.hoisted(() => ({
   depthWindowNodes: [] as string[][],
 }));
 
+function cellsAndAreaOf(node: ParsedNode): Pick<CachedNode, "cells" | "occupiedArea"> {
+  const { cells, occupiedArea } = arrangePointsInCells(node.pointsBytes, node.origin);
+  return { cells, occupiedArea };
+}
+
 vi.mock("./gpu-resources", () => ({
   GpuResources: class {
     isReady() {
@@ -44,7 +49,7 @@ vi.mock("./gpu-resources", () => ({
         key,
         origin: node.origin,
         pointCount: node.pointCount,
-        cells: arrangePointsInCells(node.pointsBytes, node.origin).cells,
+        ...cellsAndAreaOf(node),
         pointBuffer: fakeBuffer() as unknown as GPUBuffer,
         uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
         bindGroup: {} as GPUBindGroup,
@@ -431,5 +436,27 @@ describe("PointCloudRenderer.shownMapAreas", () => {
     addLayer(renderer, "a", [cell("c0")], new ControlledReader());
     vi.spyOn(renderer["camera"], "eye").mockReturnValue([0, 0, -1000]);
     expect(renderer.shownMapAreas()).toEqual([]);
+  });
+});
+
+describe("memory limits of the renderer", () => {
+  function rendererWithBudget(budget: number, max: number): Renderer {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    renderer["autoBudget"] = { ...renderer["autoBudget"], enabled: false, budget, max };
+    return renderer;
+  }
+
+  it("keeps twice the highest point budget, so lowering the budget does not throw nodes away", () => {
+    const renderer = rendererWithBudget(100, 1000);
+    renderFrame(renderer);
+    expect(renderer["cache"].maxPoints).toBe(2000);
+  });
+
+  it("does not request more points than the cache can keep", () => {
+    const renderer = rendererWithBudget(2, 2);
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", [cell("r1"), cell("r2"), cell("r3")], reader);
+    renderFrame(renderer);
+    expect(reader.requested).toHaveLength(2);
   });
 });

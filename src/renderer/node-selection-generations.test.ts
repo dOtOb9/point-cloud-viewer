@@ -34,6 +34,7 @@ function cachedNode(key: string, pointCount: number): CachedNode {
     origin: [0, 0, 0],
     pointCount,
     cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
     pointBuffer: {} as GPUBuffer,
     uniformBuffer: {} as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
@@ -43,10 +44,10 @@ function cachedNode(key: string, pointCount: number): CachedNode {
 
 function cacheOf(keys: string[], pointCount = 100): NodeSelectionCache {
   const map = new Map(keys.map((k) => [k, cachedNode(k, pointCount)]));
-  return { get: (key) => map.get(key) };
+  return { get: (key) => map.get(key), peek: (key) => map.get(key) };
 }
 
-const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined };
+const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined, peek: () => undefined };
 
 function selectedKeys(hierarchy: LayerHierarchyNode[], minSpacingPixels?: number, cache = EMPTY_CACHE): string[] {
   const vp = viewProj();

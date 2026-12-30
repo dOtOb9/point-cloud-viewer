@@ -147,7 +147,7 @@ export class PointPass {
   createCachedNode(device: GPUDevice, key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {
     if (!this.uniformLayout) return null;
 
-    const { words, cells } = arrangePointsInCells(node.pointsBytes, node.origin);
+    const { words, cells, occupiedArea } = arrangePointsInCells(node.pointsBytes, node.origin);
     const pointBuffer = device.createBuffer({
       size: Math.max(node.pointsBytes.byteLength, NODE_POINT_STRIDE),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
@@ -172,6 +172,7 @@ export class PointPass {
       origin: node.origin,
       pointCount: node.pointCount,
       cells,
+      occupiedArea,
       pointBuffer,
       uniformBuffer,
       bindGroup,

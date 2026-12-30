@@ -80,6 +80,28 @@ describe("arrangePointsInCells", () => {
   });
 });
 
+describe("the area covered by the points", () => {
+  function areaOf(points: readonly (readonly [number, number, number])[]): number {
+    const floats = new Float32Array(points.length * WORDS_PER_POINT);
+    points.forEach((position, point) => floats.set(position, point * WORDS_PER_POINT));
+    return arrangePointsInCells(new Uint8Array(floats.buffer), ORIGIN).occupiedArea;
+  }
+
+  const GRID = Array.from({ length: 100 * 100 }, (_, i) => [(i % 100) / 10, Math.floor(i / 100) / 10] as const);
+
+  it("is the whole square for a full plane, standing or lying", () => {
+    expect(areaOf(GRID.map(([a, b]) => [a, b, 0]))).toBeCloseTo(9.9 ** 2);
+    expect(areaOf(GRID.map(([a, b]) => [a, 0, b]))).toBeCloseTo(9.9 ** 2);
+    expect(areaOf(GRID.map(([a, b]) => [0, a, b]))).toBeCloseTo(9.9 ** 2);
+  });
+
+  it("is about half for a plane that fills half of the square", () => {
+    const half = areaOf(GRID.filter(([a]) => a < 5).map(([a, b]) => [a, b, 0]));
+    expect(half / 9.9 ** 2).toBeGreaterThan(0.45);
+    expect(half / 9.9 ** 2).toBeLessThan(0.55);
+  });
+});
+
 describe("pointsShownAtShare", () => {
   it.each([1, 7, 255, 256, 257, 6250])("counts exactly the points whose rank the shader shows, for a cell of %i", (count) => {
     const inOneCell = new Uint8Array(count * NODE_POINT_STRIDE);
@@ -97,5 +119,6 @@ describe("pointsShownAtShare", () => {
   it("points.wgsl compares the rank in the same way", () => {
     expect(pointsWgsl).toContain(`const RANK_LEVELS = ${RANK_LEVELS}.0;`);
     expect(pointsWgsl).toContain("return f32(rank + 1u) <= share * RANK_LEVELS;");
+    expect(pointsWgsl).toContain("let share = u.shareAtUnitDepth / (depth * depth) - u.shareCoveredByAncestors;");
   });
 });

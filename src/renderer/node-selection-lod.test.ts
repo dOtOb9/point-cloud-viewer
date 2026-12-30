@@ -13,7 +13,7 @@ import type { HierarchyNodeInfo } from "../datasource/DataSource";
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
 
-const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined };
+const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined, peek: () => undefined };
 
 function viewProjAt(distance: number): Mat4 {
   const proj = perspective(Math.PI / 3, CANVAS_WIDTH / CANVAS_HEIGHT, 0.1, 10_000);

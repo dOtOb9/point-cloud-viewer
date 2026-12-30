@@ -5,6 +5,7 @@ export interface CachedNode {
   origin: readonly [number, number, number];
   pointCount: number;
   cells: readonly PointCell[];
+  occupiedArea: number;
   pointBuffer: GPUBuffer;
   uniformBuffer: GPUBuffer;
   bindGroup: GPUBindGroup;

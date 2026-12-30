@@ -12,6 +12,11 @@ import { receiveFrameStats } from "./frame-stats";
 import { createViewContext } from "./view";
 import { createPreviewProgram, previewViewerLayer, removeLayerOrPreview, samplePreviewSwitch, type PreviewLayerContext } from "./preview-layer-effects";
 
+function cellsAndAreaOf(node: ParsedNode): Pick<CachedNode, "cells" | "occupiedArea"> {
+  const { cells, occupiedArea } = arrangePointsInCells(node.pointsBytes, node.origin);
+  return { cells, occupiedArea };
+}
+
 vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
 
 vi.mock("../renderer/gpu-resources", () => {
@@ -32,7 +37,7 @@ vi.mock("../renderer/gpu-resources", () => {
           key,
           origin: node.origin,
           pointCount: node.pointCount,
-          cells: arrangePointsInCells(node.pointsBytes, node.origin).cells,
+          ...cellsAndAreaOf(node),
           pointBuffer: buffer() as unknown as GPUBuffer,
           uniformBuffer: buffer() as unknown as GPUBuffer,
           bindGroup: {} as GPUBindGroup,

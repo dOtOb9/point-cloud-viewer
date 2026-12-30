@@ -6,6 +6,8 @@ export const RANK_LEVELS = 256;
 const WORDS_PER_POINT = NODE_POINT_STRIDE / 4;
 const RANK_WORD = 4;
 const RANK_SHIFT = 24;
+const MAX_AREA_SQUARES_PER_AXIS = 32;
+const POINTS_PER_AREA_SQUARE = 4;
 const SMALLEST_CELL_SIZE = 1e-6;
 const GOLDEN_RATIO_FRACTION = 0.6180339887498949;
 
@@ -21,6 +23,7 @@ export interface PointCell {
 export interface PointsInCells {
   words: Uint32Array<ArrayBuffer>;
   cells: PointCell[];
+  occupiedArea: number;
 }
 
 export function arrangePointsInCells(pointsBytes: Uint8Array, origin: readonly [number, number, number]): PointsInCells {
@@ -42,7 +45,7 @@ export function arrangePointsInCells(pointsBytes: Uint8Array, origin: readonly [
     copyEvenlySpread(sourceWords, members, words, firstPoint);
     cells.push({ firstPoint, pointCount: count, ...worldBoundsOfCell(cell, grid, origin) });
   }
-  return { words, cells };
+  return { words, cells, occupiedArea: occupiedArea(positions, pointCount, grid) };
 }
 
 interface CellGrid {
@@ -70,6 +73,29 @@ function gridAround(positions: Float32Array, pointCount: number): CellGrid {
   }
   const largestExtent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
   return { min: [minX, minY, minZ], cellSize: Math.max(largestExtent / CELLS_PER_AXIS, SMALLEST_CELL_SIZE) };
+}
+
+function occupiedArea(positions: Float32Array, pointCount: number, { min, cellSize }: CellGrid): number {
+  const squaresPerAxis = Math.min(MAX_AREA_SQUARES_PER_AXIS, Math.max(1, Math.floor(Math.sqrt(pointCount / POINTS_PER_AREA_SQUARE))));
+  const squareSize = (cellSize * CELLS_PER_AXIS) / squaresPerAxis;
+  const lastSquare = squaresPerAxis - 1;
+  const [minX, minY, minZ] = min;
+  const seenAlongZ = new Uint8Array(squaresPerAxis ** 2);
+  const seenAlongY = new Uint8Array(squaresPerAxis ** 2);
+  const seenAlongX = new Uint8Array(squaresPerAxis ** 2);
+  for (let at = 0; at < pointCount * WORDS_PER_POINT; at += WORDS_PER_POINT) {
+    const x = Math.min(lastSquare, Math.floor((positions[at] - minX) / squareSize));
+    const y = Math.min(lastSquare, Math.floor((positions[at + 1] - minY) / squareSize));
+    const z = Math.min(lastSquare, Math.floor((positions[at + 2] - minZ) / squareSize));
+    seenAlongZ[y * squaresPerAxis + x] = 1;
+    seenAlongY[z * squaresPerAxis + x] = 1;
+    seenAlongX[z * squaresPerAxis + y] = 1;
+  }
+  return Math.max(countSeen(seenAlongZ), countSeen(seenAlongY), countSeen(seenAlongX)) * squareSize ** 2;
+}
+
+function countSeen(seen: Uint8Array): number {
+  return seen.reduce((count, isSeen) => count + isSeen, 0);
 }
 
 function cellIndices(positions: Float32Array, pointCount: number, { min, cellSize }: CellGrid): Uint8Array {

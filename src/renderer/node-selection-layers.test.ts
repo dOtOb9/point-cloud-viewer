@@ -30,6 +30,7 @@ function fakeNode(key: string, pointCount: number, destroyed: string[]): CachedN
     origin: [0, 0, 0],
     pointCount,
     cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
     pointBuffer: buffer("vertex"),
     uniformBuffer: buffer("uniform"),
     bindGroup: {} as GPUBindGroup,
@@ -37,7 +38,7 @@ function fakeNode(key: string, pointCount: number, destroyed: string[]): CachedN
   };
 }
 
-const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined };
+const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined, peek: () => undefined };
 
 describe("selectNodesForLayers", () => {
   it("1レイヤーのとき、selectNodesForFrame と同じノードが同じ順で選ばれる（キーの前置きを除く）", () => {
@@ -98,6 +99,7 @@ describe("selectNodesForLayers", () => {
     const hidden = [node("h", 0, 1000)];
     const cache: NodeSelectionCache = {
       get: (key) => (key === "1:v" ? fakeNode(key, 1000, []) : undefined),
+      peek: () => undefined,
     };
     const r = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: visible }], frustumPlanes(vp), vp, W, H, 1e9, 1e9, cache);
     const keys = [...r.toDraw.map((n) => n.key), ...r.wanted.map((w) => w.key)];
@@ -113,6 +115,7 @@ describe("selectNodesForLayers", () => {
         asked.push(key);
         return undefined;
       },
+      peek: () => undefined,
     };
     selectNodesForLayers(
       [
