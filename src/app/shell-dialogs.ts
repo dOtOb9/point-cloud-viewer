@@ -72,16 +72,6 @@ export interface DialogChanges {
   readonly showToolProgress: boolean;
 }
 
-export function sameWatchedForDialogs(a: WatchedForDialogs, b: WatchedForDialogs): boolean {
-  return (
-    a.toolRunning === b.toolRunning &&
-    a.errorCount === b.errorCount &&
-    a.error === b.error &&
-    a.dialogView.converting === b.dialogView.converting &&
-    a.dialogView.convertingPreviewShown === b.dialogView.convertingPreviewShown
-  );
-}
-
 export function dialogChanges(prev: WatchedForDialogs, next: WatchedForDialogs): DialogChanges {
   return {
     conversion: conversionDialogChange(prev.dialogView, next.dialogView),
@@ -106,7 +96,6 @@ export function watchedForDialogs(viewer: {
 
 export function openDialogsForChanges(ctx: ShellDialogsContext, next: WatchedForDialogs): void {
   const prev = ctx.watched.get();
-  if (prev !== null && sameWatchedForDialogs(prev, next)) return;
   ctx.watched.set(next);
   if (prev === null) return;
   const { conversion, showCurrentErrors, showToolProgress } = dialogChanges(prev, next);

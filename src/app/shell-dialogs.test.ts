@@ -9,7 +9,6 @@ import {
   dialogChanges,
   openDialogsForChanges,
   openToolForm,
-  sameWatchedForDialogs,
   setConversionOpen,
   setSettingsOpen,
   setToolProgressOpen,
@@ -51,14 +50,6 @@ describe("dialogChanges", () => {
   });
 });
 
-describe("sameWatchedForDialogs", () => {
-  it("compares every watched value, including the nested conversion view", () => {
-    expect(sameWatchedForDialogs(QUIET, { ...QUIET, dialogView: { ...QUIET.dialogView } })).toBe(true);
-    expect(sameWatchedForDialogs(QUIET, { ...QUIET, dialogView: { converting: false, convertingPreviewShown: true } })).toBe(false);
-    expect(sameWatchedForDialogs(QUIET, { ...QUIET, toolRunning: true })).toBe(false);
-  });
-});
-
 const CONVERTING: WatchedForDialogs = { ...QUIET, dialogView: { converting: true, convertingPreviewShown: false } };
 
 function dialogsAfter(...watched: WatchedForDialogs[]) {
@@ -94,6 +85,7 @@ describe("openDialogsForChanges", () => {
   it("switches from the history to the current errors when a new error arrives", () => {
     const ctx = dialogsAfter(QUIET);
     showErrorHistory(ctx);
+    expect(ctx.state.get().errors).toBe("history");
 
     openDialogsForChanges(ctx, { ...QUIET, errorCount: 1 });
 
