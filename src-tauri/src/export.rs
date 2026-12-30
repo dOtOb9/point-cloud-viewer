@@ -37,6 +37,20 @@ pub(crate) fn export_file(
     )
 }
 
+pub(crate) fn refuse_to_save_among_conversions(
+    converted_dir: &Path,
+    destination: &Path,
+) -> Result<(), String> {
+    let folder = destination.parent().and_then(|p| p.canonicalize().ok());
+    match (converted_dir.canonicalize(), folder) {
+        (Ok(converted), Some(folder)) if folder.starts_with(&converted) => Err(
+            "保存先が、アプリが変換結果を置くフォルダです。後で消えることがあるので、別の場所を選んでください"
+                .to_string(),
+        ),
+        _ => Ok(()),
+    }
+}
+
 fn refuse_to_overwrite_a_protected_file(
     protected: &ProtectedFiles,
     destination: &Path,
@@ -99,7 +113,7 @@ fn refuse_to_overwrite_another_open_file(
     }
 }
 
-fn same_file_among<'a>(files: &'a [PathBuf], destination: &Path) -> Option<&'a PathBuf> {
+pub(crate) fn same_file_among<'a>(files: &'a [PathBuf], destination: &Path) -> Option<&'a PathBuf> {
     files
         .iter()
         .find(|file| match same_file::is_same_file(file, destination) {
@@ -302,6 +316,22 @@ mod tests {
             &AtomicBool::new(false),
             |_, _| {},
         )
+    }
+
+    #[test]
+    fn saving_is_refused_only_inside_the_folder_of_conversions() {
+        let folder = Folder::new();
+        let converted = folder.path("converted");
+        let of_one_source = converted.join("0123456789abcdef");
+        let check =
+            |destination: PathBuf| refuse_to_save_among_conversions(&converted, &destination);
+        assert_eq!(check(folder.path("a.copc.laz")), Ok(()));
+        std::fs::create_dir_all(&of_one_source).unwrap();
+
+        assert_eq!(check(folder.path("a.copc.laz")), Ok(()));
+        assert!(check(converted.join("a.copc.laz")).is_err());
+        assert!(check(of_one_source.join("a.copc.laz")).is_err());
+        assert!(check(of_one_source.join("..").join("a.copc.laz")).is_err());
     }
 
     #[test]

@@ -1,5 +1,6 @@
 mod conversion;
 mod conversion_preview;
+mod converted_files;
 mod copc_state;
 #[cfg(test)]
 mod emit_sites_test;
@@ -244,6 +245,8 @@ pub fn run() {
             conversion::start_las_conversion,
             conversion::start_multi_las_conversion,
             conversion::cancel_las_conversion,
+            converted_files::list_converted_files,
+            converted_files::remove_converted_files,
             conversion_preview::discard_preview,
             tools::extract_copc,
             tools::merge_copcs,

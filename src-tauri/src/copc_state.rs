@@ -341,6 +341,14 @@ impl CopcState {
             .ok_or_else(|| "この環境(content:// URI)では未対応です".to_string())
     }
 
+    pub(crate) fn open_files(&self) -> Result<Vec<PathBuf>, String> {
+        let opened = self.lock_opened()?;
+        Ok(opened
+            .values()
+            .filter_map(|pool| pool.source_path.clone())
+            .collect())
+    }
+
     pub(crate) fn files_to_protect_from(&self, generation: u64) -> Result<ProtectedFiles, String> {
         let opened = self.lock_opened()?;
         let other_open_files = opened
@@ -781,65 +789,36 @@ mod tests {
     }
 
     #[test]
-    fn export_keeps_refusing_an_original_after_another_file_is_converted_to_the_same_output() {
+    fn export_keeps_refusing_the_originals_after_files_of_the_same_names_are_merged() {
         let (dir, template) = synthetic_copc_file();
-        let originals = [dir.path().join("a.laz"), dir.path().join("a.las")];
-        for original in &originals {
-            std::fs::write(original, b"a survey").unwrap();
-        }
-        let state = CopcState::default();
-        let convert = |original: &Path| {
-            crate::conversion::output_path_of_conversion(&state, original, dir.path()).unwrap()
+        let names = ["a.laz".to_string(), "b.laz".to_string()];
+        let originals_in = |folder: &str| {
+            let folder = dir.path().join(folder);
+            std::fs::create_dir(&folder).unwrap();
+            names.clone().map(|name| {
+                let original = folder.join(name);
+                std::fs::write(&original, b"a survey").unwrap();
+                original
+            })
         };
-        let output = convert(&originals[0]);
+        let state = CopcState::default();
+        let merge = |originals: &[PathBuf]| {
+            crate::conversion::output_path_of_merge(
+                &state,
+                originals,
+                &names,
+                &dir.path().join("converted"),
+            )
+            .unwrap()
+        };
+        let first_originals = originals_in("one");
+        let second_originals = originals_in("two");
+        let output = merge(&first_originals);
         let first = open_converted(&state, &template, &output);
-        let fingerprint = pcv_convert::cache::fingerprint_of(&originals[0]).unwrap();
-        pcv_convert::cache::write_sidecar(&output, fingerprint).unwrap();
-        assert_eq!(convert(&originals[1]), output);
+        assert_eq!(merge(&second_originals), output);
 
-        for original in &originals {
+        for original in first_originals.iter().chain(&second_originals) {
             assert_refused_as_a_conversion_source(&state, first, original);
-        }
-    }
-
-    #[test]
-    fn opening_the_original_again_does_not_overwrite_what_was_exported_over_its_conversion() {
-        use crate::conversion::output_path_of_conversion;
-        use pcv_convert::{cache, streaming};
-        let (dir, exported) = synthetic_copc_file();
-        let original = dir.path().join("a.laz");
-        std::fs::copy(&exported, &original).unwrap();
-        let state = CopcState::default();
-        let fingerprint = cache::fingerprint_of(&original).unwrap();
-        let open_the_original = || {
-            let output = output_path_of_conversion(&state, &original, dir.path()).unwrap();
-            if cache::needs_reconversion(fingerprint, cache::read_sidecar(&output)) {
-                streaming::convert_path(
-                    &original,
-                    &output,
-                    dir.path(),
-                    &CopcWriterParams::default(),
-                    &streaming::AtomicCancel(Arc::default()),
-                    |_| {},
-                )
-                .unwrap();
-                cache::write_sidecar(&output, fingerprint).unwrap();
-            }
-            output
-        };
-        let converted = open_the_original();
-        let layer = open_converted(&state, &exported, &dir.path().join("b.copc.laz"));
-        let saved = std::fs::read(&exported).unwrap();
-        assert_ne!(std::fs::read(&converted).unwrap(), saved);
-
-        let answer = export_to(&state, layer, &converted);
-        open_the_original();
-
-        if answer.is_ok() {
-            assert!(
-                std::fs::read(&converted).unwrap() == saved,
-                "the export said it was saved, and opening a.laz replaced it"
-            );
         }
     }
 
@@ -895,7 +874,7 @@ mod tests {
             )
             .unwrap();
             let fingerprint = cache::fingerprint_of(&original).unwrap();
-            if cache::needs_reconversion(fingerprint, cache::read_sidecar(&output)) {
+            if !cache::can_reuse(&output, fingerprint) {
                 std::fs::write(&output, &self.conversion_of_a).unwrap();
                 cache::write_sidecar(&output, fingerprint).unwrap();
             }

@@ -371,6 +371,10 @@ pub async fn export_point_cloud(
         FilePath::Path(path) => path,
         FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
     };
+    crate::export::refuse_to_save_among_conversions(
+        &crate::converted_files::converted_dir(&app)?,
+        &destination,
+    )?;
     let source = copc.export_source(generation)?;
     let mut report = tool_progress(&app);
     let app_for_check = app.clone();

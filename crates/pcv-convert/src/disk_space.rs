@@ -2,6 +2,7 @@ use std::io;
 use std::path::Path;
 
 pub const TEMP_SIZE_FACTOR: f64 = 11.0;
+pub const OUTPUT_SIZE_FACTOR: f64 = 2.0;
 
 pub fn required_free_bytes(input_len: u64) -> u64 {
     (input_len as f64 * TEMP_SIZE_FACTOR).ceil() as u64
@@ -9,6 +10,10 @@ pub fn required_free_bytes(input_len: u64) -> u64 {
 
 pub fn has_enough_free_space(input_len: u64, available_free_bytes: u64) -> bool {
     available_free_bytes >= required_free_bytes(input_len)
+}
+
+pub fn required_output_bytes(input_len: u64) -> u64 {
+    (input_len as f64 * OUTPUT_SIZE_FACTOR).ceil() as u64
 }
 
 #[cfg(windows)]

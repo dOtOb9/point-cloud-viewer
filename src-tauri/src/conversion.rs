@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::conversion_preview::{next_conversion_id, PreviewEvent, PreviewSession, PreviewState};
+use crate::converted_files::converted_dir;
 use crate::copc_state::CopcState;
 
 pub const EVENT_PROGRESS: &str = "conversion-progress";
@@ -284,19 +285,15 @@ pub fn start_multi_las_conversion(
         })
         .collect();
 
-    let fallback_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
-        .join("converted");
+    let converted_dir = converted_dir(&app)?;
     let output_path = output_path_of_merge(
         &app.state::<CopcState>(),
         &fs_paths,
         &sorted_names,
-        &fallback_dir,
+        &converted_dir,
     )?;
 
-    if !cache::needs_remerge(fingerprint, cache::read_multi_sidecar(&output_path)) {
+    if cache::can_reuse_merge(&output_path, fingerprint) {
         return Ok(ConversionOutcome::Cached {
             output_path: output_path.to_string_lossy().into_owned(),
         });
@@ -321,6 +318,8 @@ pub fn start_multi_las_conversion(
         });
     }
 
+    require_room_for_the_output(&output_path, fingerprint.total_bytes)?;
+
     let app_for_thread = app.clone();
     spawn_guarded_conversion(app.clone(), move || {
         let cancel_flag = job.cancel_flag();
@@ -340,12 +339,31 @@ pub fn start_multi_las_conversion(
     })
 }
 
+fn require_room_for_the_output(output: &Path, input_len: u64) -> Result<(), String> {
+    let available = disk_space::free_bytes_at(output)
+        .map_err(|e| format!("空き容量を確認できなかった ({}): {e}", output.display()))?;
+    refuse_when_the_output_does_not_fit(input_len, available)
+}
+
+fn refuse_when_the_output_does_not_fit(input_len: u64, available: u64) -> Result<(), String> {
+    let required = disk_space::required_output_bytes(input_len);
+    if available >= required {
+        return Ok(());
+    }
+    let gib = |bytes: u64| bytes as f64 / 1024f64.powi(3);
+    Err(format!(
+        "変換結果を置く場所の空き容量が足りません(必要: 約{:.1}GiB、空き: 約{:.1}GiB)。設定の「保存領域」で変換結果を消すと空きます。",
+        gib(required),
+        gib(available)
+    ))
+}
+
 pub(crate) fn output_path_of_conversion(
     copc: &CopcState,
     source: &Path,
-    fallback_dir: &Path,
+    converted_dir: &Path,
 ) -> Result<PathBuf, String> {
-    let output = output_path::resolve_output_path(source, fallback_dir)
+    let output = output_path::resolve_output_path(source, converted_dir)
         .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
     copc.remember_conversion(&output, &[source.to_path_buf()])?;
     Ok(output)
@@ -355,9 +373,9 @@ pub(crate) fn output_path_of_merge(
     copc: &CopcState,
     sources: &[PathBuf],
     sorted_names: &[String],
-    fallback_dir: &Path,
+    converted_dir: &Path,
 ) -> Result<PathBuf, String> {
-    let output = output_path::resolve_multi_output_path(sorted_names, fallback_dir)
+    let output = output_path::resolve_multi_output_path(sorted_names, converted_dir)
         .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
     copc.remember_conversion(&output, sources)?;
     Ok(output)
@@ -535,15 +553,11 @@ fn decide_and_start(
         });
     }
 
-    let fallback_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
-        .join("converted");
+    let converted_dir = converted_dir(app)?;
     let output_path =
-        output_path_of_conversion(&app.state::<CopcState>(), path_for_naming, &fallback_dir)?;
+        output_path_of_conversion(&app.state::<CopcState>(), path_for_naming, &converted_dir)?;
 
-    if !cache::needs_reconversion(source_fingerprint, cache::read_sidecar(&output_path)) {
+    if cache::can_reuse(&output_path, source_fingerprint) {
         return Ok(ConversionOutcome::Cached {
             output_path: output_path.to_string_lossy().into_owned(),
         });
@@ -567,6 +581,8 @@ fn decide_and_start(
             available_bytes: available,
         });
     }
+
+    require_room_for_the_output(&output_path, input_len)?;
 
     let conversion_id = next_conversion_id();
 
@@ -791,6 +807,13 @@ fn emit_failed(app: &AppHandle, message: String, cancelled: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversion_starts_only_when_its_output_fits() {
+        assert_eq!(refuse_when_the_output_does_not_fit(100, 200), Ok(()));
+        let error = refuse_when_the_output_does_not_fit(100, 199).unwrap_err();
+        assert!(error.contains("変換結果を置く場所"), "{error}");
+    }
 
     #[test]
     fn run_guarded_does_not_report_when_work_finishes() {
