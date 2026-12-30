@@ -2825,6 +2825,7 @@ dependencies = [
  "copc-core",
  "copc-writer",
  "env_logger",
+ "libc",
  "log",
  "pcv-convert",
  "pcv-core",
