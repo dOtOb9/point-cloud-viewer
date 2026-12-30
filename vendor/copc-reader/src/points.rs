@@ -1090,6 +1090,11 @@ fn configure_layered_decompressor<R: Read + Seek>(
             "COPC point iteration requires layered LAZ point records".into(),
         ));
     }
+    if record_size != record_length {
+        return Err(Error::InvalidData(format!(
+            "LASzip item size is {record_size} bytes, but LAS point record length is {record_length} bytes"
+        )));
+    }
     Ok(record_size)
 }
 

@@ -32,6 +32,17 @@ pub(super) fn record_decompressor_from_laz_items<'a, R: Read + Seek + Send + Syn
     };
 
     decompressor.set_fields_from(items)?;
+    let declared: usize = items.iter().map(|item| usize::from(item.size())).sum();
+    let decoded = decompressor.record_size();
+    if decoded != declared {
+        return Err(LasZipError::IoError(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "LASzip items declare {} bytes, but decode to {} bytes",
+                declared, decoded
+            ),
+        )));
+    }
     Ok(decompressor)
 }
 

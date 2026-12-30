@@ -410,27 +410,6 @@ fn more_chunks_than_bytes_before_the_chunk_table_are_refused() {
     assert!(error.to_string().contains("chunks"), "{error}");
 }
 
-fn variable_size_laz(chunk_points: &[u32]) -> Vec<u8> {
-    let vlr = laz::LazVlrBuilder::default()
-        .with_point_format(6, 0)
-        .expect("point format")
-        .with_variable_chunk_size()
-        .build();
-    let mut data = Cursor::new(Vec::new());
-    let mut compressor = laz::LasZipCompressor::new(&mut data, vlr.clone()).expect("compressor");
-    let record_size = vlr.items_size() as usize;
-    for count in chunk_points {
-        compressor
-            .compress_many(&vec![0u8; record_size * *count as usize])
-            .expect("compress");
-        compressor.finish_current_chunk().expect("finish chunk");
-    }
-    compressor.done().expect("done");
-    drop(compressor);
-    vlr.items_size();
-    data.into_inner()
-}
-
 fn read_in_parallel(
     data: &[u8],
     vlr: &LazVlr,
@@ -452,7 +431,18 @@ fn chunked_laz_data(chunk_points: &[u32]) -> (Vec<u8>, LazVlr) {
         .expect("point format")
         .with_variable_chunk_size()
         .build();
-    (variable_size_laz(chunk_points), vlr)
+    let mut data = Cursor::new(Vec::new());
+    let mut compressor = laz::LasZipCompressor::new(&mut data, vlr.clone()).expect("compressor");
+    let record_size = vlr.items_size() as usize;
+    for count in chunk_points {
+        compressor
+            .compress_many(&vec![0u8; record_size * *count as usize])
+            .expect("compress");
+        compressor.finish_current_chunk().expect("finish chunk");
+    }
+    compressor.done().expect("done");
+    drop(compressor);
+    (data.into_inner(), vlr)
 }
 
 fn rewrite_chunk_table(
@@ -772,4 +762,80 @@ fn randomly_damaged_copc_files_stay_within_the_memory_limit() {
 #[ignore = "takes many minutes; run with --release"]
 fn many_randomly_damaged_copc_files_stay_within_the_memory_limit() {
     read_damaged_copc_files(10_000);
+}
+
+#[test]
+fn laszip_items_that_decode_to_another_record_length_than_they_declare_are_refused() {
+    let _measurement = measuring();
+    let mut bytes = copc_bytes(7, 3_000);
+    let color_item = laszip_vlr_data(&bytes).start + 34 + 6;
+    put(&mut bytes, color_item + 2, &8u16.to_le_bytes());
+    put(&mut bytes, POINT_RECORD_LENGTH_AT, &38u16.to_le_bytes());
+    for (name, read) in COPC_READS {
+        let error = assert_refused(name, || read(&bytes));
+        assert!(error.contains("record length"), "{name}: {error}");
+    }
+}
+
+fn with_color_item_declaring_8_bytes(mut bytes: Vec<u8>) -> Vec<u8> {
+    let color_item = laszip_vlr_data(&bytes)
+        .skip(34)
+        .step_by(6)
+        .find(|item| matches!(u16_at(&bytes, *item), 8 | 11))
+        .expect("color item");
+    put(&mut bytes, color_item + 2, &8u16.to_le_bytes());
+    let record_length = u16_at(&bytes, POINT_RECORD_LENGTH_AT);
+    put(
+        &mut bytes,
+        POINT_RECORD_LENGTH_AT,
+        &(record_length + 2).to_le_bytes(),
+    );
+    bytes
+}
+
+#[test]
+fn las_readers_refuse_laszip_items_that_decode_to_another_length_than_they_declare() {
+    let _measurement = measuring();
+    for bytes in [laz_bytes(3, 3_000), copc_bytes(7, 3_000)] {
+        let bytes = with_color_item_declaring_8_bytes(bytes);
+        for (name, read) in LAS_READS {
+            let error = assert_refused(name, || read(&bytes));
+            assert!(error.contains("decode to"), "{name}: {error}");
+        }
+    }
+}
+
+#[test]
+fn seeking_into_the_last_fixed_size_chunk_gives_the_remaining_points_and_no_more() {
+    let _measurement = measuring();
+    let vlr = laz::LazVlrBuilder::default()
+        .with_point_format(0, 0)
+        .expect("point format")
+        .with_fixed_chunk_size(1_000)
+        .build();
+    let record_size = vlr.items_size() as usize;
+    let mut random = Random(7);
+    let points: Vec<u8> = (0..2_500 * record_size)
+        .map(|_| random.next() as u8)
+        .collect();
+    let mut data = Cursor::new(Vec::new());
+    let mut compressor = laz::LasZipCompressor::new(&mut data, vlr.clone()).expect("compressor");
+    compressor.compress_many(&points).expect("compress");
+    compressor.done().expect("done");
+    drop(compressor);
+    let data = data.into_inner();
+    for seek_to in [2_000, 2_100, 2_499] {
+        let mut decompressor =
+            ParLasZipDecompressor::new(Cursor::new(data.clone()), vlr.clone()).expect("open");
+        decompressor.seek(seek_to as u64).expect("seek");
+
+        let mut remaining = vec![0u8; (2_500 - seek_to) * record_size];
+        decompressor
+            .decompress_many(&mut remaining)
+            .expect("remaining points");
+        let past_the_end = decompressor.decompress_many(&mut vec![0u8; record_size]);
+
+        assert_eq!(remaining, points[seek_to * record_size..], "seek {seek_to}");
+        assert!(past_the_end.is_err(), "seek {seek_to}");
+    }
 }
