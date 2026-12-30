@@ -2,16 +2,15 @@ import type { DataSource, MapTileCover, MapView, OpenedCloud, PointCloudToolBack
 import { toCloudInfo, toHierarchyNodeInfo } from "./copc-dto";
 import type { WorkerLike } from "./recovering-worker";
 import { StaleNodeRequestError } from "./stale-node-error";
-import { cancelActiveJob, type WebContext } from "./web-context";
 import { prepareWebFilesToOpen } from "./web-conversion";
+import { createWebFiles, type WebFiles } from "./web-files";
+import { cancelActiveJob, closeInProcessing, createProcessing, type Processing } from "./web-processing";
 import {
   buildCloseRequest,
   buildMapTilesRequest,
   buildOpenRequest,
   buildReadNodeRequest,
 } from "./web-protocol";
-import { createRunningJobs } from "./web-running-jobs";
-import { createWebSections, type WebSections } from "./web-section";
 import { webToolsOf } from "./web-tools";
 import { expectAnswer, staleIfReplaced, WorkerConnection } from "./worker-connection";
 
@@ -24,50 +23,37 @@ function createRealWorker(): WorkerLike {
 export class WebSource implements DataSource {
   readonly tools: PointCloudToolBackend;
   private readonly displayWorker: WorkerConnection;
-  private readonly context: WebContext;
-  private readonly sections: WebSections;
-  private readonly localFiles = new Map<string, File>();
+  private readonly processing: Processing;
+  private readonly files: WebFiles;
   private nextRequestId = 1;
   private nextCloudId = 1;
-  private nextFileSequence = 0;
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
-    const jobs = createRunningJobs();
     this.displayWorker = new WorkerConnection(createWorker, {
       onUnrequestedAnswer: () => {},
       onCrashed: () => {},
     });
-    this.context = {
-      processingWorker: new WorkerConnection(createWorker, {
-        onUnrequestedAnswer: (answer) => jobs.receive(answer),
-        onCrashed: (message) => jobs.failAll(message),
-      }),
-      jobs,
-      nextRequestId: () => this.nextRequestId++,
-      registerFile: (file) => this.registerFile(file),
-      registeredFile: (path) => this.localFiles.get(path),
-    };
-    this.sections = createWebSections(this.context);
-    this.tools = webToolsOf(this.context, this.sections);
+    this.processing = createProcessing(createWorker);
+    this.files = createWebFiles();
+    this.tools = webToolsOf(this.processing, this.files);
+
     this.displayWorker.startEarly();
   }
 
   registerFile(file: File): string {
-    const key = `file:${this.nextFileSequence++}`;
-    this.localFiles.set(key, file);
-    return key;
+    return this.files.register(file);
   }
 
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
-    return prepareWebFilesToOpen(this.context, items, options);
+    return prepareWebFilesToOpen(this.processing, this.files, items, options);
   }
 
   cancelConversion(): void {
-    cancelActiveJob(this.context);
+    cancelActiveJob(this.processing);
   }
 
   async open(path: string): Promise<OpenedCloud> {
-    const file = this.localFiles.get(path);
+    const file = this.files.registered(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
 
     const response = await this.displayWorker.send(
@@ -76,7 +62,7 @@ export class WebSource implements DataSource {
 
     const opened = expectAnswer(response, "open-result", "open");
 
-    this.sections.cloudOpened(opened.generation, file);
+    this.files.ofCloud.set(opened.generation, file);
     return {
       cloudId: opened.generation,
       info: toCloudInfo(opened.info),
@@ -87,21 +73,30 @@ export class WebSource implements DataSource {
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
     const reopenFailure = this.displayWorker.reopenFailureOf(cloudId);
     if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
-    const response = await staleIfReplaced(key, this.displayWorker.send(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
+
+    const response = await staleIfReplaced(
+      key,
+      this.displayWorker.send(buildReadNodeRequest(this.nextRequestId++, key, cloudId)),
+    );
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
+
     return expectAnswer(response, "readNode-result", "readNode").buffer;
   }
 
   async close(cloudId: number): Promise<void> {
-    const closedInDisplay = this.displayWorker.send(buildCloseRequest(this.nextRequestId++, cloudId));
-    const closedInProcessing = this.sections.closeCloud(cloudId);
-    for (const response of await Promise.all([closedInDisplay, closedInProcessing])) {
-      if (response) expectAnswer(response, "close-result", "close");
-    }
+    this.files.ofCloud.delete(cloudId);
+
+    const [response] = await Promise.all([
+      this.displayWorker.send(buildCloseRequest(this.nextRequestId++, cloudId)),
+      closeInProcessing(this.processing, cloudId),
+    ]);
+
+    expectAnswer(response, "close-result", "close");
   }
 
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
     const response = await this.displayWorker.send(buildMapTilesRequest(this.nextRequestId++, view));
+
     return expectAnswer(response, "map-tiles-result", "mapTilesCovering").cover;
   }
 

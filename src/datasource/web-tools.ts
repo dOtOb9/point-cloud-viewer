@@ -4,9 +4,12 @@ import type { DtmFile, DtmResult } from "./dtm";
 import * as opfs from "./opfs";
 import { estimatePointCountForLasFile } from "./point-count-estimate";
 import { decodePreviewImage, type RasterExportRequest, type RasterExportResult } from "./raster";
+import { decodeSectionLine, type SectionGroundLine, type SectionLineRequest } from "./section-line";
+import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from "./section-profile";
 import type { ToolOptions, ToolResult } from "./tools";
-import { askProcessing, cancelActiveJob, type WebContext } from "./web-context";
+import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
+import { askProcessing, cancelActiveJob, openInProcessing, type Processing } from "./web-processing";
 import {
   buildDtmStartRequest,
   buildExtractStartRequest,
@@ -15,64 +18,65 @@ import {
   buildRasterPreviewOpenRequest,
   buildRasterPreviewRenderRequest,
   buildRasterStartRequest,
+  buildSectionLineStartRequest,
+  buildSectionProfileRequest,
   buildThinStartRequest,
   buildToolMergeStartRequest,
   type DtmDoneFiles,
   type WorkerRequest,
 } from "./web-protocol";
-import type { WebSections } from "./web-section";
 import { expectAnswer } from "./worker-connection";
 
 const TEXT_FILE_MIME_TYPES: Record<TextFileFormat, string> = { csv: "text/csv;charset=utf-8", dxf: "application/dxf" };
 const TEXT_DOWNLOAD_URL_LIFETIME_MS = 10_000;
 
-export function webToolsOf(ctx: WebContext, sections: WebSections): PointCloudToolBackend {
+export function webToolsOf(processing: Processing, webFiles: WebFiles): PointCloudToolBackend {
   return {
     extractToCopc: async (path, filter, options) => {
-      const [file] = await checkedInputs(ctx, [path], "点群ツール");
-      return runTool(ctx, (id) => buildExtractStartRequest(id, file, filter, `抽出: ${file.name}`), options);
+      const [file] = await checkedInputs(webFiles, [path], "点群ツール");
+      return runTool(processing, webFiles, (id) => buildExtractStartRequest(id, file, filter, `抽出: ${file.name}`), options);
     },
     thinCopc: async (path, request, options) => {
-      const [file] = await checkedInputs(ctx, [path], "点群ツール");
-      return runTool(ctx, (id) => buildThinStartRequest(id, file, request, `間引き: ${file.name}`), options);
+      const [file] = await checkedInputs(webFiles, [path], "点群ツール");
+      return runTool(processing, webFiles, (id) => buildThinStartRequest(id, file, request, `間引き: ${file.name}`), options);
     },
     filterCopc: async (path, request, options) => {
-      const [file] = await checkedInputs(ctx, [path], "点群ツール");
-      return runTool(ctx, (id) => buildFilterStartRequest(id, file, request, `フィルタ: ${file.name}`), options);
+      const [file] = await checkedInputs(webFiles, [path], "点群ツール");
+      return runTool(processing, webFiles, (id) => buildFilterStartRequest(id, file, request, `フィルタ: ${file.name}`), options);
     },
     mergeCopcs: async (paths, options) => {
       if (paths.length < 2) throw new Error("合成するレイヤーが2つ未満です");
-      const files = await checkedInputs(ctx, paths, "合成");
+      const files = await checkedInputs(webFiles, paths, "合成");
       const label = `合成: ${opfs.multiDisplayNameFor(files.map((f) => f.name).sort())}`;
-      return runTool(ctx, (id) => buildToolMergeStartRequest(id, files, options.isMobile ?? false, label), options);
+      return runTool(processing, webFiles, (id) => buildToolMergeStartRequest(id, files, options.isMobile ?? false, label), options);
     },
     dtmCopc: async (path, request, options) => {
-      const [file] = await checkedInputs(ctx, [path], "点群ツール");
-      const done = await runTool(ctx, (id) => buildDtmStartRequest(id, file, request, `DTM: ${file.name}`), options);
+      const [file] = await checkedInputs(webFiles, [path], "点群ツール");
+      const done = await runTool(processing, webFiles, (id) => buildDtmStartRequest(id, file, request, `DTM: ${file.name}`), options);
       if (!done.dtm) throw new Error("DTM の結果が返りませんでした");
       return dtmResultOf(file, done, done.dtm);
     },
-    computeSectionLine: (cloudId, line, request, options) => sections.computeLine(cloudId, line, request, options),
-    readSectionProfile: (cloudId, line, cap) => sections.readProfile(cloudId, line, cap),
+    computeSectionLine: (cloudId, line, request, options) => computeSectionLine(processing, webFiles, cloudId, line, request, options),
+    readSectionProfile: (cloudId, line, cap) => readSectionProfile(processing, webFiles, cloudId, line, cap),
     openRasterPreview: async (path) => {
-      const id = ctx.nextRequestId();
-      const response = await askProcessing(ctx, buildRasterPreviewOpenRequest(id, inputFile(ctx, path)));
+      const id = processing.nextRequestId();
+      const response = await askProcessing(processing, buildRasterPreviewOpenRequest(id, inputFile(webFiles, path)));
       return { id, info: expectAnswer(response, "raster-preview-open-result", "openRasterPreview").info };
     },
     renderRasterPreview: async (sessionId, request) => {
-      const response = await askProcessing(ctx, buildRasterPreviewRenderRequest(ctx.nextRequestId(), sessionId, request));
+      const response = await askProcessing(processing, buildRasterPreviewRenderRequest(processing.nextRequestId(), sessionId, request));
       return decodePreviewImage(expectAnswer(response, "raster-preview-image", "renderRasterPreview").buffer);
     },
     closeRasterPreview: async (sessionId) => {
       try {
-        await askProcessing(ctx, buildRasterPreviewCloseRequest(ctx.nextRequestId(), sessionId));
+        await askProcessing(processing, buildRasterPreviewCloseRequest(processing.nextRequestId(), sessionId));
       } catch (e) {
         console.error("closeRasterPreview failed", e);
       }
     },
     chooseGeoTiffDestination: async () => ({ kind: "download" }),
     exportRasterGeoTiff: async (path, request, _destination, options) => {
-      const { result, download } = await exportRaster(ctx, inputFile(ctx, path), request, options);
+      const { result, download } = await exportRaster(processing, inputFile(webFiles, path), request, options);
       startDownload(download.url, download.fileName);
       return result;
     },
@@ -84,18 +88,18 @@ export function webToolsOf(ctx: WebContext, sections: WebSections): PointCloudTo
       startDownload(url, fileName);
       setTimeout(() => URL.revokeObjectURL(url), TEXT_DOWNLOAD_URL_LIFETIME_MS);
     },
-    cancel: () => cancelActiveJob(ctx),
+    cancel: () => cancelActiveJob(processing),
   };
 }
 
-function inputFile(ctx: WebContext, path: string): File {
-  const file = ctx.registeredFile(path);
+function inputFile(webFiles: WebFiles, path: string): File {
+  const file = webFiles.registered(path);
   if (!file) throw new Error(`ツールの入力は登録済みのファイルキーだけ対応しています: ${path}`);
   return file;
 }
 
-async function checkedInputs(ctx: WebContext, paths: string[], operation: "点群ツール" | "合成"): Promise<File[]> {
-  const files = paths.map((path) => inputFile(ctx, path));
+async function checkedInputs(webFiles: WebFiles, paths: string[], operation: "点群ツール" | "合成"): Promise<File[]> {
+  const files = paths.map((path) => inputFile(webFiles, path));
   if (!(await opfs.isOpfsAvailable())) {
     throw new Error("このブラウザでは点群ツールを使えません(OPFSが使えません)");
   }
@@ -105,38 +109,79 @@ async function checkedInputs(ctx: WebContext, paths: string[], operation: "点�
 }
 
 async function runTool(
-  ctx: WebContext,
+  processing: Processing,
+  webFiles: WebFiles,
   buildRequest: (id: number) => WorkerRequest,
   options: ToolOptions,
 ): Promise<ToolResult & { dtm?: DtmDoneFiles }> {
-  const id = ctx.nextRequestId();
+  const id = processing.nextRequestId();
   try {
-    const finished = ctx.jobs.startTool(id, options.onProgress);
-    ctx.processingWorker.post(buildRequest(id), id);
+    const finished = processing.jobs.startTool(id, options.onProgress);
+    processing.worker.post(buildRequest(id), id);
     const done = await finished;
     const file = await opfs.getConvertedFile(done.outputName);
     if (!file) throw new Error(`作った点群をOPFSから開けませんでした: ${done.outputName}`);
-    return { outputPath: ctx.registerFile(file), pointCount: done.pointCount, warnings: done.warnings, dtm: done.dtm };
+    return { outputPath: webFiles.register(file), pointCount: done.pointCount, warnings: done.warnings, dtm: done.dtm };
   } finally {
-    ctx.jobs.release(id);
+    processing.jobs.release(id);
+  }
+}
+
+function sectionFile(webFiles: WebFiles, cloudId: number): File {
+  const file = webFiles.ofCloud.get(cloudId);
+  if (!file) throw new Error("断面のレイヤーが閉じられています");
+  return file;
+}
+
+async function readSectionProfile(
+  processing: Processing,
+  webFiles: WebFiles,
+  cloudId: number,
+  line: SectionLineInput,
+  cap: number,
+): Promise<SectionPoints> {
+  const opened = openInProcessing(processing, cloudId, sectionFile(webFiles, cloudId));
+  const read = askProcessing(processing, buildSectionProfileRequest(processing.nextRequestId(), cloudId, line, cap));
+  const [response] = await Promise.all([read, opened]);
+  return decodeSectionProfile(expectAnswer(response, "section-profile-result", "readSectionProfile").buffer);
+}
+
+async function computeSectionLine(
+  processing: Processing,
+  webFiles: WebFiles,
+  cloudId: number,
+  line: SectionLineInput,
+  request: SectionLineRequest,
+  options: ToolOptions,
+): Promise<SectionGroundLine> {
+  processing.worker.replaceIfTrapped(processing.jobs.activeId());
+  const opened = openInProcessing(processing, cloudId, sectionFile(webFiles, cloudId));
+  const id = processing.nextRequestId();
+  try {
+    const computed = processing.jobs.startSectionLine(id, options.onProgress);
+    processing.worker.post(buildSectionLineStartRequest(id, cloudId, line, request), id);
+    const [buffer] = await Promise.all([computed, opened]);
+    return decodeSectionLine(buffer);
+  } finally {
+    processing.jobs.release(id);
   }
 }
 
 async function exportRaster(
-  ctx: WebContext,
+  processing: Processing,
   file: File,
   request: RasterExportRequest,
   options: ToolOptions,
 ): Promise<{ result: RasterExportResult; download: { url: string; fileName: string } }> {
-  const id = ctx.nextRequestId();
+  const id = processing.nextRequestId();
   try {
-    const finished = ctx.jobs.startRasterExport(id, options.onProgress);
-    ctx.processingWorker.post(buildRasterStartRequest(id, file, request), id);
+    const finished = processing.jobs.startRasterExport(id, options.onProgress);
+    processing.worker.post(buildRasterStartRequest(id, file, request), id);
     const done = await finished;
     const download = { url: urlOf(done.geotiff, "image/tiff"), fileName: `${baseNameOf(file)}-raster.tif` };
     return { result: { width: done.width, height: done.height, warnings: done.warnings, path: null, download }, download };
   } finally {
-    ctx.jobs.release(id);
+    processing.jobs.release(id);
   }
 }
 

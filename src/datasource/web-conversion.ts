@@ -13,8 +13,9 @@ import {
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import { detectSourceFormatByName, multiSourceFormatLabel, needsPointMerge } from "./source-format";
 import { StaleNodeRequestError } from "./stale-node-error";
-import { askProcessing, type WebContext } from "./web-context";
+import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
+import { askProcessing, type Processing } from "./web-processing";
 import {
   buildConvertMultiStartRequest,
   buildConvertStartRequest,
@@ -55,14 +56,19 @@ interface ConversionPlan {
   onPreview?: (preview: ConversionPreview) => void;
 }
 
-export async function prepareWebFilesToOpen(ctx: WebContext, items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
+export async function prepareWebFilesToOpen(
+  processing: Processing,
+  webFiles: WebFiles,
+  items: string[] | File[],
+  options: PrepareOptions,
+): Promise<PrepareOutcome> {
   const files = onlyFiles(items);
   const isMulti = files.length > 1;
   if (!isMulti && (await isCopcFile(files[0]))) {
-    return { kind: "ready", path: ctx.registerFile(files[0]), conversion: null };
+    return { kind: "ready", path: webFiles.register(files[0]), conversion: null };
   }
 
-  const started = await startConversion(ctx, files, options);
+  const started = await startConversion(processing, webFiles, files, options);
   if (started.kind !== "converting") return toPrepareOutcome(started, isMulti);
 
   options.onConverting?.();
@@ -74,7 +80,7 @@ export async function prepareWebFilesToOpen(ctx: WebContext, items: string[] | F
     const text = "変換結果をOPFSから読み出せませんでした";
     return { kind: "failed", summary: text, details: text };
   }
-  return { kind: "ready", path: ctx.registerFile(converted), conversion: conversionResultOf(files, end, converted) };
+  return { kind: "ready", path: webFiles.register(converted), conversion: conversionResultOf(files, end, converted) };
 }
 
 function onlyFiles(items: string[] | File[]): File[] {
@@ -99,22 +105,27 @@ function conversionResultOf(files: File[], end: Extract<ConvertEnd, { kind: "don
   };
 }
 
-async function startConversion(ctx: WebContext, files: File[], options: PrepareOptions): Promise<WebStart> {
+async function startConversion(
+  processing: Processing,
+  webFiles: WebFiles,
+  files: File[],
+  options: PrepareOptions,
+): Promise<WebStart> {
   const cached = await findConvertedBefore(files);
-  if (cached) return { kind: "cached", outputPath: ctx.registerFile(cached) };
+  if (cached) return { kind: "cached", outputPath: webFiles.register(cached) };
   if (!(await opfs.isOpfsAvailable())) return { kind: "opfsUnavailable" };
 
   const plan = conversionPlanFor(files, options);
   const insufficient = await checkInsufficientSpace(files, plan.estimatePointCount);
   if (insufficient) return insufficient;
 
-  const id = ctx.nextRequestId();
-  const end = ctx.jobs.startConversion(
+  const id = processing.nextRequestId();
+  const end = processing.jobs.startConversion(
     id,
     (progress) => options.onProgress?.(progress),
-    (preview) => plan.onPreview?.(toConversionPreview(preview, previewAccessOf(ctx))),
+    (preview) => plan.onPreview?.(toConversionPreview(preview, previewAccessOf(processing))),
   );
-  ctx.processingWorker.post(plan.buildRequest(id), id);
+  processing.worker.post(plan.buildRequest(id), id);
   return { kind: "converting", end };
 }
 
@@ -165,15 +176,15 @@ function pointFileFormatOf(file: File): PointFileFormat {
   return format;
 }
 
-function previewAccessOf(ctx: WebContext): PreviewAccess {
+function previewAccessOf(processing: Processing): PreviewAccess {
   return {
     readNode: async (conversionId, key) => {
-      const response = await staleIfReplaced(key, askProcessing(ctx, buildPreviewReadNodeRequest(ctx.nextRequestId(), conversionId, key)));
+      const response = await staleIfReplaced(key, askProcessing(processing, buildPreviewReadNodeRequest(processing.nextRequestId(), conversionId, key)));
       if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
       return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
     },
     discard: async (conversionId) => {
-      const response = await askProcessing(ctx, buildPreviewDiscardRequest(ctx.nextRequestId(), conversionId));
+      const response = await askProcessing(processing, buildPreviewDiscardRequest(processing.nextRequestId(), conversionId));
       expectAnswer(response, "preview-discarded", "discardPreview");
     },
   };

@@ -119,7 +119,7 @@ async function hashResult() {
   const url = result.download?.url;
   const bytesOf = (value) => new Blob([ArrayBuffer.isView(value) ? value : JSON.stringify(value)]);
   const content = result.outputPath
-    ? source.localFiles.get(result.outputPath)
+    ? source.files.registered(result.outputPath)
     : url
       ? await (await fetch(url)).blob()
       : new Blob(Object.values(result).map(bytesOf));
