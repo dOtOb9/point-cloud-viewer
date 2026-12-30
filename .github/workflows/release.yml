@@ -105,6 +105,8 @@ jobs:
       - run: npm ci
       - name: tauri android init
         run: npm run tauri android init
+      - name: Android のアイコンを gen/android に書き込む
+        run: npm run build:icons
       - name: tauri android build (release最適化、arm64のみ)
         run: npm run tauri android build -- --target aarch64 --apk
       - name: APKにdebug鍵で署名する(zipalign→apksigner)

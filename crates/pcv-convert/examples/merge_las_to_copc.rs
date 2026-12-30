@@ -84,7 +84,7 @@ fn run(
             summary.assumed_crs_paths.len()
         );
         for p in &summary.assumed_crs_paths {
-            println!("  {}", p.display());
+            println!("  {p}");
         }
     }
     println!(
