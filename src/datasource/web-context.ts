@@ -8,6 +8,7 @@ export interface WebContext {
   jobs: RunningJobs;
   nextRequestId(): number;
   registerFile(file: File): string;
+  registeredFile(path: string): File | undefined;
 }
 
 export function askProcessing(ctx: WebContext, request: WorkerRequest): Promise<WorkerResponse> {

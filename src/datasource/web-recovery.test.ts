@@ -89,7 +89,7 @@ async function openCloud(): Promise<number> {
 async function startThinning(): Promise<{ result: Promise<unknown> }> {
   const thinStarts = () => workers.flatMap((w) => w.sent).filter((r) => r.type === "thinStart").length;
   const startsBefore = thinStarts();
-  const result = source.thinCopc(newFile(), THIN);
+  const result = source.tools.thinCopc(newFile(), THIN, {});
   result.catch(() => {});
   await vi.waitFor(() => expect(thinStarts()).toBe(startsBefore + 1));
   return { result };
@@ -120,8 +120,8 @@ describe("WebSource when the worker crashes", () => {
   it("rejects a waiting tool, raster export, and section line", async () => {
     const cloudId = await openCloud();
     const { result: thinned } = await startThinning();
-    const raster = source.exportRasterGeoTiff(newFile(), {} as never);
-    const line = source.computeSectionLine(cloudId, {} as never, {} as never);
+    const raster = source.tools.exportRasterGeoTiff(newFile(), {} as never, { kind: "download" }, {});
+    const line = source.tools.computeSectionLine(cloudId, {} as never, {} as never, {});
     newest().crash("script failed");
     for (const waiting of [thinned, raster, line]) await expect(waiting).rejects.toThrow("script failed");
   });
@@ -179,7 +179,7 @@ describe("WebSource after a wasm trap", () => {
     processing().trap("job");
     processing().respond({ type: "convert-failed", id, message: "out of memory", cancelled: false });
     await outcome;
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     expect(processing().terminated).toBe(false);
   });
 
@@ -189,16 +189,16 @@ describe("WebSource after a wasm trap", () => {
     processing().respond({ type: "tool-failed", id: processing().last("thinStart").id, message: "out of memory", cancelled: false });
     await expect(result).rejects.toThrow("out of memory");
     processing().trap("job");
-    source.computeSectionLine(cloudId, {} as never, {} as never).catch(() => {});
+    source.tools.computeSectionLine(cloudId, {} as never, {} as never, {}).catch(() => {});
     expect(workers).toHaveLength(3);
     expect(newest().sent.map((r) => r.type)).toEqual(["open", "sectionLineStart"]);
   });
 
   it("ends a request that was waiting for the processing worker when a section line replaces that worker", async () => {
     const cloudId = await openCloud();
-    const preview = source.openRasterPreview(newFile());
+    const preview = source.tools.openRasterPreview(newFile());
     processing().trap("job");
-    source.computeSectionLine(cloudId, {} as never, {} as never).catch(() => {});
+    source.tools.computeSectionLine(cloudId, {} as never, {} as never, {}).catch(() => {});
     await expect(preview).rejects.toThrow("Worker を作り直したため中断しました");
   });
 
@@ -256,7 +256,7 @@ describe("WebSource after a wasm trap", () => {
     const cloudId = await openCloud();
     await startThinning();
     processing().trap("read");
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     source.cancelConversion();
     expect(workers).toHaveLength(2);
     expect(processing().last("convertCancel").id).toBe(processing().last("thinStart").id);
@@ -282,8 +282,8 @@ describe("WebSource with a display worker and a processing worker", () => {
 
   it("opens a cloud in the processing worker once for its sections and closes it in both workers", async () => {
     const cloudId = await openCloud();
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
-    source.computeSectionLine(cloudId, {} as never, {} as never).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.computeSectionLine(cloudId, {} as never, {} as never, {}).catch(() => {});
     expect(processing().sent.map((r) => r.type)).toEqual(["open", "sectionProfile", "sectionLineStart"]);
     expect(processing().last("open").cloudId).toBe(cloudId);
 
@@ -297,7 +297,7 @@ describe("WebSource with a display worker and a processing worker", () => {
 
   it("does not open a closed cloud again in a new processing worker, even when it was closed while opening", async () => {
     const cloudId = await openCloud();
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     source.close(cloudId).catch(() => {});
     processing().answerOpen();
     processing().crash("script failed");
@@ -308,22 +308,22 @@ describe("WebSource with a display worker and a processing worker", () => {
   it("refuses a section of a closed cloud", async () => {
     const cloudId = await openCloud();
     await closeCloud(cloudId);
-    await expect(source.readSectionProfile(cloudId, {} as never, 1)).rejects.toThrow("閉じられています");
+    await expect(source.tools.readSectionProfile(cloudId, {} as never, 1)).rejects.toThrow("閉じられています");
   });
 
   it("gives the reason when the processing worker cannot open the cloud, and opens it again for the next section", async () => {
     const cloudId = await openCloud();
-    const section = source.readSectionProfile(cloudId, {} as never, 1);
+    const section = source.tools.readSectionProfile(cloudId, {} as never, 1);
     processing().respond({ type: "error", id: processing().last("open").id, ok: false, message: "file is gone" });
     processing().respond({ type: "error", id: processing().last("sectionProfile").id, ok: false, message: "layer is closed" });
     await expect(section).rejects.toThrow("file is gone");
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     expect(processing().sent.filter((r) => r.type === "open")).toHaveLength(2);
   });
 
   it("gives the reason when the cloud of a section line cannot be opened", async () => {
     const cloudId = await openCloud();
-    const line = source.computeSectionLine(cloudId, {} as never, {} as never);
+    const line = source.tools.computeSectionLine(cloudId, {} as never, {} as never, {});
     processing().respond({ type: "error", id: processing().last("open").id, ok: false, message: "file is gone" });
     processing().respond({ type: "section-line-failed", id: processing().last("sectionLineStart").id, message: "layer is closed", cancelled: false });
     await expect(line).rejects.toThrow("file is gone");
@@ -331,15 +331,15 @@ describe("WebSource with a display worker and a processing worker", () => {
 
   it("opens the cloud once more for the next section after it could not be opened again", async () => {
     const cloudId = await openCloud();
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     processing().answerOpen();
     processing().crash("script failed");
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     newest().respond({ type: "error", id: newest().last("open").id, ok: false, message: "file is gone" });
 
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     newest().answerOpen();
-    source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
+    source.tools.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     expect(newest().sent.map((r) => r.type)).toEqual(["open", "sectionProfile", "open", "sectionProfile", "sectionProfile"]);
   });
 

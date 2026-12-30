@@ -72,13 +72,13 @@ async function runJob(name) {
   const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const displayUnit = { symbol: "m", fileUnitsPerDisplayUnit: 1 };
   const jobs = {
-    section: () => source.readSectionProfile(cloud.cloudId, middleLine, 2_000_000),
-    sectionLine: () => source.computeSectionLine(cloud.cloudId, middleLine, { corridorHalfWidth: 60, csf }),
-    dtm: () => source.dtmCopc(path, { csf, cellSize: 5, output: { geotiff: true, landxml: false, tiff: "values", unit: "unknown" }, displayUnit }),
-    ror: () => source.filterCopc(path, { kind: "ror", radius: 5, minNeighbors: 4 }),
-    cut60: () => source.extractToCopc(path, { kind: "orientedBox", center: middle, axes, halfExtents: [size[0] * 0.3, size[1] * 0.3, size[2]] }),
-    thin: () => source.thinCopc(path, { kind: "grid", size: 5, keep: "nearestCentre" }),
-    raster: () => source.exportRasterGeoTiff(path, { cellSize: 1, value: "zMean", groundOnly: false, tiff: "values", range: null }),
+    section: () => source.tools.readSectionProfile(cloud.cloudId, middleLine, 2_000_000),
+    sectionLine: () => source.tools.computeSectionLine(cloud.cloudId, middleLine, { corridorHalfWidth: 60, csf }, {}),
+    dtm: () => source.tools.dtmCopc(path, { csf, cellSize: 5, output: { geotiff: true, landxml: false, tiff: "values", unit: "unknown" }, displayUnit }, {}),
+    ror: () => source.tools.filterCopc(path, { kind: "ror", radius: 5, minNeighbors: 4 }, {}),
+    cut60: () => source.tools.extractToCopc(path, { kind: "orientedBox", center: middle, axes, halfExtents: [size[0] * 0.3, size[1] * 0.3, size[2]] }, {}),
+    thin: () => source.tools.thinCopc(path, { kind: "grid", size: 5, keep: "nearestCentre" }, {}),
+    raster: () => source.tools.exportRasterGeoTiff(path, { cellSize: 1, value: "zMean", groundOnly: false, tiff: "values", range: null }, { kind: "download" }, {}),
   };
   const smallNode = cloud.nodes.filter((n) => n.pointCount > 500).sort((a, b) => a.pointCount - b.pointCount)[0];
   const waits = [];

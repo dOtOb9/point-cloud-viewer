@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkerLike } from "./recovering-worker";
 import { WebSource } from "./web";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
-import type { RasterExportRequest, RasterExportResult } from "./raster";
+import type { RasterExportRequest } from "./raster";
 
 const download = vi.hoisted(() => ({ startDownload: vi.fn() }));
 vi.mock("./download", () => download);
@@ -75,18 +75,51 @@ describe("WebSource GeoTIFF export", () => {
   });
 
   it("starts the download only after the export has finished", async () => {
-    const { source } = makeSource();
-    let finish: (result: RasterExportResult) => void = () => {};
-    const exported = vi.spyOn(source, "exportRasterGeoTiff").mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-    const options = { onProgress: () => {} };
-    const running = source.tools.exportRasterGeoTiff("pcv-file:0", REQUEST, { kind: "download" }, options);
+    const { source, worker } = makeSource();
+    const onProgress = vi.fn();
+    const path = source.registerFile(new File([], "a.copc.laz"));
+    const running = source.tools.exportRasterGeoTiff(path, REQUEST, { kind: "download" }, { onProgress });
+    const { id } = worker.sent[0];
+    worker.respond({ type: "tool-progress", id, pointsRead: 1, totalPoints: 2 });
+    expect(onProgress).toHaveBeenCalledWith({ pointsRead: 1, totalPoints: 2 });
     await Promise.resolve();
-    expect(exported).toHaveBeenCalledWith("pcv-file:0", REQUEST, options);
     expect(download.startDownload).not.toHaveBeenCalled();
-    finish({ width: 1, height: 1, warnings: [], path: null, download: { url: "blob:r", fileName: "a-raster.tif" } });
-    await running;
-    expect(download.startDownload).toHaveBeenCalledWith("blob:r", "a-raster.tif");
+    worker.respond({ type: "raster-done", id, width: 1, height: 1, warnings: [], geotiff: new Uint8Array([1]) });
+    const result = await running;
+    expect(download.startDownload).toHaveBeenCalledWith(result.download?.url, "a-raster.tif");
     expect(dialog.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("WebSource.tools sends each tool to the Worker with its file and arguments", () => {
+  const ARGUMENT = { some: "argument" } as never;
+  it.each([
+    ["extractToCopc", "extractStart"],
+    ["thinCopc", "thinStart"],
+    ["filterCopc", "filterStart"],
+    ["dtmCopc", "dtmStart"],
+  ] as const)("%s as %s", async (tool, type) => {
+    const { source, worker } = makeSource();
+    const file = new File([], "a.copc.laz");
+    void source.tools[tool](source.registerFile(file), ARGUMENT, {});
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
+    expect(worker.sent[0]).toMatchObject({ type, file });
+    expect(JSON.stringify(worker.sent[0])).toContain(JSON.stringify(ARGUMENT));
+  });
+
+  it("opens, renders, and closes a raster preview by the same session id", async () => {
+    const { source, worker } = makeSource();
+    const file = new File([], "a.copc.laz");
+    const opened = source.tools.openRasterPreview(source.registerFile(file));
+    expect(worker.sent[0]).toMatchObject({ type: "rasterPreviewOpen", file });
+    worker.respond({ type: "raster-preview-open-result", id: worker.sent[0].id, info: ARGUMENT } as never);
+    const session = await opened;
+    source.tools.renderRasterPreview(session.id, ARGUMENT).catch(() => {});
+    void source.tools.closeRasterPreview(session.id);
+    expect(worker.sent.slice(1)).toMatchObject([
+      { type: "rasterPreviewRender", sessionId: session.id },
+      { type: "rasterPreviewClose", sessionId: session.id },
+    ]);
   });
 });
 
