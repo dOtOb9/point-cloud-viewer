@@ -5,12 +5,6 @@ import { StaleNodeRequestError } from "./stale-node-error";
 import { prepareWebFilesToOpen } from "./web-conversion";
 import { createWebFiles, type WebFiles } from "./web-files";
 import { cancelActiveJob, closeInProcessing, createProcessing, type Processing } from "./web-processing";
-import {
-  buildCloseRequest,
-  buildMapTilesRequest,
-  buildOpenRequest,
-  buildReadNodeRequest,
-} from "./web-protocol";
 import { webToolsOf } from "./web-tools";
 import { expectAnswer, staleIfReplaced, WorkerConnection } from "./worker-connection";
 
@@ -56,9 +50,12 @@ export class WebSource implements DataSource {
     const file = this.files.registered(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
 
-    const response = await this.displayWorker.send(
-      buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file),
-    );
+    const response = await this.displayWorker.send({
+      type: "open",
+      id: this.nextRequestId++,
+      cloudId: this.nextCloudId++,
+      file,
+    });
 
     const opened = expectAnswer(response, "open-result", "open");
 
@@ -76,7 +73,7 @@ export class WebSource implements DataSource {
 
     const response = await staleIfReplaced(
       key,
-      this.displayWorker.send(buildReadNodeRequest(this.nextRequestId++, key, cloudId)),
+      this.displayWorker.send({ type: "readNode", id: this.nextRequestId++, key, generation: cloudId }),
     );
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
 
@@ -87,7 +84,7 @@ export class WebSource implements DataSource {
     this.files.ofCloud.delete(cloudId);
 
     const [response] = await Promise.all([
-      this.displayWorker.send(buildCloseRequest(this.nextRequestId++, cloudId)),
+      this.displayWorker.send({ type: "close", id: this.nextRequestId++, cloudId }),
       closeInProcessing(this.processing, cloudId),
     ]);
 
@@ -95,7 +92,7 @@ export class WebSource implements DataSource {
   }
 
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
-    const response = await this.displayWorker.send(buildMapTilesRequest(this.nextRequestId++, view));
+    const response = await this.displayWorker.send({ type: "mapTiles", id: this.nextRequestId++, view });
 
     return expectAnswer(response, "map-tiles-result", "mapTilesCovering").cover;
   }

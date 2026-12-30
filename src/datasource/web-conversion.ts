@@ -16,16 +16,7 @@ import { StaleNodeRequestError } from "./stale-node-error";
 import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
 import { askProcessing, type Processing } from "./web-processing";
-import {
-  buildConvertMultiStartRequest,
-  buildConvertStartRequest,
-  buildPointFileConvertStartRequest,
-  buildPreviewDiscardRequest,
-  buildPreviewReadNodeRequest,
-  DEFAULT_MAX_POINTS_PER_NODE,
-  type PointFileFormat,
-  type WorkerRequest,
-} from "./web-protocol";
+import { DEFAULT_MAX_POINTS_PER_NODE, type PointFileFormat, type WorkerRequest } from "./web-protocol";
 import type { ConvertEnd } from "./web-running-jobs";
 import { expectAnswer, staleIfReplaced } from "./worker-connection";
 
@@ -149,7 +140,14 @@ function planSingleLas(file: File, options: PrepareOptions): ConversionPlan {
   const preview = webPreviewRequestOf(options);
   return {
     estimatePointCount: estimatePointCountForLasFile,
-    buildRequest: (id) => buildConvertStartRequest(id, file, options.isMobile, DEFAULT_MAX_POINTS_PER_NODE, preview?.pointCap ?? null),
+    buildRequest: (id) => ({
+      type: "convertStart",
+      id,
+      file,
+      maxPointsPerNode: DEFAULT_MAX_POINTS_PER_NODE,
+      isMobile: options.isMobile,
+      previewPointCap: preview?.pointCap ?? null,
+    }),
     onPreview: preview?.onPreview,
   };
 }
@@ -157,7 +155,13 @@ function planSingleLas(file: File, options: PrepareOptions): ConversionPlan {
 function planSeveralLas(files: File[], options: PrepareOptions): ConversionPlan {
   return {
     estimatePointCount: estimatePointCountForLasFile,
-    buildRequest: (id) => buildConvertMultiStartRequest(id, files, options.isMobile),
+    buildRequest: (id) => ({
+      type: "convertMultiStart",
+      id,
+      files,
+      maxPointsPerNode: DEFAULT_MAX_POINTS_PER_NODE,
+      isMobile: options.isMobile,
+    }),
   };
 }
 
@@ -166,7 +170,14 @@ function planPointFiles(files: File[], options: PrepareOptions): ConversionPlan 
   const formats = sorted.map(pointFileFormatOf);
   return {
     estimatePointCount: (file) => POINT_COUNT_ESTIMATORS[pointFileFormatOf(file)](file),
-    buildRequest: (id) => buildPointFileConvertStartRequest(id, sorted, formats, options.isMobile),
+    buildRequest: (id) => ({
+      type: "pointFileConvertStart",
+      id,
+      files: sorted,
+      formats,
+      maxPointsPerNode: DEFAULT_MAX_POINTS_PER_NODE,
+      isMobile: options.isMobile,
+    }),
   };
 }
 
@@ -179,12 +190,15 @@ function pointFileFormatOf(file: File): PointFileFormat {
 function previewAccessOf(processing: Processing): PreviewAccess {
   return {
     readNode: async (conversionId, key) => {
-      const response = await staleIfReplaced(key, askProcessing(processing, buildPreviewReadNodeRequest(processing.nextRequestId(), conversionId, key)));
+      const response = await staleIfReplaced(
+        key,
+        askProcessing(processing, { type: "previewReadNode", id: processing.nextRequestId(), conversionId, key }),
+      );
       if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
       return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
     },
     discard: async (conversionId) => {
-      const response = await askProcessing(processing, buildPreviewDiscardRequest(processing.nextRequestId(), conversionId));
+      const response = await askProcessing(processing, { type: "previewDiscard", id: processing.nextRequestId(), conversionId });
       expectAnswer(response, "preview-discarded", "discardPreview");
     },
   };

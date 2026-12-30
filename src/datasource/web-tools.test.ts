@@ -94,16 +94,16 @@ describe("WebSource GeoTIFF export", () => {
 describe("WebSource.tools sends each tool to the Worker with its file and arguments", () => {
   const ARGUMENT = { some: "argument" } as never;
   it.each([
-    ["extractToCopc", "extractStart"],
-    ["thinCopc", "thinStart"],
-    ["filterCopc", "filterStart"],
-    ["dtmCopc", "dtmStart"],
-  ] as const)("%s as %s", async (tool, type) => {
+    ["extractToCopc", "extractStart", "抽出: a.copc.laz"],
+    ["thinCopc", "thinStart", "間引き: a.copc.laz"],
+    ["filterCopc", "filterStart", "フィルタ: a.copc.laz"],
+    ["dtmCopc", "dtmStart", "DTM: a.copc.laz"],
+  ] as const)("%s as %s", async (tool, type, label) => {
     const { source, worker } = makeSource();
     const file = new File([], "a.copc.laz");
     void source.tools[tool](source.registerFile(file), ARGUMENT, {});
     await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
-    expect(worker.sent[0]).toMatchObject({ type, file });
+    expect(worker.sent[0]).toMatchObject({ type, file, label });
     expect(JSON.stringify(worker.sent[0])).toContain(JSON.stringify(ARGUMENT));
   });
 
