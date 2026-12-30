@@ -37,32 +37,31 @@ renderer は**複数のレイヤー**を持ちます（`layer-table.ts` の `Lay
 ## どのノードを描くか: `node-selection.ts`
 
 [`selectNodesForLayers()`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/node-selection.ts) が、クラスのフィールドに一切触らない**純粋関数**として
-「このフレームで描くノード」を決めます（1レイヤー・キー前置きなしのときの結果は、従来の `selectNodesForFrame()` と同じです）。
+「このフレームで描くノードと、その中の何点を描くか」を決めます。
+
+点の密度を画面のどこでもそろえるのが基本の考え方です（DP-2）。1画素あたりの点の密度の目標を1つ決め、近い場所ほど細かいノードまで使います。
+ノードを丸ごと描くか描かないかで選ぶと、隣のノードとの境目が四角い段差に見えるので、ノードの一部だけを描けるようにしています。
 
 1. 見えているレイヤーごとに、octree の根から子へたどる。視錐台の外のノードの部分木には降りない（`frustum.ts` の `aabbIntersectsFrustum`）
-2. **LOD A**: 点間隔が `MIN_NODE_SPACING_PIXELS`（0.5px）を下回ったノードの子孫は候補に入れない（画素より細かい点は、読んでも見た目が変わらないため）
-3. 残ったノードに [`screenSpaceError()`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/screen-space-error.ts) と中央優先度の重みで優先度を付け、
-   **全レイヤーを一つのリストにして**優先度の高い順に並べる
-4. 点予算を超えるまでノードを採用し、超えたら残りは諦める（点予算は全レイヤーで一つを分け合う）
-5. 採用したノードのうち、キャッシュ済みのものは `toDraw`、未取得のものは `wanted`
-   （ロードキューに渡す）に振り分ける
+2. **LOD A**: 先祖のノードの点だけで点間隔が `MIN_NODE_SPACING_PIXELS`（0.5px）より細かくなるノードは候補に入れない（画素より細かい点は、読んでも見た目が変わらないため）
+3. **全レイヤーを一つのリストにして**、粗いノードから順に、読み込みの上限（キャッシュの上限と同じ）まで採用する
+4. 採用したノードで、描く点の合計が点予算に収まるいちばん高い密度を探す（[`point-density.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-density.ts) の `densityWithinBudget`。点予算も全レイヤーで一つを分け合う）
+5. キャッシュ済みのノードは `toDraw` に入れ、描く点の範囲を `portions` に書く。未取得のノードのうち、その密度で点が要るものは `wanted`（ロードキューに渡す）に入れる。
+   読み込む順は、粗いノードと画面の中央に近いノードが先（`center-priority.ts`）
 
 キャッシュへのアクセスは `NodeSelectionCache` という最小限のインターフェース
 越しに受け取るため、WebGPU を一切起動せずに `vitest` で検証できます。
+境目の両側で密度がそろうことは `smooth-density.test.ts` が確かめます。
 
-### 画面空間誤差の式（次元を直した経緯）
+### ノードの中の並べ方: `point-cells.ts`
 
-`screenSpaceError()` は「ノードがどれだけ粗く見えているか」を数値にします。
+ノードが届くと、[`point-cells.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-cells.ts) が点を区画（1辺4つ）ごとに並べ直します。
+区画の中は、先頭から何点取っても全体に散らばる順にし、その順位（0〜255）を点のデータの余っている1バイトに入れます。
 
-```
-点間隔 = (体積 / 点数) ^ (1/3)                 … 長さの次元
-ピクセル/ワールド単位 = sizePixels / ワールド対角長
-誤差 = 点間隔 × ピクセル/ワールド単位
-```
+- CPU は、画面に入る区画だけを、いちばん近い点に要る点数だけ先頭から描きます。近い視点で画面の外の点を送らずに済みます
+- `points.wgsl` は、点ごとの距離と順位から、その点を描くかを決めます。隣り合うノードも同じ式を使うので、境目で密度が変わりません
 
-旧式は `画面上の大きさ ÷ (点数/体積)` という、次元の合わない式でした。これだと
-1レベル深くなるごとに誤差が約1/16に落ちてしまい、深いレベルのノードが事実上
-読み込まれなくなる不具合がありました。詳細な診断と実測は
+以前は画面空間誤差（ノードがどれだけ粗く見えるか）の順にノードを丸ごと選んでいました。その経緯は
 [ADR-0010](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0010-lod-priority-and-point-budget.md) を参照してください。
 
 ## 点予算の自動調整: `point-budget.ts`

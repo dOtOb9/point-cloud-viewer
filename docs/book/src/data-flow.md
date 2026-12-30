@@ -50,7 +50,7 @@ pub struct NodeKey {
 
 hierarchy 全体は `Hierarchy` 型（`BTreeMap<NodeKey, HierarchyNode>`）として保持され、
 各ノードは点数と空間的な境界（`bounds_min`/`bounds_max`）を持ちます。この境界は
-レンダラが画面空間誤差を計算する際の入力になります（[renderer の章](./frontend/renderer.md)）。
+レンダラが、どのノードを何点描くかを決める入力になります（[renderer の章](./frontend/renderer.md)）。
 
 ## ノードのバイナリ形式
 
@@ -74,7 +74,7 @@ Rust からレンダラへノードの点データを渡す唯一の重いイン
   u8  x4   color RGBA
   u16      intensity
   u8       classification
-  u8       _padding
+  u8       _padding      （レンダラが、ノードを受け取った後に点の順位を入れる）
 ```
 
 **なぜノードローカル相対座標にするのか**: COPC の座標は f64 の世界座標で、実測データは

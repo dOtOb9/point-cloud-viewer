@@ -22,32 +22,33 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
      止まっている間は AIMD を呼ばない（戻すときに `recentFrameDeltasMs` を捨てて AIMD をやり直す）。
    - フレーム時間に合わせた増減（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
      vsync に間に合っているかで予算を増減する（AIMD）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
-   返ってきた予算に合わせて、`useBudget` が `cache.maxPoints = 予算 × CACHE_BUDGET_MULTIPLIER` にする。
+   キャッシュの上限は `useBudget` が決める（点予算の上限 × `CACHE_BUDGET_MULTIPLIER`）。動かしている間に点予算が下がっても、読み込んだノードは捨てない。
 4. **行列を作る** — `perspective`・`camera.viewMatrix()`・`multiply`（`src/renderer/mat4.ts`）で `viewProj` を作り、`frustumPlanes`（`frustum.ts`）で視錐台の面を得る。
    描くときに `lastFrame`（`last-frame.ts` の `LastFrame`。行列・投影・描画の設定）へまとめて保存する（ホイール・ダブルクリック・ピックが使う）。
 5. **ノードを選ぶ** — `visibleLayersOf(layers)`（`layer-table.ts`。`visible` が真のレイヤーだけ）を `SelectionLayer`（`keyPrefix` と `hierarchy`）にして、
    `src/renderer/node-selection.ts` の `selectNodesForLayers(...)` を呼ぶ（クラスのフィールドに触らない純粋関数）。
    - レイヤーごとに octree の根から子へたどる。視錐台の外（`aabbIntersectsFrustum`）の部分木には降りない。
-   - **LOD A**: 点間隔が `MIN_NODE_SPACING_PIXELS`（0.5px）を下回ったノードの子孫は候補にしない（画素より細かい点は読んでも見た目が変わらない）。
-   - 候補に `screenSpaceError`（`screen-space-error.ts`）で優先度を付け、中央優先度の重み（`center-priority.ts` の `centerPriorityWeight`）を掛ける。
-   - **全レイヤーを一つの候補リストに入れて並べ、点予算を一つだけ共有する**。レイヤーごとに予算を分けない。
-   - 予算に収まる範囲で採用し、キャッシュ済みは `toDraw`、未取得は `wanted`。
+   - **LOD A**: 先祖の点だけで点間隔が `MIN_NODE_SPACING_PIXELS`（0.5px）より細かくなるノードは候補にしない（画素より細かい点は読んでも見た目が変わらない）。
+   - **全レイヤーを一つの候補リストに入れ、点予算と読み込みの上限を一つずつ共有する**。レイヤーごとに分けない。
+   - 粗いノードから順に、読み込みの上限（`cache.maxPoints`）まで採用する。
+   - 描く点の合計が点予算に収まるいちばん高い点の密度を探す（`src/renderer/point-density.ts` の `densityWithinBudget`）。
+   - キャッシュ済みは `toDraw`、描く点の範囲は `portions`、未取得は `wanted`。読み込む順は、粗いノードと画面の中央に近いノード（`center-priority.ts` の `centerPriorityWeight`）が先。
    ノードのキーは `"<通し番号>:<ノードキー>"`（`src/renderer/layer-key.ts`）で、レイヤーごとに分かれる。
 6. **ローダーに頼む** — `loader.setWanted(selection.wanted, (key) => cache.has(key))`（`src/renderer/node-loader.ts` の `NodeLoader`）。
    同時要求数を絞って `readLayerNode(key)` を呼び、キーの前置きからそのレイヤーの `readNode`（= `DataSource.readNode(cloudId, nodeKey)`）に届く。
-   届いたら `handleNodeLoaded` → `gpu.createCachedNode` → `cache.set`。そのレイヤーの強度の範囲もここで広げる。
+   届いたら `handleNodeLoaded` → `gpu.createCachedNode`（点を区画ごとに並べ直す。`src/renderer/point-cells.ts`）→ `cache.set`。そのレイヤーの強度の範囲もここで広げる。
    読み込み中に消されたレイヤーの結果は捨てる（`StaleNodeRequestError`・通し番号が無い場合）。
 7. **フェードインの起点** — 初めて `toDraw` に入ったノードに `firstDrawnAtMs = time` を刻む。
 8. **レイヤーごとの着色設定を書く** — 見えている各レイヤーについて `ensureColorBuffer(layer)` で uniform バッファを得て、
    `gpu.writeColorSettings(buffer, layer.colorMode, layer.elevationRange, layer.intensityRange ?? {0,0})`。
    標高の範囲は LAS ヘッダーの実データ範囲（`CloudInfo.min/max`）、強度の範囲はノードが届くたびに広げた値。**どちらもレイヤーごと**。
-9. **描く** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・カメラ位置・上方向）を組み、
+9. **描く** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・`nodePortion`・カメラ位置・上方向）を組み、
    `src/renderer/gpu-resources.ts` の `GpuResources.drawFrame(viewProj, width, height, selection.toDraw, drawOptions)` を呼ぶ。
    - EDL オン: パス1で点群だけをオフスクリーンの色＋深度へ描く → 空・グリッドをスワップチェーンへ → EDL 合成パス（`edl.ts`）。
    - EDL オフ: 一つのパスで背景と点群を直接スワップチェーンへ描く。
    - ノードごとに `options.nodeStyle(node)`（= `PointCloudRenderer.nodeStyleOf` が**ノードのキーの前置きからレイヤーを引いて**点の形と大きさを返す）で
      丸/四角のパイプラインを選び、点の大きさは `sizePx × renderScale`。着色はノードの bind group が指すレイヤーの uniform バッファが決める。
-10. `updateStats(toDraw, time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。
+10. `updateStats(time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。
     受け口は `src/app/frame-stats.ts` の `receiveFrameStats` で、3つを順に呼ぶ: `src/app/display-settings.ts` の `receiveStats`（`stats` と、自動調整で変わった点予算を `viewer.display` のストアへ写す）、`syncViewWithStats`（視点の名前とレイヤーの有無）、`samplePreviewSwitch`（変換中の下見から COPC への切り替えを見る）。
 
 ## 状態の持ち場所
