@@ -77,7 +77,7 @@ export function SectionLineOverlay({
   return (
     <svg
       data-testid="section-line-overlay"
-      className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+      className="pointer-events-none absolute inset-0 z-[1] h-full w-full"
       width={frame.width}
       height={frame.height}
     >

@@ -54,7 +54,7 @@ export function LayerToolOverlay({
 
   return (
     <>
-      <svg data-testid="layer-tool-overlay" className="pointer-events-none absolute inset-0 z-10 h-full w-full">
+      <svg data-testid="layer-tool-overlay" className="pointer-events-none absolute inset-0 z-[1] h-full w-full">
         {tool.mode === "select" && vertices.length > 0 && (
           <g>
             <polygon points={polygonPoints} fill={STROKE} fillOpacity={0.15} stroke={STROKE} strokeWidth={2} strokeLinejoin="round" />
