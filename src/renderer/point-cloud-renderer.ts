@@ -20,7 +20,7 @@ import { DEFAULT_CENTER_PRIORITY_STRENGTH, DEFAULT_MIN_CENTER_PRIORITY_WEIGHT } 
 import { DEFAULT_BACKGROUND_MODE, type BackgroundMode } from "./sky";
 import { DEFAULT_GRID_ENABLED, gridPlacementFor, type GridPlacement } from "./ground-grid";
 import { DEFAULT_EDL_RADIUS_PX, DEFAULT_EDL_STRENGTH } from "./edl";
-import type { DrawFrameOptions, NodePointStyle } from "./draw-options";
+import type { DrawFrameOptions, NodePointStyle, NodePortion } from "./draw-options";
 import { GpuResources } from "./gpu-resources";
 import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import type { ColorMode } from "./colormap";
@@ -57,6 +57,7 @@ export interface PlaceBeforeMapView {
   focusedLayerId: string | null;
 }
 
+const NOTHING_DRAWN: NodePortion = { drawnPoints: 0, runs: [], shareAtUnitDepth: 0, shareCoveredByAncestors: 0 };
 const STATS_INTERVAL_MS = 500;
 
 export class PointCloudRenderer {
@@ -191,7 +192,7 @@ export class PointCloudRenderer {
 
   getLayerStats(layerId: string): LayerStats | null {
     const layer = this.layers.byId.get(layerId);
-    return layer ? layerStatsOf(layer.keyPrefix, this.lastDrawn, this.loader) : null;
+    return layer ? layerStatsOf(layer.keyPrefix, this.drawnPointCounts(), this.loader) : null;
   }
 
   removeLayer(layerId: string): void {
@@ -286,7 +287,7 @@ export class PointCloudRenderer {
 
   private useBudget(autoBudget: AutoPointBudget): void {
     this.autoBudget = autoBudget;
-    this.cache.maxPoints = autoBudget.budget * CACHE_BUDGET_MULTIPLIER;
+    this.cache.maxPoints = Math.max(autoBudget.budget, autoBudget.max) * CACHE_BUDGET_MULTIPLIER;
   }
 
   setPointBudget(budget: number): void {
@@ -589,6 +590,7 @@ export class PointCloudRenderer {
       width,
       height,
       this.autoBudget.budget,
+      this.cache.maxPoints,
       this.cache,
       this.centerPriorityStrength,
       this.minCenterPriorityWeight,
@@ -627,6 +629,7 @@ export class PointCloudRenderer {
       edlStrength: this.edlStrength,
       edlRadiusPx: this.edlRadiusPx,
       renderScale: this.renderScale,
+      nodePortion: (node) => selection.portions.get(node.key) ?? NOTHING_DRAWN,
       nodeStyle: (node) => this.nodeStyleOf(node),
       cameraEye: this.camera.eye(),
       cameraTarget: this.camera.target,
@@ -636,14 +639,21 @@ export class PointCloudRenderer {
     this.lastFrame = { view, viewProj, projection, drawOptions };
     this.gpu.drawFrame(viewProj, width, height, selection.toDraw, drawOptions);
 
-    this.updateStats(selection.toDraw, time, visibleLayers.length);
+    this.updateStats(time, visibleLayers.length);
   }
 
-  private updateStats(drawn: CachedNode[], time: number, visibleLayerCount: number): void {
+  private drawnPointCounts(): { key: string; pointCount: number }[] {
+    const frame = this.lastFrame;
+    if (!frame) return [];
+    return this.lastDrawn.map((node) => ({ key: node.key, pointCount: frame.drawOptions.nodePortion(node).drawnPoints }));
+  }
+
+  private updateStats(time: number, visibleLayerCount: number): void {
     if (!this.onStats) return;
     if (time - this.lastStatsEmitAt < STATS_INTERVAL_MS) return;
     this.lastStatsEmitAt = time;
 
+    const drawn = this.drawnPointCounts();
     const drawnPoints = drawn.reduce((sum, n) => sum + n.pointCount, 0);
     const fps =
       this.frameTimestamps.length > 1

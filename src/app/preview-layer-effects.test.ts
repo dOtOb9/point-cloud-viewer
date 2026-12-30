@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ConversionPreview, DataSource, PrepareOptions, PrepareOutcome } from "../datasource/DataSource";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, type ParsedNode } from "../datasource/node-format";
 import type { CachedNode } from "../renderer/node-cache";
+import { arrangePointsInCells } from "../renderer/point-cells";
 import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
 import { openFiles, type OpenFilesContext } from "./open-files";
@@ -31,6 +32,7 @@ vi.mock("../renderer/gpu-resources", () => {
           key,
           origin: node.origin,
           pointCount: node.pointCount,
+          cells: arrangePointsInCells(node.pointsBytes, node.origin).cells,
           pointBuffer: buffer() as unknown as GPUBuffer,
           uniformBuffer: buffer() as unknown as GPUBuffer,
           bindGroup: {} as GPUBindGroup,

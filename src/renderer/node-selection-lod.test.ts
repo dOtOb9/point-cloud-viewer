@@ -8,7 +8,6 @@ import {
   selectNodesForFrame,
   type NodeSelectionCache,
 } from "./node-selection";
-import { screenSpaceError, surfaceSpacingPixels } from "./screen-space-error";
 import type { HierarchyNodeInfo } from "../datasource/DataSource";
 
 const CANVAS_WIDTH = 800;
@@ -31,7 +30,7 @@ const child = box("1-0-0-0", -0.5, 0, 1000);
 
 function selectedKeys(nodes: HierarchyNodeInfo[], distance: number): string[] {
   const vp = viewProjAt(distance);
-  const r = selectNodesForFrame(nodes, frustumPlanes(vp), vp, CANVAS_WIDTH, CANVAS_HEIGHT, 100_000_000, EMPTY_CACHE);
+  const r = selectNodesForFrame(nodes, frustumPlanes(vp), vp, CANVAS_WIDTH, CANVAS_HEIGHT, 100_000_000, 100_000_000, EMPTY_CACHE);
   return r.wanted.map((n) => n.key).sort();
 }
 
@@ -73,20 +72,12 @@ describe("selectNodesForFrame: LOD A（画素より細かい階層は読まな�
       CANVAS_WIDTH,
       CANVAS_HEIGHT,
       1_000_000,
+      1_000_000,
       EMPTY_CACHE,
       0,
       DEFAULT_MIN_CENTER_PRIORITY_WEIGHT,
       0.1,
     );
     expect(r.wanted.map((n) => n.key).sort()).toEqual(["0-0-0-0", "1-0-0-0"]);
-  });
-});
-
-describe("surfaceSpacingPixels", () => {
-  it("立方体ノードでは 辺/√点数 のワールド間隔をピクセルにした値で、cbrt 版（screenSpaceError）より小さい", () => {
-    const vp = viewProjAt(10);
-    const surface = surfaceSpacingPixels(vp, root.boundsMin, root.boundsMax, 1000, CANVAS_WIDTH, CANVAS_HEIGHT);
-    const volume = screenSpaceError(vp, root.boundsMin, root.boundsMax, 1000, CANVAS_WIDTH, CANVAS_HEIGHT);
-    expect(surface / volume).toBeCloseTo(10 / Math.sqrt(1000), 6);
   });
 });

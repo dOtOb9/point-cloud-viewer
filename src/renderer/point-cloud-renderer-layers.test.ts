@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HierarchyNodeInfo } from "../datasource/DataSource";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
 import type { CachedNode } from "./node-cache";
+import { arrangePointsInCells } from "./point-cells";
 import type { LayerHierarchyNode } from "./node-selection";
 import type { RenderStats } from "./render-stats";
 
@@ -43,6 +44,7 @@ vi.mock("./gpu-resources", () => ({
         key,
         origin: node.origin,
         pointCount: node.pointCount,
+        cells: arrangePointsInCells(node.pointsBytes, node.origin).cells,
         pointBuffer: fakeBuffer() as unknown as GPUBuffer,
         uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
         bindGroup: {} as GPUBindGroup,

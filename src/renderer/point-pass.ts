@@ -1,20 +1,21 @@
 import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
 import { nodeFadeFactor } from "./animation";
 import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
-import type { DrawFrameOptions } from "./draw-options";
+import type { DrawFrameOptions, NodePortion } from "./draw-options";
 import { multiply, translation, type Mat4 } from "./mat4";
 import type { CachedNode } from "./node-cache";
 import { buildPointQuadIndices, pointBlocksOf } from "./point-quads";
+import { arrangePointsInCells } from "./point-cells";
 import pointsWgsl from "./shaders/points.wgsl?raw";
 
-const NODE_UNIFORM_FIELD_BYTES = { mvp: 64, pointSizePx: 4, viewportWidth: 4, viewportHeight: 4, originZ: 4, fade: 4 };
+const NODE_UNIFORM_FIELD_BYTES = { mvp: 64, pointSizePx: 4, viewportWidth: 4, viewportHeight: 4, originZ: 4, fade: 4, shareAtUnitDepth: 4, shareCoveredByAncestors: 4 };
 const WGSL_UNIFORM_STRUCT_ALIGNMENT_BYTES = 16;
 const UNIFORM_BUFFER_SIZE = roundUpToMultiple(
   Object.values(NODE_UNIFORM_FIELD_BYTES).reduce((sum, bytes) => sum + bytes, 0),
   WGSL_UNIFORM_STRUCT_ALIGNMENT_BYTES,
 );
 
-const NODE_UNIFORM_FLOAT_INDEX = { pointSizePx: 16, viewportWidth: 17, viewportHeight: 18, originZ: 19, fade: 20 };
+const NODE_UNIFORM_FLOAT_INDEX = { pointSizePx: 16, viewportWidth: 17, viewportHeight: 18, originZ: 19, fade: 20, shareAtUnitDepth: 21, shareCoveredByAncestors: 22 };
 
 function roundUpToMultiple(value: number, multiple: number): number {
   return Math.ceil(value / multiple) * multiple;
@@ -146,17 +147,12 @@ export class PointPass {
   createCachedNode(device: GPUDevice, key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {
     if (!this.uniformLayout) return null;
 
+    const { words, cells } = arrangePointsInCells(node.pointsBytes, node.origin);
     const pointBuffer = device.createBuffer({
       size: Math.max(node.pointsBytes.byteLength, NODE_POINT_STRIDE),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(
-      pointBuffer,
-      0,
-      node.pointsBytes.buffer,
-      node.pointsBytes.byteOffset,
-      node.pointsBytes.byteLength,
-    );
+    device.queue.writeBuffer(pointBuffer, 0, words);
 
     const uniformBuffer = device.createBuffer({
       size: UNIFORM_BUFFER_SIZE,
@@ -175,6 +171,7 @@ export class PointPass {
       key,
       origin: node.origin,
       pointCount: node.pointCount,
+      cells,
       pointBuffer,
       uniformBuffer,
       bindGroup,
@@ -217,7 +214,7 @@ export class PointPass {
       for (const node of list) {
         const fade = fading ? nodeFadeFactor(node.firstDrawnAtMs, options.nowMs, options.fadeEnabled) : 1;
         const scaledPointSizePx = options.nodeStyle(node).sizePx * options.renderScale;
-        this.drawNode(device, pass, node, viewProj, width, height, scaledPointSizePx, fade, uniformData);
+        this.drawNode(device, pass, node, viewProj, width, height, scaledPointSizePx, fade, options.nodePortion(node), uniformData);
       }
       list.length = 0;
     }
@@ -232,6 +229,7 @@ export class PointPass {
     height: number,
     scaledPointSizePx: number,
     fade: number,
+    portion: NodePortion,
     uniformData: Float32Array,
   ): void {
     const model = translation(node.origin[0], node.origin[1], node.origin[2]);
@@ -242,11 +240,13 @@ export class PointPass {
     uniformData[NODE_UNIFORM_FLOAT_INDEX.viewportHeight] = height;
     uniformData[NODE_UNIFORM_FLOAT_INDEX.originZ] = node.origin[2];
     uniformData[NODE_UNIFORM_FLOAT_INDEX.fade] = fade;
+    uniformData[NODE_UNIFORM_FLOAT_INDEX.shareAtUnitDepth] = portion.shareAtUnitDepth;
+    uniformData[NODE_UNIFORM_FLOAT_INDEX.shareCoveredByAncestors] = portion.shareCoveredByAncestors;
     device.queue.writeBuffer(node.uniformBuffer, 0, uniformData.buffer, uniformData.byteOffset, uniformData.byteLength);
 
     pass.setBindGroup(0, node.bindGroup);
-    for (const { indexCount, baseVertex } of pointBlocksOf(node.pointCount)) {
-      pass.drawIndexed(indexCount, 1, 0, baseVertex);
+    for (const run of portion.runs) {
+      for (const { indexCount, baseVertex } of pointBlocksOf(run)) pass.drawIndexed(indexCount, 1, 0, baseVertex);
     }
   }
 }
