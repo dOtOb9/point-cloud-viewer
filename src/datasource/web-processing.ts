@@ -1,5 +1,5 @@
 import type { WorkerLike } from "./recovering-worker";
-import { createRunningJobs, type RunningJobs } from "./web-running-jobs";
+import { createRunningJobs, failAllJobs, receiveJobAnswer, type RunningJobs } from "./web-running-jobs";
 import { expectAnswer, WorkerConnection } from "./worker-connection";
 
 export interface Processing {
@@ -14,9 +14,9 @@ export function createProcessing(createWorker: () => WorkerLike): Processing {
   let nextId = 1;
   return {
     worker: new WorkerConnection(createWorker, {
-      activeJobId: () => jobs.activeId(),
-      onUnrequestedAnswer: (answer) => jobs.receive(answer),
-      onCrashed: (message) => jobs.failAll(message),
+      activeJobId: () => jobs.activeId,
+      onUnrequestedAnswer: (answer) => receiveJobAnswer(jobs, answer),
+      onCrashed: (message) => failAllJobs(jobs, message),
     }),
     jobs,
     openingClouds: new Map(),
@@ -41,7 +41,7 @@ export async function closeInProcessing(processing: Processing, cloudId: number)
 }
 
 export function cancelActiveJob(processing: Processing): void {
-  const activeId = processing.jobs.activeId();
+  const activeId = processing.jobs.activeId;
   if (activeId === null) return;
   processing.worker.post({ type: "convertCancel", id: activeId });
 }

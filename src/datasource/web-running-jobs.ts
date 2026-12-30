@@ -44,131 +44,153 @@ interface WaitingJob<Result> {
 }
 
 export interface RunningJobs {
-  activeId(): number | null;
-  startConversion(
-    id: number,
-    onProgress: ConversionProgressCallback,
-    onPreview?: (preview: ConversionPreviewDto) => void,
-  ): Promise<ConvertEnd>;
-  startTool(id: number, onProgress?: ToolProgressCallback): Promise<ToolDone>;
-  startSectionLine(id: number, onProgress?: ToolProgressCallback): Promise<ArrayBuffer>;
-  startRasterExport(id: number, onProgress?: ToolProgressCallback): Promise<RasterDoneResponse>;
-  release(id: number): void;
-  receive(answer: WorkerAnswer): void;
-  failAll(message: string): void;
+  activeId: number | null;
+  conversions: Map<number, WaitingConversion>;
+  tools: Map<number, WaitingJob<ToolDone>>;
+  sectionLines: Map<number, WaitingJob<ArrayBuffer>>;
+  rasterExports: Map<number, WaitingJob<RasterDoneResponse>>;
 }
 
 export function createRunningJobs(): RunningJobs {
-  const conversions = new Map<number, WaitingConversion>();
-  const tools = new Map<number, WaitingJob<ToolDone>>();
-  const sectionLines = new Map<number, WaitingJob<ArrayBuffer>>();
-  const rasterExports = new Map<number, WaitingJob<RasterDoneResponse>>();
-  let activeId: number | null = null;
-
-  function release(id: number): void {
-    if (activeId === id) activeId = null;
-  }
-
-  function startJob<Result>(waiting: Map<number, WaitingJob<Result>>, id: number, onProgress?: ToolProgressCallback): Promise<Result> {
-    activeId = id;
-    return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, onProgress }));
-  }
-
-  function finishJob<Result>(waiting: Map<number, WaitingJob<Result>>, id: number, result: Result): void {
-    const job = waiting.get(id);
-    waiting.delete(id);
-    job?.resolve(result);
-  }
-
-  function endConversion(id: number, end: ConvertEnd): void {
-    release(id);
-    const conversion = conversions.get(id);
-    conversions.delete(id);
-    conversion?.resolve(end);
-  }
-
-  function failJob(id: number, message: string): void {
-    for (const waiting of [sectionLines, tools, rasterExports]) {
-      waiting.get(id)?.reject(new Error(message));
-      waiting.delete(id);
-    }
-    endConversion(id, { kind: "failed", message, cancelled: false });
-  }
-
-  function receive(answer: WorkerAnswer): void {
-    switch (answer.type) {
-      case "convert-preview":
-        conversions.get(answer.id)?.onPreview?.(answer.preview);
-        return;
-      case "convert-progress":
-        conversions.get(answer.id)?.onProgress(toConversionProgress(answer.progress));
-        return;
-      case "convert-done":
-        endConversion(answer.id, {
-          kind: "done",
-          outputName: answer.outputName,
-          suggestedFileName: answer.suggestedFileName,
-          pointCount: answer.pointCount,
-          stageTimings: toConversionStageBreakdown(answer.stageTimings),
-          warnings: answer.warnings ?? [],
-        });
-        return;
-      case "convert-failed":
-        endConversion(answer.id, { kind: "failed", message: answer.message, cancelled: answer.cancelled });
-        return;
-      case "section-line-progress":
-        sectionLines.get(answer.id)?.onProgress?.({ pointsRead: Math.round(answer.fraction * 1000), totalPoints: 1000 });
-        return;
-      case "section-line-done":
-        finishJob(sectionLines, answer.id, answer.buffer);
-        return;
-      case "tool-progress": {
-        const progress = { pointsRead: answer.pointsRead, totalPoints: answer.totalPoints };
-        tools.get(answer.id)?.onProgress?.(progress);
-        rasterExports.get(answer.id)?.onProgress?.(progress);
-        return;
-      }
-      case "tool-done":
-        finishJob(tools, answer.id, {
-          outputName: answer.outputName,
-          pointCount: answer.pointCount,
-          warnings: answer.warnings,
-          dtm: answer.dtm,
-        });
-        return;
-      case "raster-done":
-        finishJob(rasterExports, answer.id, answer);
-        return;
-      case "section-line-failed":
-      case "tool-failed":
-      case "error":
-        failJob(answer.id, answer.message);
-        return;
-    }
-  }
-
-  function failAll(message: string): void {
-    activeId = null;
-    const allConversions = [...conversions.values()];
-    conversions.clear();
-    for (const { resolve } of allConversions) resolve({ kind: "failed", message, cancelled: false });
-    const error = new Error(message);
-    rejectAll(sectionLines, error);
-    rejectAll(tools, error);
-    rejectAll(rasterExports, error);
-  }
-
   return {
-    activeId: () => activeId,
-    startConversion(id, onProgress, onPreview) {
-      activeId = id;
-      return new Promise((resolve) => conversions.set(id, { resolve, onProgress, onPreview }));
-    },
-    startTool: (id, onProgress) => startJob(tools, id, onProgress),
-    startSectionLine: (id, onProgress) => startJob(sectionLines, id, onProgress),
-    startRasterExport: (id, onProgress) => startJob(rasterExports, id, onProgress),
-    release,
-    receive,
-    failAll,
+    activeId: null,
+    conversions: new Map(),
+    tools: new Map(),
+    sectionLines: new Map(),
+    rasterExports: new Map(),
   };
+}
+
+export function startConversionJob(
+  jobs: RunningJobs,
+  id: number,
+  onProgress: ConversionProgressCallback,
+  onPreview?: (preview: ConversionPreviewDto) => void,
+): Promise<ConvertEnd> {
+  jobs.activeId = id;
+  return new Promise((resolve) => jobs.conversions.set(id, { resolve, onProgress, onPreview }));
+}
+
+export function startToolJob(jobs: RunningJobs, id: number, onProgress?: ToolProgressCallback): Promise<ToolDone> {
+  jobs.activeId = id;
+  return waitForResult(jobs.tools, id, onProgress);
+}
+
+export function startSectionLineJob(jobs: RunningJobs, id: number, onProgress?: ToolProgressCallback): Promise<ArrayBuffer> {
+  jobs.activeId = id;
+  return waitForResult(jobs.sectionLines, id, onProgress);
+}
+
+export function startRasterExportJob(jobs: RunningJobs, id: number, onProgress?: ToolProgressCallback): Promise<RasterDoneResponse> {
+  jobs.activeId = id;
+  return waitForResult(jobs.rasterExports, id, onProgress);
+}
+
+export function releaseJob(jobs: RunningJobs, id: number): void {
+  if (jobs.activeId === id) jobs.activeId = null;
+}
+
+export function receiveJobAnswer(jobs: RunningJobs, answer: WorkerAnswer): void {
+  switch (answer.type) {
+    case "convert-preview":
+      jobs.conversions.get(answer.id)?.onPreview?.(answer.preview);
+      return;
+
+    case "convert-progress":
+      jobs.conversions.get(answer.id)?.onProgress(toConversionProgress(answer.progress));
+      return;
+
+    case "convert-done":
+      endConversion(jobs, answer.id, {
+        kind: "done",
+        outputName: answer.outputName,
+        suggestedFileName: answer.suggestedFileName,
+        pointCount: answer.pointCount,
+        stageTimings: toConversionStageBreakdown(answer.stageTimings),
+        warnings: answer.warnings ?? [],
+      });
+      return;
+
+    case "convert-failed":
+      endConversion(jobs, answer.id, { kind: "failed", message: answer.message, cancelled: answer.cancelled });
+      return;
+
+    case "section-line-progress":
+      jobs.sectionLines.get(answer.id)?.onProgress?.({ pointsRead: Math.round(answer.fraction * 1000), totalPoints: 1000 });
+      return;
+
+    case "section-line-done":
+      finishJob(jobs.sectionLines, answer.id, answer.buffer);
+      return;
+
+    case "tool-progress": {
+      const progress = { pointsRead: answer.pointsRead, totalPoints: answer.totalPoints };
+      jobs.tools.get(answer.id)?.onProgress?.(progress);
+      jobs.rasterExports.get(answer.id)?.onProgress?.(progress);
+      return;
+    }
+
+    case "tool-done":
+      finishJob(jobs.tools, answer.id, {
+        outputName: answer.outputName,
+        pointCount: answer.pointCount,
+        warnings: answer.warnings,
+        dtm: answer.dtm,
+      });
+      return;
+
+    case "raster-done":
+      finishJob(jobs.rasterExports, answer.id, answer);
+      return;
+
+    case "section-line-failed":
+    case "tool-failed":
+    case "error":
+      failJob(jobs, answer.id, answer.message);
+      return;
+  }
+}
+
+export function failAllJobs(jobs: RunningJobs, message: string): void {
+  jobs.activeId = null;
+
+  const allConversions = [...jobs.conversions.values()];
+  jobs.conversions.clear();
+  for (const { resolve } of allConversions) resolve({ kind: "failed", message, cancelled: false });
+
+  const error = new Error(message);
+  rejectAll(jobs.sectionLines, error);
+  rejectAll(jobs.tools, error);
+  rejectAll(jobs.rasterExports, error);
+}
+
+function waitForResult<Result>(
+  waiting: Map<number, WaitingJob<Result>>,
+  id: number,
+  onProgress?: ToolProgressCallback,
+): Promise<Result> {
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, onProgress }));
+}
+
+function finishJob<Result>(waiting: Map<number, WaitingJob<Result>>, id: number, result: Result): void {
+  const job = waiting.get(id);
+  waiting.delete(id);
+  job?.resolve(result);
+}
+
+function endConversion(jobs: RunningJobs, id: number, end: ConvertEnd): void {
+  releaseJob(jobs, id);
+
+  const conversion = jobs.conversions.get(id);
+  jobs.conversions.delete(id);
+  conversion?.resolve(end);
+}
+
+function failJob(jobs: RunningJobs, id: number, message: string): void {
+  for (const waiting of [jobs.sectionLines, jobs.tools, jobs.rasterExports]) {
+    waiting.get(id)?.reject(new Error(message));
+    waiting.delete(id);
+  }
+
+  endConversion(jobs, id, { kind: "failed", message, cancelled: false });
 }

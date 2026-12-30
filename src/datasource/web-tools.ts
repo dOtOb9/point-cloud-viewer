@@ -11,6 +11,7 @@ import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
 import { cancelActiveJob, openInProcessing, type Processing } from "./web-processing";
 import type { DtmDoneFiles, WorkerRequest } from "./web-protocol";
+import { releaseJob, startRasterExportJob, startSectionLineJob, startToolJob } from "./web-running-jobs";
 import { expectAnswer } from "./worker-connection";
 
 const TEXT_FILE_MIME_TYPES: Record<TextFileFormat, string> = { csv: "text/csv;charset=utf-8", dxf: "application/dxf" };
@@ -107,14 +108,14 @@ async function runTool(
 ): Promise<ToolResult & { dtm?: DtmDoneFiles }> {
   const id = processing.nextRequestId();
   try {
-    const finished = processing.jobs.startTool(id, options.onProgress);
+    const finished = startToolJob(processing.jobs, id, options.onProgress);
     processing.worker.post(buildRequest(id));
     const done = await finished;
     const file = await opfs.getConvertedFile(done.outputName);
     if (!file) throw new Error(`作った点群をOPFSから開けませんでした: ${done.outputName}`);
     return { outputPath: webFiles.register(file), pointCount: done.pointCount, warnings: done.warnings, dtm: done.dtm };
   } finally {
-    processing.jobs.release(id);
+    releaseJob(processing.jobs, id);
   }
 }
 
@@ -149,12 +150,12 @@ async function computeSectionLine(
   const opened = openInProcessing(processing, cloudId, sectionFile(webFiles, cloudId));
   const id = processing.nextRequestId();
   try {
-    const computed = processing.jobs.startSectionLine(id, options.onProgress);
+    const computed = startSectionLineJob(processing.jobs, id, options.onProgress);
     processing.worker.post({ type: "sectionLineStart", id, cloudId, line, request });
     const [buffer] = await Promise.all([computed, opened]);
     return decodeSectionLine(buffer);
   } finally {
-    processing.jobs.release(id);
+    releaseJob(processing.jobs, id);
   }
 }
 
@@ -166,13 +167,13 @@ async function exportRaster(
 ): Promise<{ result: RasterExportResult; download: { url: string; fileName: string } }> {
   const id = processing.nextRequestId();
   try {
-    const finished = processing.jobs.startRasterExport(id, options.onProgress);
+    const finished = startRasterExportJob(processing.jobs, id, options.onProgress);
     processing.worker.post({ type: "rasterStart", id, file, options: request });
     const done = await finished;
     const download = { url: urlOf(done.geotiff, "image/tiff"), fileName: `${baseNameOf(file)}-raster.tif` };
     return { result: { width: done.width, height: done.height, warnings: done.warnings, path: null, download }, download };
   } finally {
-    processing.jobs.release(id);
+    releaseJob(processing.jobs, id);
   }
 }
 

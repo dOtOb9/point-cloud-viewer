@@ -17,7 +17,7 @@ import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
 import type { Processing } from "./web-processing";
 import { DEFAULT_MAX_POINTS_PER_NODE, type PointFileFormat, type WorkerRequest } from "./web-protocol";
-import type { ConvertEnd } from "./web-running-jobs";
+import { startConversionJob, type ConvertEnd } from "./web-running-jobs";
 import { expectAnswer } from "./worker-connection";
 
 const POINT_COUNT_ESTIMATORS: Record<PointFileFormat, (file: File) => Promise<number | null>> = {
@@ -111,7 +111,8 @@ async function startConversion(
   if (insufficient) return insufficient;
 
   const id = processing.nextRequestId();
-  const end = processing.jobs.startConversion(
+  const end = startConversionJob(
+    processing.jobs,
     id,
     (progress) => options.onProgress?.(progress),
     (preview) => plan.onPreview?.(toConversionPreview(preview, previewAccessOf(processing))),
