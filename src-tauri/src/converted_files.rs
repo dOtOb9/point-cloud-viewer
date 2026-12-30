@@ -40,7 +40,8 @@ pub fn remove_converted_files(
     conversion: State<ConversionState>,
 ) -> Result<(), String> {
     let _no_conversion_meanwhile = conversion.begin()?;
-    remove_from(&converted_dir(&app)?, &copc.open_files()?, &ids)
+    let dir = converted_dir(&app)?;
+    copc.while_no_file_starts_opening(|open_files| remove_from(&dir, open_files, &ids))
 }
 
 struct ConvertedFile {
@@ -50,9 +51,9 @@ struct ConvertedFile {
 
 fn converted_files_in(dir: &Path, open_files: &[PathBuf]) -> Result<Vec<ConvertedFile>, String> {
     let mut paths = Vec::new();
-    for path in entries_of(dir)? {
+    for path in entries_that_are_not_links(dir)? {
         if path.is_dir() {
-            paths.extend(entries_of(&path)?);
+            paths.extend(entries_that_are_not_links(&path)?);
         } else {
             paths.push(path);
         }
@@ -79,6 +80,12 @@ fn converted_files_in(dir: &Path, open_files: &[PathBuf]) -> Result<Vec<Converte
     }
     files.sort_by(|a, b| (&a.dto.name, &a.dto.id).cmp(&(&b.dto.name, &b.dto.id)));
     Ok(files)
+}
+
+fn entries_that_are_not_links(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut entries = entries_of(dir)?;
+    entries.retain(|path| !path.is_symlink());
+    Ok(entries)
 }
 
 fn entries_of(dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -224,6 +231,66 @@ mod tests {
         assert!(error.contains("開いているレイヤー"), "{error}");
         assert!(open.is_file());
         assert!(cache::sidecar_path(&open).is_file());
+    }
+
+    #[test]
+    fn a_conversion_that_is_being_opened_is_kept_and_stays_readable() {
+        let (_template_dir, template) = crate::copc_state::tests::synthetic_copc_file();
+        let dir = tempfile::tempdir().unwrap();
+        let output = convert("/one/a.laz", dir.path(), &std::fs::read(template).unwrap());
+        let id = listed(dir.path(), &[])[0].id.clone();
+        let state = CopcState::default();
+
+        let opened = crate::copc_state::open_file_in_use(
+            &output,
+            || {
+                let pool = crate::copc_pool::CopcPool::open_path(&output, 2);
+                let error = state
+                    .while_no_file_starts_opening(|open_files| {
+                        remove_from(dir.path(), open_files, &[id])
+                    })
+                    .unwrap_err();
+                assert!(error.contains("開いているレイヤー"), "{error}");
+                pool
+            },
+            &state,
+        )
+        .unwrap();
+
+        let pool = state.pool_of(opened.generation).unwrap();
+        let _first = pool.checkout().unwrap();
+        assert!(pool.checkout().is_ok());
+    }
+
+    fn link_to_folder(link: &Path, target: &Path) {
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .args([link, target])
+            .output()
+            .unwrap()
+            .status
+            .success());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    #[test]
+    fn a_link_to_another_folder_is_neither_listed_nor_followed_when_removing() {
+        let dir = tempfile::tempdir().unwrap();
+        let survey = dir.path().join("survey");
+        std::fs::create_dir(&survey).unwrap();
+        let original = survey.join("original.laz");
+        std::fs::write(&original, b"the survey").unwrap();
+        let converted = dir.path().join("converted");
+        std::fs::create_dir(&converted).unwrap();
+        link_to_folder(&converted.join("link"), &survey);
+        let id = Path::new("link").join("original.laz");
+
+        assert_eq!(listed(&converted, &[]), []);
+        remove_from(&converted, &[], &[id.to_string_lossy().into_owned()]).unwrap();
+
+        assert!(original.is_file());
     }
 
     #[test]

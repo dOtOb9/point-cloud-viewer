@@ -335,6 +335,7 @@ fn check_and_start_merge(
         });
     }
 
+    create_folder_of_the_output(&output_path)?;
     require_room_for_the_output(&output_path, fingerprint.total_bytes)?;
 
     let app_for_thread = app.clone();
@@ -353,6 +354,18 @@ fn check_and_start_merge(
 
     Ok(ConversionOutcome::Converting {
         conversion_id: next_conversion_id(),
+    })
+}
+
+fn create_folder_of_the_output(output: &Path) -> Result<(), String> {
+    let Some(folder) = output.parent() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(folder).map_err(|e| {
+        format!(
+            "変換結果のフォルダを作成できなかった ({}): {e}",
+            folder.display()
+        )
     })
 }
 
@@ -603,6 +616,7 @@ fn decide_and_start(
         });
     }
 
+    create_folder_of_the_output(&output_path)?;
     require_room_for_the_output(&output_path, input_len)?;
 
     let conversion_id = next_conversion_id();
@@ -833,6 +847,16 @@ mod tests {
         assert_eq!(refuse_when_the_output_does_not_fit(100, 200), Ok(()));
         let error = refuse_when_the_output_does_not_fit(100, 199).unwrap_err();
         assert!(error.contains("変換結果を置く場所"), "{error}");
+    }
+
+    #[test]
+    fn the_folder_of_the_output_is_created_again_when_it_was_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("0123456789abcdef").join("a.copc.laz");
+
+        create_folder_of_the_output(&output).unwrap();
+
+        std::fs::write(&output, b"converted").unwrap();
     }
 
     #[test]
