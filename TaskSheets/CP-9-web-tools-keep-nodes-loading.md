@@ -149,6 +149,7 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 - 引数をオブジェクトに入れるだけだった `build〜Request` の21個を、所有者の指摘で消した。Worker への要求は送る所にそのまま書く。項目の抜けや型の違いは `WorkerRequest` の型で見つかる。関数だけを確かめていた `web-protocol.test.ts` も消し、変換の要求の中身を `web-prepare.test.ts` で、ツールの表示名を `web-tools.test.ts` で確かめる
 - 点群の番号は、`readNode` の要求と `open` の結果だけ `generation` という名前だったので、`cloudId` に揃えた
 - 実行中の処理の id（`activeJobId`）は、`send` と `post` の引数で奥まで渡していたが、使うのは Worker を作り直すかを決める所だけなので、所有者の指摘でやめた。`WorkerConnection` を作るときに調べ方を渡し、`RecoveringWorker` が要るときに調べる。id を足すだけだった `askProcessing` も消した
+- Worker を作り直したときのエラーを `StaleNodeRequestError` に替えるだけだった `staleIfReplaced` は、所有者の指摘で消した。作り直したときに、親の `StaleRequestError` を最初から投げる。`NodeLoader` は `StaleRequestError` を見て黙って捨てる
 - テストはツールを `source.tools` から、変換を `prepareToOpen` から呼ぶ形に直した。変換の失敗は `PrepareOutcome` の形で確かめるようにした。中継だけを確かめていた `web-tools-forwarding.test.ts` は消し、代わりに、各ツールが Worker に送る要求を `web-tools.test.ts` で確かめる。空き容量の確認のテスト（`web-free-space.test.ts`）も足した
 - 上の計測は分割の前のもので、分割の後は測り直していない
 - 分割の後の差分はまだ監査を受けていない

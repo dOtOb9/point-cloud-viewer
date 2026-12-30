@@ -42,7 +42,7 @@ Web とデスクトップで同じことをするので、`src/app/open-files.ts
 `readNode` と `close` に渡します。Tauri では Rust 側の世代番号が、Web では Worker の表のキーが `cloudId` です。
 `close(cloudId)` はリーダー（Tauri: ファイルハンドルのプール、Web: Worker の wasm リーダー）を手放します。
 閉じたあとの `readNode`、および古い世代宛ての要求は `StaleNodeRequestError`（`stale-node-error.ts`。Tauri では HTTP 409）になり、
-呼び出し側（`NodeLoader`）が**黙って捨てます**。知らない `cloudId` を `close` してもエラーにしません。
+呼び出し側（`NodeLoader`）が**黙って捨てます**。Web で Worker を作り直したために中断した要求は `StaleRequestError`（`StaleNodeRequestError` の親）になり、同じように捨てます。知らない `cloudId` を `close` してもエラーにしません。
 
 renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpenedLayer` が
 `readNode: (key) => source.readNode(opened.cloudId, key)` と `cloudId` を閉じ込めた関数にして renderer に渡します

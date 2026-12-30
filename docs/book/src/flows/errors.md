@@ -27,7 +27,7 @@
 
 ### 2. ノード読み込み失敗（Rust の panic を含む）
 
-1. `src/renderer/node-loader.ts` の `NodeLoader` — `readNode` の失敗を `.catch` で受け、**古い世代の失敗と `StaleNodeRequestError`（`src/datasource/stale-node-error.ts`）は黙って捨てる**。それ以外は `onFailed(key, error)`。
+1. `src/renderer/node-loader.ts` の `NodeLoader` — `readNode` の失敗を `.catch` で受け、**古い世代の失敗と `StaleRequestError`（`src/datasource/stale-node-error.ts`。閉じた点群への要求の `StaleNodeRequestError` も含む）は黙って捨てる**。それ以外は `onFailed(key, error)`。
 2. `PointCloudRenderer.reportNodeLoadError` — `"<通し番号>:<ノードキー>"` を `<レイヤー id>/<ノードキー>` に直す。**読み込み中に消されたレイヤー宛ての失敗は報告しない**。
    本文は `formatNodeLoadErrorMessage`（`src/renderer/node-load-error.ts`。要約も切り詰めもしない）で組み立てる。
 3. `useRendererLifecycle.ts` — `renderer.onNodeLoadErrorReported((message) => reportError(message, "node-read"))`。
