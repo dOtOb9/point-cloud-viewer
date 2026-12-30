@@ -45,6 +45,16 @@ Android と同じ「GitHub API で最新版を確認し、同意したらリリ�
 Android の APK は `actions/upload-artifact` でワークフロー実行の成果物として
 残ります。タグを打たずに試験用 APK を取れる経路です（[ADR-0013](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0013-crash-visibility.md)）。
 
+### アプリのアイコン
+
+アイコンの原本は `src-tauri/icon-source/` の SVG です。直したら `npm run build:icons` を実行し、
+作り直された `src-tauri/icons/` も一緒にコミットします。Web 版のタブのアイコンは、`index.html` が
+原本の `icon.svg` を直接読みます。
+
+Android のプロジェクト（`src-tauri/gen/android`）は Git の管理外で、`release.yml` が毎回
+`tauri android init` で作ります。そのままでは Tauri の初期のアイコンになるため、直後に
+`npm run build:icons` を実行して上書きします。手元で APK を作るときも、同じ順で実行してください。
+
 ### このワークフローが実際に踏んだ不具合
 
 `release.yml` は一度も「書いたら最初から動いた」わけではありません。実際に
