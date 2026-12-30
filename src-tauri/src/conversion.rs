@@ -552,7 +552,10 @@ fn merge_by_format(
     }
 }
 
-fn open_uri_file<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<std::fs::File, String> {
+pub(crate) fn open_uri_file<R: Runtime>(
+    app: &AppHandle<R>,
+    uri: &str,
+) -> Result<std::fs::File, String> {
     let file_path = FilePath::from_str(uri)
         .unwrap_or_else(|infallible: std::convert::Infallible| match infallible {});
     let mut open_options = OpenOptions::new();

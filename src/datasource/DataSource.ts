@@ -144,6 +144,8 @@ export interface DataSource {
 
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome>;
 
+  fileNameOf(path: string): Promise<string>;
+
   cancelConversion(): void;
 
   readNode(cloudId: number, key: string): Promise<ArrayBuffer>;

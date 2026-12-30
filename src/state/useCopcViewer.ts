@@ -112,6 +112,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
 
   const state: CopcViewerState = {
     status,
+    getStatus: statusStore.get,
     fileOpen,
     layers,
     preview,

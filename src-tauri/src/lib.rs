@@ -223,6 +223,23 @@ fn stale_generation_response() -> tauri::http::Response<Vec<u8>> {
         .unwrap()
 }
 
+#[tauri::command]
+fn exit_app(app: tauri::AppHandle) {
+    app.cleanup_before_exit();
+    end_process_without_cpp_destructors();
+}
+
+#[cfg(target_os = "android")]
+fn end_process_without_cpp_destructors() {
+    // SAFETY: _exit takes any status, has no preconditions, and never returns.
+    unsafe { libc::_exit(0) }
+}
+
+#[cfg(not(target_os = "android"))]
+fn end_process_without_cpp_destructors() {
+    std::process::exit(0)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     init_logging();
@@ -242,6 +259,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("pcv", handle_pcv_protocol)
         .invoke_handler(tauri::generate_handler![
             report_diagnostic,
+            exit_app,
             copc_state::open_copc,
             copc_state::close_copc,
             conversion::start_las_conversion,

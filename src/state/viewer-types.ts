@@ -13,6 +13,7 @@ import type { ViewerStatus } from "./viewer-status";
 
 export interface CopcViewerState {
   status: ViewerStatus;
+  getStatus: () => ViewerStatus;
   fileOpen: FileOpen;
   layers: LayerContext;
   preview: PreviewProgram;

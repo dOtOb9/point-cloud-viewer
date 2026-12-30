@@ -5,6 +5,7 @@ import { canExportPointClouds } from "../../datasource/environment";
 import { builtinPlugins } from "../../plugins/builtin";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
 import { getLocalStorage } from "../../state/setting-storage";
+import { useBackButton } from "../../state/useBackButton";
 import { useCanvasTools } from "../../state/useCanvasTools";
 import { useCopcViewer } from "../../state/useCopcViewer";
 import { useFileDrop } from "../../state/useFileDrop";
@@ -16,6 +17,7 @@ import { useTheme } from "../../state/useTheme";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
 import { useWebGpuSupport } from "../../state/useWebGpuSupport";
 import { ConversionDialog } from "../dialogs/ConversionDialog";
+import { ExitDialog } from "../dialogs/ExitDialog";
 import { LayerPanel } from "../layers/LayerPanel";
 import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
 import { PluginCornerItems } from "../plugins/PluginCornerItems";
@@ -52,6 +54,7 @@ export function AppShell() {
     storage: getLocalStorage(),
   });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
+  const backButton = useBackButton({ canvasTools, layers: viewer.layers, getStatus: viewer.getStatus });
   const raster = useRasterWindow(viewer.tools.toolContext);
   const dragging = useFileDrop(viewer.fileOpen.fileOpenContext);
   const dialogs = useShellDialogs(viewer);
@@ -128,6 +131,7 @@ export function AppShell() {
         onClose={() => setConversionOpen(dialogs, false)}
       />
       <PreviewRemovalDialog preview={viewer.preview} />
+      <ExitDialog asking={backButton.askingToExit} onExit={backButton.exit} />
       <UpdateNotice update={update} glassEnabled={glassEnabled} />
       <ViewerErrorDialog status={viewer.status} errors={viewer.errors} dialogs={dialogs} />
     </div>
