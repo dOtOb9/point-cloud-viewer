@@ -102,7 +102,7 @@
 「ラスタ化」ボタンは、選んだ点群レイヤーのための大きめのウィンドウ(`src/ui/tools/RasterWindow.tsx`)を開きます。
 結果は点群ではなく**画像のファイル**なので、レイヤーにはしません。手順は `src/app/raster-window.ts` の普通の関数で、状態は `src/state/useRasterWindow.ts` が持ちます。
 
-1. **開く**(`openRasterWindow`): COPC の**上のほうのレベルだけ**(点の合計が約 300 万点以下になる深さまで。`ExtractPoints::coarse`)を1回読み、
+1. **開く**(`openRasterWindow`): COPC の**上のほうのレベルだけ**(点の合計が約 300 万点以下になる深さまで。`RasterPoints::coarse`)を1回読み、
    間引いた点として Rust 側に持ちます(デスクトップは Tauri の状態 `RasterPreviewState`、Web は Worker の `WasmRasterPreview`)。持てる点数には上限があるので、メモリは点数に比例しません。
 2. **プレビュー**(`changeRasterSettings`): 値(RGB・標高の平均/最小/最大・点数・強度)・分類(すべて/地表のみ)・セルの大きさのどれかを変えるたびに、持っている点を長辺 約 1024 セルの格子に足し直して、
    Canvas 2D の `ImageData` に描きます(ファイルは読まない)。空のセルは透明(市松模様)。色は `pcv-core/src/raster/color.rs` の1か所(標高・点数・強度は最小〜最大を `colormap.ts` と同じ配色に、RGB はそのまま)。

@@ -10,6 +10,7 @@ use copc_reader::CopcReader;
 use crate::color_depth::{self, ColorBitDepth};
 use crate::crs::{read_crs_info, CrsInfo};
 use crate::node_format::{encode_node, NodeBuffer, NodePoint};
+use crate::selected_points::{read_selected_points, PointFields, SelectedPoint};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CopcError {
@@ -211,19 +212,12 @@ impl<R: Read + Seek + Send> CopcFile<R> {
             .read_node(target_key)
             .map_err(|source| CopcError::ReadNode { key, source })?;
 
-        let depth = self.color_bit_depth.unwrap_or(LAS_SPEC_COLOR_DEPTH);
-
         let mut node_points = Vec::with_capacity(node.point_count as usize);
         for point in points {
             let color = if has_color {
-                point.color.map(|c| {
-                    [
-                        depth.to_u8(c.red),
-                        depth.to_u8(c.green),
-                        depth.to_u8(c.blue),
-                        255,
-                    ]
-                })
+                point
+                    .color
+                    .map(|c| self.displayed_color([c.red, c.green, c.blue]))
             } else {
                 None
             };
@@ -238,6 +232,28 @@ impl<R: Read + Seek + Send> CopcFile<R> {
         }
 
         Ok(node_points)
+    }
+
+    pub(crate) fn read_selected_points(
+        &mut self,
+        key: NodeKey,
+        fields: PointFields,
+    ) -> Result<Vec<SelectedPoint>> {
+        if self.hierarchy.get(key).is_none() {
+            return Err(CopcError::UnknownNode(key));
+        }
+        read_selected_points(&mut self.reader, VoxelKey::from(key), fields)
+            .map_err(|source| CopcError::ReadNode { key, source })
+    }
+
+    pub(crate) fn displayed_color(&self, rgb: [u16; 3]) -> [u8; 4] {
+        let depth = self.color_bit_depth.unwrap_or(LAS_SPEC_COLOR_DEPTH);
+        [
+            depth.to_u8(rgb[0]),
+            depth.to_u8(rgb[1]),
+            depth.to_u8(rgb[2]),
+            255,
+        ]
     }
 }
 
