@@ -121,3 +121,8 @@
 |---|---|---|---|
 | F-1 | should | 記録に書いた2つのクラス名を Tailwind が拾い、アプリの CSS が 77 バイト増えた | R2 で言葉に直した。再発防止は `TaskSheets/RECURRENCE.md` の SB-1 |
 | F-2 | nit | `npm run storybook` の更新確認が、今のバージョン番号を `storybook.js.org` に送ることがある | R2 で `--no-version-updates` を足した |
+
+## 残す決定（2026-12-30）
+
+所有者が残すと決めた。理由は [ADR-0027](./ADR-0027-storybook.md) に書いた。
+`main` を取り込み、`TaskSheets/RECURRENCE.md` の競合を直した。競合したのは、SB-1 の節と、`main` に入った IC-1・CP-9 の節で、全部残した。
