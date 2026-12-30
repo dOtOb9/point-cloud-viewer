@@ -19,12 +19,12 @@
 |---|---|
 | デスクトップ・Android の単一ファイル | `src-tauri/src/conversion.rs` の `start_las_conversion`(Tauri コマンド) |
 | デスクトップの複数ファイル(LAS/LAZ を1つにまとめる) | 同 `start_multi_las_conversion` |
-| Web の LAS/LAZ | `src/datasource/web.ts` の `WebSource.startConversion` → `src/datasource/worker/convert-las.ts` の `handleConvertStart` |
-| Web の複数ファイル(LAS/LAZ だけ) | `WebSource.startMultiConversion` → `worker/convert-las.ts` の `handleConvertMultiStart` |
-| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | `WebSource.startPointFileConversion` → `worker/convert-point-file.ts` の `handlePointFileConvertStart` |
+| Web の LAS/LAZ | `src/datasource/web-conversion.ts` の `startConversion`（内容は `planSingleLas`） → `src/datasource/worker/convert-las.ts` の `handleConvertStart` |
+| Web の複数ファイル(LAS/LAZ だけ) | 同 `startConversion`（内容は `planSeveralLas`） → `worker/convert-las.ts` の `handleConvertMultiStart` |
+| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | 同 `startConversion`（内容は `planPointFiles`） → `worker/convert-point-file.ts` の `handlePointFileConvertStart` |
 
 画面側の呼び出し元は `src/app/open-files.ts` の `openFiles` 関数です(`source.prepareToOpen` を呼び、それが中で `startLasConversion`・`startMultiLasConversion`・`startConversion` などを呼ぶ)。
-`prepareToOpen` は**変換が終わってから**結果を返します。進捗・完了・失敗のイベントはその中(`tauri.ts` の `watchConversionEnd`、`web.ts` の `convertPending`)で受け、
+`prepareToOpen` は**変換が終わってから**結果を返します。進捗・完了・失敗のイベントはその中(`tauri.ts` の `watchConversionEnd`、`web-running-jobs.ts` の `conversions`)で受け、
 進捗だけが `onProgress` コールバックで `openFiles` に届き、`ctx.setConversionProgress` で `useFileOpen` の state(`conversionProgress`)になります。
 `open-files.ts` が扱うのは進捗の表示用の値・元ファイル名・キャンセル(`cancelConversion(ctx)` → `DataSource.cancelConversion`)だけです(内訳のコピーは `useCopcViewer.ts`)。
 開く処理が走っている間は、2つ目の `openFiles` を断ります(`ctx.openLock`。デスクトップでは2つ目がキャンセルのフラグを上書きするため)。
@@ -35,14 +35,14 @@
 
 ### 3-A. デスクトップ・Android
 
-1. `src-tauri/src/conversion.rs` `start_las_conversion` — パスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
+1. `src-tauri/src/conversion.rs` `start_las_conversion` — ブロッキングスレッドに移り(`run_blocking`)、`check_and_start_one` がパスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
 2. 同 `decide_and_start` — 次を順に確かめ、変換が要るときだけ別スレッドを起こす。
-   - `pcv_convert::cache::fingerprint_of_file` と `copc_detect::is_copc_reader`: 既に COPC なら `AlreadyCopc` を返して終わり。
+   - `pcv_convert::cache::fingerprint_of_file` と `source_kind::identify`: ファイルの先頭の印で COPC・LAS/LAZ・E57/PLY/PCD を見分ける(印で決まらず LAS としても読めないときだけ拡張子を使う。Android の URI には拡張子が無いものがあるため)。既に COPC なら `AlreadyCopc` を返して終わり。
    - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。
    - `cache::needs_reconversion`: 変換済みなら `Cached` を返して終わり。
    - `resolve_spill_dir` と `redirect_os_temp_dir`: 一時ファイルの置き場所を決め、`std::env::temp_dir()` も同じ場所に向ける(copc-writer が OS の一時領域を使うため)。
    - `disk_space::free_bytes_at` / `has_enough_free_space`: 入力の約11倍の空きが無ければ `InsufficientSpace`。
-3. 同 `run_conversion_thread` — 拡張子で経路を選ぶ(`import::detect_format`)。LAS/LAZ は `pcv_convert::streaming::convert_and_timings`、E57/PLY/PCD は `pcv_convert::import::convert_to_copc_and_timings`。
+3. 同 `run_conversion_thread` — 見分けた形式で経路を選ぶ。LAS/LAZ は `pcv_convert::streaming::convert_and_timings`、E57/PLY/PCD は `pcv_convert::import::convert_to_copc_and_timings`。
    進捗は `conversion-progress` イベント、完了は `conversion-done`、失敗は `conversion-failed`。
    フロントでは `tauri.ts` の `TauriSource.prepareToOpen` が、コマンドを呼ぶ**前に** `watchConversionEnd` でこの3つを購読し、完了／失敗を待つ。
 4. `crates/pcv-convert/src/streaming.rs` `convert_and_timings` — `las::Reader` を作り、ヘッダーから `StreamingLayout`(`copc_core`)と出力メタデータ(`write_metadata::copc_write_metadata_from_source_header`)を作る。点を1バッチずつ読む `BatchedLasPoints`(イテレータ)を作る。
@@ -74,7 +74,7 @@
 
 ### 3-C. 複数ファイルの結合(デスクトップ)
 
-1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — パスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
+1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — 同じくブロッキングスレッドに移り、`check_and_start_merge` がパスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
 2. `crates/pcv-convert/src/merge.rs` `merge_paths_and_timings` — `summarize_headers_lenient` で全ファイルのヘッダーだけ読み、レイアウト(点形式・色・extra bytes)の一致を確認する。
 3. 同 `MultiFileLasPoints::with_progress` — ファイルを順に開いて1本のイテレータにする。以降は 3-A の step 5 以降と同じ(`write_streaming_with_cancel_and_timings`)。
 4. CRS の扱い(寛容モード、L2-C):
@@ -92,9 +92,9 @@ CRS は推測せず「不明」のままです(ADR-0008)。
 
 ### 3-E. Web
 
-Web は1本の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイルを置きます。
+Web は処理用の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイルを置きます。
 
-1. `src/datasource/web.ts` `WebSource.startConversion` — `opfs.findCachedOutput`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`buildConvertStartRequest` を Worker に `postMessage`。
+1. `src/datasource/web-conversion.ts` `startConversion` — `findConvertedBefore`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`convertStart` の要求を処理用の Worker に `postMessage`。
 2. `worker/convert-las.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
 3. `runConversion` — `opfs.cleanupStaleScratchDirs`(前回の残骸掃除)、`opfs.createScratchPool`(OPFS の一時ファイルを事前に256個開く)、`opfs.createOutputHandle` の後、`new WasmConverter(...)`(`crates/pcv-wasm/src/convert.rs`)。
 4. 読み込み段階。入力が `PARALLEL_MIN_POINTS`(500,000点)以上で、`decompressWorkerCountFor` が2以上を返すとき(モバイルは1)は `runParallelReadPhase`:
@@ -105,7 +105,7 @@ Web は1本の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイ
 6. `opfs.writeCacheMeta` の後 `convert-done` を返す。成功・失敗・キャンセルのどれでも `finally` で一時ファイルを消す(失敗時は出力も消す)。
 7. 複数ファイルは `runMultiConversion`: 先に `inspectLasHeaderSummary` で全ファイルのヘッダーを見て、レイアウトの食い違いと(CRS を持つファイル同士の)CRS の食い違いを止める。1本の `WasmConverter` に `setDeclaredTotals` で合計点数を渡し、`openNextFile` で読み元だけを切り替える。
 8. PCD・PLY・E57 は `runPointFileConversion`。Rust は `WasmPointFileConverter`(`point_file_import.rs`)1つで、読み元は形式ごとの `PointStream`(`point_merge.rs`。中身は `ply_import.rs`・`pcd_import.rs`・`e57_import.rs` で、読み込みの本体は `crates/pcv-import`、結合のときだけ LAS/LAZ の `LasStream`)。並列展開は無く、逐次の `feed` のみ。空き容量の見積もりは各ファイルの点数(PCD の `POINTS`、PLY の `element vertex`、E57 は XML の `recordCount`、LAS はヘッダー)の合計から求める。
-9. 形式をまたぐ結合(M4-17): 複数ファイルに PLY・PCD・E57 が1つでも混じるとき、`web.ts` がファイルを名前順に並べて1回の `pointFileConvertStart` で渡す。`WasmPointFileConverter::new` が全ファイルのヘッダーを読み(ヘッダーパス)、色の有無・合計点数・CRS(LAS/LAZ 同士の食い違いは変換前にエラー)を決める。1つでも色があれば出力は色あり、色の無いファイルの点は灰色 `[32768, 32768, 32768]`。LAS/LAZ を含むときは「分類・GPS時刻・リターン番号などは出力に含まれません」、CRS があって LAS/LAZ 以外が混じるときは「PLY/PCD/E57 の点は LAS/LAZ と同じ座標系として結合しました」を `warnings` で返し、`openFiles` がエラーログに出す。キャッシュ(`findCachedMultiOutput`)は名前・サイズ・更新日時だけで決まるので形式を問わず同じ仕組み。
+9. 形式をまたぐ結合(M4-17): 複数ファイルに PLY・PCD・E57 が1つでも混じるとき、`web-conversion.ts` の `planPointFiles` がファイルを名前順に並べて1回の `pointFileConvertStart` で渡す。`WasmPointFileConverter::new` が全ファイルのヘッダーを読み(ヘッダーパス)、色の有無・合計点数・CRS(LAS/LAZ 同士の食い違いは変換前にエラー)を決める。1つでも色があれば出力は色あり、色の無いファイルの点は灰色 `[32768, 32768, 32768]`。LAS/LAZ を含むときは「分類・GPS時刻・リターン番号などは出力に含まれません」、CRS があって LAS/LAZ 以外が混じるときは「PLY/PCD/E57 の点は LAS/LAZ と同じ座標系として結合しました」を `warnings` で返し、`openFiles` がエラーログに出す。キャッシュ(`findCachedMultiOutput`)は名前・サイズ・更新日時だけで決まるので形式を問わず同じ仕組み。
 
 #### vendor/laz のパッチ(Web の分担展開に必須)
 

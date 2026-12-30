@@ -121,10 +121,10 @@ NodeBuffer(上記バイナリ形式) をレスポンスボディとして返す
 ## Web Worker 経路（Web）
 
 Web 版には `pcv://` も `invoke` もありません。[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md) の設計により、
-COPC の読み込みはすべて専用の Web Worker（[`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts)）の中で行われます。
+COPC の読み込みはすべて Web Worker（[`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts)）の中で行われます。
 
 ```
-メインスレッド                         Worker
+メインスレッド                         表示用の Worker
 WebSource (web.ts)                    copc.worker.ts
   │  postMessage(open/readNode)          │
   ├──────────────────────────────────────▶
@@ -137,7 +137,7 @@ WebSource (web.ts)                    copc.worker.ts
 
 `FileReaderSync`（ローカルファイルの範囲読み）は Web Worker 専用の API です。`pcv-core` の
 `CopcFile<R>` は `Read + Seek` という同期トレイトの上に組んであるため、この同期 I/O が
-使える Worker の中でなければ動かせません。`pcv-core` 自体は `R` が何であるかを知らず
+使える Worker の中でなければ動かせません。変換やツールは、同じスクリプトの処理用の Worker で動きます（CP-9）。`pcv-core` 自体は `R` が何であるかを知らず
 （規約1）、`crates/pcv-wasm` が `Read + Seek` の実装（`FileRangeReader`）を提供します。
 
 ## 次に読むページ

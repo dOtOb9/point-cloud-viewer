@@ -74,6 +74,7 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
           <button
             type="button"
             aria-label="レイヤーパネルを閉じる"
+            data-closes-covering-panel={open || undefined}
             onClick={onToggleOpen}
             style={{ ...slide, transitionProperty: "opacity", opacity: shown ? 1 : 0 }}
             className={`fixed inset-0 z-10 bg-black/30 ${shown ? "" : "pointer-events-none"}`}

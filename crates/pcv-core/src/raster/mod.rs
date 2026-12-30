@@ -2,11 +2,14 @@ pub mod color;
 pub mod geotiff;
 pub mod grid;
 pub mod output;
+pub mod points;
 pub mod preview;
 
 pub use output::{RasterOptions, TiffKind};
 
 pub use grid::{CellAccumulator, ClassFilter, GridSpec, RasterValue, NODATA};
+
+pub use crate::selected_points::{FieldNotRead, PointFields, SelectedPoint};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RasterError {
@@ -31,4 +34,6 @@ pub enum RasterError {
     NoColor,
     #[error("ラスタにできる点がありません")]
     NoPoints,
+    #[error(transparent)]
+    FieldNotRead(#[from] FieldNotRead),
 }

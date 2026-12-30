@@ -18,7 +18,63 @@ function run(state: AutoPointBudget, frames: number, intervalMs: number, from: n
   return { state, time };
 }
 
+const REFRESH_MS = 1000 / 60;
+
+function runDeltas(state: AutoPointBudget, deltasMs: readonly number[], from: number, moving = true): { state: AutoPointBudget; time: number } {
+  let time = from;
+  for (const deltaMs of deltasMs) {
+    time += deltaMs;
+    state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false });
+  }
+  return { state, time };
+}
+
 describe("stepAutoPointBudget", () => {
+  it("keeps the budget at 60fps when a few frames happen to be short", () => {
+    const deltas = Array.from({ length: 3600 }, (_, i) => (i % 600 < 4 ? 10 : REFRESH_MS));
+    expect(runDeltas(initialAutoPointBudget(MAX, MAX), deltas, 0).state.budget).toBe(MAX);
+  });
+
+  it("keeps the budget when the first frames after a rest are short", () => {
+    const rested = run(run(initialAutoPointBudget(MAX, MAX), 60, REFRESH_MS, 0, true).state, 60, REFRESH_MS, 1000, false);
+    const moved = runDeltas(rested.state, [5, 8, 10, ...Array<number>(1200).fill(REFRESH_MS)], rested.time);
+    expect(moved.state.budget).toBe(MAX);
+  });
+
+  it("shrinks the budget when a quarter of the frames meet the refresh and the rest take two", () => {
+    const deltas = Array.from({ length: 600 }, (_, i) => (i % 4 === 0 ? REFRESH_MS : REFRESH_MS * 2));
+    expect(runDeltas(initialAutoPointBudget(START, MAX), deltas, 0).state.budget).toBeLessThan(START);
+  });
+
+  it("does not take the slow frames of a long rest for the refresh interval", () => {
+    const moving = run(initialAutoPointBudget(START, MAX), 60, REFRESH_MS, 0, true);
+    const rested = run(moving.state, 1200, 60, moving.time, false);
+    const slow = run(rested.state, 120, REFRESH_MS * 2, rested.time, true);
+    expect(slow.state.budget).toBeLessThan(moving.state.budget);
+  });
+
+  it("learns the refresh interval at rest when the start was too slow to learn it", () => {
+    const started = run(initialAutoPointBudget(START, MAX), 15, 40, 0, true);
+    const rested = run(started.state, 600, REFRESH_MS, started.time, false);
+    const slow = run(rested.state, 120, REFRESH_MS * 3, rested.time, true);
+    expect(slow.state.budget).toBeLessThan(START);
+  });
+
+  it("keeps the budget on a 30Hz screen through many short moves", () => {
+    let current = { state: initialAutoPointBudget(MAX, MAX), time: 0 };
+    for (let move = 0; move < 40; move++) {
+      current = run(current.state, 3, 1000 / 30, current.time, true);
+      current = run(current.state, 45, 1000 / 30, current.time, false);
+    }
+    expect(run(current.state, 3, 1000 / 30, current.time, true).state.budget).toBe(MAX);
+  });
+
+  it("learns a 144Hz refresh and shrinks when frames take two of them", () => {
+    const fast = run(initialAutoPointBudget(START, MAX), 60, 1000 / 144, 0, true);
+    const slow = run(fast.state, 300, 2000 / 144, fast.time, true);
+    expect(slow.state.budget).toBeLessThan(fast.state.budget);
+  });
+
   it("shrinks the budget while the camera moves and frames miss the refresh", () => {
     const fast = run(initialAutoPointBudget(START, MAX), 30, 16, 0, true);
     const slow = run(fast.state, 60, 100, fast.time, true);

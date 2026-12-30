@@ -6,6 +6,7 @@ use copc_writer::{
     write_streaming_with_cancel_and_timings, CopcWriterParams, IngestStageTimings,
     PostProcessStageTimings,
 };
+use pcv_convert::input::PointCloudInput;
 use pcv_convert::merge::{collect_input_paths, summarize_headers_with_options, MultiFileLasPoints};
 
 fn main() {
@@ -73,11 +74,12 @@ fn run(
     );
 
     let paths = collect_input_paths(input).map_err(|e| e.to_string())?;
+    let inputs: Vec<PointCloudInput> = paths.iter().map(PointCloudInput::from).collect();
     println!("入力ファイル数  : {}", paths.len());
 
     let t_header = Instant::now();
     let summary =
-        summarize_headers_with_options(&paths, assume_missing_crs).map_err(|e| e.to_string())?;
+        summarize_headers_with_options(&inputs, assume_missing_crs).map_err(|e| e.to_string())?;
     if !summary.assumed_crs_paths.is_empty() {
         println!(
             "CRS不明のため先頭ファイルのCRSとみなしたファイル({}個):",
