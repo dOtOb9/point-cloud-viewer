@@ -55,7 +55,7 @@ renderer は**複数のレイヤー**を持ちます（`layer-table.ts` の `Lay
 
 ### ノードの中の並べ方: `point-cells.ts`
 
-ノードが届くと、[`point-cells.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-cells.ts) が点を区画（1辺4つ）ごとに並べ直します。
+ノードが届くと、[`point-cells.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-cells.ts) が点を区画（1辺3つ）ごとに並べ直します。
 区画の中は、先頭から何点取っても全体に散らばる順にし、その順位（0〜255）を点のデータの余っている1バイトに入れます。
 
 - CPU は、画面に入る区画だけを、いちばん近い点に要る点数だけ先頭から描きます。近い視点で画面の外の点を送らずに済みます

@@ -1,6 +1,6 @@
 import { NODE_POINT_STRIDE } from "../datasource/node-format";
 
-export const CELLS_PER_AXIS = 4;
+export const CELLS_PER_AXIS = 3;
 export const RANK_LEVELS = 256;
 
 const WORDS_PER_POINT = NODE_POINT_STRIDE / 4;
