@@ -138,7 +138,7 @@ M4-4 の最初の設計は「いったんプレーンな LAS に書き出す」�
 問題で、**M4-9 で作り直しました。各形式を「1点読むたびに spill へ書く」`PointSource`（`import/point.rs`）にして、
 中間 LAS は作りません**（`las_out.rs` は削除済み）。
 
-入口は `import/mod.rs` の `convert_to_copc_and_timings`（形式は呼び出し側が渡す。単一ファイルは `source_kind::identify` が先頭の印から、複数ファイルは `detect_format` が拡張子から決める）で、
+入口は `import/mod.rs` の `convert_to_copc_and_timings`（単一ファイルの入口。形式は呼び出し側が `source_kind::identify` で決めて渡す）で、
 `import/convert.rs` の `run_import` が点を `SpillWriter` に流し、あとは LAS/LAZ と同じ `copc-writer` の経路です。
 `src-tauri/src/conversion.rs` の `run_conversion_thread` から呼ばれています（アプリに配線済みです）。
 
