@@ -5,13 +5,7 @@ import { extensionOfFileName } from "./file-name";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import { detectSourceFormatByName, multiSourceFormatLabel, needsPointMerge } from "./source-format";
 import { toCloudInfo, toHierarchyNodeInfo } from "./copc-dto";
-import {
-  toConversionProgress,
-  toConversionStageBreakdown,
-  type ConversionOutcome,
-  type ConversionProgress,
-  type ConversionStageBreakdown,
-} from "./conversion-dto";
+import type { ConversionOutcome } from "./conversion-dto";
 import * as opfs from "./opfs";
 import {
   estimatePointCountForE57File,
@@ -45,16 +39,16 @@ import {
   makeFileKey,
   type DtmDoneFiles,
   type PointFileFormat,
-  type RasterDoneResponse,
   type WorkerRequest,
   type WorkerResponse,
 } from "./web-protocol";
-import type { WorkerAnswer, WorkerLike } from "./recovering-worker";
-import { rejectAll, WorkerConnection, WorkerReplacedError } from "./worker-connection";
+import type { WorkerLike } from "./recovering-worker";
+import { WorkerConnection, WorkerReplacedError } from "./worker-connection";
 import { StaleNodeRequestError } from "./stale-node-error";
 import { checkInsufficientSpace } from "./web-free-space";
+import { createRunningJobs, type ConversionProgressCallback, type ConvertEnd } from "./web-running-jobs";
 import { webToolsOf } from "./web-tools";
-import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
+import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
 import type { DtmFile, DtmRequest, DtmResult } from "./dtm";
 import {
@@ -67,13 +61,6 @@ import {
 } from "./raster";
 import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from "./section-profile";
 import { decodeSectionLine, type SectionGroundLine, type SectionLineRequest } from "./section-line";
-
-interface ToolDone {
-  outputName: string;
-  pointCount: number;
-  warnings: string[];
-  dtm?: DtmDoneFiles;
-}
 
 const POINT_COUNT_ESTIMATORS: Record<PointFileFormat, (file: File) => Promise<number | null>> = {
   lasLaz: estimatePointCountForLasFile,
@@ -88,8 +75,6 @@ function createRealWorker(): WorkerLike {
   });
 }
 
-type ProgressCallback = (progress: ConversionProgress) => void;
-
 export interface WebPreviewRequest {
   pointCap: number;
   onPreview: (preview: ConversionPreview) => void;
@@ -99,17 +84,6 @@ export function webPreviewRequestOf(options: PrepareOptions): WebPreviewRequest 
   if (!options.onPreview || options.previewPointCap === undefined) return null;
   return { pointCap: options.previewPointCap, onPreview: options.onPreview };
 }
-
-type ConvertEnd =
-  | {
-      kind: "done";
-      outputName: string;
-      suggestedFileName: string;
-      pointCount: number;
-      stageTimings: ConversionStageBreakdown;
-      warnings: string[];
-    }
-  | { kind: "failed"; message: string; cancelled: boolean };
 
 type ConversionStarted = { kind: "converting"; end: Promise<ConvertEnd> };
 type WebStart = Exclude<ConversionOutcome, { kind: "converting" }> | ConversionStarted;
@@ -135,15 +109,11 @@ export class WebSource implements DataSource {
   private nextFileSequence = 0;
   private lastBytesRead = 0;
 
-  private readonly convertPending = new Map<
-    number,
-    { resolve: (end: ConvertEnd) => void; onProgress: ProgressCallback; onPreview?: (preview: ConversionPreview) => void }
-  >();
   private readonly previewAccess: PreviewAccess = {
     readNode: (conversionId, key) => this.readPreviewNode(conversionId, key),
     discard: (conversionId) => this.discardPreview(conversionId),
   };
-  private activeConvertId: number | null = null;
+  private readonly jobs = createRunningJobs();
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
     this.displayWorker = new WorkerConnection(createWorker, {
@@ -151,8 +121,8 @@ export class WebSource implements DataSource {
       onCrashed: () => {},
     });
     this.processingWorker = new WorkerConnection(createWorker, {
-      onUnrequestedAnswer: (answer) => this.receiveJobAnswer(answer),
-      onCrashed: (message) => this.failRunningJobs(message),
+      onUnrequestedAnswer: (answer) => this.jobs.receive(answer),
+      onCrashed: (message) => this.jobs.failAll(message),
     });
     this.displayWorker.startEarly();
   }
@@ -172,7 +142,7 @@ export class WebSource implements DataSource {
     const first = files[0];
     if (!first) throw new Error("開くファイルがありません");
     const isMulti = files.length > 1;
-    const onProgress: ProgressCallback = (progress) => options.onProgress?.(progress);
+    const onProgress: ConversionProgressCallback = (progress) => options.onProgress?.(progress);
 
     if (!isMulti && (await isCopcFile(first))) {
       return { kind: "ready", path: this.registerFile(first), conversion: null };
@@ -279,34 +249,22 @@ export class WebSource implements DataSource {
     return decodeSectionProfile(response.buffer);
   }
 
-  private readonly sectionLinePending = new Map<
-    number,
-    {
-      resolve: (buffer: ArrayBuffer) => void;
-      reject: (error: Error) => void;
-      onProgress?: (progress: ToolProgress) => void;
-    }
-  >();
-
   async computeSectionLine(
     cloudId: number,
     line: SectionLineInput,
     request: SectionLineRequest,
     options?: ToolOptions,
   ): Promise<SectionGroundLine> {
-    this.processingWorker.replaceIfTrapped(this.activeConvertId);
+    this.processingWorker.replaceIfTrapped(this.jobs.activeId());
     const opened = this.openForProcessing(cloudId);
     const id = this.nextRequestId++;
-    this.activeConvertId = id;
     try {
-      const computed = new Promise<ArrayBuffer>((resolve, reject) => {
-        this.sectionLinePending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.processingWorker.post(buildSectionLineStartRequest(id, cloudId, line, request), this.activeConvertId);
-      });
+      const computed = this.jobs.startSectionLine(id, options?.onProgress);
+      this.processingWorker.post(buildSectionLineStartRequest(id, cloudId, line, request), id);
       const [buffer] = await Promise.all([computed, opened]);
       return decodeSectionLine(buffer);
     } finally {
-      if (this.activeConvertId === id) this.activeConvertId = null;
+      this.jobs.release(id);
     }
   }
 
@@ -330,7 +288,7 @@ export class WebSource implements DataSource {
   async startConversion(
     file: File,
     isMobile: boolean,
-    onProgress: ProgressCallback,
+    onProgress: ConversionProgressCallback,
     preview: WebPreviewRequest | null = null,
   ): Promise<WebStart> {
     const fingerprint = { name: file.name, size: file.size, lastModified: file.lastModified };
@@ -353,7 +311,7 @@ export class WebSource implements DataSource {
     return this.beginConversion(id, request, onProgress, preview?.onPreview);
   }
 
-  async startPointFileConversion(files: File[], isMobile: boolean, onProgress: ProgressCallback): Promise<WebStart> {
+  async startPointFileConversion(files: File[], isMobile: boolean, onProgress: ConversionProgressCallback): Promise<WebStart> {
     const isMulti = files.length > 1;
     const fingerprints = files.map((f) => ({ name: f.name, size: f.size, lastModified: f.lastModified }));
 
@@ -387,7 +345,7 @@ export class WebSource implements DataSource {
     return this.beginConversion(id, buildPointFileConvertStartRequest(id, sorted, formats, isMobile), onProgress);
   }
 
-  async startMultiConversion(files: File[], isMobile: boolean, onProgress: ProgressCallback): Promise<WebStart> {
+  async startMultiConversion(files: File[], isMobile: boolean, onProgress: ConversionProgressCallback): Promise<WebStart> {
     const fingerprints = files.map((f) => ({
       name: f.name,
       size: f.size,
@@ -414,25 +372,13 @@ export class WebSource implements DataSource {
   private beginConversion(
     id: number,
     request: WorkerRequest,
-    onProgress: ProgressCallback,
+    onProgress: ConversionProgressCallback,
     onPreview?: (preview: ConversionPreview) => void,
   ): ConversionStarted {
-    const end = new Promise<ConvertEnd>((resolve) => {
-      this.convertPending.set(id, { resolve, onProgress, onPreview });
-    });
-    this.activeConvertId = id;
-    this.processingWorker.post(request, this.activeConvertId);
+    const end = this.jobs.startConversion(id, onProgress, (preview) => onPreview?.(toConversionPreview(preview, this.previewAccess)));
+    this.processingWorker.post(request, id);
     return { kind: "converting", end };
   }
-
-  private readonly toolPending = new Map<
-    number,
-    {
-      resolve: (done: ToolDone) => void;
-      reject: (error: Error) => void;
-      onProgress?: (progress: ToolProgress) => void;
-    }
-  >();
 
   private fileForToolInput(path: string): File {
     const file = this.localFiles.get(path);
@@ -447,12 +393,10 @@ export class WebSource implements DataSource {
     request: WorkerRequest,
     options: ToolOptions | undefined,
   ): Promise<ToolResult & { dtm?: DtmDoneFiles }> {
-    this.activeConvertId = id;
     try {
-      const done = await new Promise<ToolDone>((resolve, reject) => {
-        this.toolPending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.processingWorker.post(request, this.activeConvertId);
-      });
+      const finished = this.jobs.startTool(id, options?.onProgress);
+      this.processingWorker.post(request, id);
+      const done = await finished;
       const file = await opfs.getConvertedFile(done.outputName);
       if (!file) {
         throw new Error(`作った点群をOPFSから開けませんでした: ${done.outputName}`);
@@ -464,7 +408,7 @@ export class WebSource implements DataSource {
         dtm: done.dtm,
       };
     } finally {
-      if (this.activeConvertId === id) this.activeConvertId = null;
+      this.jobs.release(id);
     }
   }
 
@@ -541,15 +485,6 @@ export class WebSource implements DataSource {
     };
   }
 
-  private readonly rasterPending = new Map<
-    number,
-    {
-      resolve: (done: RasterDoneResponse) => void;
-      reject: (error: Error) => void;
-      onProgress?: (progress: ToolProgress) => void;
-    }
-  >();
-
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
     const response = await this.sendToDisplay(buildMapTilesRequest(this.nextRequestId++, view));
     if (response.type !== "map-tiles-result") {
@@ -587,12 +522,10 @@ export class WebSource implements DataSource {
   async exportRasterGeoTiff(path: string, request: RasterExportRequest, options?: ToolOptions): Promise<RasterExportResult> {
     const file = this.fileForToolInput(path);
     const id = this.nextRequestId++;
-    this.activeConvertId = id;
     try {
-      const done = await new Promise<RasterDoneResponse>((resolve, reject) => {
-        this.rasterPending.set(id, { resolve, reject, onProgress: options?.onProgress });
-        this.processingWorker.post(buildRasterStartRequest(id, file, request), this.activeConvertId);
-      });
+      const finished = this.jobs.startRasterExport(id, options?.onProgress);
+      this.processingWorker.post(buildRasterStartRequest(id, file, request), id);
+      const done = await finished;
       const baseName = file.name.replace(/\.laz$/i, "").replace(/\.copc$/i, "");
       const url = URL.createObjectURL(new Blob([done.geotiff as BlobPart], { type: "image/tiff" }));
       return {
@@ -603,7 +536,7 @@ export class WebSource implements DataSource {
         download: { url, fileName: `${baseName}-raster.tif` },
       };
     } finally {
-      if (this.activeConvertId === id) this.activeConvertId = null;
+      this.jobs.release(id);
     }
   }
 
@@ -625,8 +558,9 @@ export class WebSource implements DataSource {
   }
 
   cancelConversion(): void {
-    if (this.activeConvertId === null) return;
-    this.processingWorker.post(buildConvertCancelRequest(this.activeConvertId), this.activeConvertId);
+    const activeId = this.jobs.activeId();
+    if (activeId === null) return;
+    this.processingWorker.post(buildConvertCancelRequest(activeId), activeId);
   }
 
   private sendToDisplay(request: WorkerRequest): Promise<WorkerResponse> {
@@ -634,101 +568,6 @@ export class WebSource implements DataSource {
   }
 
   private sendToProcessing(request: WorkerRequest): Promise<WorkerResponse> {
-    return this.processingWorker.send(request, this.activeConvertId);
-  }
-
-  private failRunningJobs(message: string): void {
-    this.activeConvertId = null;
-    const error = new Error(message);
-    const conversions = [...this.convertPending.values()];
-    this.convertPending.clear();
-    for (const { resolve } of conversions) resolve({ kind: "failed", message, cancelled: false });
-    rejectAll(this.sectionLinePending, error);
-    rejectAll(this.toolPending, error);
-    rejectAll(this.rasterPending, error);
-  }
-
-  private failJob(id: number, message: string): void {
-    for (const waiting of [this.sectionLinePending, this.toolPending, this.rasterPending]) {
-      waiting.get(id)?.reject(new Error(message));
-      waiting.delete(id);
-    }
-    this.failConversion(id, message, false);
-  }
-
-  private failConversion(id: number, message: string, cancelled: boolean): void {
-    if (this.activeConvertId === id) this.activeConvertId = null;
-    const waiting = this.convertPending.get(id);
-    this.convertPending.delete(id);
-    waiting?.resolve({ kind: "failed", message, cancelled });
-  }
-
-  private receiveJobAnswer(response: WorkerAnswer): void {
-    if (response.type === "convert-preview") {
-      this.convertPending.get(response.id)?.onPreview?.(toConversionPreview(response.preview, this.previewAccess));
-      return;
-    }
-    if (response.type === "convert-progress") {
-      this.convertPending.get(response.id)?.onProgress(toConversionProgress(response.progress));
-      return;
-    }
-    if (response.type === "convert-done") {
-      if (this.activeConvertId === response.id) this.activeConvertId = null;
-      const waiting = this.convertPending.get(response.id);
-      this.convertPending.delete(response.id);
-      waiting?.resolve({
-        kind: "done",
-        outputName: response.outputName,
-        suggestedFileName: response.suggestedFileName,
-        pointCount: response.pointCount,
-        stageTimings: toConversionStageBreakdown(response.stageTimings),
-        warnings: response.warnings ?? [],
-      });
-      return;
-    }
-    if (response.type === "section-line-progress") {
-      this.sectionLinePending.get(response.id)?.onProgress?.({
-        pointsRead: Math.round(response.fraction * 1000),
-        totalPoints: 1000,
-      });
-      return;
-    }
-    if (response.type === "section-line-done") {
-      const waiting = this.sectionLinePending.get(response.id);
-      this.sectionLinePending.delete(response.id);
-      waiting?.resolve(response.buffer);
-      return;
-    }
-    if (response.type === "section-line-failed" || response.type === "tool-failed" || response.type === "error") {
-      this.failJob(response.id, response.message);
-      return;
-    }
-    if (response.type === "tool-progress") {
-      const progress = { pointsRead: response.pointsRead, totalPoints: response.totalPoints };
-      this.toolPending.get(response.id)?.onProgress?.(progress);
-      this.rasterPending.get(response.id)?.onProgress?.(progress);
-      return;
-    }
-    if (response.type === "raster-done") {
-      const waiting = this.rasterPending.get(response.id);
-      this.rasterPending.delete(response.id);
-      waiting?.resolve(response);
-      return;
-    }
-    if (response.type === "tool-done") {
-      const waiting = this.toolPending.get(response.id);
-      this.toolPending.delete(response.id);
-      waiting?.resolve({
-        outputName: response.outputName,
-        pointCount: response.pointCount,
-        warnings: response.warnings,
-        dtm: response.dtm,
-      });
-      return;
-    }
-    if (response.type === "convert-failed") {
-      this.failConversion(response.id, response.message, response.cancelled);
-      return;
-    }
+    return this.processingWorker.send(request, this.jobs.activeId());
   }
 }
