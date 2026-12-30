@@ -136,7 +136,9 @@ fn every_emit_site_sends_the_event_listed_for_its_function() {
 #[test]
 fn no_other_source_file_emits_events() {
     for source in [
+        include_str!("blocking.rs"),
         include_str!("conversion_preview.rs"),
+        include_str!("copc_pool.rs"),
         include_str!("copc_state.rs"),
         include_str!("lib.rs"),
     ] {

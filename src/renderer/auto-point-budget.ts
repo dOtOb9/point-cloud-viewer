@@ -8,8 +8,8 @@ import {
 
 const MIN_BUDGET = 200_000;
 const FRAME_HISTORY = 20;
-const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
 const ADJUST_INTERVAL_MS = 500;
+const SHORT_FRAMES_IGNORED_AS_JITTER = 4;
 
 export interface AutoPointBudget {
   readonly budget: number;
@@ -57,12 +57,16 @@ export function stepAutoPointBudget(state: AutoPointBudget, frame: BudgetFrame):
 function recordFrameDelta(state: AutoPointBudget, time: number): AutoPointBudget {
   if (state.previousFrameTime === null) return { ...state, previousFrameTime: time };
   const deltaMs = time - state.previousFrameTime;
-  return {
-    ...state,
-    previousFrameTime: time,
-    recentFrameDeltasMs: [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY),
-    refreshInterval: updateRefreshIntervalEstimate(state.refreshInterval, deltaMs, time),
-  };
+  const recentFrameDeltasMs = [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY);
+  return { ...state, previousFrameTime: time, recentFrameDeltasMs, refreshInterval: learnRefreshInterval(state, recentFrameDeltasMs, time) };
+}
+
+function learnRefreshInterval(state: AutoPointBudget, recentFrameDeltasMs: readonly number[], time: number): RefreshIntervalEstimate | null {
+  const { refreshInterval, idleBoost } = state;
+  if (recentFrameDeltasMs.length < FRAME_HISTORY) return refreshInterval;
+  const candidateMs = [...recentFrameDeltasMs].sort((a, b) => a - b)[SHORT_FRAMES_IGNORED_AS_JITTER];
+  const slowedByBoost = idleBoost.boosting && refreshInterval !== null && candidateMs >= refreshInterval.intervalMs;
+  return slowedByBoost ? refreshInterval : updateRefreshIntervalEstimate(refreshInterval, candidateMs, time);
 }
 
 function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: AutoPointBudget; adjustPaused: boolean } {
@@ -89,10 +93,11 @@ function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: Au
 
 function adjustToFrameTimes(state: AutoPointBudget, time: number): AutoPointBudget {
   if (!state.enabled || time - state.lastAdjustAt < ADJUST_INTERVAL_MS || state.recentFrameDeltasMs.length === 0) return state;
+  if (state.refreshInterval === null) return state;
   const { budget, consecutiveHits } = evaluatePointBudget(
     { budget: state.budget, consecutiveHits: state.consecutiveHits },
     state.recentFrameDeltasMs,
-    state.refreshInterval?.intervalMs ?? FALLBACK_REFRESH_INTERVAL_MS,
+    state.refreshInterval.intervalMs,
     { ...DEFAULT_POINT_BUDGET_TUNING, limits: { min: MIN_BUDGET, max: state.max } },
   );
   return { ...state, budget, consecutiveHits, lastAdjustAt: time };

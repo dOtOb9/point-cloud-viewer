@@ -1,107 +1,15 @@
 use std::collections::HashMap;
-use std::io::BufReader;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use pcv_core::{CloudInfo, CopcFile, HierarchyNode, NodeKey};
-use tauri::{AppHandle, Runtime, State};
-use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+use pcv_core::{CloudInfo, HierarchyNode, NodeKey};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_fs::FilePath;
 
-fn default_pool_size() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-}
-
-pub(crate) struct CopcPool {
-    idle: Mutex<Vec<CopcFile>>,
-    available: Condvar,
-    pool_size: usize,
-    open_one: Box<dyn Fn() -> Result<CopcFile, String> + Send + Sync>,
-}
-
-impl CopcPool {
-    fn open_path(path: &Path, pool_size: usize) -> Result<Self, String> {
-        let path = path.to_path_buf();
-        Self::build(pool_size, move || {
-            CopcFile::open(&path).map_err(|e| e.to_string())
-        })
-    }
-
-    fn open_uri<R: Runtime>(
-        app: &AppHandle<R>,
-        uri: &str,
-        pool_size: usize,
-    ) -> Result<Self, String> {
-        let app = app.clone();
-        let uri = uri.to_string();
-        Self::build(pool_size, move || open_uri_reader(&app, &uri))
-    }
-
-    fn build<F>(pool_size: usize, open_one: F) -> Result<Self, String>
-    where
-        F: Fn() -> Result<CopcFile, String> + Send + Sync + 'static,
-    {
-        let pool_size = pool_size.max(1);
-        let mut idle = Vec::with_capacity(pool_size);
-        for _ in 0..pool_size {
-            idle.push(open_one()?);
-        }
-        Ok(Self {
-            idle: Mutex::new(idle),
-            available: Condvar::new(),
-            pool_size,
-            open_one: Box::new(open_one),
-        })
-    }
-
-    fn checkout(&self) -> CopcFile {
-        let mut idle = self.idle.lock().expect("CopcPool mutex poisoned");
-        loop {
-            if let Some(file) = idle.pop() {
-                return file;
-            }
-            idle = self
-                .available
-                .wait(idle)
-                .expect("CopcPool condvar poisoned");
-        }
-    }
-
-    fn checkin(&self, file: CopcFile) {
-        self.idle
-            .lock()
-            .expect("CopcPool mutex poisoned")
-            .push(file);
-        self.available.notify_one();
-    }
-
-    fn replenish_after_panic(&self) {
-        match (self.open_one)() {
-            Ok(file) => self.checkin(file),
-            Err(err) => {
-                log::error!(
-                    "[pcv] panic後のリーダー再生成に失敗した。プールが1本減った状態のまま続行する: {err}"
-                );
-            }
-        }
-    }
-}
-
-fn open_uri_reader<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<CopcFile, String> {
-    let file_path = FilePath::from_str(uri)
-        .unwrap_or_else(|infallible: std::convert::Infallible| match infallible {});
-    let mut open_options = OpenOptions::new();
-    open_options.read(true);
-    let file = app
-        .fs()
-        .open(file_path, open_options)
-        .map_err(|e| format!("URIを開けなかった ({uri}): {e}"))?;
-    CopcFile::from_reader(BufReader::new(file)).map_err(|e| e.to_string())
-}
+use crate::blocking::run_blocking;
+use crate::copc_pool::{default_pool_size, CopcPool};
 
 type OpenedFiles = HashMap<u64, Arc<CopcPool>>;
 
@@ -194,18 +102,19 @@ pub struct OpenCopcResponse {
 }
 
 #[tauri::command]
-pub fn open_copc(
-    app: AppHandle,
-    path: String,
-    state: State<CopcState>,
-) -> Result<OpenCopcResponse, String> {
-    let pool_size = default_pool_size();
-    let pool =
-        match FilePath::from_str(&path).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
-            FilePath::Path(p) => CopcPool::open_path(&p, pool_size)?,
-            FilePath::Url(_) => CopcPool::open_uri(&app, &path, pool_size)?,
-        };
-    open_copc_impl(pool, &path, &state)
+pub async fn open_copc(app: AppHandle, path: String) -> Result<OpenCopcResponse, String> {
+    run_blocking(move || {
+        let pool = open_pool(&app, &path, default_pool_size())?;
+        open_copc_impl(pool, &path, &app.state::<CopcState>())
+    })
+    .await
+}
+
+fn open_pool(app: &AppHandle, path: &str, max_readers: usize) -> Result<CopcPool, String> {
+    match FilePath::from_str(path).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
+        FilePath::Path(p) => CopcPool::open_path(&p, max_readers),
+        FilePath::Url(_) => CopcPool::open_uri(app, path, max_readers),
+    }
 }
 
 fn open_copc_impl(
@@ -213,7 +122,7 @@ fn open_copc_impl(
     path: &str,
     state: &CopcState,
 ) -> Result<OpenCopcResponse, String> {
-    let file = pool.checkout();
+    let file = pool.checkout()?;
     let info = CloudInfoDto::from(file.info());
     let nodes: Vec<HierarchyNodeDto> = file
         .hierarchy()
@@ -225,10 +134,10 @@ fn open_copc_impl(
     let generation = state.next_generation.fetch_add(1, Ordering::SeqCst);
 
     println!(
-        "[pcv] opened {path}: {} points, {} nodes (reader pool size {}, generation {generation})",
+        "[pcv] opened {path}: {} points, {} nodes (up to {} readers, generation {generation})",
         info.point_count,
         nodes.len(),
-        pool.pool_size
+        pool.max_readers
     );
 
     state.lock_opened()?.insert(generation, Arc::new(pool));
@@ -271,7 +180,7 @@ pub async fn read_section_profile(
         .ok_or_else(|| "断面のレイヤーが閉じられています".to_string())?;
     let cap = cap.map_or(0, |c| c as usize);
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        let mut file = pool.checkout();
+        let mut file = pool.checkout()?;
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
             pcv_core::profile::read_section_profile(&mut file, &line, cap)
         }));
@@ -306,28 +215,6 @@ impl CopcState {
     }
 }
 
-impl CopcPool {
-    pub(crate) fn run_with_file<T>(
-        &self,
-        work: impl FnOnce(&mut CopcFile) -> T,
-    ) -> Result<T, String> {
-        let mut file = self.checkout();
-        match std::panic::catch_unwind(AssertUnwindSafe(|| work(&mut file))) {
-            Ok(value) => {
-                self.checkin(file);
-                Ok(value)
-            }
-            Err(payload) => {
-                self.replenish_after_panic();
-                Err(format!(
-                    "処理中にpanicが発生した: {}",
-                    panic_payload_message(payload)
-                ))
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 thread_local! {
     static PANIC_ON_NEXT_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -359,7 +246,7 @@ pub fn read_node_bytes(
             .ok_or(ReadNodeError::Stale)?
     };
 
-    let mut file = pool.checkout();
+    let mut file = pool.checkout().map_err(ReadNodeError::Normal)?;
     let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
         #[cfg(test)]
         if PANIC_ON_NEXT_READ.with(|flag| flag.replace(false)) {
@@ -391,7 +278,7 @@ pub fn read_node_bytes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use copc_writer::{
         write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
@@ -418,9 +305,15 @@ mod tests {
         }
     }
 
-    fn synthetic_copc_file() -> (tempfile::TempDir, std::path::PathBuf) {
+    pub(crate) fn synthetic_copc_file() -> (tempfile::TempDir, std::path::PathBuf) {
+        synthetic_copc_file_with_points(500)
+    }
+
+    pub(crate) fn synthetic_copc_file_with_points(
+        count: u32,
+    ) -> (tempfile::TempDir, std::path::PathBuf) {
         let mut points = Vec::new();
-        for i in 0..500 {
+        for i in 0..count {
             points.push(CopcPointFields {
                 x: 500_000.0 + i as f64 * 0.01,
                 y: 4_000_000.0,
@@ -487,21 +380,6 @@ mod tests {
             .lock()
             .unwrap()
             .contains_key(&response.generation));
-    }
-
-    #[test]
-    fn copc_pool_open_path_builds_pool_with_requested_size() {
-        let (_dir, path) = synthetic_copc_file();
-        let pool_size = 3;
-
-        let pool = CopcPool::open_path(&path, pool_size).unwrap();
-
-        assert_eq!(pool.pool_size, pool_size);
-        let mut file = pool.checkout();
-        assert_eq!(file.info().point_count, 500);
-        let root = *file.hierarchy().nodes().next().unwrap();
-        assert!(file.read_node(root.key).is_ok());
-        pool.checkin(file);
     }
 
     #[test]

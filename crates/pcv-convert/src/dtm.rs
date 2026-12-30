@@ -271,16 +271,10 @@ fn dtm_inner(
             source,
         })?;
         let mut out = BufWriter::new(file);
-        let name = source
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("DTM")
-            .trim_end_matches(".laz")
-            .trim_end_matches(".copc");
         surface.write_landxml(
             &mut out,
             &LandXmlOptions {
-                name,
+                name: source.surface_name(),
                 unit: request.output.unit,
                 unix_seconds,
             },

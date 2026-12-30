@@ -63,7 +63,7 @@ fn all_yields_exactly_the_header_point_count() {
     let reader = CopcReader::from_path(&path).expect("open");
     let header_count = reader.file().header().number_of_points();
     assert_eq!(header_count, 1600);
-    let mut iter = ExtractPoints::all(reader);
+    let mut iter = RasterPoints::all(reader, PointFields::POSITION);
     let mut seen = std::collections::HashSet::new();
     for record in iter.by_ref() {
         let p = record.expect("point");
@@ -89,7 +89,7 @@ fn all_buffer_is_bounded_by_largest_node() {
         .map(|e| e.point_count)
         .max()
         .expect("nodes") as usize;
-    let mut iter = ExtractPoints::all(reader);
+    let mut iter = RasterPoints::all(reader, PointFields::POSITION);
     let mut n = 0u64;
     for record in iter.by_ref() {
         record.expect("point");
@@ -110,8 +110,10 @@ fn all_points_feed_the_accumulator() {
     let reader = CopcReader::from_path(&path).expect("open");
     let spec = GridSpec::from_bounds(0.0, 0.0, 9.0, 9.0, 3.0, 100).expect("spec");
     let mut count = CellAccumulator::new(spec, RasterValue::Count, ClassFilter::all());
-    for record in ExtractPoints::all(reader) {
-        count.add_record(&record.expect("point"));
+    for record in RasterPoints::all(reader, PointFields::POSITION) {
+        count
+            .add_point(&record.expect("point"))
+            .expect("counting needs only the position");
     }
     assert_eq!(count.accepted_points(), 100);
     let total: f32 = count.f32_samples(0.0).sum();

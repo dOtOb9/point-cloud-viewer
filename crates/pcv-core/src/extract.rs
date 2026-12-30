@@ -198,12 +198,11 @@ pub type NodeCallback<'a> = Box<dyn FnMut(&ExtractStats) -> copc_core::Result<()
 
 pub struct ExtractPoints<'a, R: Read + Seek + Send> {
     reader: CopcReader<R>,
-    filter: Option<ExtractFilter>,
+    filter: ExtractFilter,
     pending: VecDeque<VoxelKey>,
     current: VecDeque<LasPointRecord>,
     stats: ExtractStats,
     on_node: Option<NodeCallback<'a>>,
-    depth_limit: Option<i32>,
 }
 
 impl<'a, R: Read + Seek + Send> ExtractPoints<'a, R> {
@@ -226,81 +225,12 @@ impl<'a, R: Read + Seek + Send> ExtractPoints<'a, R> {
         }
         Ok(Self {
             reader,
-            filter: Some(filter),
+            filter,
             pending,
             current: VecDeque::new(),
             stats,
             on_node: None,
-            depth_limit: None,
         })
-    }
-
-    pub fn all(reader: CopcReader<R>) -> Self {
-        let mut stats = ExtractStats::default();
-        let mut pending = VecDeque::new();
-        for entry in reader.file().hierarchy_entries() {
-            if !entry.has_point_data() {
-                continue;
-            }
-            stats.nodes_total += 1;
-            stats.nodes_selected += 1;
-            stats.candidate_points += u64::try_from(entry.point_count).unwrap_or(0);
-            pending.push_back(entry.key);
-        }
-        Self {
-            reader,
-            filter: None,
-            pending,
-            current: VecDeque::new(),
-            stats,
-            on_node: None,
-            depth_limit: None,
-        }
-    }
-
-    pub fn coarse(reader: CopcReader<R>, max_points: u64) -> Self {
-        let mut per_level: std::collections::BTreeMap<i32, u64> = std::collections::BTreeMap::new();
-        for entry in reader.file().hierarchy_entries() {
-            if entry.has_point_data() {
-                *per_level.entry(entry.key.level).or_insert(0) +=
-                    u64::try_from(entry.point_count).unwrap_or(0);
-            }
-        }
-        let mut depth = 0;
-        let mut total = 0u64;
-        for (&level, &count) in &per_level {
-            total += count;
-            if level > 0 && total > max_points {
-                break;
-            }
-            depth = level;
-        }
-        let mut stats = ExtractStats::default();
-        let mut pending = VecDeque::new();
-        for entry in reader.file().hierarchy_entries() {
-            if !entry.has_point_data() {
-                continue;
-            }
-            stats.nodes_total += 1;
-            if entry.key.level <= depth {
-                stats.nodes_selected += 1;
-                stats.candidate_points += u64::try_from(entry.point_count).unwrap_or(0);
-                pending.push_back(entry.key);
-            }
-        }
-        Self {
-            reader,
-            filter: None,
-            pending,
-            current: VecDeque::new(),
-            stats,
-            on_node: None,
-            depth_limit: Some(depth),
-        }
-    }
-
-    pub fn depth_limit(&self) -> Option<i32> {
-        self.depth_limit
     }
 
     pub fn stats(&self) -> ExtractStats {
@@ -320,11 +250,7 @@ impl<'a, R: Read + Seek + Send> ExtractPoints<'a, R> {
         self.stats.points_scanned += points.len() as u64;
         self.stats.max_buffered_points = self.stats.max_buffered_points.max(points.len());
         for point in &points {
-            let matches = match &self.filter {
-                Some(filter) => filter.contains([point.x, point.y, point.z]),
-                None => true,
-            };
-            if matches {
+            if self.filter.contains([point.x, point.y, point.z]) {
                 self.current
                     .push_back(LasPointRecord::from_las_point(point));
             }
@@ -356,9 +282,6 @@ impl<R: Read + Seek + Send> Iterator for ExtractPoints<'_, R> {
         }
     }
 }
-
-#[cfg(test)]
-mod all_points_tests;
 
 #[cfg(test)]
 mod tests {

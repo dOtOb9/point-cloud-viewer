@@ -21,6 +21,7 @@
 ## M4-3 以降（本番の変換経路。copc-writerを使う）
 - streaming:      LAS/LAZ 1ファイルの変換の本体(convert_and_timings)
 - merge:          複数ファイルの結合(M4-14。アプリからも呼ぶ。L2-C でCRS無しを通す寛容モード)
+- input:          結合・抽出などの入力(単独のファイルか、案件ファイル(.pcvproj)の中の範囲)
 - extract:        COPCから条件に合う点だけを新しいCOPCにする(L2-C。点の選択・断面)
 - import:         E57/PLY/PCDの取り込み(M4-9。中間のLASは作らない)
   M4-17 で、形式が混ざった複数ファイルの結合(import/merge.rs)も加わった
@@ -126,8 +127,8 @@ M4-14 でアプリ（`src-tauri` の `start_multi_las_conversion`）からも呼
 
 [`src/raster.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/raster.rs) には2つの入口があります(どちらもラスタ化のウィンドウ用。結果はレイヤーにしません)。
 
-- `read_coarse_path`: ウィンドウを開いたときに、COPC の上のほうのレベルだけ(`ExtractPoints::coarse`)を間引いた点として読みます(`CoarseReader`、点数の上限つき)。キャンセルはバッチの合間に効きます。
-- `rasterize_path`(書き出し): 元の COPC の**全点を1回だけ**流し読みして(`ExtractPoints::all`。1ノードずつ)格子に足し、GeoTIFF を1つ書きます(色付き/値のまま。`RasterOptions::tiff`)。
+- `read_coarse_path`: ウィンドウを開いたときに、COPC の上のほうのレベルだけ(`RasterPoints::coarse`)を間引いた点として読みます(`CoarseReader`、点数の上限つき)。キャンセルはバッチの合間に効きます。
+- `rasterize_path`(書き出し): 元の COPC の**全点を1回だけ**流し読みして(`RasterPoints::all`。使う項目だけを伸長し、1ノードずつ)格子に足し、GeoTIFF を1つ書きます(色付き/値のまま。`RasterOptions::tiff`)。
   格子の大きさはヘッダーの範囲とセルの大きさで決まり、上限(`src-tauri` の `RASTER_MAX_CELLS_DESKTOP`)を超えると**点を1つも読む前に**断ります。
   途中で失敗・キャンセルしたら GeoTIFF も消します。色(RGB)のラスタは、レイヤーが色を持つときだけ作れます。
 

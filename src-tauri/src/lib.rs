@@ -1,5 +1,7 @@
+mod blocking;
 mod conversion;
 mod conversion_preview;
+mod copc_pool;
 mod copc_state;
 #[cfg(test)]
 mod emit_sites_test;
