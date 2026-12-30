@@ -839,3 +839,29 @@ fn seeking_into_the_last_fixed_size_chunk_gives_the_remaining_points_and_no_more
         assert!(past_the_end.is_err(), "seek {seek_to}");
     }
 }
+
+#[test]
+fn one_decompressor_for_65000_extra_bytes_stays_under_700_mib() {
+    let _measurement = measuring();
+    let vlr = laz::LazVlrBuilder::default()
+        .with_point_format(6, 65_000)
+        .expect("point format")
+        .build();
+    let points = vec![0u8; 2 * vlr.items_size() as usize];
+    let mut data = Cursor::new(Vec::new());
+    let mut compressor = laz::LasZipCompressor::new(&mut data, vlr.clone()).expect("compressor");
+    compressor.compress_many(&points).expect("compress");
+    compressor.done().expect("done");
+    drop(compressor);
+    data.set_position(0);
+
+    let (first_point, peak) = peak_growth_of(|| {
+        let mut decompressor = laz::LasZipDecompressor::new(data, vlr.clone()).expect("open");
+        let mut point = vec![0u8; vlr.items_size() as usize];
+        decompressor.decompress_one(&mut point)
+    });
+
+    first_point.expect("first point");
+    println!("{peak}");
+    assert!(peak <= 700 * 1024 * 1024, "{peak} bytes");
+}
