@@ -94,7 +94,7 @@ CRS は推測せず「不明」のままです(ADR-0008)。
 
 Web は処理用の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイルを置きます。
 
-1. `src/datasource/web-conversion.ts` `startConversion` — `findConvertedBefore`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`buildConvertStartRequest` を処理用の Worker に `postMessage`。
+1. `src/datasource/web-conversion.ts` `startConversion` — `findConvertedBefore`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`convertStart` の要求を処理用の Worker に `postMessage`。
 2. `worker/convert-las.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
 3. `runConversion` — `opfs.cleanupStaleScratchDirs`(前回の残骸掃除)、`opfs.createScratchPool`(OPFS の一時ファイルを事前に256個開く)、`opfs.createOutputHandle` の後、`new WasmConverter(...)`(`crates/pcv-wasm/src/convert.rs`)。
 4. 読み込み段階。入力が `PARALLEL_MIN_POINTS`(500,000点)以上で、`decompressWorkerCountFor` が2以上を返すとき(モバイルは1)は `runParallelReadPhase`:

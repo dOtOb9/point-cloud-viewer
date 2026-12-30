@@ -45,8 +45,8 @@
 
 ### 3-C. Web
 
-1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `buildReadNodeRequest`(`src/datasource/web-protocol.ts`)で `{ type: "readNode", id, key, generation: cloudId }` を作り、表示用の Worker に `postMessage`。`id` で応答と対応づける(`src/datasource/worker-connection.ts` の `WorkerConnection.send`)。
-2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, generation)` — `openFiles`(`generation` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
+1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `{ type: "readNode", id, key, cloudId }`(形は `src/datasource/web-protocol.ts` の `ReadNodeRequest`)を表示用の Worker に `postMessage`。`id` で応答と対応づける(`src/datasource/worker-connection.ts` の `WorkerConnection.send`)。
+2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, cloudId)` — `openFiles`(`cloudId` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
 3. `crates/pcv-wasm/src/lib.rs` `WasmCopcFile::read_node(key)` — 文字列のキーを `NodeKey` にして `pcv_core::CopcFile::read_node`(3-B の step 5 と同じコード)を呼ぶ。入力は `FileRangeReader`(ローカルファイルを `File.slice` + `FileReaderSync` で範囲読み)。
 4. 結果の `Vec<u8>` は wasm-bindgen が既にコピー済みなので、そのまま `postMessage` の transfer で渡す(もう1回コピーしない)。`readNode-result` として戻る。
 
