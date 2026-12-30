@@ -64,7 +64,7 @@ export class WorkerConnection {
     this.worker.post(request, activeJobId);
   }
 
-  send(request: WorkerRequest, activeJobId: number | null): Promise<WorkerResponse> {
+  send(request: WorkerRequest, activeJobId: number | null = null): Promise<WorkerResponse> {
     return new Promise((resolve, reject) => {
       this.worker.post(request, activeJobId);
       this.waiting.set(request.id, { resolve, reject });

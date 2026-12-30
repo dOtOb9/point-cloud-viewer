@@ -10,8 +10,6 @@ import {
   buildOpenRequest,
   buildReadNodeRequest,
   makeFileKey,
-  type WorkerRequest,
-  type WorkerResponse,
 } from "./web-protocol";
 import { createRunningJobs } from "./web-running-jobs";
 import { createWebSections, type WebSections } from "./web-section";
@@ -73,7 +71,7 @@ export class WebSource implements DataSource {
   async open(path: string): Promise<OpenedCloud> {
     const file = this.localFiles.get(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
-    const response = await this.askDisplay(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
+    const response = await this.displayWorker.send(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
     const opened = expectAnswer(response, "open-result", "open");
     this.lastBytesRead = opened.bytesRead;
     this.sections.cloudOpened(opened.generation, file);
@@ -87,7 +85,7 @@ export class WebSource implements DataSource {
   async readNode(cloudId: number, key: string): Promise<ArrayBuffer> {
     const reopenFailure = this.displayWorker.reopenFailureOf(cloudId);
     if (reopenFailure !== null) throw new Error(`点群を開き直せませんでした: ${reopenFailure}`);
-    const response = await staleIfReplaced(key, this.askDisplay(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
+    const response = await staleIfReplaced(key, this.displayWorker.send(buildReadNodeRequest(this.nextRequestId++, key, cloudId)));
     if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
     const node = expectAnswer(response, "readNode-result", "readNode");
     this.lastBytesRead = node.bytesRead;
@@ -95,7 +93,7 @@ export class WebSource implements DataSource {
   }
 
   async close(cloudId: number): Promise<void> {
-    const closedInDisplay = this.askDisplay(buildCloseRequest(this.nextRequestId++, cloudId));
+    const closedInDisplay = this.displayWorker.send(buildCloseRequest(this.nextRequestId++, cloudId));
     const closedInProcessing = this.sections.closeCloud(cloudId);
     for (const response of await Promise.all([closedInDisplay, closedInProcessing])) {
       if (response) expectAnswer(response, "close-result", "close");
@@ -103,7 +101,7 @@ export class WebSource implements DataSource {
   }
 
   async mapTilesCovering(view: MapView): Promise<MapTileCover> {
-    const response = await this.askDisplay(buildMapTilesRequest(this.nextRequestId++, view));
+    const response = await this.displayWorker.send(buildMapTilesRequest(this.nextRequestId++, view));
     return expectAnswer(response, "map-tiles-result", "mapTilesCovering").cover;
   }
 
@@ -111,9 +109,5 @@ export class WebSource implements DataSource {
 
   getLastBytesRead(): number {
     return this.lastBytesRead;
-  }
-
-  private askDisplay(request: WorkerRequest): Promise<WorkerResponse> {
-    return this.displayWorker.send(request, null);
   }
 }
