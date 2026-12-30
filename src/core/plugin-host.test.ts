@@ -38,7 +38,7 @@ describe("plugin host: backgrounds", () => {
     const { host } = makeHost();
     const changes: boolean[] = [];
     let handle: BackgroundHandle | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.backgrounds.add({ name: "map", visible: false, picture: () => null, onVisibleChange: (v) => changes.push(v) })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.backgrounds.add({ name: "map", visible: false, picture: () => null, onVisibleChange: (v) => changes.push(v) })))]);
     const entry = () => host.getState().backgrounds[0];
     host.changeBackgroundVisible(entry(), true);
     expect([changes, entry().item.visible]).toEqual([[true], false]);
@@ -55,7 +55,7 @@ describe("plugin host: activation", () => {
   it("activates the plugins in order and keeps what they register", () => {
     const { host } = makeHost();
     const order: string[] = [];
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         order.push("a");
         h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
@@ -72,7 +72,7 @@ describe("plugin host: activation", () => {
 
   it("stops a plugin whose activate throws, drops what it registered, reports it and keeps loading the others", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("broken", (h) => {
         h.ribbon.add({ group: "view", label: "half", icon, onClick: () => {} });
         h.shortcuts.add({ key: "x", label: "x", kind: "harmless", run: () => {} });
@@ -88,7 +88,7 @@ describe("plugin host: activation", () => {
   it("ignores what a stopped plugin tries to register later", () => {
     const { host } = makeHost();
     let saved: PluginHost | null = null;
-    host.activate([
+    host.activateAll([
       fakePlugin("broken", (h) => {
         saved = h;
         throw new Error("no");
@@ -101,7 +101,7 @@ describe("plugin host: activation", () => {
   it("does not load a plugin with an unknown apiVersion and reports its id and version", () => {
     const { host, reported } = makeHost();
     const activate = vi.fn();
-    host.activate([{ id: "vendor.future", name: "future", apiVersion: 2, activate } as unknown as PcvPlugin]);
+    host.activateAll([{ id: "vendor.future", name: "future", apiVersion: 2, activate } as unknown as PcvPlugin]);
     expect(activate).not.toHaveBeenCalled();
     expect(reported).toHaveLength(1);
     expect(reported[0]).toContain("vendor.future");
@@ -111,7 +111,7 @@ describe("plugin host: activation", () => {
   it("keeps the first plugin of an id and reports the second", () => {
     const { host, reported } = makeHost();
     const second = vi.fn();
-    host.activate([fakePlugin("same", (h) => void h.ribbon.add({ group: "view", label: "first", icon, onClick: () => {} })), fakePlugin("same", second)]);
+    host.activateAll([fakePlugin("same", (h) => void h.ribbon.add({ group: "view", label: "first", icon, onClick: () => {} })), fakePlugin("same", second)]);
     expect(second).not.toHaveBeenCalled();
     expect(host.getState().ribbon.map((r) => r.item.label)).toEqual(["first"]);
     expect(reported).toHaveLength(1);
@@ -123,7 +123,7 @@ describe("plugin host: cleanup", () => {
   it("calls the cleanup that activate returned and removes everything the plugin registered", () => {
     const { host } = makeHost();
     const cleanup = vi.fn();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
         h.status.add({ render: () => "a" });
@@ -144,14 +144,14 @@ describe("plugin host: cleanup", () => {
 
   it("deactivates a plugin whose cleanup does nothing too", () => {
     const { host } = makeHost();
-    host.activate([fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))]);
     host.deactivate("a");
     expect(host.getState().ribbon).toEqual([]);
   });
 
   it("reports a cleanup that throws and still removes the registrations", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
         return () => {
@@ -167,9 +167,9 @@ describe("plugin host: cleanup", () => {
   it("deactivateAll lets the same plugins be activated again (React StrictMode runs effects twice)", () => {
     const { host, reported } = makeHost();
     const plugins = [fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))];
-    host.activate(plugins);
+    host.activateAll(plugins);
     host.deactivateAll();
-    host.activate(plugins);
+    host.activateAll(plugins);
     expect(host.getState().ribbon.map((r) => r.item.label)).toEqual(["A"]);
     expect(reported).toEqual([]);
   });
@@ -180,7 +180,7 @@ describe("plugin host: shortcuts", () => {
     const { host, reported } = makeHost();
     const first = vi.fn();
     const second = vi.fn();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => void h.shortcuts.add({ key: "K", label: "fit", kind: "harmless", run: first })),
       fakePlugin("b", (h) => void h.shortcuts.add({ key: "k", label: "other", kind: "harmless", run: second })),
     ]);
@@ -195,7 +195,7 @@ describe("plugin host: shortcuts", () => {
   it("runs a harmless shortcut on a checkbox but not in a text input", () => {
     const { host } = makeHost();
     const run = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.shortcuts.add({ key: "8", label: "top", kind: "harmless", run }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.shortcuts.add({ key: "8", label: "top", kind: "harmless", run }))]);
     host.handleKeyDown(keyEvent("8", { tagName: "INPUT", type: "text" }));
     expect(run).not.toHaveBeenCalled();
     const onCheckbox = keyEvent("8", { tagName: "INPUT", type: "checkbox" });
@@ -207,7 +207,7 @@ describe("plugin host: shortcuts", () => {
   it("does not run an irreversible shortcut on any form control, a checkbox included", () => {
     const { host } = makeHost();
     const run = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.shortcuts.add({ key: "Backspace", label: "delete", kind: "irreversible", run }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.shortcuts.add({ key: "Backspace", label: "delete", kind: "irreversible", run }))]);
     const onCheckbox = keyEvent("Backspace", { tagName: "INPUT", type: "checkbox" });
     host.handleKeyDown(onCheckbox);
     host.handleKeyDown(keyEvent("Backspace", { tagName: "SELECT" }));
@@ -220,7 +220,7 @@ describe("plugin host: shortcuts", () => {
   it("ignores keys pressed with Ctrl, Meta or Alt, repeats and composition", () => {
     const { host } = makeHost();
     const run = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.shortcuts.add({ key: "k", label: "fit", kind: "harmless", run }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.shortcuts.add({ key: "k", label: "fit", kind: "harmless", run }))]);
     host.handleKeyDown(keyEvent("k", null, { ctrlKey: true }));
     host.handleKeyDown(keyEvent("k", null, { metaKey: true }));
     host.handleKeyDown(keyEvent("k", null, { altKey: true }));
@@ -231,7 +231,7 @@ describe("plugin host: shortcuts", () => {
 
   it("reports a shortcut that throws instead of letting the key handler throw", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) =>
         void h.shortcuts.add({
           key: "g",
@@ -251,7 +251,7 @@ describe("plugin host: shortcuts", () => {
     const { host } = makeHost();
     const run = vi.fn();
     let handle: ShortcutHandle | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.shortcuts.add({ key: "k", label: "k", kind: "harmless", enabled: false, run })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.shortcuts.add({ key: "k", label: "k", kind: "harmless", enabled: false, run })))]);
     const off = keyEvent("k");
     host.handleKeyDown(off);
     expect(run).not.toHaveBeenCalled();
@@ -269,7 +269,7 @@ describe("plugin host: shortcuts", () => {
   it("gives a refused shortcut a handle that does nothing", () => {
     const { host } = makeHost();
     let handle: ShortcutHandle | null = null;
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => void h.shortcuts.add({ key: "k", label: "k", kind: "harmless", run: () => {} })),
       fakePlugin("b", (h) => void (handle = h.shortcuts.add({ key: "k", label: "k", kind: "harmless", enabled: false, run: () => {} }))),
     ]);
@@ -284,7 +284,7 @@ describe("plugin host: ribbon enabled and groups", () => {
     const { host } = makeHost();
     const onClick = vi.fn();
     let handle: RibbonHandle | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, enabled: false, onClick })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, enabled: false, onClick })))]);
     const key = host.getState().ribbon[0].key;
     expect(isEnabled(host.getState().ribbon[0].item)).toBe(false);
     host.clickRibbonItem(host.getState().ribbon[0]);
@@ -298,7 +298,7 @@ describe("plugin host: ribbon enabled and groups", () => {
   it("does not notify when setEnabled does not change anything", () => {
     const { host } = makeHost();
     let handle: RibbonHandle | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} })))]);
     const listener = vi.fn();
     host.subscribe(listener);
     handle!.setEnabled(true);
@@ -307,7 +307,7 @@ describe("plugin host: ribbon enabled and groups", () => {
 
   it("lists the ribbon items of a group in the order they were added", () => {
     const { host } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         h.ribbon.add({ group: "view", label: "A1", icon, onClick: () => {} });
         h.ribbon.add({ group: "view", label: "A2", icon, onClick: () => {} });
@@ -320,7 +320,7 @@ describe("plugin host: ribbon enabled and groups", () => {
 describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("reports a ribbon click that throws under the plugin's id", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) =>
         void h.ribbon.add({
           group: "view",
@@ -339,7 +339,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("opens a dialog and closes it through the handle or the host", () => {
     const { host } = makeHost();
     let handle: { close(): void } | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.dialogs.open({ title: "one", render: () => "1" })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.dialogs.open({ title: "one", render: () => "1" })))]);
     expect(host.getState().dialogs.map((d) => d.item.title)).toEqual(["one"]);
     handle!.close();
     expect(host.getState().dialogs).toEqual([]);
@@ -348,7 +348,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("tells the plugin exactly once when the host closes its dialog", () => {
     const { host } = makeHost();
     const onClose = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.dialogs.open({ title: "one", render: () => "1", onClose }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.dialogs.open({ title: "one", render: () => "1", onClose }))]);
     const key = host.getState().dialogs[0].key;
     host.closeDialog(key);
     host.closeDialog(key);
@@ -360,7 +360,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
     const { host } = makeHost();
     const onClose = vi.fn();
     let handle: { close(): void } | null = null;
-    host.activate([fakePlugin("a", (h) => void (handle = h.dialogs.open({ title: "one", render: () => "1", onClose })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.dialogs.open({ title: "one", render: () => "1", onClose })))]);
     const key = host.getState().dialogs[0].key;
     handle!.close();
     host.closeDialog(key);
@@ -370,14 +370,14 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("does not tell a plugin that is being deactivated about its dialogs", () => {
     const { host } = makeHost();
     const onClose = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.dialogs.open({ title: "one", render: () => "1", onClose }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.dialogs.open({ title: "one", render: () => "1", onClose }))]);
     host.deactivate("a");
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("reports an onClose that throws under the plugin's id and the dialog stays closed", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) =>
         void h.dialogs.open({
           title: "one",
@@ -397,13 +397,13 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
     const { host } = makeHost();
     const listener = vi.fn();
     host.subscribe(listener);
-    host.activate([fakePlugin("a", (h) => h.status.add({ render: () => "a" }))]);
+    host.activateAll([fakePlugin("a", (h) => h.status.add({ render: () => "a" }))]);
     expect(listener).toHaveBeenCalled();
   });
 
   it("passes errors.report to reportError with the source and the message unchanged", () => {
     const { host, reported } = makeHost();
-    host.activate([fakePlugin("a", (h) => h.errors.report("a", new Error("読み込めませんでした: x.laz")))]);
+    host.activateAll([fakePlugin("a", (h) => h.errors.report("a", new Error("読み込めませんでした: x.laz")))]);
     expect(reported).toEqual(["a: 読み込めませんでした: x.laz"]);
     expect(pluginErrorMessage("a", "plain text")).toBe("a: plain text");
   });
@@ -417,7 +417,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("gives each plugin a TEA program", () => {
     const { host } = makeHost();
     let count = -1;
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         const program = h.program(0, (model: number, msg: "inc") => [msg === "inc" ? model + 1 : model, []], () => "inc" as const);
         program.dispatch("inc");
@@ -430,7 +430,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("reports an effect failure of a plugin program under the plugin's id and still gives the msg to update", () => {
     const { host, reported } = makeHost();
     const seen: string[] = [];
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         const program = h.program<number, "start" | "failed">(
           0,
@@ -458,7 +458,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
 
   it("reports under the plugin's id an effect that fails again while its update handles a failure", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         const program = h.program<number, "start" | "failed">(
           0,
@@ -480,7 +480,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
 
   it("reports an effect failure once, and the error of an effectFailed that throws, under the plugin's id", () => {
     const { host, reported } = makeHost();
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         const program = h.program<number, "start">(
           0,
@@ -505,7 +505,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
   it("reports an update that throws once under the plugin's id and keeps the program running", () => {
     const { host, reported } = makeHost();
     let total = -1;
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         const program = h.program<number, "explode" | "inc">(
           0,
@@ -533,7 +533,7 @@ describe("plugin host: layers and view", () => {
     attachViewRenderer(view, renderer);
     const host = createPluginHost({ reportError: (message) => reported.push(message), view, layers: fakePluginLayers() });
     let given: PluginHost | null = null;
-    host.activate([fakePlugin("a", (h) => void (given = h))]);
+    host.activateAll([fakePlugin("a", (h) => void (given = h))]);
     return { host, reported, view, renderer, api: given! };
   }
 
@@ -593,7 +593,7 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
     let saved: PluginHost | null = null;
-    host.activate([
+    host.activateAll([
       fakePlugin("a", (h) => {
         saved = h;
         const stop = h.layers.onChange(listener);
@@ -610,7 +610,7 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const kept = vi.fn();
-    host.activate([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
+    host.activateAll([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
     host.deactivate("a");
     view.pointCloud.set(true);
     expect(kept).toHaveBeenCalledTimes(1);

@@ -5,7 +5,7 @@ import type { PcvPlugin } from "../../plugin-api";
 export function usePluginHost(plugins: readonly PcvPlugin[], deps: PluginHostDeps): PluginHostCore {
   const [host] = useState(() => createPluginHost(deps));
   useEffect(() => {
-    host.activate(plugins);
+    host.activateAll(plugins);
     return () => host.deactivateAll();
   }, [host, plugins]);
   useEffect(() => {

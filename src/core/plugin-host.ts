@@ -75,7 +75,7 @@ export interface PluginHostDeps {
 export interface PluginHostCore {
   getState(): PluginHostState;
   subscribe(listener: () => void): () => void;
-  activate(plugins: readonly PcvPlugin[]): void;
+  activateAll(plugins: readonly PcvPlugin[]): void;
   deactivate(pluginId: string): void;
   deactivateAll(): void;
   report(source: string, error: unknown): void;
@@ -372,7 +372,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
   return {
     getState: ctx.store.get,
     subscribe: ctx.store.subscribe,
-    activate(plugins) {
+    activateAll(plugins) {
       for (const plugin of plugins) activateOne(ctx, plugin);
     },
     deactivate: (pluginId) => deactivate(ctx, pluginId),

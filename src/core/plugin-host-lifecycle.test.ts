@@ -30,7 +30,7 @@ const SUBSCRIBING_PARTS: Record<string, SubscribingPart> = {
 
 function partsWithOnChange(): string[] {
   let given: PluginHost | null = null;
-  createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).activate([fakePlugin("probe", (h) => void (given = h))]);
+  createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).activateAll([fakePlugin("probe", (h) => void (given = h))]);
   return Object.entries(given!)
     .filter(([, part]) => typeof part === "object" && part !== null && typeof (part as { onChange?: unknown }).onChange === "function")
     .map(([name]) => name);
@@ -41,8 +41,8 @@ describe("the settings of a plugin", () => {
     const stored = new Map<string, string>();
     const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) };
     const read: (string | null)[] = [];
-    createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), storage }).activate([fakePlugin("a", (h) => h.settings.write("answer", "yes"))]);
-    createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), storage }).activate([
+    createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), storage }).activateAll([fakePlugin("a", (h) => h.settings.write("answer", "yes"))]);
+    createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), storage }).activateAll([
       fakePlugin("a", (h) => void read.push(h.settings.read("answer"))),
       fakePlugin("b", (h) => void read.push(h.settings.read("answer"))),
     ]);
@@ -59,7 +59,7 @@ describe("every subscription a plugin makes through the host ends with the plugi
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
-    host.activate([fakePlugin("a", (h) => part.subscribe(h, listener))]);
+    host.activateAll([fakePlugin("a", (h) => part.subscribe(h, listener))]);
     part.change(view);
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +68,7 @@ describe("every subscription a plugin makes through the host ends with the plugi
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
-    host.activate([
+    host.activateAll([
       fakePlugin("broken", (h) => {
         part.subscribe(h, listener);
         throw new Error("activate failed");
@@ -82,7 +82,7 @@ describe("every subscription a plugin makes through the host ends with the plugi
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
-    host.activate([fakePlugin("a", (h) => part.subscribe(h, listener))]);
+    host.activateAll([fakePlugin("a", (h) => part.subscribe(h, listener))]);
     host.deactivate("a");
     part.change(view);
     expect(listener).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("every subscription a plugin makes through the host ends with the plugi
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
     const listener = vi.fn();
-    host.activate([fakePlugin("a", (h) => part.subscribe(h, listener))]);
+    host.activateAll([fakePlugin("a", (h) => part.subscribe(h, listener))]);
     host.deactivateAll();
     part.change(view);
     expect(listener).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("the layers part of the host follows the selection too", () => {
     const view = createViewContext();
     const host = createPluginHost({ reportError: () => {}, view, layers });
     const listener = vi.fn();
-    host.activate([fakePlugin("probe", (h) => void h.layers.onChange(listener))]);
+    host.activateAll([fakePlugin("probe", (h) => void h.layers.onChange(listener))]);
     return { layers, view, host, listener };
   }
 
@@ -133,7 +133,7 @@ describe("the layers part of the host follows the selection too", () => {
     const layers = fakePluginLayers({ exportSupported: false, exportPointCloud });
     selectFakeCloud(layers);
     let given: PluginHost | null = null;
-    createPluginHost({ reportError: () => {}, view: createViewContext(), layers }).activate([fakePlugin("probe", (h) => void (given = h))]);
+    createPluginHost({ reportError: () => {}, view: createViewContext(), layers }).activateAll([fakePlugin("probe", (h) => void (given = h))]);
 
     expect(given!.layers.selected()).toEqual({ id: "layer-1", name: "site.laz", kind: "pointCloud" });
     expect(given!.layers.exportSupported()).toBe(false);

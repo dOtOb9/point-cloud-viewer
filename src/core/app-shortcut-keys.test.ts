@@ -114,7 +114,7 @@ describe("keys the app already uses are not given to plugins", () => {
     const reported: string[] = [];
     const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
     const run = vi.fn();
-    host.activate([{ id: "a", name: "a", apiVersion: 1, activate: (h) => (h.shortcuts.add({ key, label: key, kind: "harmless", run }), () => {}) }]);
+    host.activateAll([{ id: "a", name: "a", apiVersion: 1, activate: (h) => (h.shortcuts.add({ key, label: key, kind: "harmless", run }), () => {}) }]);
     expect(host.getState().shortcuts).toEqual([]);
     expect(reported).toHaveLength(1);
     expect(reported[0]).toMatch(/^a: /);
@@ -125,7 +125,7 @@ describe("the view keys belong to the pcv.view plugin", () => {
   function hostWithViewPlugin() {
     const reported: string[] = [];
     const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
-    host.activate([viewPlugin]);
+    host.activateAll([viewPlugin]);
     return { host, reported };
   }
 
@@ -140,7 +140,7 @@ describe("the view keys belong to the pcv.view plugin", () => {
   it.each([...VIEW_KEYS, "f"])("another plugin cannot take %s, and it is reported under that plugin's id", (key) => {
     const { host, reported } = hostWithViewPlugin();
     const run = vi.fn();
-    host.activate([{ id: "other", name: "other", apiVersion: 1, activate: (h) => (h.shortcuts.add({ key, label: key, kind: "harmless", run }), () => {}) }]);
+    host.activateAll([{ id: "other", name: "other", apiVersion: 1, activate: (h) => (h.shortcuts.add({ key, label: key, kind: "harmless", run }), () => {}) }]);
     expect(host.getState().shortcuts.filter((s) => s.pluginId === "other")).toEqual([]);
     expect(reported).toEqual([`other: ショートカット「${key}」は pcv.view が使っているので登録しませんでした`]);
   });
