@@ -97,6 +97,7 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 
 - `useCanvasTools.ts` — 計測・カット・断面の道具（`src/app/canvas-tools.ts` の `CanvasTools`）を1組作り、キャンバスの出来事につなぐだけ。
   状態と決まりは `src/app/measure-tool.ts`（[計測](../flows/measure.md)）と `src/app/layer-tool.ts`（カットと断面。[点群のツール](../flows/point-cloud-tools.md)）の `update` にある。
+- `useShellDialogs.ts` — ダイアログの開閉のストア（`src/app/shell-dialogs.ts`）を一度だけ作り、描画のたびに今の状態を渡す。
 - `useProgramModel.ts` — TEA のプログラム（`src/app/tea.ts`）の Model を読む1行の hook。
 - `useDisplayUnit.ts` — 表示単位（m／ft）。hook というよりモジュール単位の小さなストア（[設定と単位](../flows/settings.md)）。
 - `useFileDrop.ts` — ドラッグ&ドロップで開く（受け取り方の違いは `datasource/file-picker.ts`）（[ファイルを開く](../flows/open-file.md)）。

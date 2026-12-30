@@ -435,3 +435,38 @@ PR・CI の監査 R2（PR #28）の指摘を直した。
 - `export_point_cloud`・`list_converted_files`・`remove_converted_files` のコマンドの本体は `AppHandle` が要るので、単体テストがない。中で呼ぶ関数をテストしている
 - 実機では確かめていない。確認手順の6と7を足した
 - この変更は、まだ監査役の監査を受けていない
+
+### 実装の記録 R6
+
+所有者の決定（2026-12-31）で、`AppShell.tsx` の整理をこの PR に入れた。書き出すボタンの動きは変えていない。
+
+#### 変えたこと
+
+- ダイアログの開閉（設定・間引き・フィルタ・DTM・変換・ツールの進捗・エラー）を、`src/app/shell-dialogs.ts` のストア1つにまとめた。前は `AppShell` が `useState` を並べ、描画の途中で前回の値と比べて状態を変えていた
+- 「変換が始まった」「新しいエラーが出た」「ツールが始まった」ときにダイアログを開く手順を、普通の関数 `openDialogsForChanges` にした。`src/state/useShellDialogs.ts` は、描画のたびに今の状態をこの関数へ渡す
+- `AppShell.tsx` から `ToolWindows.tsx`・`ViewerErrorDialog.tsx`・`DropHint.tsx` を分けた。`AppShell.tsx` は 206 行から 135 行になった
+- `Toolbar` と `StatusBar` は、開くための関数を1つずつ受け取る代わりに、ストア（`dialogs`）を受け取る
+- 前回と同じ値なら何もしない判定 `sameWatchedForDialogs` は、なくても結果が同じなので消した
+- プラグインを全部起動する `host.activate` を `host.activateAll` に変えた。1つを起動する `plugin.activate` と同じ名前で、片付ける側の `deactivateAll` とも対になっていなかった
+
+#### 足したテスト
+
+- `src/app/shell-dialogs.test.ts` は開閉の決まりを確かめる
+- `src/state/useShellDialogs.test.tsx` は状態が変わるとダイアログが開くことを確かめる
+- `src/ui/shell/app-shell-dialogs.test.tsx` は`AppShell` を jsdom で描いてボタンを押し、ダイアログが開くことと閉じることを確かめる。描画と WebGPU の判定は偽物にした
+
+#### 実行したコマンドと結果
+
+| コマンド | 結果 |
+|---|---|
+| `node scripts/wiring-mutations.mjs 737e8ac …`（1回目） | 42 件のうち 15 件をテストが見逃した。これを受けて `app-shell-dialogs.test.tsx` を足した |
+| 同じコマンド（2回目） | 40 件のうち、見逃しは 0 件 |
+| `npx vitest run` | 2262 件が成功、40 件がスキップ |
+| `npx tsc --noEmit`・`npx eslint src scripts`・`npm run check:circular`・`node scripts/check-comments.mjs` | すべて OK |
+| `npx playwright test` | 19 件が成功 |
+
+#### 確かめていないこと
+
+- デスクトップ版と Android 版の実機では見ていない
+- 整理した後の画面は撮影していない
+- この変更はまだ監査役の監査を受けていない

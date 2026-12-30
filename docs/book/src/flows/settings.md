@@ -7,7 +7,7 @@
 
 ## 入口
 
-`src/ui/toolbar/buttons/SettingsButton.tsx` の「設定」ボタン → `AppShell` の `setSettingsOpen(true)` → `src/ui/settings/SettingsModal.tsx` の `SettingsModal`。
+`src/ui/toolbar/buttons/SettingsButton.tsx` の「設定」ボタン → `setSettingsOpen(dialogs, true)`（`src/app/shell-dialogs.ts`） → `src/ui/settings/SettingsModal.tsx` の `SettingsModal`。
 
 ## 流れ
 
