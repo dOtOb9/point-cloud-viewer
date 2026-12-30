@@ -41,7 +41,7 @@ Web もデスクトップも同じ形式を開けます。
      COPC でなければ `detectSourceFormatByName`（`source-format.ts`）で形式を決め、
      PCD・PLY・E57 は `startPointFileConversion`（1本の経路。`WasmPointFileConverter` が形式ごとの読み元を使い分ける）、
      それ以外（LAS/LAZ）は `startConversion`。複数 `File` は、LAS/LAZ だけなら `startMultiConversion`、PLY・PCD・E57 が1つでも混じれば `startPointFileConversion`（`needsPointMerge` で決める）。
-     変換が始まったら `beginConversion` が要求 id ごとの待ち（`convertPending`）を**投函の前に**登録し、`receiveJobAnswer` が
+     変換が始まったら `beginConversion` が要求 id ごとの待ち（`web-running-jobs.ts` の `startConversion`）を**投函の前に**登録し、同じファイルの `receive` が
      `convert-progress` を `onProgress` へ、`convert-done` / `convert-failed` を待ちの解決に回す。
      完了したら `opfs.getConvertedFile` で読み戻し → `registerFile` → ダウンロード用の URL を作り、`ready` にする。読み戻せなければ `failed`。
    - **デスクトップ・Android の `TauriSource.prepareToOpen`**（`src/datasource/tauri.ts`）: まず `watchConversionEnd` で `conversion-progress` / `conversion-done` / `conversion-failed` を

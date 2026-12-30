@@ -108,6 +108,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 処理の間は処理用の Worker が何秒も返事をしないことがありますが、ノードは表示用から読めるので、視点を動かした先の点が出ます。
 断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`openForProcessing`）。`close` は両方で閉じます。
 要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-connection.ts) の `WorkerConnection` が持ちます。
+変換・ツール・断面線・ラスタ化の書き出しは、進捗と完了で返事が何度も来るので、待ちと返事の振り分けを [`web-running-jobs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-running-jobs.ts) が受け持ちます。
 
 ノードの読み出しに使う Worker は1つなので、デスクトップ版の
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。

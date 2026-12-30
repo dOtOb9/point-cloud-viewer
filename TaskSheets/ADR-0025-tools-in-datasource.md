@@ -29,8 +29,8 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 | `src/datasource/tauri.ts:140` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
 | `src/datasource/tauri.ts:361` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
 | `src/datasource/web-tools.ts:19` | `webToolsOf` | Web の口は `WebSource` の今のメソッドを呼ぶだけ。足したのは、書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` だけ |
-| `src/datasource/web.ts:680` | `cancelConversion` | Web のキャンセルは、Worker に `activeConvertId` の `convertCancel` を送る。`activeConvertId` は変換とツールで 1 つの枠を共有する |
-| `src/datasource/web.ts:663` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
+| `src/datasource/web.ts:560` | `cancelConversion` | Web のキャンセルは、Worker に実行中の処理の id（`web-running-jobs.ts` の `activeId`）の `convertCancel` を送る。`activeId` は変換とツールで 1 つの枠を共有する |
+| `src/datasource/web.ts:543` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
 | `src/app/point-cloud-tools.ts:46` | `toolOptionsFor` | `src/app/` は `tempDir`・`isMobile`・`onProgress` を、どのツールにも同じ `ToolOptions` で渡す。どちらを読むかはプラットフォームの側が決める |
 | `src/app/raster-window.ts:106` | `exportRaster` | 保存先を先に選ばせ、`null`（取り消し）なら、ツールのロックも進捗も触らずに戻る。選ばれたら、ロック → 進捗 → `exportRasterGeoTiff` の順 |
 | `src/state/useRendererLifecycle.ts:26` | `useRendererLifecycle` | `TauriSource` と `WebSource` のどちらを作るかは、ここで 1 回だけ決める（35 行目の `isTauriEnvironment()`）。`src/state/` はこの ADR の後も 2 つのクラスを import してよい |
@@ -47,7 +47,7 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 - 共有している資源と、その使い手:
   - ツールのロック `toolLock`（`git grep -n toolLock -- src ':!*.test.ts'`）: 使うのは `point-cloud-tools.ts` の `runTool`・`computeSectionLine`、`raster-window.ts` の `exportRaster`、開く処理の `isToolRunning`（`useFileOpen.ts` が `toolLock.running` を渡す）。この ADR はどれも変えない
   - デスクトップの `cancel_las_conversion`・`conversion-progress`: 変換とツールが共用（A-12）。この ADR は今の共用をそのまま `tools.cancel`・`withToolProgress` の中に閉じ込めただけ
-  - Web の `activeConvertId`: 変換（`beginConversion`）・ツール（`runTool`）・断面線（`computeSectionLine`）・ラスタの書き出し（`exportRasterGeoTiff`）が同じ枠を使う。`tools.cancel` と `cancelConversion` はどちらもこの枠に届く
+  - Web の `activeConvertId`（CP-9 で `web-running-jobs.ts` の `activeId` に移した）: 変換（`beginConversion`）・ツール（`runTool`）・断面線（`computeSectionLine`）・ラスタの書き出し（`exportRasterGeoTiff`）が同じ枠を使う。`tools.cancel` と `cancelConversion` はどちらもこの枠に届く
 
 ## 決定
 
