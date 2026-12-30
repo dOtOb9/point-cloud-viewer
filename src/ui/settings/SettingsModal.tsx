@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useReducer } from "react";
+import { refreshConvertedFiles, type ConvertedFilesContext } from "../../app/converted-files";
 import { refreshStorageAndForgetBlockedCleanup } from "../../app/storage-cleanup";
 import type { DisplayContext } from "../../app/display-settings";
 import type { OpfsStorage } from "../../state/useOpfsStorage";
@@ -27,6 +28,7 @@ import { TOOLBAR_BUTTON_CLASS } from "../toolbar/toolbar-styles";
 import { settingsNavReducer, visibleSettingsPages, type SettingsPageId } from "./settings-nav";
 import { AnimationDialog } from "./pages/AnimationDialog";
 import { BackgroundDialog } from "./pages/BackgroundDialog";
+import { ConvertedFilesDialog } from "./pages/ConvertedFilesDialog";
 import { EdlDialog } from "./pages/EdlDialog";
 import { LoadPriorityDialog } from "./pages/LoadPriorityDialog";
 import { PointBudgetDialog } from "./pages/PointBudgetDialog";
@@ -45,6 +47,7 @@ interface Props {
   update: UpdateCheckState;
   display: DisplayContext;
   opfs: OpfsStorage;
+  convertedFiles: ConvertedFilesContext;
   tempDirSetting: TempDirSetting;
   isBrowser: boolean;
 }
@@ -64,7 +67,7 @@ const PAGE_BUTTONS: Record<SettingsPageId, { icon: LucideIcon; label: string }> 
   dtmOutput: { icon: Mountain, label: "DTM の出力" },
 };
 
-export function SettingsModal({ open, onClose, theme, update, display, opfs, tempDirSetting, isBrowser }: Props) {
+export function SettingsModal({ open, onClose, theme, update, display, opfs, convertedFiles, tempDirSetting, isBrowser }: Props) {
   const [page, dispatch] = useReducer(settingsNavReducer, "list");
 
   useLayoutEffect(() => {
@@ -73,8 +76,9 @@ export function SettingsModal({ open, onClose, theme, update, display, opfs, tem
 
   const { storageCleanupContext } = opfs;
   useEffect(() => {
-    if (open && page === "storage" && isBrowser) void refreshStorageAndForgetBlockedCleanup(storageCleanupContext);
-  }, [open, page, isBrowser, storageCleanupContext]);
+    if (!open || page !== "storage") return;
+    void (isBrowser ? refreshStorageAndForgetBlockedCleanup(storageCleanupContext) : refreshConvertedFiles(convertedFiles));
+  }, [open, page, isBrowser, storageCleanupContext, convertedFiles]);
 
   const back = () => dispatch({ type: "back" });
   const pageProps = (id: SettingsPageId) => ({ open: open && page === id, onBack: back, onClose });
@@ -121,7 +125,11 @@ export function SettingsModal({ open, onClose, theme, update, display, opfs, tem
       <RenderScaleDialog {...pageProps("renderScale")} display={display} />
       <UpdateDialog {...pageProps("update")} update={update} />
       {pages.includes("tempDir") && <TempDirDialog {...pageProps("tempDir")} setting={tempDirSetting} />}
-      {pages.includes("storage") && <StorageDialog {...pageProps("storage")} opfs={opfs} />}
+      {isBrowser ? (
+        <StorageDialog {...pageProps("storage")} opfs={opfs} />
+      ) : (
+        <ConvertedFilesDialog {...pageProps("storage")} convertedFiles={convertedFiles} />
+      )}
       <LoadPriorityDialog {...pageProps("loadPriority")} display={display} />
       <EdlDialog {...pageProps("edl")} display={display} />
       <UnitDialog {...pageProps("unit")} />

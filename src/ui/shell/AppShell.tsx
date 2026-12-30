@@ -165,6 +165,7 @@ export function AppShell() {
         update={update}
         display={viewer.display}
         opfs={viewer.opfs}
+        convertedFiles={viewer.convertedFiles}
         tempDirSetting={viewer.tempDirSetting}
         isBrowser={viewer.isBrowser}
       />
