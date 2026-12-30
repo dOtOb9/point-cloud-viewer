@@ -28,7 +28,6 @@ function failWith(ctx: ConvertedFilesContext, cause: unknown): string {
 }
 
 export async function refreshConvertedFiles(ctx: ConvertedFilesContext): Promise<void> {
-  ctx.state.set({ files: ctx.state.get().files, error: null });
   try {
     ctx.state.set({ files: await ctx.list(), error: null });
   } catch (e: unknown) {
