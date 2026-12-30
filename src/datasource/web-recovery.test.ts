@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversionPreviewDto } from "./conversion-preview";
-import type { ConversionPreview } from "./DataSource";
+import type { ConversionPreview, PrepareOptions, PrepareOutcome } from "./DataSource";
 import type { WorkerLike } from "./recovering-worker";
 import { StaleNodeRequestError } from "./stale-node-error";
 import { WebSource } from "./web";
@@ -95,6 +95,15 @@ async function startThinning(): Promise<{ result: Promise<unknown> }> {
   return { result };
 }
 
+async function startConverting(options: Partial<PrepareOptions> = {}): Promise<{ outcome: Promise<PrepareOutcome> }> {
+  const converting = new Promise<void>((onConverting) => {
+    options = { ...options, onConverting };
+  });
+  const outcome = source.prepareToOpen([new File([], "a.las")], { tempDir: null, isMobile: false, ...options });
+  await converting;
+  return { outcome };
+}
+
 describe("WebSource when the worker crashes", () => {
   it("rejects a waiting open with the reason", async () => {
     const opened = source.open(newFile());
@@ -103,10 +112,9 @@ describe("WebSource when the worker crashes", () => {
   });
 
   it("ends a waiting conversion as failed, not cancelled", async () => {
-    const started = await source.startConversion(new File([], "a.las"), false, () => {});
-    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { outcome } = await startConverting();
     newest().crash("script failed");
-    expect(await started.end).toMatchObject({ kind: "failed", cancelled: false, message: expect.stringContaining("script failed") });
+    expect(await outcome).toMatchObject({ kind: "failed", summary: expect.stringContaining("script failed") });
   });
 
   it("rejects a waiting tool, raster export, and section line", async () => {
@@ -153,13 +161,12 @@ async function closeCloud(cloudId: number): Promise<void> {
 describe("WebSource after a wasm trap", () => {
   it("keeps the processing worker after a conversion trapped, so the preview stays readable", async () => {
     let preview: ConversionPreview | null = null;
-    const started = await source.startConversion(new File([], "a.las"), false, () => {}, { pointCap: 10, onPreview: (p) => (preview = p) });
-    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { outcome } = await startConverting({ previewPointCap: 10, onPreview: (p) => (preview = p) });
     const { id } = processing().last("convertStart");
     processing().respond({ type: "convert-preview", id, preview: previewWithoutNodes(id) });
     processing().trap("job");
     processing().respond({ type: "convert-failed", id, message: "out of memory", cancelled: false });
-    await started.end;
+    await outcome;
     void preview!.readNode("cell-0-0@g1").catch(() => {});
     expect(workers).toHaveLength(2);
     expect(processing().last("previewReadNode").conversionId).toBe(id);
@@ -167,12 +174,11 @@ describe("WebSource after a wasm trap", () => {
 
   it("keeps the preview of a trapped conversion readable when a section of another layer is shown", async () => {
     const cloudId = await openCloud();
-    const started = await source.startConversion(new File([], "a.las"), false, () => {}, { pointCap: 10, onPreview: () => {} });
-    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { outcome } = await startConverting({ previewPointCap: 10, onPreview: () => {} });
     const { id } = processing().last("convertStart");
     processing().trap("job");
     processing().respond({ type: "convert-failed", id, message: "out of memory", cancelled: false });
-    await started.end;
+    await outcome;
     source.readSectionProfile(cloudId, {} as never, 1).catch(() => {});
     expect(processing().terminated).toBe(false);
   });
@@ -338,10 +344,9 @@ describe("WebSource with a display worker and a processing worker", () => {
   });
 
   it("has nothing to cancel after a conversion failed", async () => {
-    const started = await source.startConversion(new File([], "a.las"), false, () => {});
-    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { outcome } = await startConverting();
     processing().respond({ type: "convert-failed", id: processing().last("convertStart").id, message: "bad file", cancelled: false });
-    await started.end;
+    await outcome;
     source.cancelConversion();
     expect(processing().sent.map((r) => r.type)).toEqual(["convertStart"]);
   });
@@ -368,9 +373,8 @@ describe("WebSource with a display worker and a processing worker", () => {
     const { result: thinned } = await startThinning();
     processing().respond({ type: "error", id: processing().last("thinStart").id, ok: false, message: "wasm failed" });
     await expect(thinned).rejects.toThrow("wasm failed");
-    const started = await source.startConversion(new File([], "a.las"), false, () => {});
-    if (started.kind !== "converting") throw new Error(`unexpected start: ${started.kind}`);
+    const { outcome } = await startConverting();
     processing().respond({ type: "error", id: processing().last("convertStart").id, ok: false, message: "wasm failed" });
-    expect(await started.end).toMatchObject({ kind: "failed", cancelled: false, message: "wasm failed" });
+    expect(await outcome).toMatchObject({ kind: "failed", summary: "wasm failed" });
   });
 });

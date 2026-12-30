@@ -1,24 +1,9 @@
-import type { ConversionPreview, DataSource, MapTileCover, MapView, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
-import { toConversionPreview, type PreviewAccess } from "./conversion-preview";
-import { isCopcFile } from "./copc-header";
-import { extensionOfFileName } from "./file-name";
-import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
-import { detectSourceFormatByName, multiSourceFormatLabel, needsPointMerge } from "./source-format";
+import type { DataSource, MapTileCover, MapView, OpenedCloud, PointCloudToolBackend, PrepareOptions, PrepareOutcome } from "./DataSource";
 import { toCloudInfo, toHierarchyNodeInfo } from "./copc-dto";
-import type { ConversionOutcome } from "./conversion-dto";
 import * as opfs from "./opfs";
-import {
-  estimatePointCountForE57File,
-  estimatePointCountForLasFile,
-  estimatePointCountForPcdFile,
-  estimatePointCountForPlyFile,
-} from "./point-count-estimate";
+import { estimatePointCountForLasFile } from "./point-count-estimate";
 import {
   buildCloseRequest,
-  buildConvertCancelRequest,
-  buildConvertMultiStartRequest,
-  buildConvertStartRequest,
-  DEFAULT_MAX_POINTS_PER_NODE,
   buildExtractStartRequest,
   buildFilterStartRequest,
   buildDtmStartRequest,
@@ -30,23 +15,21 @@ import {
   buildRasterStartRequest,
   buildToolMergeStartRequest,
   buildOpenRequest,
-  buildPreviewDiscardRequest,
-  buildPreviewReadNodeRequest,
-  buildPointFileConvertStartRequest,
   buildReadNodeRequest,
   buildSectionLineStartRequest,
   buildSectionProfileRequest,
   makeFileKey,
   type DtmDoneFiles,
-  type PointFileFormat,
   type WorkerRequest,
   type WorkerResponse,
 } from "./web-protocol";
 import type { WorkerLike } from "./recovering-worker";
-import { expectAnswer, WorkerConnection, WorkerReplacedError } from "./worker-connection";
+import { expectAnswer, staleIfReplaced, WorkerConnection } from "./worker-connection";
 import { StaleNodeRequestError } from "./stale-node-error";
 import { checkInsufficientSpace } from "./web-free-space";
-import { createRunningJobs, type ConversionProgressCallback, type ConvertEnd } from "./web-running-jobs";
+import { askProcessing, cancelActiveJob, type WebContext } from "./web-context";
+import { prepareWebFilesToOpen } from "./web-conversion";
+import { createRunningJobs } from "./web-running-jobs";
 import { webToolsOf } from "./web-tools";
 import type { ExtractFilter, ToolOptions, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
@@ -62,39 +45,10 @@ import {
 import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from "./section-profile";
 import { decodeSectionLine, type SectionGroundLine, type SectionLineRequest } from "./section-line";
 
-const POINT_COUNT_ESTIMATORS: Record<PointFileFormat, (file: File) => Promise<number | null>> = {
-  lasLaz: estimatePointCountForLasFile,
-  pcd: estimatePointCountForPcdFile,
-  ply: estimatePointCountForPlyFile,
-  e57: estimatePointCountForE57File,
-};
-
 function createRealWorker(): WorkerLike {
   return new Worker(new URL("./copc.worker.ts", import.meta.url), {
     type: "module",
   });
-}
-
-export interface WebPreviewRequest {
-  pointCap: number;
-  onPreview: (preview: ConversionPreview) => void;
-}
-
-export function webPreviewRequestOf(options: PrepareOptions): WebPreviewRequest | null {
-  if (!options.onPreview || options.previewPointCap === undefined) return null;
-  return { pointCap: options.previewPointCap, onPreview: options.onPreview };
-}
-
-type ConversionStarted = { kind: "converting"; end: Promise<ConvertEnd> };
-type WebStart = Exclude<ConversionOutcome, { kind: "converting" }> | ConversionStarted;
-
-async function staleIfReplaced(key: string, read: Promise<WorkerResponse>): Promise<WorkerResponse> {
-  try {
-    return await read;
-  } catch (e) {
-    if (e instanceof WorkerReplacedError) throw new StaleNodeRequestError(key);
-    throw e;
-  }
 }
 
 export class WebSource implements DataSource {
@@ -109,11 +63,8 @@ export class WebSource implements DataSource {
   private nextFileSequence = 0;
   private lastBytesRead = 0;
 
-  private readonly previewAccess: PreviewAccess = {
-    readNode: (conversionId, key) => this.readPreviewNode(conversionId, key),
-    discard: (conversionId) => this.discardPreview(conversionId),
-  };
   private readonly jobs = createRunningJobs();
+  private readonly context: WebContext;
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
     this.displayWorker = new WorkerConnection(createWorker, {
@@ -124,6 +75,12 @@ export class WebSource implements DataSource {
       onUnrequestedAnswer: (answer) => this.jobs.receive(answer),
       onCrashed: (message) => this.jobs.failAll(message),
     });
+    this.context = {
+      processingWorker: this.processingWorker,
+      jobs: this.jobs,
+      nextRequestId: () => this.nextRequestId++,
+      registerFile: (file) => this.registerFile(file),
+    };
     this.displayWorker.startEarly();
   }
 
@@ -133,53 +90,8 @@ export class WebSource implements DataSource {
     return key;
   }
 
-  async prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
-    const files: File[] = [];
-    for (const item of items) {
-      if (typeof item === "string") throw new Error("Web版ではFileだけを開けます");
-      files.push(item);
-    }
-    const first = files[0];
-    if (!first) throw new Error("開くファイルがありません");
-    const isMulti = files.length > 1;
-    const onProgress: ConversionProgressCallback = (progress) => options.onProgress?.(progress);
-
-    if (!isMulti && (await isCopcFile(first))) {
-      return { kind: "ready", path: this.registerFile(first), conversion: null };
-    }
-    const format = detectSourceFormatByName(first.name);
-    const names = files.map((f) => f.name);
-    const usesPointFileRoute = isMulti
-      ? needsPointMerge(names)
-      : format === "pcd" || format === "ply" || format === "e57";
-    const started = usesPointFileRoute
-      ? await this.startPointFileConversion(files, options.isMobile, onProgress)
-      : isMulti
-        ? await this.startMultiConversion(files, options.isMobile, onProgress)
-        : await this.startConversion(first, options.isMobile, onProgress, webPreviewRequestOf(options));
-    if (started.kind !== "converting") return toPrepareOutcome(started, isMulti);
-
-    options.onConverting?.();
-    const end = await started.end;
-    if (end.kind === "failed") return toConversionFailureOutcome(end.message, end.cancelled);
-
-    const file = await opfs.getConvertedFile(end.outputName);
-    if (!file) {
-      const text = "変換結果をOPFSから読み出せませんでした";
-      return { kind: "failed", summary: text, details: text };
-    }
-    return {
-      kind: "ready",
-      path: this.registerFile(file),
-      conversion: {
-        outputName: end.suggestedFileName,
-        platform: "web",
-        sourceFormat: end.stageTimings.inputFileCount > 1 ? multiSourceFormatLabel(names) : extensionOfFileName(first.name),
-        stageTimings: end.stageTimings,
-        warnings: end.warnings,
-        download: { url: URL.createObjectURL(file), fileName: end.suggestedFileName },
-      },
-    };
+  prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
+    return prepareWebFilesToOpen(this.context, items, options);
   }
 
   async open(path: string): Promise<OpenedCloud> {
@@ -206,17 +118,6 @@ export class WebSource implements DataSource {
     const node = expectAnswer(response, "readNode-result", "readNode");
     this.lastBytesRead = node.bytesRead;
     return node.buffer;
-  }
-
-  private async readPreviewNode(conversionId: number, key: string): Promise<ArrayBuffer> {
-    const response = await staleIfReplaced(key, this.sendToProcessing(buildPreviewReadNodeRequest(this.nextRequestId++, conversionId, key)));
-    if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
-    return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
-  }
-
-  private async discardPreview(conversionId: number): Promise<void> {
-    const response = await this.sendToProcessing(buildPreviewDiscardRequest(this.nextRequestId++, conversionId));
-    expectAnswer(response, "preview-discarded", "discardPreview");
   }
 
   private openForProcessing(cloudId: number): Promise<unknown> {
@@ -271,101 +172,6 @@ export class WebSource implements DataSource {
 
   getLastBytesRead(): number {
     return this.lastBytesRead;
-  }
-
-  async startConversion(
-    file: File,
-    isMobile: boolean,
-    onProgress: ConversionProgressCallback,
-    preview: WebPreviewRequest | null = null,
-  ): Promise<WebStart> {
-    const fingerprint = { name: file.name, size: file.size, lastModified: file.lastModified };
-
-    const cached = await opfs.findCachedOutput(fingerprint);
-    if (cached) {
-      const key = this.registerFile(cached);
-      return { kind: "cached", outputPath: key };
-    }
-
-    if (!(await opfs.isOpfsAvailable())) {
-      return { kind: "opfsUnavailable" };
-    }
-
-    const insufficient = await checkInsufficientSpace([file], estimatePointCountForLasFile);
-    if (insufficient) return insufficient;
-
-    const id = this.nextRequestId++;
-    const request = buildConvertStartRequest(id, file, isMobile, DEFAULT_MAX_POINTS_PER_NODE, preview?.pointCap ?? null);
-    return this.beginConversion(id, request, onProgress, preview?.onPreview);
-  }
-
-  async startPointFileConversion(files: File[], isMobile: boolean, onProgress: ConversionProgressCallback): Promise<WebStart> {
-    const isMulti = files.length > 1;
-    const fingerprints = files.map((f) => ({ name: f.name, size: f.size, lastModified: f.lastModified }));
-
-    const cached = isMulti
-      ? await opfs.findCachedMultiOutput(fingerprints)
-      : await opfs.findCachedOutput(fingerprints[0]);
-    if (cached) {
-      const key = this.registerFile(cached);
-      return { kind: "cached", outputPath: key };
-    }
-
-    if (!(await opfs.isOpfsAvailable())) {
-      return { kind: "opfsUnavailable" };
-    }
-
-    const sorted = [...files].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const formats: PointFileFormat[] = [];
-    const formatOf = new Map<File, PointFileFormat>();
-    for (const file of sorted) {
-      const format = detectSourceFormatByName(file.name);
-      if (format === "unknown") throw new Error(`対応していない形式のファイルです: ${file.name}`);
-      formats.push(format);
-      formatOf.set(file, format);
-    }
-
-    const estimator = (file: File) => POINT_COUNT_ESTIMATORS[formatOf.get(file) ?? "lasLaz"](file);
-    const insufficient = await checkInsufficientSpace(sorted, estimator);
-    if (insufficient) return insufficient;
-
-    const id = this.nextRequestId++;
-    return this.beginConversion(id, buildPointFileConvertStartRequest(id, sorted, formats, isMobile), onProgress);
-  }
-
-  async startMultiConversion(files: File[], isMobile: boolean, onProgress: ConversionProgressCallback): Promise<WebStart> {
-    const fingerprints = files.map((f) => ({
-      name: f.name,
-      size: f.size,
-      lastModified: f.lastModified,
-    }));
-
-    const cached = await opfs.findCachedMultiOutput(fingerprints);
-    if (cached) {
-      const key = this.registerFile(cached);
-      return { kind: "cached", outputPath: key };
-    }
-
-    if (!(await opfs.isOpfsAvailable())) {
-      return { kind: "opfsUnavailable" };
-    }
-
-    const insufficient = await checkInsufficientSpace(files, estimatePointCountForLasFile);
-    if (insufficient) return insufficient;
-
-    const id = this.nextRequestId++;
-    return this.beginConversion(id, buildConvertMultiStartRequest(id, files, isMobile), onProgress);
-  }
-
-  private beginConversion(
-    id: number,
-    request: WorkerRequest,
-    onProgress: ConversionProgressCallback,
-    onPreview?: (preview: ConversionPreview) => void,
-  ): ConversionStarted {
-    const end = this.jobs.startConversion(id, onProgress, (preview) => onPreview?.(toConversionPreview(preview, this.previewAccess)));
-    this.processingWorker.post(request, id);
-    return { kind: "converting", end };
   }
 
   private fileForToolInput(path: string): File {
@@ -537,9 +343,7 @@ export class WebSource implements DataSource {
   }
 
   cancelConversion(): void {
-    const activeId = this.jobs.activeId();
-    if (activeId === null) return;
-    this.processingWorker.post(buildConvertCancelRequest(activeId), activeId);
+    cancelActiveJob(this.context);
   }
 
   private sendToDisplay(request: WorkerRequest): Promise<WorkerResponse> {
@@ -547,6 +351,6 @@ export class WebSource implements DataSource {
   }
 
   private sendToProcessing(request: WorkerRequest): Promise<WorkerResponse> {
-    return this.processingWorker.send(request, this.jobs.activeId());
+    return askProcessing(this.context, request);
   }
 }

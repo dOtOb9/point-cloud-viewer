@@ -1,7 +1,17 @@
 import { RecoveringWorker, type WorkerAnswer, type WorkerLike } from "./recovering-worker";
+import { StaleNodeRequestError } from "./stale-node-error";
 import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 
-export class WorkerReplacedError extends Error {}
+class WorkerReplacedError extends Error {}
+
+export async function staleIfReplaced(key: string, read: Promise<WorkerResponse>): Promise<WorkerResponse> {
+  try {
+    return await read;
+  } catch (e) {
+    if (e instanceof WorkerReplacedError) throw new StaleNodeRequestError(key);
+    throw e;
+  }
+}
 
 export interface WorkerConnectionEvents {
   onUnrequestedAnswer(answer: WorkerAnswer): void;

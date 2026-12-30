@@ -25,7 +25,8 @@ vi.mock("./point-count-estimate", () => ({
 }));
 
 import type { WorkerLike } from "./recovering-worker";
-import { WebSource, webPreviewRequestOf } from "./web";
+import { WebSource } from "./web";
+import { webPreviewRequestOf } from "./web-conversion";
 import type { ConversionPreview } from "./DataSource";
 import { StaleNodeRequestError } from "./stale-node-error";
 import type { ConvertDoneResponse, WorkerRequest, WorkerResponse } from "./web-protocol";
