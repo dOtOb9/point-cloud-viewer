@@ -1,47 +1,39 @@
 import { useState } from "react";
-import { useCopcViewer } from "../../state/useCopcViewer";
-import { useLayerSelection } from "../../state/useLayerSelection";
+import { pluginLayersOf } from "../../app/plugin-layers";
+import { conversionDialogVisible, setConversionOpen, setSettingsOpen } from "../../app/shell-dialogs";
+import { canExportPointClouds } from "../../datasource/environment";
+import { builtinPlugins } from "../../plugins/builtin";
+import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
 import { getLocalStorage } from "../../state/setting-storage";
-import { useTheme } from "../../state/useTheme";
+import { useCanvasTools } from "../../state/useCanvasTools";
+import { useCopcViewer } from "../../state/useCopcViewer";
 import { useFileDrop } from "../../state/useFileDrop";
+import { useLayerSelection } from "../../state/useLayerSelection";
+import { useRasterWindow } from "../../state/useRasterWindow";
+import { useShellDialogs } from "../../state/useShellDialogs";
+import { useStore } from "../../state/useStore";
+import { useTheme } from "../../state/useTheme";
 import { useUpdateCheck } from "../../state/useUpdateCheck";
 import { useWebGpuSupport } from "../../state/useWebGpuSupport";
-import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
-import { useCanvasTools } from "../../state/useCanvasTools";
-import { useProgramModel } from "../../state/useProgramModel";
-import { MeasureHud } from "../tools/MeasureHud";
-import { MeasureOverlay } from "../tools/MeasureOverlay";
-import { SectionLineOverlay } from "../section/SectionLineOverlay";
-import { LayerToolOverlay } from "../tools/LayerToolOverlay";
-import { SectionDialog } from "../tools/SectionDialog";
-import { SectionPanel } from "../section/SectionPanel";
-import { RasterWindow } from "../tools/RasterWindow";
-import { ThinDialog } from "../tools/ThinDialog";
-import { FilterDialog } from "../tools/FilterDialog";
-import { DtmDialog } from "../tools/DtmDialog";
-import { openRasterWindow } from "../../app/raster-window";
-import { useRasterWindow } from "../../state/useRasterWindow";
-import { selectedPointCloudLayer } from "../toolbar/toolbar-state";
-import { ToolProgressDialog } from "../tools/ToolProgressDialog";
-import { ViewerPanel } from "./ViewerPanel";
 import { ConversionDialog } from "../dialogs/ConversionDialog";
-import { ErrorDialog } from "../dialogs/ErrorDialog";
-import { glassSurfaceClass } from "../common/glass";
 import { LayerPanel } from "../layers/LayerPanel";
-import { Toolbar } from "../toolbar/Toolbar";
-import { SettingsModal } from "../settings/SettingsModal";
-import { StatusBar } from "../status/StatusBar";
-import { UnsupportedDeviceScreen } from "./UnsupportedDeviceScreen";
-import { UpdateNotice } from "../status/UpdateNotice";
-import { builtinPlugins } from "../../plugins/builtin";
-import { pluginLayersOf } from "../../app/plugin-layers";
-import { canExportPointClouds } from "../../datasource/environment";
-import { usePluginHost } from "../plugins/usePluginHost";
+import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
 import { PluginCornerItems } from "../plugins/PluginCornerItems";
 import { PluginDialogs } from "../plugins/PluginDialogs";
-import { PreviewRemovalDialog } from "../layers/PreviewRemovalDialog";
-import { hasConvertingPreview } from "../../app/preview-layer";
-import { dialogChanges, sameWatchedForDialogs, type WatchedForDialogs } from "../../app/shell-dialogs";
+import { usePluginHost } from "../plugins/usePluginHost";
+import { SectionLineOverlay } from "../section/SectionLineOverlay";
+import { SettingsModal } from "../settings/SettingsModal";
+import { StatusBar } from "../status/StatusBar";
+import { UpdateNotice } from "../status/UpdateNotice";
+import { Toolbar } from "../toolbar/Toolbar";
+import { LayerToolOverlay } from "../tools/LayerToolOverlay";
+import { MeasureHud } from "../tools/MeasureHud";
+import { MeasureOverlay } from "../tools/MeasureOverlay";
+import { DropHint } from "./DropHint";
+import { ToolWindows } from "./ToolWindows";
+import { UnsupportedDeviceScreen } from "./UnsupportedDeviceScreen";
+import { ViewerErrorDialog } from "./ViewerErrorDialog";
+import { ViewerPanel } from "./ViewerPanel";
 
 function layerPanelStartsOpen(): boolean {
   return !(typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches);
@@ -49,7 +41,7 @@ function layerPanelStartsOpen(): boolean {
 
 export function AppShell() {
   const [canvasRef, viewer] = useCopcViewer();
-  const selection = useLayerSelection(viewer.layers);
+  const { selectedLayer } = useLayerSelection(viewer.layers);
   const theme = useTheme();
   const webGpuSupport = useWebGpuSupport();
   const update = useUpdateCheck();
@@ -60,47 +52,16 @@ export function AppShell() {
     storage: getLocalStorage(),
   });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
-
-  const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [thinFilterDialog, setThinFilterDialog] = useState<"thin" | "filter" | null>(null);
-  const [dtmDialogOpen, setDtmDialogOpen] = useState(false);
   const raster = useRasterWindow(viewer.tools.toolContext);
   const dragging = useFileDrop(viewer.fileOpen.fileOpenContext);
-  const [conversionDialogOpen, setConversionDialogOpen] = useState(false);
-  const [toolDialogOpen, setToolDialogOpen] = useState(true);
-  const toolRunning = viewer.tools.toolProgress !== null;
-  const [errorDialogMode, setErrorDialogMode] = useState<"current" | "history" | null>(null);
-
-  const viewerError = viewer.status.kind === "error" ? viewer.status.message : null;
-  const previewModel = useProgramModel(viewer.preview);
-  const dialogView = { converting: viewer.status.kind === "converting", convertingPreviewShown: hasConvertingPreview(previewModel) };
-  const watched: WatchedForDialogs = { toolRunning, errorCount: viewer.errors.gpuErrors.length, error: viewerError, dialogView };
-  const [prevWatched, setPrevWatched] = useState(watched);
-  if (!sameWatchedForDialogs(prevWatched, watched)) {
-    setPrevWatched(watched);
-    const changes = dialogChanges(prevWatched, watched);
-    if (changes.conversion !== "keep") setConversionDialogOpen(changes.conversion === "open");
-    if (changes.showCurrentErrors) setErrorDialogMode("current");
-    if (changes.showToolProgress) setToolDialogOpen(true);
-  }
-
+  const dialogs = useShellDialogs(viewer);
+  const { settingsOpen, conversionOpen } = useStore(dialogs.state);
+  const [layerOpen, setLayerOpen] = useState(layerPanelStartsOpen);
   const [glassEnabled] = useState(() => defaultRenderSettings(readDeviceProfileInput()).glassEnabled);
 
   if (webGpuSupport.status === "done" && !webGpuSupport.result.supported) {
     return <UnsupportedDeviceScreen reason={webGpuSupport.result.reason} />;
   }
-
-  const openRunningOrDone = viewer.status.kind !== "error" && viewer.status.kind !== "idle";
-  const conversionFinished = selection.selectedLayer?.conversionBreakdownText != null && openRunningOrDone;
-  const conversionDialogVisible = conversionDialogOpen && (viewer.status.kind === "converting" || conversionFinished);
-
-  const closeErrorDialog = () => {
-    if (errorDialogMode === "current") {
-      for (const e of viewer.errors.gpuErrors) viewer.errors.dismissGpuError(e.id);
-    }
-    setErrorDialogMode(null);
-  };
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
@@ -116,18 +77,11 @@ export function AppShell() {
         layers={viewer.layers}
         tools={viewer.tools}
         glassEnabled={glassEnabled}
-        onOpenSettings={() => setSettingsOpen(true)}
         canvasTools={canvasTools}
-        onOpenRaster={() => {
-          const layer = selectedPointCloudLayer(selection);
-          if (layer) void openRasterWindow(raster.context, layer.id);
-        }}
-        onOpenThin={() => setThinFilterDialog("thin")}
-        onOpenFilter={() => setThinFilterDialog("filter")}
-        onOpenDtm={() => setDtmDialogOpen(true)}
+        raster={raster.context}
+        dialogs={dialogs}
         pluginHost={pluginHost}
       />
-
       <LayerPanel
         layers={viewer.layers}
         preview={viewer.preview}
@@ -140,9 +94,7 @@ export function AppShell() {
         glassEnabled={glassEnabled}
         pluginHost={pluginHost}
       />
-
       <PluginCornerItems host={pluginHost} layerPanelOpen={layerOpen} sectionPanelOpen={viewer.section.sectionView.openLayerId !== null} />
-
       <StatusBar
         status={viewer.status}
         fileOpen={viewer.fileOpen}
@@ -151,16 +103,13 @@ export function AppShell() {
         toolProgress={viewer.tools.toolProgress}
         errorHistory={viewer.errors.errorHistory}
         glassEnabled={glassEnabled}
-        onOpenErrorLog={() => setErrorDialogMode("history")}
-        onOpenConversion={() => setConversionDialogOpen(true)}
-        toolDialogCollapsed={!toolDialogOpen}
-        onOpenToolProgress={() => setToolDialogOpen(true)}
+        dialogs={dialogs}
         pluginHost={pluginHost}
       />
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => setSettingsOpen(dialogs, false)}
         theme={theme}
         update={update}
         display={viewer.display}
@@ -169,38 +118,18 @@ export function AppShell() {
         tempDirSetting={viewer.tempDirSetting}
         isBrowser={viewer.isBrowser}
       />
-
-      {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/40">
-          <p className={`rounded-2xl ${glassSurfaceClass(glassEnabled)} px-6 py-4 text-lg font-semibold shadow-2xl`}>
-            ここにドロップして開く
-          </p>
-        </div>
-      )}
-
-      <SectionDialog layers={viewer.layers} tools={canvasTools} />
-      <SectionPanel layers={viewer.layers} section={viewer.section} glassEnabled={glassEnabled} />
-      <RasterWindow layers={viewer.layers} toolRunning={toolRunning} holder={raster} />
-      {thinFilterDialog === "thin" && <ThinDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setThinFilterDialog(null)} />}
-      {thinFilterDialog === "filter" && <FilterDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setThinFilterDialog(null)} />}
-      {dtmDialogOpen && <DtmDialog layers={viewer.layers} toolContext={viewer.tools.toolContext} onClose={() => setDtmDialogOpen(false)} />}
-      <ToolProgressDialog tools={viewer.tools} open={toolDialogOpen} onCollapse={() => setToolDialogOpen(false)} />
+      {dragging && <DropHint glassEnabled={glassEnabled} />}
+      <ToolWindows viewer={viewer} canvasTools={canvasTools} raster={raster} dialogs={dialogs} glassEnabled={glassEnabled} />
       <PluginDialogs host={pluginHost} />
-
-      <ConversionDialog status={viewer.status} fileOpen={viewer.fileOpen} open={conversionDialogVisible} onClose={() => setConversionDialogOpen(false)} />
-      <PreviewRemovalDialog preview={viewer.preview} />
-
-      <UpdateNotice update={update} glassEnabled={glassEnabled} />
-
-      <ErrorDialog
-        open={errorDialogMode !== null}
-        mode={errorDialogMode ?? "current"}
-        onClose={closeErrorDialog}
-        onShowHistory={() => setErrorDialogMode("history")}
-        current={viewer.errors.gpuErrors}
-        history={viewer.errors.errorHistory}
-        viewerError={viewerError}
+      <ConversionDialog
+        status={viewer.status}
+        fileOpen={viewer.fileOpen}
+        open={conversionDialogVisible(conversionOpen, viewer.status, selectedLayer?.conversionBreakdownText)}
+        onClose={() => setConversionOpen(dialogs, false)}
       />
+      <PreviewRemovalDialog preview={viewer.preview} />
+      <UpdateNotice update={update} glassEnabled={glassEnabled} />
+      <ViewerErrorDialog status={viewer.status} errors={viewer.errors} dialogs={dialogs} />
     </div>
   );
 }

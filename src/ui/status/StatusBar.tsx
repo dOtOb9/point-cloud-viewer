@@ -1,6 +1,7 @@
 import type { DisplayContext } from "../../app/display-settings";
 import type { LayerContext } from "../../app/layer-operations";
 import type { ToolProgressState } from "../../app/point-cloud-tools";
+import { setConversionOpen, setToolProgressOpen, showErrorHistory, type ShellDialogsContext } from "../../app/shell-dialogs";
 import { toolProgressWording } from "../../app/tool-progress-wording";
 import type { ErrorLog } from "../../state/useErrorLog";
 import type { FileOpen } from "../../state/useFileOpen";
@@ -20,10 +21,7 @@ export function StatusBar({
   toolProgress: tool,
   errorHistory,
   glassEnabled,
-  onOpenErrorLog,
-  onOpenConversion,
-  toolDialogCollapsed,
-  onOpenToolProgress,
+  dialogs,
   pluginHost,
 }: {
   status: ViewerStatus;
@@ -33,13 +31,11 @@ export function StatusBar({
   toolProgress: ToolProgressState | null;
   errorHistory: ErrorLog["errorHistory"];
   glassEnabled: boolean;
-  onOpenErrorLog: () => void;
-  onOpenConversion: () => void;
-  toolDialogCollapsed: boolean;
-  onOpenToolProgress: () => void;
+  dialogs: ShellDialogsContext;
   pluginHost: PluginHostCore;
 }) {
   const { selectedLayer } = useLayerSelection(layers);
+  const { toolProgressOpen } = useStore(dialogs.state);
   const stats = useStore(display.stats);
   const { pointBudget } = useStore(display.settings);
 
@@ -74,20 +70,20 @@ export function StatusBar({
       <PluginStatusItems host={pluginHost} />
       <span className="hidden whitespace-nowrap md:inline">CRS: {selectedLayer ? formatCrsShort(selectedLayer.info.crs) : "―"}</span>
       {status.kind === "converting" ? (
-        <button type="button" onClick={onOpenConversion} className="min-h-8 min-w-0 truncate rounded bg-secondary px-2 text-on-secondary">
+        <button type="button" onClick={() => setConversionOpen(dialogs, true)} className="min-h-8 min-w-0 truncate rounded bg-secondary px-2 text-on-secondary">
           {loadProgressLabel}
         </button>
       ) : (
         <span className="min-w-0 truncate">{loadProgressLabel}</span>
       )}
-      {tool && toolDialogCollapsed ? (
-        <button type="button" onClick={onOpenToolProgress} className="min-h-8 min-w-0 truncate rounded bg-secondary px-2 text-on-secondary" data-testid="tool-progress-chip">
+      {tool && !toolProgressOpen ? (
+        <button type="button" onClick={() => setToolProgressOpen(dialogs, true)} className="min-h-8 min-w-0 truncate rounded bg-secondary px-2 text-on-secondary" data-testid="tool-progress-chip">
           {toolProgressWording(tool).statusLabel}
         </button>
       ) : null}
       <button
         type="button"
-        onClick={onOpenErrorLog}
+        onClick={() => showErrorHistory(dialogs)}
         key={errorHistory.length}
         className={`ml-auto min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded px-2 py-0.5 ${errorHistory.length > 0 ? "pcv-pulse-once bg-error text-on-error" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
       >

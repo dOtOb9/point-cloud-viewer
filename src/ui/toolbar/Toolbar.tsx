@@ -1,4 +1,6 @@
 import type { LayerContext } from "../../app/layer-operations";
+import { openRasterWindow, type RasterContext } from "../../app/raster-window";
+import { openToolForm, setSettingsOpen, type ShellDialogsContext } from "../../app/shell-dialogs";
 import type { FileOpen } from "../../state/useFileOpen";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import type { PointCloudTools } from "../../state/usePointCloudTools";
@@ -19,6 +21,7 @@ import { SectionButton } from "./buttons/SectionButton";
 import { SelectPointsButton } from "./buttons/SelectPointsButton";
 import { SettingsButton } from "./buttons/SettingsButton";
 import { ToolbarSeparator } from "./ToolbarSeparator";
+import { selectedPointCloudLayer } from "./toolbar-state";
 import { useToolbarDragScroll } from "./useToolbarDragScroll";
 
 interface Props {
@@ -27,19 +30,20 @@ interface Props {
   layers: LayerContext;
   tools: PointCloudTools;
   glassEnabled: boolean;
-  onOpenSettings: () => void;
   canvasTools: CanvasTools;
-  onOpenRaster: () => void;
-  onOpenThin: () => void;
-  onOpenFilter: () => void;
-  onOpenDtm: () => void;
+  raster: RasterContext;
+  dialogs: ShellDialogsContext;
   pluginHost: PluginHostCore;
 }
 
-export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, onOpenSettings, canvasTools, onOpenRaster, onOpenThin, onOpenFilter, onOpenDtm, pluginHost }: Props) {
+export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, canvasTools, raster, dialogs, pluginHost }: Props) {
   const narrow = useNarrowViewport();
   const selection = useLayerSelection(layers);
   const toolRunning = tools.toolProgress !== null;
+  const openRasterOfSelectedLayer = () => {
+    const layer = selectedPointCloudLayer(selection);
+    if (layer) void openRasterWindow(raster, layer.id);
+  };
   const { ref, onClickCapture } = useToolbarDragScroll();
   const placement = narrow ? "inset-x-0 top-0" : "inset-x-3 top-3 rounded-2xl";
 
@@ -61,12 +65,12 @@ export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, onOpenS
       <SelectPointsButton selection={selection} toolRunning={toolRunning} tools={canvasTools} />
       <SectionButton selection={selection} toolRunning={toolRunning} tools={canvasTools} />
       <MergeLayersButton selection={selection} toolRunning={toolRunning} toolContext={tools.toolContext} />
-      <RasterizeButton selection={selection} toolRunning={toolRunning} onOpen={onOpenRaster} />
-      <ThinButton selection={selection} toolRunning={toolRunning} onOpen={onOpenThin} />
-      <FilterButton selection={selection} toolRunning={toolRunning} onOpen={onOpenFilter} />
-      <DtmButton selection={selection} toolRunning={toolRunning} onOpen={onOpenDtm} />
+      <RasterizeButton selection={selection} toolRunning={toolRunning} onOpen={openRasterOfSelectedLayer} />
+      <ThinButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "thin")} />
+      <FilterButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "filter")} />
+      <DtmButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "dtm")} />
       <ToolbarSeparator />
-      <SettingsButton onOpenSettings={onOpenSettings} />
+      <SettingsButton onOpenSettings={() => setSettingsOpen(dialogs, true)} />
     </div>
   );
 }
