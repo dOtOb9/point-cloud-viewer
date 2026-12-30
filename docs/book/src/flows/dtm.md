@@ -74,7 +74,7 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
 
 ### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/worker/tools.ts`）
 
-1. `src/datasource/web.ts` `WebSource.dtmCopc` → Worker に `dtmStart`。
+1. `src/datasource/web-tools.ts` `webToolsOf` の `dtmCopc` → Worker に `dtmStart`。
 2. Worker の `runDtm` — OPFS の一時ファイルと出力を用意し、`new WasmDtm(...)`（ここで `DtmJob::new`。Web の上限。LandXML を作るときはセルの上限が小さい）。
 3. `job.advance()` を繰り返し、その間にイベントループへ戻ってキャンセルを受ける。分類した点は `SpillWriter`（OPFS）へ。
 4. `job.finish()` — **先に TIN を作り**（地表が無ければ COPC を書く前に失敗させるため）、そのあと COPC の仕上げ（`write_copc_from_spill_with_fs_and_timings`）。つまり **TIN と COPC の仕上げのメモリが重なる**。この間キャンセルは効かない。

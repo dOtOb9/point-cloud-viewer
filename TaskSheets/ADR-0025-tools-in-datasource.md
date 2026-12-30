@@ -28,9 +28,9 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 | `src/datasource/tauri.ts:557` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
 | `src/datasource/tauri.ts:140` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
 | `src/datasource/tauri.ts:361` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
-| `src/datasource/web-tools.ts:19` | `webToolsOf` | Web の口は `WebSource` の今のメソッドを呼ぶだけ。足したのは、書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` だけ |
-| `src/datasource/web.ts:560` | `cancelConversion` | Web のキャンセルは、Worker に実行中の処理の id（`web-running-jobs.ts` の `activeId`）の `convertCancel` を送る。`activeId` は変換とツールで 1 つの枠を共有する |
-| `src/datasource/web.ts:543` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
+| `src/datasource/web-tools.ts:29` | `webToolsOf` | Web の口は、処理用の Worker に頼む関数を並べたオブジェクト（CP-9 で変わった。末尾の「改訂（CP-9）」）。書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` もここにある |
+| `src/datasource/web-context.ts:18` | `cancelActiveJob` | Web のキャンセルは、Worker に実行中の処理の id（`web-running-jobs.ts` の `activeId`）の `convertCancel` を送る。`activeId` は変換とツールで 1 つの枠を共有する |
+| `src/datasource/web-tools.ts:43` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
 | `src/app/point-cloud-tools.ts:46` | `toolOptionsFor` | `src/app/` は `tempDir`・`isMobile`・`onProgress` を、どのツールにも同じ `ToolOptions` で渡す。どちらを読むかはプラットフォームの側が決める |
 | `src/app/raster-window.ts:106` | `exportRaster` | 保存先を先に選ばせ、`null`（取り消し）なら、ツールのロックも進捗も触らずに戻る。選ばれたら、ロック → 進捗 → `exportRasterGeoTiff` の順 |
 | `src/state/useRendererLifecycle.ts:26` | `useRendererLifecycle` | `TauriSource` と `WebSource` のどちらを作るかは、ここで 1 回だけ決める（35 行目の `isTauriEnvironment()`）。`src/state/` はこの ADR の後も 2 つのクラスを import してよい |
@@ -152,3 +152,10 @@ PF-1b で `DataSource.ts` に下見の型と `onPreview` を、`tauri.ts` に下
   `webToolsOf` は `WebSource` の型を import せず、呼ぶメソッドだけを `WebToolRunner` として受け取る（`web.ts` との循環を作らないため）。
   これに合わせて「依存するコードの確認」の表の 3 行（`webToolsOf` の場所、`cancelConversion` と `mergeCopcs` の行番号）だけを直した。前提の文は変えていない
 - 決定の 2（「片方のプラットフォームだけが使う引数は、使う側だけが読む」）と同じ形で、`PrepareOptions` に `previewPointCap?: number` を足した。読むのは `WebSource` だけで（`webPreviewRequestOf`）、デスクトップの下見の cap は Rust の固定値（`DESKTOP_PREVIEW_POINT_CAP`）のまま。読む側で値が効くことは `src/datasource/web-prepare.test.ts` の "asks the worker for a preview with the cap, and hands each preview to onPreview with the conversion's id" が確かめる
+
+## 改訂（CP-9、2026-12-30）: Web のツールの本体を `web-tools.ts` に移した
+
+- `webToolsOf` は `WebSource` のメソッドを呼び直すだけだったが、本体をここに移した。`WebToolRunner` と `WebSource` のツールのメソッドは消した。断面だけは、処理用の Worker で開いた点群を覚えておくので `web-section.ts` に分けた
+- ツールは `WebSource` ではなく `WebContext`（`web-context.ts`）を受け取る。`web.ts` との循環は作らない
+- 口（`PointCloudToolBackend`）は変えていない。キャンセルも、変換とツールで 1 つの枠を共有するまま
+- 上の「依存するコードの確認」の `webToolsOf`・`cancelConversion`・`mergeCopcs` の行を、今の場所に直した

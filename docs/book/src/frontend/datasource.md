@@ -55,20 +55,20 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 ### 点群ツールの API（`tools.ts`）
 
 選択・断面・結合は、**選んだレイヤーのファイルから新しい COPC を作る**関数です（元は書き換えない。ADR-0018）。
-口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web.ts` の `webToolsOf`（`WebSource` のメソッドを呼ぶもの）が実装です。
+口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web-tools.ts` の `webToolsOf`（処理用の Worker に頼む関数を並べたもの）が実装です。
 引数と結果の型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tools.ts) などにあります。下は主な口で、全部の一覧は ADR-0025 の「口の一覧」です。
 
 - `ExtractFilter` — `ScreenPolygonFilter`（画面上の多角形と `viewProj`。多角形の中に映り、カメラの手前にある点）または `OrientedBoxFilter`（断面の板）。座標はファイルの実座標（f64）。
 - `extractToCopc(path, filter, options)` — フィルターに合う点だけを新しい COPC にする。点が 0 なら「選んだ範囲に点がありません」で失敗（Rust 側のエラー文をそのまま画面に出す）。
-  デスクトップは `tauri.ts` の関数（Tauri コマンド `extract_copc`）、Web は `WebSource.extractToCopc`（Worker + OPFS）。
-- `mergeCopcs(paths, options)` — 開いている複数の COPC を一つにする（デスクトップ `merge_copcs`、Web `WebSource.mergeCopcs`）。CRS が無いファイルは通し、理由を `warnings` で返す。CRS が違えば失敗。
+  デスクトップは `tauri.ts` の関数（Tauri コマンド `extract_copc`）、Web は `web-tools.ts` の `extractToCopc`（Worker + OPFS）。
+- `mergeCopcs(paths, options)` — 開いている複数の COPC を一つにする（デスクトップ `merge_copcs`、Web は `web-tools.ts` の `mergeCopcs`）。CRS が無いファイルは通し、理由を `warnings` で返す。CRS が違えば失敗。
 - ラスタ化のウィンドウ用（G1。型とバッファの読み方は `src/datasource/raster.ts`。結果はレイヤーにしない）:
   - `openRasterPreview(path)` / `renderRasterPreview(sessionId, request)` / `closeRasterPreview(sessionId)` — 上のほうのレベルだけを読んで Rust 側に持ち、設定ごとにプレビューの絵（RGBA）を返し、閉じるときに捨てる。`request` は `{ cellSize（ファイルの単位）, value, groundOnly }`。
-    デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `WebSource` の同名のメソッド（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
+    デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `web-tools.ts` の同名の関数（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
   - `chooseGeoTiffDestination(suggestedName)` → `exportRasterGeoTiff(path, request, destination, options)` — 先に保存先を選び（デスクトップは保存のダイアログ。取り消したら `null` で、何も走らない。Web はダイアログを出さずに `{ kind: "download" }`）、全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。
     デスクトップは Tauri コマンド `rasterize_copc`（結果はテンポラリのファイル）を、書いた後に `save_tool_file` で選んだ場所へコピーする。Web は Worker の `rasterStart`（結果は `raster-done` で転送した GeoTIFF のバイト列）を、書いた後にダウンロードする。
 - `saveDtmFile(file, kind)`・`saveText(fileName, text, format)` — DTM の GeoTIFF・LandXML と、断面線の CSV・DXF の保存。デスクトップは保存のダイアログ（取り消したら何もしない）、Web はダウンロード。
-- `cancel()` — ツールのキャンセル。Web は `WebSource.cancelConversion`、デスクトップは変換と共用の `cancel_las_conversion`。
+- `cancel()` — ツールのキャンセル。Web は変換と共用の `cancelActiveJob`（`web-context.ts`）、デスクトップは変換と共用の `cancel_las_conversion`。
 - `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバック・一時フォルダ（デスクトップだけが読む）・`isMobile`（Web の結合だけが読む）。
 
 これらを呼ぶのは `src/app/point-cloud-tools.ts` です。デスクトップのツールの進捗は、変換の `conversion-progress` と別の `tool-progress` イベントで来ます（RF-3）。
@@ -106,9 +106,17 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 | 処理用（`processingWorker`） | 最初の処理のとき | 変換と下見のノード・断面・カットなどのツール・ラスタ化 |
 
 処理の間は処理用の Worker が何秒も返事をしないことがありますが、ノードは表示用から読めるので、視点を動かした先の点が出ます。
-断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`openForProcessing`）。`close` は両方で閉じます。
+断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`web-section.ts` の `openForProcessing`）。`close` は両方で閉じます。
 要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-connection.ts) の `WorkerConnection` が持ちます。
 変換・ツール・断面線・ラスタ化の書き出しは、進捗と完了で返事が何度も来るので、待ちと返事の振り分けを [`web-running-jobs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-running-jobs.ts) が受け持ちます。
+
+`WebSource` に残しているのは、開く・ノードの読み出し・閉じる・地図のタイルの計算だけです。処理用の Worker に頼む仕事は、次のファイルの関数が受け持ちます。どれも [`web-context.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-context.ts) の `WebContext`（処理用の Worker、実行中の処理、要求の id、登録済みのファイル）を引数で受け取ります。
+
+| ファイル | 受け持つこと |
+|---|---|
+| [`web-conversion.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-conversion.ts) | 開く前の変換と、変換中の下見 |
+| [`web-tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-tools.ts) | カット・間引き・フィルタ・合成・DTM・ラスタ化 |
+| [`web-section.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-section.ts) | 断面図と断面線。処理用でも開いた点群を覚えておく |
 
 ノードの読み出しに使う Worker は1つなので、デスクトップ版の
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。

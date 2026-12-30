@@ -33,7 +33,7 @@
 | `crates/pcv-core/src/copc.rs:169` | `from_reader` | COPC を、`Read + Seek + Send` を満たす読み手なら何からでも開ける。ファイルのパスは要らない |
 | `src-tauri/src/copc_state.rs:44` | `build` | 表示用の読み手は、開き方の関数を渡して複数作る。ZIP の中を読む開き方も同じ形で渡せる |
 | `crates/pcv-wasm/src/file_reader.rs:11` | `FileRangeReader` | Web では、`File` の必要な範囲だけを `slice` で読む |
-| `src/datasource/web.ts:383` | `fileForToolInput` | Web のツールは、登録済みの `File` だけを入力にできる |
+| `src/datasource/web-tools.ts:91` | `inputFile` | Web のツールは、登録済みの `File` だけを入力にできる |
 
 ## 数えた物
 

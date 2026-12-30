@@ -126,17 +126,24 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 
 ### `web.ts` の分割（2026-12-30）
 
-所有者が PR #20 を読んでいて `web.ts` が大きすぎると指摘し、この PR で直すと決めた。動きは変えていない。`web.ts` は 787 行から 573 行になった。
+所有者が PR #20 を読んでいて `web.ts` が大きすぎると指摘し、この PR で直すと決めた。動きは変えていない。`web.ts` は 787 行から 119 行になった。
+最初は下の表の上の2つだけを分けて 573 行にしたが、`WebSource` に役目が集まったままだと所有者が指摘し、残りも分けた。
 
 | ファイル | 受け持つこと |
 |---|---|
 | `src/datasource/web-free-space.ts` | 空き容量の確認。1ファイル用と複数ファイル用で同じ内容だった関数を1つにまとめた |
 | `src/datasource/web-running-jobs.ts` | 変換・ツール・断面線・ラスタ化の書き出しの待ち、返事の振り分け、実行中の処理の id |
+| `src/datasource/web-conversion.ts` | 変換と、変換中の下見。3つあった開始の関数を1つの流れにまとめ、形式ごとの違いを `ConversionPlan` に分けた |
+| `src/datasource/web-tools.ts` | カット・間引き・フィルタ・合成・DTM・ラスタ化。`WebSource` への中継をなくし、本体を置いた |
+| `src/datasource/web-section.ts` | 断面図と断面線。処理用でも開いた点群を覚えておく |
+| `src/datasource/web-context.ts` | 上の3つが引数で受け取る物の型と、処理用の Worker への依頼・中止 |
 
 - クラスごとに分ける案は採らなかった。`web.ts` のクラスは `WebSource` だけで、分けても大きさが変わらない
 - `web-running-jobs.ts` はクラスにせず、待ちの表を作って返す関数（`createRunningJobs`）にした。クラスは長く生きる資源を持つものだけにする決まり（ADR-0021）があり、これは Worker を持たない
 - 上の記録と監査の記録に出てくる `activeConvertId` は、`web-running-jobs.ts` の `activeId` になった
-- 空き容量の確認のテスト（`web-free-space.test.ts`）を足した。ほかは既存のテストを変えずに通した
+- 「予期しない応答」の確認は `worker-connection.ts` の `expectAnswer` にまとめた
+- 所有者に出した案では断面も `web-tools.ts` に入れる形だったが、開いた点群を覚えておく物が断面だけに要るので、`web-section.ts` に分けた
+- テストはツールを `source.tools` から、変換を `prepareToOpen` から呼ぶ形に直した。変換の失敗は `PrepareOutcome` の形で確かめるようにした。中継だけを確かめていた `web-tools-forwarding.test.ts` は消し、代わりに、各ツールが Worker に送る要求を `web-tools.test.ts` で確かめる。空き容量の確認のテスト（`web-free-space.test.ts`）も足した
 - 上の計測は分割の前のもので、分割の後は測り直していない
 - 分割の後の差分はまだ監査を受けていない
 
