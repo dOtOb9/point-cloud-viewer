@@ -15,6 +15,8 @@
 触ってよいファイル: `src/ui/dialogs/Dialog.tsx`、`src/ui/dialogs/Dialog.test.tsx`、このシートの「記録」。
 `glass.ts` はダイアログ以外も使うので変えない。変えないと直せないときは、作業役がメインに報告する。
 
+所有者の決定（2026-12-30）で、`Dialog.tsx` の整理もこの PR に入れる。これに合わせて、触ってよいファイルに `src/ui/dialogs/` の `DialogBackdrop.tsx`・`dialog-focus.ts`・`dialog-focus.test.tsx`・`dialog-layout.ts` を足す。
+
 ## 受け入れ基準
 
 - **AC-1** 暗いテーマで、上端の線の計算後の色が `accent` の役割の色（`--primary`・`--secondary`・`--error` の暗いテーマの値）になる。残りの3辺と、明るいテーマの4辺の色は変わらない。3つの `accent` を実ブラウザで確かめる
@@ -22,6 +24,7 @@
 - **AC-3** フォーカスの動きは変わらない。開くと本文の最初の操作要素へ移り、閉じると元の要素へ戻り、Tab はダイアログの中を回る
 - **AC-4** 直した2点をテストで固定する。jsdom で見られないもの（計算後の色、実際のスクロール）は、jsdom で見られる範囲（付けるクラス、`focus` に渡す指定）をテストし、残りは実ブラウザで確かめて記録に書く
 - **AC-5** `npm run typecheck`・`lint`・`check:circular`・`check:docs`・`check:comments`・`test`・`build` が通る
+- **AC-6** `Dialog.tsx` の整理で、動きと見た目が変わらない。props の全部の組み合わせで、整理の前後の描画結果（要素・属性・クラス・style）が一致する。Tab の回り方をテストで固定する
 
 ## 所有者の確認手順
 
