@@ -13,7 +13,8 @@ export async function staleIfReplaced(key: string, read: Promise<WorkerResponse>
   }
 }
 
-export interface WorkerConnectionEvents {
+export interface WorkerConnectionOptions {
+  activeJobId(): number | null;
   onUnrequestedAnswer(answer: WorkerAnswer): void;
   onCrashed(message: string): void;
 }
@@ -48,13 +49,14 @@ export class WorkerConnection {
 
   constructor(
     createWorker: () => WorkerLike,
-    private readonly events: WorkerConnectionEvents,
+    private readonly options: WorkerConnectionOptions,
   ) {
     this.worker = new RecoveringWorker(createWorker, {
+      activeJobId: () => options.activeJobId(),
       onAnswer: (answer) => this.receive(answer),
       onCrashed: (message) => {
         rejectAll(this.waiting, new Error(message));
-        events.onCrashed(message);
+        options.onCrashed(message);
       },
       onReplaced: () => rejectAll(this.waiting, new WorkerReplacedError("Worker を作り直したため中断しました。もう一度お試しください")),
     });
@@ -64,19 +66,19 @@ export class WorkerConnection {
     this.worker.startEarly();
   }
 
-  post(request: WorkerRequest, activeJobId: number | null): void {
-    this.worker.post(request, activeJobId);
+  post(request: WorkerRequest): void {
+    this.worker.post(request);
   }
 
-  send(request: WorkerRequest, activeJobId: number | null = null): Promise<WorkerResponse> {
+  send(request: WorkerRequest): Promise<WorkerResponse> {
     return new Promise((resolve, reject) => {
-      this.worker.post(request, activeJobId);
+      this.worker.post(request);
       this.waiting.set(request.id, { resolve, reject });
     });
   }
 
-  replaceIfTrapped(activeJobId: number | null): void {
-    this.worker.replaceIfTrapped(activeJobId);
+  replaceIfTrapped(): void {
+    this.worker.replaceIfTrapped();
   }
 
   reopenFailureOf(cloudId: number): string | null {
@@ -86,7 +88,7 @@ export class WorkerConnection {
   private receive(answer: WorkerAnswer): void {
     const waiting = this.waiting.get(answer.id);
     if (!waiting) {
-      this.events.onUnrequestedAnswer(answer);
+      this.options.onUnrequestedAnswer(answer);
       return;
     }
     this.waiting.delete(answer.id);

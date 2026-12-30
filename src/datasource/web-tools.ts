@@ -9,7 +9,7 @@ import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from 
 import type { ToolOptions, ToolResult } from "./tools";
 import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
-import { askProcessing, cancelActiveJob, openInProcessing, type Processing } from "./web-processing";
+import { cancelActiveJob, openInProcessing, type Processing } from "./web-processing";
 import type { DtmDoneFiles, WorkerRequest } from "./web-protocol";
 import { expectAnswer } from "./worker-connection";
 
@@ -46,11 +46,11 @@ export function webToolsOf(processing: Processing, webFiles: WebFiles): PointClo
     readSectionProfile: (cloudId, line, cap) => readSectionProfile(processing, webFiles, cloudId, line, cap),
     openRasterPreview: async (path) => {
       const id = processing.nextRequestId();
-      const response = await askProcessing(processing, { type: "rasterPreviewOpen", id, file: inputFile(webFiles, path) });
+      const response = await processing.worker.send({ type: "rasterPreviewOpen", id, file: inputFile(webFiles, path) });
       return { id, info: expectAnswer(response, "raster-preview-open-result", "openRasterPreview").info };
     },
     renderRasterPreview: async (sessionId, request) => {
-      const response = await askProcessing(processing, {
+      const response = await processing.worker.send({
         type: "rasterPreviewRender",
         id: processing.nextRequestId(),
         sessionId,
@@ -60,7 +60,7 @@ export function webToolsOf(processing: Processing, webFiles: WebFiles): PointClo
     },
     closeRasterPreview: async (sessionId) => {
       try {
-        await askProcessing(processing, { type: "rasterPreviewClose", id: processing.nextRequestId(), sessionId });
+        await processing.worker.send({ type: "rasterPreviewClose", id: processing.nextRequestId(), sessionId });
       } catch (e) {
         console.error("closeRasterPreview failed", e);
       }
@@ -108,7 +108,7 @@ async function runTool(
   const id = processing.nextRequestId();
   try {
     const finished = processing.jobs.startTool(id, options.onProgress);
-    processing.worker.post(buildRequest(id), id);
+    processing.worker.post(buildRequest(id));
     const done = await finished;
     const file = await opfs.getConvertedFile(done.outputName);
     if (!file) throw new Error(`作った点群をOPFSから開けませんでした: ${done.outputName}`);
@@ -132,7 +132,7 @@ async function readSectionProfile(
   cap: number,
 ): Promise<SectionPoints> {
   const opened = openInProcessing(processing, cloudId, sectionFile(webFiles, cloudId));
-  const read = askProcessing(processing, { type: "sectionProfile", id: processing.nextRequestId(), cloudId, line, cap });
+  const read = processing.worker.send({ type: "sectionProfile", id: processing.nextRequestId(), cloudId, line, cap });
   const [response] = await Promise.all([read, opened]);
   return decodeSectionProfile(expectAnswer(response, "section-profile-result", "readSectionProfile").buffer);
 }
@@ -145,12 +145,12 @@ async function computeSectionLine(
   request: SectionLineRequest,
   options: ToolOptions,
 ): Promise<SectionGroundLine> {
-  processing.worker.replaceIfTrapped(processing.jobs.activeId());
+  processing.worker.replaceIfTrapped();
   const opened = openInProcessing(processing, cloudId, sectionFile(webFiles, cloudId));
   const id = processing.nextRequestId();
   try {
     const computed = processing.jobs.startSectionLine(id, options.onProgress);
-    processing.worker.post({ type: "sectionLineStart", id, cloudId, line, request }, id);
+    processing.worker.post({ type: "sectionLineStart", id, cloudId, line, request });
     const [buffer] = await Promise.all([computed, opened]);
     return decodeSectionLine(buffer);
   } finally {
@@ -167,7 +167,7 @@ async function exportRaster(
   const id = processing.nextRequestId();
   try {
     const finished = processing.jobs.startRasterExport(id, options.onProgress);
-    processing.worker.post({ type: "rasterStart", id, file, options: request }, id);
+    processing.worker.post({ type: "rasterStart", id, file, options: request });
     const done = await finished;
     const download = { url: urlOf(done.geotiff, "image/tiff"), fileName: `${baseNameOf(file)}-raster.tif` };
     return { result: { width: done.width, height: done.height, warnings: done.warnings, path: null, download }, download };

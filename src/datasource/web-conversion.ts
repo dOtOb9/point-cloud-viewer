@@ -15,7 +15,7 @@ import { detectSourceFormatByName, multiSourceFormatLabel, needsPointMerge } fro
 import { StaleNodeRequestError } from "./stale-node-error";
 import type { WebFiles } from "./web-files";
 import { checkInsufficientSpace } from "./web-free-space";
-import { askProcessing, type Processing } from "./web-processing";
+import type { Processing } from "./web-processing";
 import { DEFAULT_MAX_POINTS_PER_NODE, type PointFileFormat, type WorkerRequest } from "./web-protocol";
 import type { ConvertEnd } from "./web-running-jobs";
 import { expectAnswer, staleIfReplaced } from "./worker-connection";
@@ -116,7 +116,7 @@ async function startConversion(
     (progress) => options.onProgress?.(progress),
     (preview) => plan.onPreview?.(toConversionPreview(preview, previewAccessOf(processing))),
   );
-  processing.worker.post(plan.buildRequest(id), id);
+  processing.worker.post(plan.buildRequest(id));
   return { kind: "converting", end };
 }
 
@@ -192,13 +192,13 @@ function previewAccessOf(processing: Processing): PreviewAccess {
     readNode: async (conversionId, key) => {
       const response = await staleIfReplaced(
         key,
-        askProcessing(processing, { type: "previewReadNode", id: processing.nextRequestId(), conversionId, key }),
+        processing.worker.send({ type: "previewReadNode", id: processing.nextRequestId(), conversionId, key }),
       );
       if (response.type === "readNode-stale") throw new StaleNodeRequestError(key);
       return expectAnswer(response, "preview-node", "readPreviewNode").buffer;
     },
     discard: async (conversionId) => {
-      const response = await askProcessing(processing, { type: "previewDiscard", id: processing.nextRequestId(), conversionId });
+      const response = await processing.worker.send({ type: "previewDiscard", id: processing.nextRequestId(), conversionId });
       expectAnswer(response, "preview-discarded", "discardPreview");
     },
   };

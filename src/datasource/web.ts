@@ -24,6 +24,7 @@ export class WebSource implements DataSource {
 
   constructor(createWorker: () => WorkerLike = createRealWorker) {
     this.displayWorker = new WorkerConnection(createWorker, {
+      activeJobId: () => null,
       onUnrequestedAnswer: () => {},
       onCrashed: () => {},
     });

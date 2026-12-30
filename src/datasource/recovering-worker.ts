@@ -11,7 +11,8 @@ export interface WorkerLike {
 
 export type WorkerAnswer = Exclude<WorkerResponse, WasmTrappedMessage>;
 
-export interface RecoveringWorkerEvents {
+export interface RecoveringWorkerOptions {
+  activeJobId(): number | null;
   onAnswer(answer: WorkerAnswer): void;
   onCrashed(message: string): void;
   onReplaced(): void;
@@ -27,23 +28,23 @@ export class RecoveringWorker {
 
   constructor(
     private readonly createWorker: () => WorkerLike,
-    private readonly events: RecoveringWorkerEvents,
+    private readonly options: RecoveringWorkerOptions,
   ) {}
 
   startEarly(): void {
     this.worker ??= this.startAndReopenClouds();
   }
 
-  replaceIfTrapped(activeJobId: number | null): void {
-    if (!this.worker || this.trapped === null || activeJobId !== null) return;
+  replaceIfTrapped(): void {
+    if (!this.worker || this.trapped === null || this.options.activeJobId() !== null) return;
     this.discardWorker();
-    this.events.onReplaced();
+    this.options.onReplaced();
   }
 
-  post(request: WorkerRequest, activeJobId: number | null): void {
-    if (this.worker && needsFreshWorker(request, this.trapped, activeJobId)) {
+  post(request: WorkerRequest): void {
+    if (this.worker && needsFreshWorker(request, this.trapped, this.options.activeJobId())) {
       this.discardWorker();
-      this.events.onReplaced();
+      this.options.onReplaced();
     }
     this.worker ??= this.startAndReopenClouds();
     this.worker.postMessage(request);
@@ -95,7 +96,7 @@ export class RecoveringWorker {
 
   private crash(reason: string): void {
     this.discardWorker();
-    this.events.onCrashed(`点群を処理する Worker が止まりました。もう一度お試しください（${reason}）`);
+    this.options.onCrashed(`点群を処理する Worker が止まりました。もう一度お試しください（${reason}）`);
   }
 
   private receive(response: WorkerResponse): void {
@@ -120,6 +121,6 @@ export class RecoveringWorker {
         this.reopenFailures.delete(opened.cloudId);
       }
     }
-    this.events.onAnswer(response);
+    this.options.onAnswer(response);
   }
 }

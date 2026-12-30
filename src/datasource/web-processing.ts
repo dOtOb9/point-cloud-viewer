@@ -1,5 +1,4 @@
 import type { WorkerLike } from "./recovering-worker";
-import type { WorkerRequest, WorkerResponse } from "./web-protocol";
 import { createRunningJobs, type RunningJobs } from "./web-running-jobs";
 import { expectAnswer, WorkerConnection } from "./worker-connection";
 
@@ -15,6 +14,7 @@ export function createProcessing(createWorker: () => WorkerLike): Processing {
   let nextId = 1;
   return {
     worker: new WorkerConnection(createWorker, {
+      activeJobId: () => jobs.activeId(),
       onUnrequestedAnswer: (answer) => jobs.receive(answer),
       onCrashed: (message) => jobs.failAll(message),
     }),
@@ -24,15 +24,11 @@ export function createProcessing(createWorker: () => WorkerLike): Processing {
   };
 }
 
-export function askProcessing(processing: Processing, request: WorkerRequest): Promise<WorkerResponse> {
-  return processing.worker.send(request, processing.jobs.activeId());
-}
-
 export function openInProcessing(processing: Processing, cloudId: number, file: File): Promise<unknown> {
   const alreadyOpening = processing.openingClouds.get(cloudId);
   if (alreadyOpening && processing.worker.reopenFailureOf(cloudId) === null) return alreadyOpening;
 
-  const opening = askProcessing(processing, { type: "open", id: processing.nextRequestId(), cloudId, file });
+  const opening = processing.worker.send({ type: "open", id: processing.nextRequestId(), cloudId, file });
   processing.openingClouds.set(cloudId, opening);
   opening.catch(() => processing.openingClouds.delete(cloudId));
   return opening;
@@ -40,12 +36,12 @@ export function openInProcessing(processing: Processing, cloudId: number, file: 
 
 export async function closeInProcessing(processing: Processing, cloudId: number): Promise<void> {
   if (!processing.openingClouds.delete(cloudId)) return;
-  const response = await askProcessing(processing, { type: "close", id: processing.nextRequestId(), cloudId });
+  const response = await processing.worker.send({ type: "close", id: processing.nextRequestId(), cloudId });
   expectAnswer(response, "close-result", "close");
 }
 
 export function cancelActiveJob(processing: Processing): void {
   const activeId = processing.jobs.activeId();
   if (activeId === null) return;
-  processing.worker.post({ type: "convertCancel", id: activeId }, activeId);
+  processing.worker.post({ type: "convertCancel", id: activeId });
 }
