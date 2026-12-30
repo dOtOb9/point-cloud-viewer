@@ -15,13 +15,12 @@ export function handleOpen(id: number, cloudId: number, file: File): void {
     ok: true,
     info,
     nodes,
-    bytesRead: openFile.bytesRead(),
-    generation: cloudId,
+    cloudId,
   });
 }
 
-export function handleReadNode(id: number, key: string, generation: number): void {
-  const openFile = workerState.openFiles.get(generation);
+export function handleReadNode(id: number, key: string, cloudId: number): void {
+  const openFile = workerState.openFiles.get(cloudId);
   if (!openFile) {
     scope.postMessage({ type: "readNode-stale", id });
     return;
@@ -34,7 +33,6 @@ export function handleReadNode(id: number, key: string, generation: number): voi
       id,
       ok: true,
       buffer,
-      bytesRead: openFile.bytesRead(),
     },
     [buffer],
   );

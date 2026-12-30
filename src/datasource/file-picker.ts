@@ -21,11 +21,14 @@ function pickFilesOnWeb(): Promise<File[] | null> {
     input.type = "file";
     input.multiple = true;
     input.accept = OPENABLE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
-    input.addEventListener("change", () => {
-      const files = Array.from(input.files ?? []);
+    input.hidden = true;
+    const finish = (files: File[]) => {
+      input.remove();
       resolve(files.length > 0 ? files : null);
-    });
-    input.addEventListener("cancel", () => resolve(null));
+    };
+    input.addEventListener("change", () => finish(Array.from(input.files ?? [])));
+    input.addEventListener("cancel", () => finish([]));
+    document.body.append(input);
     input.click();
   });
 }

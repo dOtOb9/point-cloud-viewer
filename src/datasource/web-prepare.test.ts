@@ -25,10 +25,11 @@ vi.mock("./point-count-estimate", () => ({
 }));
 
 import type { WorkerLike } from "./recovering-worker";
-import { WebSource, webPreviewRequestOf } from "./web";
+import { WebSource } from "./web";
+import { webPreviewRequestOf } from "./web-conversion";
 import type { ConversionPreview } from "./DataSource";
 import { StaleNodeRequestError } from "./stale-node-error";
-import type { ConvertDoneResponse, WorkerRequest, WorkerResponse } from "./web-protocol";
+import { DEFAULT_MAX_POINTS_PER_NODE, type ConvertDoneResponse, type WorkerRequest, type WorkerResponse } from "./web-protocol";
 import type { ConversionStageBreakdownDto } from "./conversion-dto";
 
 class FakeWorker implements WorkerLike {
@@ -345,6 +346,24 @@ function previewResponse(conversionId: number, key: string): WorkerResponse {
     },
   };
 }
+
+describe("WebSource.prepareToOpen: what each conversion asks the Worker for", () => {
+  const las = new File([new Uint8Array(4)], "a.las");
+  const laz = new File([new Uint8Array(4)], "b.laz");
+  const e57 = new File([new Uint8Array(4)], "c.e57");
+  const common = { maxPointsPerNode: DEFAULT_MAX_POINTS_PER_NODE, isMobile: true };
+
+  it.each([
+    [[las], { type: "convertStart", file: las, previewPointCap: null, ...common }],
+    [[las, laz], { type: "convertMultiStart", files: [las, laz], ...common }],
+    [[e57], { type: "pointFileConvertStart", files: [e57], formats: ["e57"], ...common }],
+  ])("case %#", async (files, request) => {
+    const { source, worker } = makeSource();
+    void source.prepareToOpen(files, { ...options, isMobile: true });
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
+    expect(worker.sent[0]).toEqual({ id: worker.sent[0].id, ...request });
+  });
+});
 
 describe("WebSource.prepareToOpen: the preview of a single LAS/LAZ (PF-1d AC-4)", () => {
   it("asks the worker for a preview with the cap, and hands each preview to onPreview with the conversion's id", async () => {

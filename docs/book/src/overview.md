@@ -100,9 +100,9 @@ Web Worker の中で動かします。
 
 `FileReaderSync` は**Web Worker 専用の API**で、メインスレッドには無いため、COPC の読み込みはすべて Worker の中で
 行います（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
-並列化は今のところ Worker 1本です。
+Worker は、点を読む表示用と、変換やツールを動かす処理用の2つです（CP-9）。処理の間も点を読めるように分けています。
 
-生の LAS/LAZ を Web で開いた場合は、同じ Worker の中で変換も行います。
+生の LAS/LAZ を Web で開いた場合は、処理用の Worker の中で変換も行います。
 一時ファイルの置き場所は OPFS（Origin Private File System）で、`copc-writer` を
 `ScratchFs` トレイト越しに改修して差し替えています（[vendor/copc-writer の章](./rust/copc-writer.md)）。
 

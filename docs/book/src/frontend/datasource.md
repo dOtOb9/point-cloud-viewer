@@ -42,7 +42,7 @@ Web とデスクトップで同じことをするので、`src/app/open-files.ts
 `readNode` と `close` に渡します。Tauri では Rust 側の世代番号が、Web では Worker の表のキーが `cloudId` です。
 `close(cloudId)` はリーダー（Tauri: ファイルハンドルのプール、Web: Worker の wasm リーダー）を手放します。
 閉じたあとの `readNode`、および古い世代宛ての要求は `StaleNodeRequestError`（`stale-node-error.ts`。Tauri では HTTP 409）になり、
-呼び出し側（`NodeLoader`）が**黙って捨てます**。知らない `cloudId` を `close` してもエラーにしません。
+呼び出し側（`NodeLoader`）が**黙って捨てます**。Web で Worker を作り直したために中断した要求は `StaleRequestError`（`StaleNodeRequestError` の親）になり、同じように捨てます。知らない `cloudId` を `close` してもエラーにしません。
 
 renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpenedLayer` が
 `readNode: (key) => source.readNode(opened.cloudId, key)` と `cloudId` を閉じ込めた関数にして renderer に渡します
@@ -55,20 +55,20 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 ### 点群ツールの API（`tools.ts`）
 
 選択・断面・結合は、**選んだレイヤーのファイルから新しい COPC を作る**関数です（元は書き換えない。ADR-0018）。
-口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web.ts` の `webToolsOf`（`WebSource` のメソッドを呼ぶもの）が実装です。
+口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web-tools.ts` の `webToolsOf`（処理用の Worker に頼む関数を並べたもの）が実装です。
 引数と結果の型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tools.ts) などにあります。下は主な口で、全部の一覧は ADR-0025 の「口の一覧」です。
 
 - `ExtractFilter` — `ScreenPolygonFilter`（画面上の多角形と `viewProj`。多角形の中に映り、カメラの手前にある点）または `OrientedBoxFilter`（断面の板）。座標はファイルの実座標（f64）。
 - `extractToCopc(path, filter, options)` — フィルターに合う点だけを新しい COPC にする。点が 0 なら「選んだ範囲に点がありません」で失敗（Rust 側のエラー文をそのまま画面に出す）。
-  デスクトップは `tauri.ts` の関数（Tauri コマンド `extract_copc`）、Web は `WebSource.extractToCopc`（Worker + OPFS）。
-- `mergeCopcs(paths, options)` — 開いている複数の COPC を一つにする（デスクトップ `merge_copcs`、Web `WebSource.mergeCopcs`）。CRS が無いファイルは通し、理由を `warnings` で返す。CRS が違えば失敗。
+  デスクトップは `tauri.ts` の関数（Tauri コマンド `extract_copc`）、Web は `web-tools.ts` の `extractToCopc`（Worker + OPFS）。
+- `mergeCopcs(paths, options)` — 開いている複数の COPC を一つにする（デスクトップ `merge_copcs`、Web は `web-tools.ts` の `mergeCopcs`）。CRS が無いファイルは通し、理由を `warnings` で返す。CRS が違えば失敗。
 - ラスタ化のウィンドウ用（G1。型とバッファの読み方は `src/datasource/raster.ts`。結果はレイヤーにしない）:
   - `openRasterPreview(path)` / `renderRasterPreview(sessionId, request)` / `closeRasterPreview(sessionId)` — 上のほうのレベルだけを読んで Rust 側に持ち、設定ごとにプレビューの絵（RGBA）を返し、閉じるときに捨てる。`request` は `{ cellSize（ファイルの単位）, value, groundOnly }`。
-    デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `WebSource` の同名のメソッド（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
+    デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `web-tools.ts` の同名の関数（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
   - `chooseGeoTiffDestination(suggestedName)` → `exportRasterGeoTiff(path, request, destination, options)` — 先に保存先を選び（デスクトップは保存のダイアログ。取り消したら `null` で、何も走らない。Web はダイアログを出さずに `{ kind: "download" }`）、全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。
     デスクトップは Tauri コマンド `rasterize_copc`（結果はテンポラリのファイル）を、書いた後に `save_tool_file` で選んだ場所へコピーする。Web は Worker の `rasterStart`（結果は `raster-done` で転送した GeoTIFF のバイト列）を、書いた後にダウンロードする。
 - `saveDtmFile(file, kind)`・`saveText(fileName, text, format)` — DTM の GeoTIFF・LandXML と、断面線の CSV・DXF の保存。デスクトップは保存のダイアログ（取り消したら何もしない）、Web はダウンロード。
-- `cancel()` — ツールのキャンセル。Web は `WebSource.cancelConversion`、デスクトップは変換と共用の `cancel_las_conversion`。
+- `cancel()` — ツールのキャンセル。Web は変換と共用の `cancelActiveJob`（`web-processing.ts`）、デスクトップは変換と共用の `cancel_las_conversion`。
 - `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバック・一時フォルダ（デスクトップだけが読む）・`isMobile`（Web の結合だけが読む）。
 
 これらを呼ぶのは `src/app/point-cloud-tools.ts` です。デスクトップのツールの進捗は、変換の `conversion-progress` と別の `tool-progress` イベントで来ます（RF-3）。
@@ -98,17 +98,39 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 います。これにより、Worker を実際に起動できない `vitest` 環境でも
 メッセージの組み立てが正しいかをテストできます。
 
-ノード読み出し用の Web Worker は1本だけ生成されます（`web.ts` の `createRealWorker`）。デスクトップ版の
+`WebSource` は、同じ `copc.worker.ts` を2つの Worker として動かします（CP-9）。
+
+| Worker | 作るとき | 受け持つ要求 |
+|---|---|---|
+| 表示用（`displayWorker`） | `WebSource` を作ったとき | 開く・ノードの読み出し・閉じる・地図のタイルの計算 |
+| 処理用（`processing.worker`） | 最初の処理のとき | 変換と下見のノード・断面・カットなどのツール・ラスタ化 |
+
+処理の間は処理用の Worker が何秒も返事をしないことがありますが、ノードは表示用から読めるので、視点を動かした先の点が出ます。
+断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`web-processing.ts` の `openInProcessing`）。`close` は両方で閉じます。
+要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-connection.ts) の `WorkerConnection` が持ちます。
+変換・ツール・断面線・ラスタ化の書き出しは、進捗と完了で返事が何度も来るので、待ちと返事の振り分けを [`web-running-jobs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-running-jobs.ts) が受け持ちます。
+
+`WebSource` に残しているのは、開く・ノードの読み出し・閉じる・地図のタイルの計算だけです。処理用の Worker に頼む仕事は、次のファイルの関数が受け持ちます。関数は状態を持たず、使う物（`Processing`・`WebFiles`）だけを引数で受け取ります。
+
+| ファイル | 受け持つこと |
+|---|---|
+| [`web-conversion.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-conversion.ts) | 開く前の変換と、変換中の下見 |
+| [`web-tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-tools.ts) | カット・間引き・フィルタ・合成・断面・DTM・ラスタ化 |
+| [`web-processing.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-processing.ts) | `Processing`（処理用の Worker、実行中の処理、処理用でも開いている点群）と、中止・点群を開く・閉じる |
+| [`web-files.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-files.ts) | `WebFiles`（登録したファイルと、どの点群がどのファイルか） |
+
+ノードの読み出しに使う Worker は1つなので、デスクトップ版の
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
 変換の読み込み段階だけは、メモリを共有しない LAZ 展開専用 Worker（`laz-decompress.worker.ts`。範囲分割は `decompress-partition.ts`）を複数立てて並列化します（SharedArrayBuffer が使えないため）。
 
 ### Worker が止まったとき
 
-Worker の生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。
+どちらの Worker も、生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。片方が止まっても、もう片方で待っている処理は続きます。
 
-- **Worker が落ちた**（`onerror`）: 待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
-- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。変換やツールの途中なら、次の変換・ツール・開く操作で作り直し、それまでのノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。ノードの読み出しの途中なら、次の読み出しで作り直します。動いている変換やツールは止めません
+- **Worker が落ちた**（`onerror`）: その Worker で待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
+- **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。処理用の Worker が変換やツールの途中でトラップしたら、次の変換・ツールで作り直し、それまでの下見のノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。点群を開く途中やノードの読み出しの途中なら、次の要求で作り直します。動いている変換やツールは止めません
 - 作り直した Worker には、開いている点群を同じ `cloudId` で開き直してから、次の要求を送ります
+- 処理用の Worker が wasm を読み込んでいる間に届いた中止は、処理の id で覚えておき（`worker/state.ts` の `cancelJob`）、処理が始まったときに中止します
 
 いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-recovery.ts) の `needsFreshWorker` です。
 

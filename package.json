@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
+    "build:icons": "tauri icon src-tauri/icon-source/manifest.json",
     "build:wasm": "node scripts/build-wasm.mjs",
     "check:circular": "madge --circular --extensions ts,tsx src",
     "check:wasm-glue": "git diff --exit-code -- src/wasm/pcv-wasm/pcv_wasm.js src/wasm/pcv-wasm/pcv_wasm.d.ts src/wasm/pcv-wasm/pcv_wasm_bg.wasm.d.ts",

@@ -28,6 +28,7 @@
 - write_metadata: 元のLASヘッダーからCopcWriteMetadataを組み立てる(本体は pcv-import。ここは CRS の上書きを解決して渡すだけ)
 - crs_override:   元ヘッダーのCRSからWKT文字列を解決する
 - copc_detect:    拡張子ではなくヘッダーでCOPCかどうかを判定する
+- source_kind:    ファイルの先頭の印でCOPC・LAS/LAZ・E57/PLY/PCDを見分ける
 - cache:          同じファイルを二度変換しない(単一ファイル・複数ファイルの指紋)
 - output_path:    変換結果の置き場所を決める
 - disk_space:     変換前の空き容量チェック
@@ -137,7 +138,7 @@ M4-4 の最初の設計は「いったんプレーンな LAS に書き出す」�
 問題で、**M4-9 で作り直しました。各形式を「1点読むたびに spill へ書く」`PointSource`（`import/point.rs`）にして、
 中間 LAS は作りません**（`las_out.rs` は削除済み）。
 
-入口は `import/mod.rs` の `convert_to_copc_and_timings`（形式は `detect_format` が拡張子から判定）で、
+入口は `import/mod.rs` の `convert_to_copc_and_timings`（単一ファイルの入口。形式は呼び出し側が `source_kind::identify` で決めて渡す）で、
 `import/convert.rs` の `run_import` が点を `SpillWriter` に流し、あとは LAS/LAZ と同じ `copc-writer` の経路です。
 `src-tauri/src/conversion.rs` の `run_conversion_thread` から呼ばれています（アプリに配線済みです）。
 

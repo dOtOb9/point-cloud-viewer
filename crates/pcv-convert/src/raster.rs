@@ -1,10 +1,10 @@
 use std::fs::File;
 use std::io::BufWriter;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::input::PointCloudInput;
 use crate::streaming::ReadProgress;
 use copc_core::{CancelCheck, StreamingLayout};
-use copc_reader::CopcReader;
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
 use pcv_core::extract::{ExtractPoints, ExtractStats};
 use pcv_core::raster::output::{missing_crs_warning, write_geotiff};
@@ -21,13 +21,13 @@ pub enum RasterRunError {
     NoPoints,
     #[error("{path}: 点群(COPC)として開けませんでした: {source}")]
     Open {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: copc_core::Error,
     },
     #[error("{path}: ヘッダーを読めませんでした: {source}")]
     OpenHeader {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: las::Error,
     },
@@ -58,10 +58,11 @@ struct HeaderFacts {
     epsg: Option<u32>,
 }
 
-fn read_header(source: &Path) -> Result<HeaderFacts, RasterRunError> {
-    let header_reader =
-        las::Reader::from_path(source).map_err(|source_err| RasterRunError::OpenHeader {
-            path: source.to_path_buf(),
+fn read_header(source: &PointCloudInput) -> Result<HeaderFacts, RasterRunError> {
+    let header_reader = source
+        .open_las()
+        .map_err(|source_err| RasterRunError::OpenHeader {
+            path: source.clone(),
             source: source_err,
         })?;
     let header = header_reader.header();
@@ -85,7 +86,7 @@ fn read_header(source: &Path) -> Result<HeaderFacts, RasterRunError> {
 const COARSE_BATCH_POINTS: usize = 50_000;
 
 pub fn read_coarse_path<F>(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     cap: usize,
     cancel: &(dyn CancelCheck + Sync),
     mut on_progress: F,
@@ -93,9 +94,10 @@ pub fn read_coarse_path<F>(
 where
     F: FnMut(ReadProgress),
 {
-    let facts = read_header(source)?;
-    let copc_reader = CopcReader::from_path(source).map_err(|e| RasterRunError::Open {
-        path: source.to_path_buf(),
+    let source = source.into();
+    let facts = read_header(&source)?;
+    let copc_reader = source.open_copc().map_err(|e| RasterRunError::Open {
+        path: source.clone(),
         source: e,
     })?;
     let mut reader = CoarseReader::new(copc_reader, facts.bounds, facts.layout.has_color, cap);
@@ -116,7 +118,7 @@ where
 }
 
 pub fn rasterize_path<F>(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     options: RasterOptions,
     max_cells: u64,
     geotiff_output: &Path,
@@ -127,7 +129,7 @@ where
     F: FnMut(ReadProgress) + Send,
 {
     let result = rasterize_inner(
-        source,
+        &source.into(),
         options,
         max_cells,
         geotiff_output,
@@ -141,7 +143,7 @@ where
 }
 
 fn rasterize_inner<F>(
-    source: &Path,
+    source: &PointCloudInput,
     options: RasterOptions,
     max_cells: u64,
     geotiff_output: &Path,
@@ -166,8 +168,8 @@ where
     )?;
     let mut acc = CellAccumulator::new(spec, options.value, options.class_filter());
 
-    let copc_reader = CopcReader::from_path(source).map_err(|e| RasterRunError::Open {
-        path: source.to_path_buf(),
+    let copc_reader = source.open_copc().map_err(|e| RasterRunError::Open {
+        path: source.clone(),
         source: e,
     })?;
     let mut points = ExtractPoints::all(copc_reader);
@@ -207,6 +209,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
     use copc_core::NeverCancel;

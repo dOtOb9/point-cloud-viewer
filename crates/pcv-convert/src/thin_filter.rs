@@ -1,5 +1,5 @@
 use std::io::{Read, Seek};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use pcv_core::outlier::{
 use pcv_core::thin::{thin_tile, ThinSettings};
 use pcv_core::tiles::{TileData, TileReader, TileRect};
 
+use crate::input::{InputReader, PointCloudInput};
 use crate::stage_timings::ConversionStageTimings;
 use crate::streaming::ReadProgress;
 use crate::write_metadata::copc_write_metadata_from_source_header;
@@ -24,13 +25,13 @@ pub enum ThinFilterError {
     Settings(String),
     #[error("{path}: 点群(COPC)として開けませんでした: {source}")]
     Open {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: copc_core::Error,
     },
     #[error("{path}: ヘッダーを読めませんでした: {source}")]
     OpenHeader {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: las::Error,
     },
@@ -193,10 +194,11 @@ struct SourceInfo {
     max_abs_coordinate: f64,
 }
 
-fn read_source_info(source: &Path) -> Result<SourceInfo, ThinFilterError> {
-    let header_reader =
-        las::Reader::from_path(source).map_err(|source_err| ThinFilterError::OpenHeader {
-            path: source.to_path_buf(),
+fn read_source_info(source: &PointCloudInput) -> Result<SourceInfo, ThinFilterError> {
+    let header_reader = source
+        .open_las()
+        .map_err(|source_err| ThinFilterError::OpenHeader {
+            path: source.clone(),
             source: source_err,
         })?;
     let header = header_reader.header();
@@ -219,24 +221,21 @@ fn read_source_info(source: &Path) -> Result<SourceInfo, ThinFilterError> {
     })
 }
 
-type FileReader = CopcReader<std::io::BufReader<std::fs::File>>;
+type FileReader = CopcReader<InputReader>;
 
 fn tile_reader_for<'a>(
-    source: &'a Path,
+    source: &'a PointCloudInput,
     tiling: &TilingParams,
     margin: f64,
 ) -> Result<
-    TileReader<
-        std::io::BufReader<std::fs::File>,
-        impl FnMut() -> copc_core::Result<FileReader> + 'a,
-    >,
+    TileReader<InputReader, impl FnMut() -> copc_core::Result<FileReader> + 'a>,
     ThinFilterError,
 > {
     let min_tile_size = tiling.min_tile_size.max(2.0 * margin);
-    let open = move || CopcReader::from_path(source);
+    let open = move || source.open_copc();
     TileReader::new(open, tiling.cap_points.max(1), min_tile_size, margin).map_err(|e| {
         ThinFilterError::Open {
-            path: source.to_path_buf(),
+            path: source.clone(),
             source: e,
         }
     })
@@ -247,7 +246,7 @@ mod tests;
 
 #[allow(clippy::too_many_arguments)]
 fn write_pass<D>(
-    source: &Path,
+    source: &PointCloudInput,
     info: SourceInfo,
     margin: f64,
     tiling: &TilingParams,
@@ -326,7 +325,7 @@ fn summary_from(
 
 #[allow(clippy::too_many_arguments)]
 pub fn thin_path<F>(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     settings: &ThinSettings,
     tiling: &TilingParams,
     output: &Path,
@@ -340,6 +339,7 @@ where
     F: FnMut(ReadProgress) + Send,
 {
     settings.validate().map_err(ThinFilterError::Settings)?;
+    let source = &source.into();
     let info = read_source_info(source)?;
     settings
         .check_coordinates(info.max_abs_coordinate)
@@ -366,7 +366,7 @@ where
 
 #[allow(clippy::too_many_arguments)]
 pub fn filter_path<F>(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     filter: &OutlierFilter,
     tiling: &TilingParams,
     output: &Path,
@@ -379,6 +379,7 @@ pub fn filter_path<F>(
 where
     F: FnMut(ReadProgress) + Send,
 {
+    let source = &source.into();
     match filter {
         OutlierFilter::Ror(settings) => {
             settings.validate().map_err(ThinFilterError::Settings)?;
@@ -443,7 +444,7 @@ where
 }
 
 fn sor_statistics(
-    source: &Path,
+    source: &PointCloudInput,
     settings: &SorSettings,
     tiling: &TilingParams,
     cancel: &(dyn CancelCheck + Sync),

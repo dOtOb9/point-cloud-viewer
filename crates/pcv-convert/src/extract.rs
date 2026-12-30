@@ -1,7 +1,5 @@
-use std::fs::File;
-use std::io::BufReader;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::Mutex;
@@ -17,6 +15,7 @@ use pcv_core::extract::ExtractFilter;
 use pcv_core::voxel_bounds;
 
 use crate::byte_budget::{ByteBudget, HeldBytes};
+use crate::input::{InputReader, PointCloudInput};
 use crate::streaming::ReadProgress;
 use crate::thread_priority::let_other_threads_run_first;
 use crate::write_metadata::copc_write_metadata_from_source_header;
@@ -33,13 +32,13 @@ pub enum ExtractError {
     Filter(String),
     #[error("{path}: 点群(COPC)として開けませんでした: {source}")]
     Open {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: copc_core::Error,
     },
     #[error("{path}: ヘッダーを読めませんでした: {source}")]
     OpenHeader {
-        path: PathBuf,
+        path: PointCloudInput,
         #[source]
         source: las::Error,
     },
@@ -111,7 +110,7 @@ struct NodeCutter<'a> {
 }
 
 struct NodeSource {
-    reader: CopcReader<BufReader<File>>,
+    reader: CopcReader<InputReader>,
     remaining: std::vec::IntoIter<VoxelKey>,
 }
 
@@ -128,7 +127,7 @@ struct CutResult<'a> {
 }
 
 pub fn extract_path<F>(
-    source: &Path,
+    source: impl Into<PointCloudInput>,
     filter: &ExtractFilter,
     output: &Path,
     limits: ExtractLimits,
@@ -139,9 +138,10 @@ where
     F: FnMut(ReadProgress),
 {
     filter.validate().map_err(ExtractError::Filter)?;
-    let (layout, metadata) = read_output_description(source)?;
-    let reader = CopcReader::from_path(source).map_err(|e| ExtractError::Open {
-        path: source.to_path_buf(),
+    let source = source.into();
+    let (layout, metadata) = read_output_description(&source)?;
+    let reader = source.open_copc().map_err(|e| ExtractError::Open {
+        path: source.clone(),
         source: e,
     })?;
     let octree = OctreeShape::from(reader.copc_info());
@@ -221,10 +221,10 @@ where
 }
 
 fn read_output_description(
-    source: &Path,
+    source: &PointCloudInput,
 ) -> Result<(StreamingLayout, CopcWriteMetadata), ExtractError> {
-    let reader = las::Reader::from_path(source).map_err(|e| ExtractError::OpenHeader {
-        path: source.to_path_buf(),
+    let reader = source.open_las().map_err(|e| ExtractError::OpenHeader {
+        path: source.clone(),
         source: e,
     })?;
     Ok((
@@ -421,6 +421,7 @@ impl<'a> NodeCutter<'a> {
 mod tests {
     use super::*;
 
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use copc_core::NeverCancel;
@@ -677,7 +678,7 @@ mod tests {
     fn nodes_in_another_compression_format_are_recompressed_with_the_same_points() {
         let dir = tempfile::tempdir().expect("tempdir");
         let source = make_copc(dir.path(), 10, 200);
-        let (layout, metadata) = read_output_description(&source).expect("header");
+        let (layout, metadata) = read_output_description(&(&source).into()).expect("header");
         let mut reader = CopcReader::from_path(&source).expect("open");
         let filter = everything();
         let mut cutter =
