@@ -23,6 +23,14 @@ function makeSource(): { source: WebSource; worker: FakeWorker } {
   return { source, worker };
 }
 
+describe("WebSource.registerFile", () => {
+  it("gives every file its own key, even two files of the same name", () => {
+    const { source } = makeSource();
+    expect(source.registerFile(new File([], "a.copc.laz"))).toBe("file:0");
+    expect(source.registerFile(new File([], "a.copc.laz"))).toBe("file:1");
+  });
+});
+
 describe("WebSource.open", () => {
   it("registerFileで登録したFileをopenリクエストに乗せる", async () => {
     const { source, worker } = makeSource();
@@ -50,13 +58,11 @@ describe("WebSource.open", () => {
         crs: { name: "", kind: "none" },
       },
       nodes: [],
-      bytesRead: 128,
-      generation: 1,
+      cloudId: 1,
     });
 
     const opened = await openPromise;
     expect(opened.info.pointCount).toBe(10);
-    expect(source.getLastBytesRead()).toBe(128);
   });
 
   it("未登録のfile:キーを渡すとWorkerに送らずに拒否する", async () => {
@@ -74,7 +80,7 @@ describe("WebSource.readNode", () => {
     expect(req.type).toBe("readNode");
 
     const buffer = new ArrayBuffer(8);
-    worker.respond({ type: "readNode-result", id: req.id, ok: true, buffer, bytesRead: 8 });
+    worker.respond({ type: "readNode-result", id: req.id, ok: true, buffer });
 
     expect(await readPromise).toBe(buffer);
   });
@@ -102,8 +108,7 @@ describe("WebSource.readNode", () => {
       ok: true,
       info: { point_count: 0, min: [0, 0, 0], max: [0, 0, 0], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
       nodes: [],
-      bytesRead: 0,
-      generation: 7,
+      cloudId: 7,
     });
     const opened = await openPromise;
 
@@ -111,7 +116,7 @@ describe("WebSource.readNode", () => {
     const readReq = worker.sent[1];
     expect(readReq.type).toBe("readNode");
     if (readReq.type !== "readNode") throw new Error("unreachable");
-    expect(readReq.generation).toBe(7);
+    expect(readReq.cloudId).toBe(7);
   });
 
   it("readNode-stale応答はStaleNodeRequestErrorとしてrejectされる(ファイル切り替え時の不具合の修正)", async () => {
@@ -137,8 +142,8 @@ describe("WebSource: リクエストIDの対応付け", () => {
 
     const bufferA = new ArrayBuffer(1);
     const bufferB = new ArrayBuffer(2);
-    worker.respond({ type: "readNode-result", id: secondReq.id, ok: true, buffer: bufferB, bytesRead: 2 });
-    worker.respond({ type: "readNode-result", id: firstReq.id, ok: true, buffer: bufferA, bytesRead: 1 });
+    worker.respond({ type: "readNode-result", id: secondReq.id, ok: true, buffer: bufferB });
+    worker.respond({ type: "readNode-result", id: firstReq.id, ok: true, buffer: bufferA });
 
     expect(await first).toBe(bufferA);
     expect(await second).toBe(bufferB);

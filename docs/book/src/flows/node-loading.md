@@ -45,13 +45,13 @@
 
 ### 3-C. Web
 
-1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `buildReadNodeRequest`(`src/datasource/web-protocol.ts`)で `{ type: "readNode", id, key, generation: cloudId }` を作り、Worker に `postMessage`。`id` で応答と対応づける(`send` / `pending` の表)。
-2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, generation)` — `openFiles`(`generation` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
+1. `src/datasource/web.ts` `WebSource.readNode(cloudId, key)` — `{ type: "readNode", id, key, cloudId }`(形は `src/datasource/web-protocol.ts` の `ReadNodeRequest`)を表示用の Worker に `postMessage`。`id` で応答と対応づける(`src/datasource/worker-connection.ts` の `WorkerConnection.send`)。
+2. `src/datasource/copc.worker.ts` `handleRequest` → `worker/open-read.ts` `handleReadNode(id, key, cloudId)` — `openFiles`(`cloudId` → `WasmCopcFile` の Map)から引く。無ければ `{ type: "readNode-stale" }` を返し、`WebSource` が `StaleNodeRequestError` にする。
 3. `crates/pcv-wasm/src/lib.rs` `WasmCopcFile::read_node(key)` — 文字列のキーを `NodeKey` にして `pcv_core::CopcFile::read_node`(3-B の step 5 と同じコード)を呼ぶ。入力は `FileRangeReader`(ローカルファイルを `File.slice` + `FileReaderSync` で範囲読み)。
 4. 結果の `Vec<u8>` は wasm-bindgen が既にコピー済みなので、そのまま `postMessage` の transfer で渡す(もう1回コピーしない)。`readNode-result` として戻る。
 
 ファイルを開く側: `WebSource.open(path)`(`path` はキー `"file:N"`。`registerFile` で登録済みの `File` を引く)→ `worker/open-read.ts` `handleOpen`(`WasmCopcFile.openFile`、`WebSource` が付けた `cloudId` で `openFiles` に足す)→ `open-result`。`handleClose` は `file.free()` で wasm 側のリーダーを手放す。
-Web の Worker は読み出し用に1本だけで、ノード読み出しは並列にならない(ADR-0012)。
+ノードを読む Worker は表示用の1つだけで、ノード読み出しは並列にならない(ADR-0012)。変換やツールは別の処理用の Worker で動くので、その間も読み出しは待たされない(CP-9)。
 
 ### 複数ファイルを同時に開く表(cloudId)
 
@@ -81,4 +81,4 @@ Web の Worker は読み出し用に1本だけで、ノード読み出しは並�
   - **パーセントデコードを忘れない。** v0.1.3 では区切りに `:` を使い、Rust 側がデコードしていなかったため、全ノードが「unknown pcv:// path」で失敗した。Rust のテストは `read_node_bytes` を直接呼んでいて、この壊れ方を検出できなかった。現在は区切りを `/` にし、`parse_pcv_path` が先にデコードする。
   - 「古い世代」は**エラーではない**。ファイルを切り替えた直後に届く古い応答は、バナーに出さず黙って捨てる(`StaleNodeRequestError`)。逆に、本物の失敗を Stale として握りつぶさないこと。
   - `NodeLoader.reset()`(ファイル切り替え)は取得中の Promise を止めません。結果が届いたときに「始めた時点の世代」と比べて捨てているだけです。
-  - Web では `WasmCopcFile.read_node` が `bytes_read` で積算するバイト数を見れば、「ファイル全体を読んでいない」ことを確かめられます(`WebSource.getLastBytesRead`)。
+  - Web では `WasmCopcFile.read_node` が `bytes_read` で積算するバイト数を見れば、「ファイル全体を読んでいない」ことを確かめられます。

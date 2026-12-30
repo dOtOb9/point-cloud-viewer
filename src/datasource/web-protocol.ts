@@ -20,7 +20,7 @@ export interface ReadNodeRequest {
   type: "readNode";
   id: number;
   key: string;
-  generation: number;
+  cloudId: number;
 }
 
 export interface ConvertStartRequest {
@@ -77,15 +77,6 @@ export interface SectionProfileResponse {
   buffer: ArrayBuffer;
 }
 
-export function buildSectionProfileRequest(
-  id: number,
-  cloudId: number,
-  line: SectionLineInput,
-  cap: number,
-): SectionProfileRequest {
-  return { type: "sectionProfile", id, cloudId, line, cap };
-}
-
 export interface PreviewReadNodeRequest {
   type: "previewReadNode";
   id: number;
@@ -100,14 +91,6 @@ export interface PreviewDiscardRequest {
 }
 
 export type PreviewRequest = PreviewReadNodeRequest | PreviewDiscardRequest;
-
-export function buildPreviewReadNodeRequest(id: number, conversionId: number, key: string): PreviewReadNodeRequest {
-  return { type: "previewReadNode", id, conversionId, key };
-}
-
-export function buildPreviewDiscardRequest(id: number, conversionId: number): PreviewDiscardRequest {
-  return { type: "previewDiscard", id, conversionId };
-}
 
 export type WorkerRequest =
   | PreviewReadNodeRequest
@@ -138,8 +121,7 @@ export interface OpenResponse {
   ok: true;
   info: CloudInfoDto;
   nodes: HierarchyNodeDto[];
-  bytesRead: number;
-  generation: number;
+  cloudId: number;
 }
 
 export interface CloseResponse {
@@ -153,7 +135,6 @@ export interface ReadNodeResponse {
   id: number;
   ok: true;
   buffer: ArrayBuffer;
-  bytesRead: number;
 }
 
 export interface ReadNodeStaleResponse {
@@ -241,56 +222,7 @@ export type WorkerResponse =
   | ConvertDoneResponse
   | ConvertFailedResponse;
 
-export function buildOpenRequest(id: number, cloudId: number, file: File): OpenRequest {
-  return { type: "open", id, cloudId, file };
-}
-
-export function buildCloseRequest(id: number, cloudId: number): CloseRequest {
-  return { type: "close", id, cloudId };
-}
-
-export function buildReadNodeRequest(id: number, key: string, generation: number): ReadNodeRequest {
-  return { type: "readNode", id, key, generation };
-}
-
-export function makeFileKey(sequence: number): string {
-  return `file:${sequence}`;
-}
-
 export const DEFAULT_MAX_POINTS_PER_NODE = 100_000;
-
-export function buildConvertStartRequest(
-  id: number,
-  file: File,
-  isMobile: boolean,
-  maxPointsPerNode: number = DEFAULT_MAX_POINTS_PER_NODE,
-  previewPointCap: number | null = null,
-): ConvertStartRequest {
-  return { type: "convertStart", id, file, maxPointsPerNode, isMobile, previewPointCap };
-}
-
-export function buildConvertCancelRequest(id: number): ConvertCancelRequest {
-  return { type: "convertCancel", id };
-}
-
-export function buildConvertMultiStartRequest(
-  id: number,
-  files: File[],
-  isMobile: boolean,
-  maxPointsPerNode: number = DEFAULT_MAX_POINTS_PER_NODE,
-): ConvertMultiStartRequest {
-  return { type: "convertMultiStart", id, files, maxPointsPerNode, isMobile };
-}
-
-export function buildPointFileConvertStartRequest(
-  id: number,
-  files: File[],
-  formats: PointFileFormat[],
-  isMobile: boolean,
-  maxPointsPerNode: number = DEFAULT_MAX_POINTS_PER_NODE,
-): PointFileConvertStartRequest {
-  return { type: "pointFileConvertStart", id, files, formats, maxPointsPerNode, isMobile };
-}
 
 export interface ExtractStartRequest {
   type: "extractStart";
@@ -331,15 +263,6 @@ export interface ToolFailedResponse {
   cancelled: boolean;
 }
 
-export function buildExtractStartRequest(
-  id: number,
-  file: File,
-  filter: ExtractFilter,
-  label: string,
-): ExtractStartRequest {
-  return { type: "extractStart", id, file, filter, label };
-}
-
 export interface ThinStartRequest {
   type: "thinStart";
   id: number;
@@ -356,29 +279,12 @@ export interface FilterStartRequest {
   label: string;
 }
 
-export function buildThinStartRequest(id: number, file: File, request: ThinRequest, label: string): ThinStartRequest {
-  return { type: "thinStart", id, file, request, label };
-}
-
-export function buildFilterStartRequest(
-  id: number,
-  file: File,
-  request: FilterRequest,
-  label: string,
-): FilterStartRequest {
-  return { type: "filterStart", id, file, request, label };
-}
-
 export interface DtmStartRequest {
   type: "dtmStart";
   id: number;
   file: File;
   request: DtmRequest;
   label: string;
-}
-
-export function buildDtmStartRequest(id: number, file: File, request: DtmRequest, label: string): DtmStartRequest {
-  return { type: "dtmStart", id, file, request, label };
 }
 
 export interface DtmDoneFiles {
@@ -399,10 +305,6 @@ export interface RasterStartRequest {
   options: RasterExportRequest;
 }
 
-export function buildRasterStartRequest(id: number, file: File, options: RasterExportRequest): RasterStartRequest {
-  return { type: "rasterStart", id, file, options };
-}
-
 export interface RasterDoneResponse {
   type: "raster-done";
   id: number;
@@ -418,18 +320,6 @@ export interface RasterPreviewOpenRequest {
   file: File;
 }
 
-export function buildRasterPreviewOpenRequest(id: number, file: File): RasterPreviewOpenRequest {
-  return { type: "rasterPreviewOpen", id, file };
-}
-
-export function buildRasterPreviewRenderRequest(id: number, sessionId: number, options: RasterRequest): RasterPreviewRenderRequest {
-  return { type: "rasterPreviewRender", id, sessionId, options };
-}
-
-export function buildRasterPreviewCloseRequest(id: number, sessionId: number): RasterPreviewCloseRequest {
-  return { type: "rasterPreviewClose", id, sessionId };
-}
-
 export interface MapTilesRequest {
   type: "mapTiles";
   id: number;
@@ -440,10 +330,6 @@ export interface MapTilesResponse {
   type: "map-tiles-result";
   id: number;
   cover: MapTileCover;
-}
-
-export function buildMapTilesRequest(id: number, view: MapView): MapTilesRequest {
-  return { type: "mapTiles", id, view };
 }
 
 export interface RasterPreviewOpenResponse {
@@ -476,15 +362,6 @@ export interface RasterPreviewClosedResponse {
   id: number;
 }
 
-export function buildToolMergeStartRequest(
-  id: number,
-  files: File[],
-  isMobile: boolean,
-  label: string,
-): ToolMergeStartRequest {
-  return { type: "toolMergeStart", id, files, isMobile, label };
-}
-
 export interface SectionLineStartRequest {
   type: "sectionLineStart";
   id: number;
@@ -510,13 +387,4 @@ export interface SectionLineFailedResponse {
   id: number;
   message: string;
   cancelled: boolean;
-}
-
-export function buildSectionLineStartRequest(
-  id: number,
-  cloudId: number,
-  line: SectionLineInput,
-  request: SectionLineRequest,
-): SectionLineStartRequest {
-  return { type: "sectionLineStart", id, cloudId, line, request };
 }

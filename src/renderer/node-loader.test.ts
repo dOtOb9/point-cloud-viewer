@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NodeReader } from "../datasource/DataSource";
-import { StaleNodeRequestError } from "../datasource/stale-node-error";
+import { StaleNodeRequestError, StaleRequestError } from "../datasource/stale-node-error";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION } from "../datasource/node-format";
 import { NodeLoader } from "./node-loader";
 
@@ -144,6 +144,16 @@ describe("NodeLoader: ファイル切り替え時の不具合の修正", () => {
 
     loader.setWanted([{ key: "x", priority: 1 }], () => false);
     dataSource.reject("x", new StaleNodeRequestError("x"));
+    await flushMicrotasks();
+
+    expect(failed).toEqual([]);
+  });
+
+  it("does not report a read that was interrupted because the Worker was replaced", async () => {
+    const { dataSource, loader, failed } = makeHarness();
+
+    loader.setWanted([{ key: "x", priority: 1 }], () => false);
+    dataSource.reject("x", new StaleRequestError("the Worker was replaced"));
     await flushMicrotasks();
 
     expect(failed).toEqual([]);

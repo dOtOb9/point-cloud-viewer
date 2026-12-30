@@ -54,7 +54,7 @@
 
 ### 3-C. Web
 
-1. `src/datasource/web.ts` `WebSource.extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`fileForToolInput`)。OPFS が使えるか、空き容量(`checkInsufficientSpace` / `checkInsufficientSpaceMulti`)を確かめ、`buildExtractStartRequest` / `buildToolMergeStartRequest` を Worker に送る。
+1. `src/datasource/web-tools.ts` `webToolsOf` の `extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`inputFile`)。OPFS が使えるか、空き容量(`web-free-space.ts` の `checkInsufficientSpace`)を確かめ、`extractStart` / `toolMergeStart` の要求を Worker に送る。
 2. カット・断面: `src/datasource/worker/tools.ts` `handleExtractStart` → `runExtract`
    1. `opfs.withConversionLock`(変換と同じロック。他のタブで変換中なら失敗)。
    2. 一時ファイルのプールと出力ハンドルを作り、`new WasmExtractor(file, filter, handles, outputHandle, outputName, maxPointsPerNode)`(`crates/pcv-wasm/src/extract.rs`)。
@@ -62,7 +62,7 @@
    4. `extractor.finish()` — 0点なら「選んだ範囲に点がありません」で失敗。そうでなければ `write_copc_from_spill_with_fs_and_timings` を `OpfsScratchFs` で呼ぶ。**この間はキャンセルできない。**
    5. `opfs.writeToolOutputMeta` の後 `tool-done`。成功・失敗とも `finally` で一時ファイルを消す(失敗時は出力も消す)。
 3. 合成: `toolMergeStart` → `handleConvertMultiStart` → `runMultiConversion`(複数ファイルの変換と同じコード)。結果だけは `toolRequestIds` に入っている id について、`convert-*` を `tool-*` に書き換えて送る(`translateForTool`)。アプリ全体の変換のリスナー(「変換結果を開く」)が反応しないようにするため。
-4. `WebSource.runTool` — `tool-done` を待ち、`opfs.getConvertedFile` で OPFS の出力を `File` として取り出し、`registerFile` で新しいキー(`"file:N"`)にして `outputPath` として返す。以降は 3-A の step 5。
+4. `web-tools.ts` `runTool` — `tool-done` を待ち、`opfs.getConvertedFile` で OPFS の出力を `File` として取り出し、`registerFile` で新しいキー(`"file:N"`)にして `outputPath` として返す。以降は 3-A の step 5。
 
 ### 3-D. 断面図(2D のパネル。G2-3)
 
@@ -74,7 +74,7 @@
 1. `src/app/layer-tool.ts` の `confirmSection` が作った A・B・`up`・厚みを、効果 `extractSection`(`src/app/canvas-tools.ts`)が `extractFromLayer(..., "断面", box.normal, section)` に渡す。`runTool` は `addOpenedLayer(..., section)` でレイヤーに持たせる。新しいレイヤーは自動で選択されるので、上の `followSelectedLayer` がパネルを開く。
 2. `src/app/section-view.ts` `openSectionPanel` — レイヤーの点を `(s, z)` で読む。`s` = A から A→B の水平方向への距離、`z` = 上方向の高さ(どちらもファイルの単位)。
    - デスクトップ: `src/datasource/tauri.ts` `readSectionProfile` → Tauri コマンド `read_section_profile`(`src-tauri/src/copc_state.rs`。開いているファイルの世代番号で読む。`spawn_blocking` + `catch_unwind`)。バイナリをそのまま返す。
-   - Web: `WebSource.readSectionProfile` → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
+   - Web: `src/datasource/web-tools.ts` の `readSectionProfile` → `web-processing.ts` の `openInProcessing` で処理用の Worker にも点群を開き(最初の1回だけ) → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
    - Rust の本体は `crates/pcv-core/src/profile.rs` `read_section_profile`。ノードを1つずつ読み、**返す点は最大 200 万点**(既定)。点数が上限以下なら全部、超えるなら `(s, z)` の細かい格子(セルは上限以下)の1セルに最初の1点だけ残す。メモリは上限×12 B(約 24 MB)で、点数に比例しません(テスト: `never_returns_more_than_the_cap_and_still_covers_the_whole_section`)。
    - バッファの形は `src/datasource/section-profile.ts`(24 B のヘッダー + 1点 12 B: f32 s, f32 z, u8 r, g, b, 分類)。RGB があれば RGB、無ければ分類の色(`classificationToColor`)で塗る。
 3. 状態は `src/app/section-view.ts` の `SectionViewContext.state`(小さなストア。開いているレイヤー・点・表示(拡大と位置)・パネルの大きさ)。`src/state/useSectionView.ts` は `createSectionViewContext` で一度だけ作り、`useStore` で読むだけ。手順の関数はストアの `get()` で最新を読むので、描き直しの前に続けて届いたポインタやホイールの動きも、前の動きの結果から計算する(RF-13)。表示が `null` の間は「全部が入るように自動で合わせる」(`effectiveSectionView`)。

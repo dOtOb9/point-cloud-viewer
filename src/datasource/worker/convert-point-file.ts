@@ -4,7 +4,7 @@ import * as opfs from "../opfs";
 import type { PointFileConvertStartRequest, PointFileFormat } from "../web-protocol";
 import { reportPreparing, suggestedFileNameFor } from "./convert-progress";
 import { CONVERT_BATCH_SIZE, describeConversionFailure, yieldToEventLoop } from "./job";
-import { scope, workerState } from "./state";
+import { beginJob, scope, workerState } from "./state";
 
 interface PointFileFeedResultDto {
   points_read: number;
@@ -40,8 +40,7 @@ async function runPointFileConversion(
   formats: PointFileFormat[],
   maxPointsPerNode: number,
 ): Promise<void> {
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const isMulti = files.length > 1;
   const fingerprints = files.map((f) => ({ name: f.name, size: f.size, lastModified: f.lastModified }));
