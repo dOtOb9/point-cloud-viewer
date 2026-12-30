@@ -51,6 +51,9 @@ Android の APK は `actions/upload-artifact` でワークフロー実行の成�
 作り直された `src-tauri/icons/` も一緒にコミットします。Web 版のタブのアイコンは、`index.html` が
 原本の `icon.svg` を直接読みます。
 
+`icon.icns` は、原本が同じでも実行のたびに中の画像の並び順が変わり、差分が出ます。原本を
+直していないときは、この差分をコミットせずに戻してください。
+
 Android のプロジェクト（`src-tauri/gen/android`）は Git の管理外で、`release.yml` が毎回
 `tauri android init` で作ります。そのままでは Tauri の初期のアイコンになるため、直後に
 `npm run build:icons` を実行して上書きします。手元で APK を作るときも、同じ順で実行してください。
