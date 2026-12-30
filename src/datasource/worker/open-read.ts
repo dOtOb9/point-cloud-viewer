@@ -15,7 +15,6 @@ export function handleOpen(id: number, cloudId: number, file: File): void {
     ok: true,
     info,
     nodes,
-    bytesRead: openFile.bytesRead(),
     cloudId,
   });
 }
@@ -34,7 +33,6 @@ export function handleReadNode(id: number, key: string, cloudId: number): void {
       id,
       ok: true,
       buffer,
-      bytesRead: openFile.bytesRead(),
     },
     [buffer],
   );

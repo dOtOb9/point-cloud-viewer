@@ -121,7 +121,6 @@ export interface OpenResponse {
   ok: true;
   info: CloudInfoDto;
   nodes: HierarchyNodeDto[];
-  bytesRead: number;
   cloudId: number;
 }
 
@@ -136,7 +135,6 @@ export interface ReadNodeResponse {
   id: number;
   ok: true;
   buffer: ArrayBuffer;
-  bytesRead: number;
 }
 
 export interface ReadNodeStaleResponse {

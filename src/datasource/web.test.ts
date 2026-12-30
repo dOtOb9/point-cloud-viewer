@@ -58,7 +58,6 @@ describe("WebSource.open", () => {
         crs: { name: "", kind: "none" },
       },
       nodes: [],
-      bytesRead: 128,
       cloudId: 1,
     });
 
@@ -81,7 +80,7 @@ describe("WebSource.readNode", () => {
     expect(req.type).toBe("readNode");
 
     const buffer = new ArrayBuffer(8);
-    worker.respond({ type: "readNode-result", id: req.id, ok: true, buffer, bytesRead: 8 });
+    worker.respond({ type: "readNode-result", id: req.id, ok: true, buffer });
 
     expect(await readPromise).toBe(buffer);
   });
@@ -109,7 +108,6 @@ describe("WebSource.readNode", () => {
       ok: true,
       info: { point_count: 0, min: [0, 0, 0], max: [0, 0, 0], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
       nodes: [],
-      bytesRead: 0,
       cloudId: 7,
     });
     const opened = await openPromise;
@@ -144,8 +142,8 @@ describe("WebSource: リクエストIDの対応付け", () => {
 
     const bufferA = new ArrayBuffer(1);
     const bufferB = new ArrayBuffer(2);
-    worker.respond({ type: "readNode-result", id: secondReq.id, ok: true, buffer: bufferB, bytesRead: 2 });
-    worker.respond({ type: "readNode-result", id: firstReq.id, ok: true, buffer: bufferA, bytesRead: 1 });
+    worker.respond({ type: "readNode-result", id: secondReq.id, ok: true, buffer: bufferB });
+    worker.respond({ type: "readNode-result", id: firstReq.id, ok: true, buffer: bufferA });
 
     expect(await first).toBe(bufferA);
     expect(await second).toBe(bufferB);

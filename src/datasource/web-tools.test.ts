@@ -140,7 +140,6 @@ describe("WebSource.tools sends a section of an open cloud to the Worker", () =>
       ok: true,
       info: { point_count: 0, min: [0, 0, 0], max: [0, 0, 0], scale: [1, 1, 1], offset: [0, 0, 0], has_color: false, crs: { name: "", kind: "none" } },
       nodes: [],
-      bytesRead: 0,
       cloudId: 7,
     });
     return { cloudId: (await opening).cloudId, file };

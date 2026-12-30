@@ -16,9 +16,6 @@ class FakeCopcFile {
   hierarchy(): unknown[] {
     return [];
   }
-  bytesRead(): number {
-    return 0;
-  }
   free(): void {}
 }
 
