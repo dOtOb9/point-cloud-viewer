@@ -194,7 +194,7 @@ R1 の指摘は全部直ったと判定された。新しい指摘と対応:
 | F-1 ADR-0025 の行番号と、設計書の dtm・conversion の参照先が古い | should | 直した |
 | F-2 ツールの要求の値を取り違えてもテストが落ちない項目がある。一部は `web-protocol.test.ts` を消したために抜けた | should | `web-tools.test.ts` に足した。指摘された6つの値をわざと間違えると、どれもテストが落ちる。`wiring-mutations.mjs` で残った分の扱いは決めていない |
 | F-3 「まだ監査を受けていない」の行が古い | nit | 直した |
-| F-4 `open-result` と `readNode-result` の `bytesRead` を画面側で読む所が無くなった | nit | まだ直していない |
+| F-4 `open-result` と `readNode-result` の `bytesRead` を画面側で読む所が無くなった | nit | 消した。wasm の `bytesRead` は残した |
 | F-5 `check-task-sheet.mjs 8221d27` が、ADR-0026 の参照の行を直したために失敗する | nit | PR の本文に理由を書く |
 
 監査役の E2E は 18 件が通り、`web-map-credit` が1件失敗した。同じ失敗は `8221d27` でも出ている。
