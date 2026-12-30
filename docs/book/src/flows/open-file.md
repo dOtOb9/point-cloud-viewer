@@ -11,7 +11,7 @@ COPC（`.copc.laz`）はそのまま開き、生の LAS/LAZ/E57/PLY/PCD は先�
 | きっかけ | 最初に呼ばれるもの |
 |---|---|
 | 「開く」（全プラットフォーム共通） | `src/ui/toolbar/buttons/OpenFileButton.tsx` の `ToolbarButton`（`data-testid="open-button"`）を押す → `pickFilesToOpen()`（`src/datasource/file-picker.ts`）→ `openFiles(fileOpenContext, picked)`。キャンセルは `null` で、何もしない |
-| ↳ Web での選択 | `pickFilesToOpen` が、DOM に付けない `<input type="file" multiple>` を作って `click()` する（`accept` は `source-format.ts` の `OPENABLE_EXTENSIONS` から作る）。`click()` は押した瞬間に同期で呼ぶ（`await` の後だとブラウザに止められる）。結果は `File[]` |
+| ↳ Web での選択 | `pickFilesToOpen` が、見えない `<input type="file" multiple>` をページに付けて `click()` し、選び終わるか取り消すと外す（`accept` は `source-format.ts` の `OPENABLE_EXTENSIONS` から作る）。`click()` は押した瞬間に同期で呼ぶ（`await` の後だとブラウザに止められる）。結果は `File[]` |
 | ↳ デスクトップ・Android での選択 | `pickFilesToOpen` が `pickLocalFiles()`（`src/datasource/tauri.ts`）を呼ぶ。ダイアログの絞り込みも `OPENABLE_EXTENSIONS` から作る。結果はパス `string[]` |
 | ドラッグ&ドロップ | `src/state/useFileDrop.ts` の `useFileDrop` → `onFilesDroppedToOpen()`（`file-picker.ts`。Web は DOM の `drop`、デスクトップは `onFilesDropped`）→ `AppShell.tsx` が渡した `openFiles(viewer.fileOpen.fileOpenContext, items)` |
 
