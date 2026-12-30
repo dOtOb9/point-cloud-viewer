@@ -45,7 +45,10 @@ export async function openFiles(ctx: OpenFilesContext, items: string[] | File[])
   if (items.length === 0) return;
   const source = ctx.getSource();
   const renderer = ctx.getRenderer();
-  if (!renderer || !source) return;
+  if (!renderer || !source) {
+    ctx.reportError("ビューアの準備ができていないため、ファイルを開けません。少し待ってからもう一度開いてください", "conversion");
+    return;
+  }
 
   if (ctx.openLock.busy) {
     ctx.reportError(
