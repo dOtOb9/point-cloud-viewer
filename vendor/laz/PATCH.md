@@ -61,6 +61,7 @@ bytes and end with `memory allocation of ... bytes failed`. That is not a panic,
 | same, compressed bytes in `decompress_many` and `seek` | `resize` to the byte count of the table | Grows as bytes arrive. `seek` now reads until the count or the end; it used to call `read` once and leave zeros behind |
 | same, decompressed points that wait for the next call | `resize` to point count times point size | Grows 1 MiB at a time, while decompression succeeds |
 | `laszip/vlr.rs`, reading the items | Any item sizes | A sum above 65,535 (the largest LAS point record) is an error |
+| `laszip/details.rs`, building a record decompressor | A size written in the VLR for a fixed-size item was used to cut the output, the decompressor used its own | If the declared sizes and the decompressor's record size differ, `InvalidData`. Without this, a file returned points from shifted bytes with no error |
 | `las/file.rs`, `SimpleReader::read_to_end` | `resize` to the header's point count times point size | Appends point by point |
 | `las/point6.rs`, `las/gps.rs`, GPS time "switch sequence" | Unlimited recursion. Damaged data overflowed the stack and ended the process | More than 4 switches for one point is `InvalidData`. A compressor switches at most once |
 
