@@ -167,6 +167,20 @@ describe("how densely nodes are drawn", () => {
   });
 });
 
+describe("a node whose points cover more than one face of its box", () => {
+  it("is not treated as sparser than a node covering one face", () => {
+    const node = box("node", 1000, [0, 0, 0], 2);
+    const shareWithArea = (occupiedArea: number) => {
+      const loaded = { ...cachedNodeOf(node), occupiedArea };
+      const viewProj = testViewProj();
+      const cache = { get: () => loaded, peek: () => loaded };
+      const { portions } = selectNodesForFrame([node], frustumPlanes(viewProj), viewProj, CANVAS_WIDTH, CANVAS_HEIGHT, PLENTY, PLENTY, cache);
+      return portions.get("node")?.shareAtUnitDepth;
+    };
+    expect(shareWithArea(100)).toBe(shareWithArea(4));
+  });
+});
+
 describe("the load budget", () => {
   it("requests a distant coarse node before a near fine one", () => {
     const farRoot = box("far", 1000, [0, 0, -30], 4);

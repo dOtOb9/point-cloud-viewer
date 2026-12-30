@@ -50,7 +50,9 @@ describe("PointPass", () => {
     const node = nodeOfScatteredPoints();
     const cached = readyPass(device).createCachedNode(device, "a", node, {} as GPUBuffer)!;
     const uploaded = writes.find(({ buffer }) => buffer === cached.pointBuffer)?.data;
-    expect(uploaded).toEqual(arrangePointsInCells(node.pointsBytes, node.origin).words);
+    const arranged = arrangePointsInCells(node.pointsBytes, node.origin);
+    expect(uploaded).toEqual(arranged.words);
+    expect(cached.occupiedArea).toBe(arranged.occupiedArea);
   });
 
   it("draws each run from its first point", () => {

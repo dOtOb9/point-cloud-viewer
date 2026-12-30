@@ -95,6 +95,12 @@ describe("the area covered by the points", () => {
     expect(areaOf(GRID.map(([a, b]) => [0, a, b]))).toBeCloseTo(9.9 ** 2);
   });
 
+  it("does not shrink when the same square holds only a few points", () => {
+    const fewPoints = GRID.filter(([a, b]) => Number.isInteger(a) && Number.isInteger(b)).map(([a, b]) => [a, b, 0] as const);
+    expect(fewPoints).toHaveLength(100);
+    expect(areaOf(fewPoints)).toBeCloseTo(9 ** 2);
+  });
+
   it("is about half for a plane that fills half of the square", () => {
     const half = areaOf(GRID.filter(([a]) => a < 5).map(([a, b]) => [a, b, 0]));
     expect(half / 9.9 ** 2).toBeGreaterThan(0.45);
