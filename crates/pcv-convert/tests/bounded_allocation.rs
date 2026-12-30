@@ -862,6 +862,5 @@ fn one_decompressor_for_65000_extra_bytes_stays_under_700_mib() {
     });
 
     first_point.expect("first point");
-    println!("{peak}");
     assert!(peak <= 700 * 1024 * 1024, "{peak} bytes");
 }
