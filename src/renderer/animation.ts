@@ -28,6 +28,8 @@ export function resolveMotionEnabled(settingEnabled: boolean, reducedMotion: boo
 export const INERTIA_TAU_MS = 325;
 export const INERTIA_SAMPLE_WINDOW_MS = 100;
 export const INERTIA_MAX_IDLE_MS = 60;
+export const INERTIA_MIN_SAMPLE_SPAN_MS = 10;
+export const INERTIA_MAX_SPEED_PX_PER_SEC = 3000;
 export const INERTIA_STOP_ROTATE_RAD_PER_SEC = 0.05;
 export const INERTIA_STOP_PAN_PX_PER_SEC = 8;
 
@@ -84,8 +86,16 @@ export class VelocityTracker {
         break;
       }
     }
-    const spanSec = (last.t - first.t) / 1000;
-    if (!(spanSec > 0)) return [0, 0];
-    return [(last.x - first.x) / spanSec, (last.y - first.y) / spanSec];
+    const spanMs = last.t - first.t;
+    if (spanMs < INERTIA_MIN_SAMPLE_SPAN_MS) return [0, 0];
+    const spanSec = spanMs / 1000;
+    return limitedToMaxSpeed((last.x - first.x) / spanSec, (last.y - first.y) / spanSec);
   }
+}
+
+function limitedToMaxSpeed(vx: number, vy: number): [number, number] {
+  const speed = Math.hypot(vx, vy);
+  if (speed <= INERTIA_MAX_SPEED_PX_PER_SEC) return [vx, vy];
+  const scale = INERTIA_MAX_SPEED_PX_PER_SEC / speed;
+  return [vx * scale, vy * scale];
 }

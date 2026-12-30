@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OrbitCamera } from "./orbit-camera";
-import { INERTIA_TAU_MS, VelocityTracker } from "./animation";
+import { INERTIA_MAX_SPEED_PX_PER_SEC, INERTIA_TAU_MS, VelocityTracker } from "./animation";
 
 function run(camera: OrbitCamera, totalMs: number, fps: number): void {
   const dt = 1000 / fps;
@@ -153,5 +153,27 @@ describe("VelocityTracker", () => {
     expect(t.velocity(0)).toEqual([0, 0]);
     t.add(0, 1, 1);
     expect(t.velocity(1)).toEqual([0, 0]);
+  });
+
+  it("gives no speed when delayed events arrive in a burst", () => {
+    const t = new VelocityTracker();
+    for (let i = 0; i <= 6; i++) t.add(1000 + (5 * i) / 6, 10 * i, 0);
+    expect(t.velocity(1005)).toEqual([0, 0]);
+  });
+
+  it("limits the speed and keeps the direction", () => {
+    const t = new VelocityTracker();
+    t.add(0, 0, 0);
+    t.add(20, 300, -400);
+    const [vx, vy] = t.velocity(20);
+    expect(Math.hypot(vx, vy)).toBeCloseTo(INERTIA_MAX_SPEED_PX_PER_SEC, 6);
+    expect(vy / vx).toBeCloseTo(-4 / 3, 6);
+  });
+
+  it("keeps the speed of an ordinary quick flick", () => {
+    const t = new VelocityTracker();
+    t.add(0, 0, 0);
+    t.add(16, 32, 0);
+    expect(t.velocity(20)[0]).toBeCloseTo(2000, 6);
   });
 });
