@@ -97,6 +97,9 @@ Multiplicative Decrease）です。これは当初の実装（`requestAnimationF
 点は `point-pass.ts`、空とグリッドは `background-pass.ts`（`sky.ts`・`ground-grid.ts` を呼ぶ）、EDL は `edl.ts`、深度の読み戻しは `depth-pick.ts`。
 **WebGPU の API を直接叩くのは、これらのファイルだけ**です。
 
+点は1つにつき四角形1つで描きます。ノードの点のデータはストレージバッファに置き、`points.wgsl` が頂点の番号から点と角を割り出します。
+三角形2つで6回になる頂点の計算は、番号のバッファ（[`point-quads.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/point-quads.ts)）で角を使い回して4回に減らしています。番号のバッファは全部のノードで共有し、ノードは16,384点ごとに区切って描きます（DP-1）。
+
 描画パイプラインは EDL のオン/オフと点の形（丸/四角）で切り替わります。
 シェーダー（WGSL）は `src/renderer/shaders/*.wgsl` にあり、各 `.ts` が `?raw` で文字列として読みます（点は `points.wgsl`、EDL は `edl.wgsl`、空は `sky.wgsl`、グリッドは `ground-grid.wgsl`、ピッキングの深度の読み戻しは `depth-window.wgsl`）。
 
