@@ -10,6 +10,7 @@ const MIN_BUDGET = 200_000;
 const FRAME_HISTORY = 20;
 const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
 const ADJUST_INTERVAL_MS = 500;
+const SHORT_FRAMES_IGNORED_AS_JITTER = 4;
 
 export interface AutoPointBudget {
   readonly budget: number;
@@ -57,12 +58,14 @@ export function stepAutoPointBudget(state: AutoPointBudget, frame: BudgetFrame):
 function recordFrameDelta(state: AutoPointBudget, time: number): AutoPointBudget {
   if (state.previousFrameTime === null) return { ...state, previousFrameTime: time };
   const deltaMs = time - state.previousFrameTime;
-  return {
-    ...state,
-    previousFrameTime: time,
-    recentFrameDeltasMs: [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY),
-    refreshInterval: updateRefreshIntervalEstimate(state.refreshInterval, deltaMs, time),
-  };
+  const recentFrameDeltasMs = [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY);
+  return { ...state, previousFrameTime: time, recentFrameDeltasMs, refreshInterval: learnRefreshInterval(state, recentFrameDeltasMs, time) };
+}
+
+function learnRefreshInterval(state: AutoPointBudget, recentFrameDeltasMs: readonly number[], time: number): RefreshIntervalEstimate | null {
+  if (state.idleBoost.boosting || recentFrameDeltasMs.length < FRAME_HISTORY) return state.refreshInterval;
+  const shortestFirst = [...recentFrameDeltasMs].sort((a, b) => a - b);
+  return updateRefreshIntervalEstimate(state.refreshInterval, shortestFirst[SHORT_FRAMES_IGNORED_AS_JITTER], time);
 }
 
 function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: AutoPointBudget; adjustPaused: boolean } {
