@@ -23,7 +23,7 @@ export function ExitDialog({ asking, onExit }: { asking: Store<boolean>; onExit:
         </>
       }
     >
-      <p className="text-sm">開いているレイヤーと計測の結果は残りません。必要なものは、先に保存してください。</p>
+      <p className="text-sm">開いているレイヤー、計測の結果、変換の途中のファイルは残りません。必要なものは、先に保存してください。</p>
     </Dialog>
   );
 }

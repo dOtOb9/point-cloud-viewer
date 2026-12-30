@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pressBackButton, type BackButtonContext } from "./back-button";
+import { hasWorkToLose, pressBackButton, type BackButtonContext } from "./back-button";
 import { createCanvasTools, toggleLayerTool, toggleMeasure, type CanvasTools } from "./canvas-tools";
 import type { PointCloudToolsContext } from "./point-cloud-tools";
 
@@ -38,6 +38,18 @@ function showClosable(role: "dialog" | "menu") {
   document.body.appendChild(element);
   return { element, closed };
 }
+
+describe("hasWorkToLose", () => {
+  it.each([
+    { layers: 0, kind: "idle", expected: false },
+    { layers: 0, kind: "ready", expected: false },
+    { layers: 0, kind: "opening", expected: true },
+    { layers: 0, kind: "converting", expected: true },
+    { layers: 1, kind: "ready", expected: true },
+  ] as const)("is $expected with $layers layers while $kind", ({ layers, kind, expected }) => {
+    expect(hasWorkToLose(layers, { kind })).toBe(expected);
+  });
+});
 
 describe("pressBackButton", () => {
   it.each(["dialog", "menu"] as const)("closes an open %s and does nothing else", (role) => {
@@ -95,6 +107,18 @@ describe("pressBackButton", () => {
     pressBackButton(context());
     expect(askBeforeExit).toHaveBeenCalledTimes(1);
     expect(exitApp).not.toHaveBeenCalled();
+  });
+
+  it("closes the topmost of two covering panels", () => {
+    const clicked: string[] = [];
+    for (const name of ["below", "above"]) {
+      const closer = document.createElement("button");
+      closer.setAttribute("data-closes-covering-panel", "true");
+      closer.addEventListener("click", () => clicked.push(name));
+      document.body.appendChild(closer);
+    }
+    pressBackButton(context());
+    expect(clicked).toEqual(["above"]);
   });
 
   it("exits without asking when there is nothing to lose", () => {

@@ -1,27 +1,38 @@
 import { useEffect, useState } from "react";
-import { pressBackButton } from "../app/back-button";
+import { hasWorkToLose, pressBackButton } from "../app/back-button";
 import type { CanvasTools } from "../app/canvas-tools";
 import type { LayerContext } from "../app/layer-operations";
-import { hasConvertingPreview } from "../app/preview-layer";
-import type { PreviewProgram } from "../app/preview-layer-effects";
-import { exitApp, onAndroidBackButton } from "../datasource/tauri";
 import { createStore, type Store } from "../app/store";
+import { exitApp, onAndroidBackButton } from "../datasource/tauri";
+import type { ViewerStatus } from "./viewer-status";
 
 export interface BackButtonInputs {
   canvasTools: CanvasTools;
   layers: LayerContext;
-  preview: PreviewProgram;
+  getStatus: () => ViewerStatus;
 }
 
-export function useBackButton({ canvasTools, layers, preview }: BackButtonInputs): Store<boolean> {
-  const [askingToExit] = useState(() => createStore(false));
+export interface BackButtonHook {
+  askingToExit: Store<boolean>;
+  exit: () => void;
+}
+
+export function useBackButton({ canvasTools, layers, getStatus }: BackButtonInputs): BackButtonHook {
+  const [hook] = useState<BackButtonHook>(() => ({
+    askingToExit: createStore(false),
+    exit: () => void exitApp().catch((e: unknown) => layers.reportError(`アプリを終了できませんでした: ${String(e)}`)),
+  }));
 
   useEffect(() => {
     let stopped = false;
     let stopListening = () => {};
-    const hasWorkToLose = () => layers.state.get().layers.length > 0 || hasConvertingPreview(preview.getModel());
     onAndroidBackButton(() =>
-      pressBackButton({ canvasTools, hasWorkToLose, askBeforeExit: () => askingToExit.set(true), exitApp: () => void exitApp() }),
+      pressBackButton({
+        canvasTools,
+        hasWorkToLose: () => hasWorkToLose(layers.state.get().layers.length, getStatus()),
+        askBeforeExit: () => hook.askingToExit.set(true),
+        exitApp: hook.exit,
+      }),
     )
       .then((stop) => {
         if (stopped) stop();
@@ -32,7 +43,7 @@ export function useBackButton({ canvasTools, layers, preview }: BackButtonInputs
       stopped = true;
       stopListening();
     };
-  }, [canvasTools, layers, preview, askingToExit]);
+  }, [canvasTools, layers, getStatus, hook]);
 
-  return askingToExit;
+  return hook;
 }
