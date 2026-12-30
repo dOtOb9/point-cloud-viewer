@@ -10,7 +10,7 @@ use pcv_convert::input::PointCloudInput;
 use pcv_convert::merge;
 use pcv_convert::stage_timings::ConversionStageTimings;
 use pcv_convert::streaming::{AtomicCancel, ReadProgress};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::conversion::{
@@ -59,7 +59,8 @@ fn tool_input(app: &AppHandle, raw: &str) -> PointCloudInput {
         FilePath::Url(_) => {
             let app = app.clone();
             let uri = raw.to_string();
-            PointCloudInput::opened_by(PathBuf::from(raw), move || {
+            let name = app.path().file_name(raw).unwrap_or_else(|| raw.to_string());
+            PointCloudInput::opened_by(PathBuf::from(name), move || {
                 open_uri_file(&app, &uri).map_err(std::io::Error::other)
             })
         }
@@ -101,11 +102,18 @@ async fn run_tool<T: Send + 'static>(
 ) -> Result<T, String> {
     let job = state.begin()?;
     let cancel = AtomicCancel(job.cancel_flag());
+    let result = run_blocking(move || work(cancel)).await;
+    drop(job);
+    result
+}
+
+async fn run_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(cancel)))
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
     })
     .await;
-    drop(job);
     match joined {
         Ok(Ok(result)) => result,
         Ok(Err(panic)) => {
@@ -352,7 +360,10 @@ pub async fn save_tool_file(
     if !in_tools_folder {
         return Err("ツールが作ったファイル以外は保存できません".to_string());
     }
-    copy_to_destination(&app, &source, &destination).map_err(|e| save_error(&destination, e))
+    run_blocking(move || {
+        copy_to_destination(&app, &source, &destination).map_err(|e| save_error(&destination, e))
+    })
+    .await
 }
 
 fn save_error(destination: &str, error: std::io::Error) -> String {
@@ -382,12 +393,15 @@ pub async fn save_text_file(
     destination: String,
     text: String,
 ) -> Result<(), String> {
-    if !is_uri(&destination) {
-        return write_text_file(&destination, &text);
-    }
-    open_uri_for_writing(&app, &destination)
-        .and_then(|mut file| file.write_all(text.as_bytes()))
-        .map_err(|e| save_error(&destination, e))
+    run_blocking(move || {
+        if !is_uri(&destination) {
+            return write_text_file(&destination, &text);
+        }
+        open_uri_for_writing(&app, &destination)
+            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .map_err(|e| save_error(&destination, e))
+    })
+    .await
 }
 
 fn write_text_file(destination: &str, text: &str) -> Result<(), String> {
@@ -610,6 +624,13 @@ pub async fn dtm_copc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_while_saving_becomes_an_error() {
+        let result: Result<(), String> =
+            tauri::async_runtime::block_on(run_blocking(|| panic!("no file descriptor")));
+        assert!(result.unwrap_err().contains("no file descriptor"));
+    }
     use crate::conversion::{ConversionProgressEvent, EVENT_PROGRESS};
 
     #[test]

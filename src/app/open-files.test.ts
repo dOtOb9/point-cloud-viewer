@@ -1,3 +1,4 @@
+import { basenameOfPath } from "../datasource/file-name";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversionProgress } from "../datasource/conversion-dto";
 import type { CloudInfo, ConversionResult, DataSource, PrepareOutcome } from "../datasource/DataSource";
@@ -64,7 +65,7 @@ function makeHarness(outcome: PrepareOutcome | (() => Promise<PrepareOutcome>), 
   const addLayer = vi.fn();
   const cancel = vi.fn();
   const reportToBackendConsole = vi.fn(async () => {});
-  const source = { prepareToOpen, open, readNode: vi.fn(), cancelConversion: cancel, reportToBackendConsole } as unknown as DataSource;
+  const source = { prepareToOpen, fileNameOf: async (path: string) => basenameOfPath(path), open, readNode: vi.fn(), cancelConversion: cancel, reportToBackendConsole } as unknown as DataSource;
   const renderer = { addLayer, removeLayer: vi.fn(), replaceLayerHierarchy: vi.fn(), getAutoPointBudgetMax: () => pointBudgetMax } as unknown as PointCloudRenderer;
   let nextId = 1;
   const preview = createPreviewProgram({

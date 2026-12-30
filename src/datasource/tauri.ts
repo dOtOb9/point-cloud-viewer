@@ -1,5 +1,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { getVersion, onBackButtonPress } from "@tauri-apps/api/app";
+import { basename } from "@tauri-apps/api/path";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
@@ -296,6 +297,10 @@ async function watchConversionEnd(
 export class TauriSource implements DataSource {
   readonly tools: PointCloudToolBackend = TAURI_TOOLS;
 
+  fileNameOf(path: string): Promise<string> {
+    return fileNameOf(path);
+  }
+
   async prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome> {
     const paths: string[] = [];
     for (const item of items) {
@@ -527,10 +532,20 @@ interface DtmDto {
   ground_points: number;
 }
 
+async function fileNameOf(path: string): Promise<string> {
+  if (!isAndroidApp()) return basenameOfPath(path);
+  try {
+    return await basename(path);
+  } catch (e) {
+    console.warn(`ファイル名を端末から取れませんでした (${path}): ${String(e)}`);
+    return basenameOfPath(path);
+  }
+}
+
 async function dtmCopc(path: string, request: DtmRequest, options?: ToolOptions): Promise<DtmResult> {
   return await withToolProgress(options, async () => {
     const dto = await invoke<DtmDto>("dtm_copc", { path, request, tempDir: options?.tempDir ?? null });
-    const stem = basenameOfPath(path).replace(/(\.copc)?\.laz$/i, "");
+    const stem = (await fileNameOf(path)).replace(/(\.copc)?\.laz$/i, "");
     const file = (savedPath: string | null, extension: string): DtmFile | null =>
       savedPath === null ? null : { fileName: `${stem}-dtm.${extension}`, path: savedPath, downloadUrl: null };
     return {
