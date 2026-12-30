@@ -8,7 +8,6 @@ import {
 
 const MIN_BUDGET = 200_000;
 const FRAME_HISTORY = 20;
-const FALLBACK_REFRESH_INTERVAL_MS = 1000 / 60;
 const ADJUST_INTERVAL_MS = 500;
 const SHORT_FRAMES_IGNORED_AS_JITTER = 4;
 
@@ -63,9 +62,11 @@ function recordFrameDelta(state: AutoPointBudget, time: number): AutoPointBudget
 }
 
 function learnRefreshInterval(state: AutoPointBudget, recentFrameDeltasMs: readonly number[], time: number): RefreshIntervalEstimate | null {
-  if (state.idleBoost.boosting || recentFrameDeltasMs.length < FRAME_HISTORY) return state.refreshInterval;
-  const shortestFirst = [...recentFrameDeltasMs].sort((a, b) => a - b);
-  return updateRefreshIntervalEstimate(state.refreshInterval, shortestFirst[SHORT_FRAMES_IGNORED_AS_JITTER], time);
+  const { refreshInterval, idleBoost } = state;
+  if (recentFrameDeltasMs.length < FRAME_HISTORY) return refreshInterval;
+  const candidateMs = [...recentFrameDeltasMs].sort((a, b) => a - b)[SHORT_FRAMES_IGNORED_AS_JITTER];
+  const slowedByBoost = idleBoost.boosting && refreshInterval !== null && candidateMs >= refreshInterval.intervalMs;
+  return slowedByBoost ? refreshInterval : updateRefreshIntervalEstimate(refreshInterval, candidateMs, time);
 }
 
 function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: AutoPointBudget; adjustPaused: boolean } {
@@ -92,10 +93,11 @@ function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: Au
 
 function adjustToFrameTimes(state: AutoPointBudget, time: number): AutoPointBudget {
   if (!state.enabled || time - state.lastAdjustAt < ADJUST_INTERVAL_MS || state.recentFrameDeltasMs.length === 0) return state;
+  if (state.refreshInterval === null) return state;
   const { budget, consecutiveHits } = evaluatePointBudget(
     { budget: state.budget, consecutiveHits: state.consecutiveHits },
     state.recentFrameDeltasMs,
-    state.refreshInterval?.intervalMs ?? FALLBACK_REFRESH_INTERVAL_MS,
+    state.refreshInterval.intervalMs,
     { ...DEFAULT_POINT_BUDGET_TUNING, limits: { min: MIN_BUDGET, max: state.max } },
   );
   return { ...state, budget, consecutiveHits, lastAdjustAt: time };

@@ -53,6 +53,22 @@ describe("stepAutoPointBudget", () => {
     expect(slow.state.budget).toBeLessThan(moving.state.budget);
   });
 
+  it("learns the refresh interval at rest when the start was too slow to learn it", () => {
+    const started = run(initialAutoPointBudget(START, MAX), 15, 40, 0, true);
+    const rested = run(started.state, 600, REFRESH_MS, started.time, false);
+    const slow = run(rested.state, 120, REFRESH_MS * 3, rested.time, true);
+    expect(slow.state.budget).toBeLessThan(START);
+  });
+
+  it("keeps the budget on a 30Hz screen through many short moves", () => {
+    let current = { state: initialAutoPointBudget(MAX, MAX), time: 0 };
+    for (let move = 0; move < 40; move++) {
+      current = run(current.state, 3, 1000 / 30, current.time, true);
+      current = run(current.state, 45, 1000 / 30, current.time, false);
+    }
+    expect(run(current.state, 3, 1000 / 30, current.time, true).state.budget).toBe(MAX);
+  });
+
   it("learns a 144Hz refresh and shrinks when frames take two of them", () => {
     const fast = run(initialAutoPointBudget(START, MAX), 60, 1000 / 144, 0, true);
     const slow = run(fast.state, 300, 2000 / 144, fast.time, true);
