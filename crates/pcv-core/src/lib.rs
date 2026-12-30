@@ -11,6 +11,7 @@ pub mod outlier;
 pub mod profile;
 pub mod raster;
 pub mod section_line;
+mod selected_points;
 #[cfg(test)]
 mod test_support;
 pub mod thin;

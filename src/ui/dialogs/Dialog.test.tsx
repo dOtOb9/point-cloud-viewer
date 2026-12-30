@@ -9,14 +9,14 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function setup(open: boolean, onClose: () => void) {
+function setup(open: boolean, onClose: () => void, accent?: "primary" | "secondary" | "error") {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const render = (isOpen: boolean) =>
     act(() => {
       root.render(
-        <Dialog open={isOpen} title="テスト" onClose={onClose} footer={<button type="button">フッター</button>}>
+        <Dialog open={isOpen} title="テスト" accent={accent} onClose={onClose} footer={<button type="button">フッター</button>}>
           <button type="button" data-testid="first">
             本文のボタン
           </button>
@@ -42,6 +42,18 @@ describe("Dialog", () => {
       first?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves focus into the body on open without scrolling it", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      const { container } = setup(true, () => {});
+      const first = container.querySelector('[data-testid="first"]');
+      expect(focus.mock.contexts).toEqual([first]);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    } finally {
+      focus.mockRestore();
+    }
   });
 
   it("✕ボタンは無い", () => {
@@ -123,5 +135,12 @@ describe("Dialog", () => {
     } finally {
       window.matchMedia = original;
     }
+  });
+
+  it.each(["primary", "secondary", "error"] as const)("keeps the %s top border color in both light and dark themes", (accent) => {
+    const { container } = setup(true, () => {}, accent);
+    const panel = container.querySelector('[role="dialog"]') as HTMLElement;
+    expect(panel.classList).toContain(`border-t-${accent}`);
+    expect(panel.classList).toContain(`dark:border-t-${accent}`);
   });
 });

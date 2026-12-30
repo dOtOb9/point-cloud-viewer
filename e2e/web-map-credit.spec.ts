@@ -1,24 +1,14 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { buildSyntheticLas } from "../scripts/make-test-las";
+import { clickUntilAPointIsPicked } from "./pick-point";
 
 const PLANE_RECTANGULAR_9 = 6677;
 const NEAR_SHIBUYA = { offsetX: -12_000, offsetY: -37_000 };
 const MAGENTA_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z/AfAAQAAf8iCjrwAAAAAElFTkSuQmCC";
 const TOOL_TIMEOUT_MS = 30_000;
-
-async function pickAt(page: Page, x: number, y: number, picked: Locator): Promise<void> {
-  const nothingPicked = page.getByTestId("layer-tool-hud").getByText("点がありません");
-  await expect(async () => {
-    await expect(nothingPicked).toHaveCount(0);
-    const box = (await page.locator("canvas").first().boundingBox())!;
-    await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
-    await expect(picked.or(nothingPicked)).toBeVisible();
-    expect(await picked.isVisible()).toBe(true);
-  }).toPass({ timeout: TOOL_TIMEOUT_MS });
-}
 
 test("断面のパネルが出ていても、地理院地図の出典のリンクが隠れない", async ({ page }) => {
   const tmpDir = mkdtempSync(join(tmpdir(), "pcv-e2e-credit-"));
@@ -40,8 +30,8 @@ test("断面のパネルが出ていても、地理院地図の出典のリン�
     await link.click({ trial: true });
 
     await page.getByTestId("section-button").click();
-    await pickAt(page, 0.42, 0.5, page.getByTestId("layer-tool-overlay").locator("circle"));
-    await pickAt(page, 0.58, 0.5, page.getByTestId("section-confirm"));
+    await clickUntilAPointIsPicked(page, [0.42, 0.5], page.getByTestId("layer-tool-overlay").locator("circle"));
+    await clickUntilAPointIsPicked(page, [0.58, 0.5], page.getByTestId("section-confirm"));
     await page.getByTestId("section-thickness").fill("5");
     await page.getByTestId("section-confirm").click();
     await expect(page.getByTestId("section-panel")).toBeVisible({ timeout: TOOL_TIMEOUT_MS });

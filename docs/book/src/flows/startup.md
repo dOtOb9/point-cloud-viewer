@@ -28,7 +28,7 @@
 5. `src/state/useRendererLifecycle.ts` の `useRendererLifecycle` — マウント時の effect（一度だけ）で次をする。
    - `new PointCloudRenderer(canvas)` を作り `rendererRef` に入れる。
    - `isTauriEnvironment()`（`src/datasource/environment.ts`）で `new TauriSource()`（`src/datasource/tauri.ts`）か
-     `new WebSource()`（`src/datasource/web.ts`。中で Web Worker を一本作る）を選び `sourceRef` に入れる。
+     `new WebSource()`（`src/datasource/web.ts`。中で表示用の Web Worker を作る。処理用は最初の変換やツールのときに作る）を選び `sourceRef` に入れる。
      **この二択をするのはここだけ**。
    - 保存済みのアニメーション設定を `renderer.setAnimationEnabled` で反映する。
    - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `src/app/frame-stats.ts` の `receiveFrameStats`）、`renderer.onGpuErrorReported`、

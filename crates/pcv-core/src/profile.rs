@@ -1,5 +1,6 @@
 use std::io::{Read, Seek};
 
+use crate::selected_points::{FieldNotRead, PointFields};
 use crate::{CopcError, CopcFile, NodeKey};
 
 pub const DEFAULT_PROFILE_CAP: usize = 2_000_000;
@@ -15,6 +16,8 @@ pub enum ProfileError {
     InvalidSection(String),
     #[error("断面の点を読めませんでした: {0}")]
     Read(#[from] CopcError),
+    #[error(transparent)]
+    FieldNotRead(#[from] FieldNotRead),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
@@ -227,14 +230,23 @@ pub fn read_section_profile<R: Read + Seek + Send>(
         Sink::All(Vec::with_capacity(total as usize))
     };
 
+    let fields = PointFields {
+        classification: true,
+        intensity: false,
+        rgb: has_color,
+    };
     for key in keys {
-        for p in file.read_node_points(key)? {
+        for p in file.read_selected_points(key, fields)? {
             let (s, z) = axes.project([p.x, p.y, p.z]);
             if !s.is_finite() || !z.is_finite() {
                 continue;
             }
-            let rgb = p.color.unwrap_or([0, 0, 0, 255]);
-            sink.add(s, z, [rgb[0], rgb[1], rgb[2], p.classification]);
+            let rgb = if has_color {
+                file.displayed_color(p.rgb()?)
+            } else {
+                [0, 0, 0, 255]
+            };
+            sink.add(s, z, [rgb[0], rgb[1], rgb[2], p.classification()?]);
         }
     }
     Ok(encode(&sink.into_points(), thinned, has_color))

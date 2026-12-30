@@ -7,7 +7,7 @@ import { flushAfterFailure, NO_PREVIEW_PUBLISHER, startConversionPreview } from 
 import { reportPreparing, suggestedFileNameFor } from "./convert-progress";
 import { CONVERT_BATCH_SIZE, describeConversionFailure, yieldToEventLoop, type FinishResultDto } from "./job";
 import { runParallelReadPhase } from "./parallel-read";
-import { scope, workerState } from "./state";
+import { beginJob, scope, workerState } from "./state";
 
 interface FeedResultDto {
   points_read: number;
@@ -31,8 +31,7 @@ export async function handleConvertStart(request: ConvertStartRequest): Promise<
 
 async function runConversion(request: ConvertStartRequest): Promise<void> {
   const { id, file, maxPointsPerNode, isMobile, previewPointCap } = request;
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const fingerprint = { name: file.name, size: file.size, lastModified: file.lastModified };
   const outputName = opfs.outputFileNameFor(fingerprint);
@@ -192,8 +191,7 @@ async function runMultiConversion(
   maxPointsPerNode: number,
   isMobile: boolean,
 ): Promise<void> {
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const fingerprints = files.map((f) => ({ name: f.name, size: f.size, lastModified: f.lastModified }));
   const outputName = opfs.outputFileNameForMulti(fingerprints);

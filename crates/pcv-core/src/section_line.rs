@@ -5,6 +5,7 @@ use spade::{DelaunayTriangulation, FloatTriangulation, HasPosition, Point2, Tria
 use crate::csf::{Cloth, CsfParams, XyExtent};
 use crate::extract::{ExtractFilter, OrientedBox};
 use crate::profile::{ProfileError, SectionAxes, SectionLine};
+use crate::selected_points::PointFields;
 use crate::{CopcError, CopcFile, NodeKey};
 
 pub const DEFAULT_CORRIDOR_HALF_WIDTH_M: f64 = 20.0;
@@ -410,7 +411,7 @@ impl SectionLineJob {
         while self.next_node < self.nodes.len() && scanned < POINTS_PER_ADVANCE {
             let key = self.nodes[self.next_node];
             self.next_node += 1;
-            for p in file.read_node_points(key)? {
+            for p in file.read_selected_points(key, PointFields::POSITION)? {
                 scanned += 1;
                 let xyz = [p.x, p.y, p.z];
                 if !self.filter.contains(xyz) {

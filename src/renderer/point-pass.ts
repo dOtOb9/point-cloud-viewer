@@ -4,6 +4,7 @@ import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgs
 import type { DrawFrameOptions } from "./draw-options";
 import { multiply, translation, type Mat4 } from "./mat4";
 import type { CachedNode } from "./node-cache";
+import { buildPointQuadIndices, pointBlocksOf } from "./point-quads";
 import pointsWgsl from "./shaders/points.wgsl?raw";
 
 const NODE_UNIFORM_FIELD_BYTES = { mvp: 64, pointSizePx: 4, viewportWidth: 4, viewportHeight: 4, originZ: 4, fade: 4 };
@@ -50,8 +51,19 @@ function groupIndex(square: boolean, fading: boolean): number {
   return (fading ? 2 : 0) + (square ? 1 : 0);
 }
 
+function createQuadIndexBuffer(device: GPUDevice): GPUBuffer {
+  const indices = buildPointQuadIndices();
+  const buffer = device.createBuffer({
+    size: indices.byteLength,
+    usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(buffer, 0, indices);
+  return buffer;
+}
+
 export class PointPass {
   private uniformLayout: GPUBindGroupLayout | null = null;
+  private quadIndexBuffer: GPUBuffer | null = null;
   private pipelines: Record<PointTarget, PointPipelines> | null = null;
   private readonly groupsScratch: CachedNode[][] = [[], [], [], []];
 
@@ -68,26 +80,17 @@ export class PointPass {
           visibility: GPUShaderStage.VERTEX,
           buffer: { type: "uniform" },
         },
+        {
+          binding: 2,
+          visibility: GPUShaderStage.VERTEX,
+          buffer: { type: "read-only-storage" },
+        },
       ],
     });
 
     const shaderModule = device.createShaderModule({ code: SHADER_SRC });
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [uniformLayout] });
-    const vertexState: GPUVertexState = {
-      module: shaderModule,
-      entryPoint: "vs_main",
-      buffers: [
-        {
-          arrayStride: NODE_POINT_STRIDE,
-          stepMode: "instance",
-          attributes: [
-            { shaderLocation: 0, offset: 0, format: "float32x3" },
-            { shaderLocation: 1, offset: 12, format: "unorm8x4" },
-            { shaderLocation: 2, offset: 16, format: "uint32" },
-          ],
-        },
-      ],
-    };
+    const vertexState: GPUVertexState = { module: shaderModule, entryPoint: "vs_main" };
 
     const buildPointsPipeline = (fragmentEntryPoint: string, targetFormat: GPUTextureFormat): GPURenderPipeline =>
       device.createRenderPipeline({
@@ -108,6 +111,7 @@ export class PointPass {
       roundFade: buildPointsPipeline("fs_main_round_fade", targetFormat),
       squareFade: buildPointsPipeline("fs_main_square_fade", targetFormat),
     });
+    this.quadIndexBuffer = createQuadIndexBuffer(device);
     this.uniformLayout = uniformLayout;
     this.pipelines = { offscreen: buildPipelines(offscreenFormat), swapchain: buildPipelines(swapchainFormat) };
   }
@@ -142,12 +146,12 @@ export class PointPass {
   createCachedNode(device: GPUDevice, key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {
     if (!this.uniformLayout) return null;
 
-    const vertexBuffer = device.createBuffer({
+    const pointBuffer = device.createBuffer({
       size: Math.max(node.pointsBytes.byteLength, NODE_POINT_STRIDE),
-      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     device.queue.writeBuffer(
-      vertexBuffer,
+      pointBuffer,
       0,
       node.pointsBytes.buffer,
       node.pointsBytes.byteOffset,
@@ -163,6 +167,7 @@ export class PointPass {
       entries: [
         { binding: 0, resource: { buffer: uniformBuffer } },
         { binding: 1, resource: { buffer: colorSettingsBuffer } },
+        { binding: 2, resource: { buffer: pointBuffer } },
       ],
     });
 
@@ -170,7 +175,7 @@ export class PointPass {
       key,
       origin: node.origin,
       pointCount: node.pointCount,
-      vertexBuffer,
+      pointBuffer,
       uniformBuffer,
       bindGroup,
       firstDrawnAtMs: null,
@@ -187,7 +192,8 @@ export class PointPass {
     nodes: CachedNode[],
     options: DrawFrameOptions,
   ): void {
-    if (!this.pipelines) return;
+    if (!this.pipelines || !this.quadIndexBuffer) return;
+    pass.setIndexBuffer(this.quadIndexBuffer, "uint16");
     const pipelines = this.pipelines[target];
     const uniformData = new Float32Array(UNIFORM_BUFFER_SIZE / 4);
     const groups = this.groupsScratch;
@@ -239,7 +245,8 @@ export class PointPass {
     device.queue.writeBuffer(node.uniformBuffer, 0, uniformData.buffer, uniformData.byteOffset, uniformData.byteLength);
 
     pass.setBindGroup(0, node.bindGroup);
-    pass.setVertexBuffer(0, node.vertexBuffer);
-    pass.draw(6, node.pointCount);
+    for (const { indexCount, baseVertex } of pointBlocksOf(node.pointCount)) {
+      pass.drawIndexed(indexCount, 1, 0, baseVertex);
+    }
   }
 }

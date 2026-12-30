@@ -2,8 +2,8 @@ use std::io::BufReader;
 
 use copc_reader::CopcReader;
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
-use pcv_core::extract::ExtractPoints;
 use pcv_core::raster::output::{missing_crs_warning, write_geotiff};
+use pcv_core::raster::points::RasterPoints;
 use pcv_core::raster::preview::{
     CoarsePoints, CoarseReader, PreviewOptions, XyBounds, PREVIEW_POINT_BUDGET,
 };
@@ -139,7 +139,7 @@ impl WasmRasterPreview {
 
 #[wasm_bindgen]
 pub struct WasmRasterizer {
-    points: ExtractPoints<'static, Source>,
+    points: RasterPoints<'static, Source>,
     acc: CellAccumulator,
     options: RasterOptions,
     epsg: Option<u32>,
@@ -169,7 +169,7 @@ impl WasmRasterizer {
         let copc_reader = CopcReader::open(open_source(file))
             .map_err(|e| JsValue::from_str(&format!("点群(COPC)として開けませんでした: {e}")))?;
         Ok(Self {
-            points: ExtractPoints::all(copc_reader),
+            points: RasterPoints::all(copc_reader, acc.needed_fields()),
             acc,
             options,
             epsg: facts.epsg,
@@ -180,7 +180,7 @@ impl WasmRasterizer {
         let mut done = false;
         for _ in 0..batch_size {
             match self.points.next() {
-                Some(Ok(record)) => self.acc.add_record(&record),
+                Some(Ok(point)) => self.acc.add_point(&point).map_err(to_js_error)?,
                 Some(Err(e)) => return Err(to_js_error(e)),
                 None => {
                     done = true;

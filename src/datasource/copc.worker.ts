@@ -10,14 +10,15 @@ import { handleClose, handleOpen, handleReadNode, handleSectionProfile } from ".
 import { ParallelReadCancelledError } from "./worker/parallel-read";
 import { handleRasterPreviewClose, handleRasterPreviewOpen, handleRasterPreviewRender, handleRasterStart } from "./worker/raster";
 import { handleSectionLineStart } from "./worker/section-line";
-import { scope, workerState } from "./worker/state";
+import { cancelJob, scope, workerState } from "./worker/state";
 import { handleDtmStart, handleExtractStart, handleFilterStart, handleThinStart } from "./worker/tools";
 
 let wasmReady: Promise<void> | null = null;
 
 function ensureWasmReady(): Promise<void> {
-  wasmReady ??= init().then(() => {
-    initPanicHook();
+  wasmReady ??= init().then(initPanicHook, (err: unknown) => {
+    wasmReady = null;
+    throw err;
   });
   return wasmReady;
 }
@@ -28,8 +29,8 @@ scope.onmessage = (event) => {
 
 async function handleRequest(request: WorkerRequest): Promise<void> {
   if (request.type === "convertCancel") {
-    if (request.id === workerState.activeJobId) {
-      workerState.cancelRequested = true;
+    cancelJob(request.id);
+    if (workerState.cancelRequested) {
       for (const { worker, reject } of workerState.decompressWorkers) {
         worker.terminate();
         reject(new ParallelReadCancelledError("キャンセルされました"));
@@ -45,7 +46,7 @@ async function handleRequest(request: WorkerRequest): Promise<void> {
         handleOpen(request.id, request.cloudId, request.file);
         return;
       case "readNode":
-        handleReadNode(request.id, request.key, request.generation);
+        handleReadNode(request.id, request.key, request.cloudId);
         return;
       case "previewReadNode":
       case "previewDiscard": {

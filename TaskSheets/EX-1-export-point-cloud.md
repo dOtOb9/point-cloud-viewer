@@ -470,3 +470,22 @@ PR・CI の監査 R2（PR #28）の指摘を直した。
 - デスクトップ版と Android 版の実機では見ていない
 - 整理した後の画面は撮影していない
 - この変更はまだ監査役の監査を受けていない
+
+### 実装の記録 R7
+
+main（`6b484ef`）を取り込んだ。衝突した9ファイルは main の新しい分け方に合わせて EX-1 の追加を入れ直した。
+
+- `src-tauri/src/copc_state.rs`: main がリーダーの置き場を `copc_pool.rs` に分けたので、元のファイルのパス（`source_path`）もそちらに移した
+- `src/datasource/web-tools.ts`: main が `WebSource` を分けたので、`exportPointCloud` は `WebFiles` に登録された `File` を読む形にした。`web.ts` は main のものをそのまま使う
+- `src/datasource/web-tools-forwarding.test.ts` は main で消えたので消した。Web 版の書き出しは `export-point-cloud.test.ts` が確かめる
+- `src-tauri/src/lib.rs` と文書4つは両方の内容を残した
+
+| コマンド | 結果 |
+|---|---|
+| `npx vitest run` | 2310 件が成功、40 件がスキップ |
+| `cargo test --workspace` | 619 件が成功、失敗 0、除外 4 |
+| `cargo clippy`（ワークスペースと `pcv-wasm`、`-D warnings`） | OK |
+| `cargo test --manifest-path crates/pcv-wasm/Cargo.toml` | 61 件が成功、失敗 0、除外 1 |
+| `npx playwright test` | 20 件が成功 |
+
+main では、点群を開く処理が別のスレッドに移り、2つ目以降のリーダーは必要になってから開くようになった。開いている途中の変換結果を「保存領域」から消した場合の動きは、確かめていない。

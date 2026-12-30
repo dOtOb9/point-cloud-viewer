@@ -1,6 +1,6 @@
 # CP-1: カットを、ノードの写しと並列化で速くする（デスクトップ版）
 
-- 状態: 試作と計測が済んだ。監査と、画面での確認はまだ
+- 状態: 完了（PR #16、2026-12-29 にマージ）。画面は所有者が確かめた
 - 日付: 2026-12-28
 - ブランチ: `feat/cp-1-cut-copies-nodes`
 - 関連: [ADR-0018](./ADR-0018-layer-centric-operations.md)、[L2-layer-tools.md](./L2-layer-tools.md)（L2-C）、[BENCH-measurement-cores.md](./BENCH-measurement-cores.md)
@@ -97,7 +97,6 @@ Android は、電池と発熱を考えて最大8のままにした。
 
 ## 確かめていないこと
 
-- アプリの画面での表示。特に、狭く切った結果を遠くから見たときの粗さ
 - Android での動作
 - Web 版は変えていない。1つの Worker で、前と同じ方法で動く
 - 断面の速さ。カットと同じ関数を使うが、測っていない
@@ -116,6 +115,10 @@ Android は、電池と発熱を考えて最大8のままにした。
 ```powershell
 cargo run -p pcv-convert --release --example extract_copc -- <入力.copc.laz> <出力.copc.laz> <minx> <miny> <minz> <maxx> <maxy> <maxz>
 ```
+
+### 所有者の確認（2026-12-29）
+
+狭く切って遠くから見た粗さと、カット中に視点を動かしたときの引っかかりは「問題ない」。
 
 ## 監査の記録
 

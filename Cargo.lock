@@ -2767,6 +2767,7 @@ dependencies = [
  "pcv-core",
  "pcv-import",
  "pcv-project",
+ "roxmltree",
  "tempfile",
  "thiserror 2.0.20",
  "tiff",
@@ -2781,6 +2782,7 @@ dependencies = [
  "copc-reader",
  "copc-writer",
  "las",
+ "laz",
  "serde",
  "serde_json",
  "spade",
@@ -2819,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "pcv-tauri"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "android_logger",
  "copc-core",

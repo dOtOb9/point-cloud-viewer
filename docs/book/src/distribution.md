@@ -21,8 +21,13 @@
 ## `release.yml`: インストーラと APK
 
 タグ（`v*`）を push すると、`check-version`（タグと `tauri.conf.json` の
-バージョン一致を検査）→ `windows`（MSI/NSIS をビルドし Release に添付）→
-`android`（debug 署名の APK をビルドし Release に添付）の順で走ります。
+バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、下書きの Release に添付）→
+`android`（debug 署名の APK をビルドし、ワークフローの成果物として残す）の順で走ります。
+
+- Release は下書きで作られます。インストーラーを入れて確かめてから、GitHub の画面で公開します
+- 説明文は `docs/releases/<タグ>.md`（日本語と英語）、画像は `docs/releases/images/` に置きます。タグを付ける前に用意します。画像の URL には、タグでなく画像を入れたコミットの番号を使います。タグを付ける前から表示を確かめられます
+- インストーラーは英語と日本語です。MSI は言語ごとに1つ、NSIS は1つのファイルに両方が入り、Windows の言語に合わせて選ばれます。アプリの画面は日本語だけです
+- Android の APK は、保存などの不具合を直すまで Release に載せません
 
 **署名はしていません。** 当初は Tauri の updater プラグインによる署名付き自動
 更新を計画していましたが、所有者が「当面、署名鍵を作らない」と判断したため、
@@ -44,6 +49,19 @@ Android と同じ「GitHub API で最新版を確認し、同意したらリリ�
 `workflow_dispatch`（手動実行）では Release を作らず、ビルドの成否だけを確認でき、
 Android の APK は `actions/upload-artifact` でワークフロー実行の成果物として
 残ります。タグを打たずに試験用 APK を取れる経路です（[ADR-0013](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0013-crash-visibility.md)）。
+
+### アプリのアイコン
+
+アイコンの原本は `src-tauri/icon-source/` の SVG です。直したら `npm run build:icons` を実行し、
+作り直された `src-tauri/icons/` も一緒にコミットします。Web 版のタブのアイコンは、`index.html` が
+原本の `icon.svg` を直接読みます。
+
+`icon.icns` は、原本が同じでも実行のたびに中の画像の並び順が変わり、差分が出ます。原本を
+直していないときは、この差分をコミットせずに戻してください。
+
+Android のプロジェクト（`src-tauri/gen/android`）は Git の管理外で、`release.yml` が毎回
+`tauri android init` で作ります。そのままでは Tauri の初期のアイコンになるため、直後に
+`npm run build:icons` を実行して上書きします。手元で APK を作るときも、同じ順で実行してください。
 
 ### このワークフローが実際に踏んだ不具合
 

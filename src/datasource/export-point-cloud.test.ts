@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { webToolsOf, type WebToolRunner } from "./web-tools";
 import { TauriSource } from "./tauri";
+import { createWebFiles } from "./web-files";
+import type { Processing } from "./web-processing";
+import { webToolsOf } from "./web-tools";
 
 const invoke = vi.fn<(command: string, args?: unknown) => Promise<unknown>>();
 const save = vi.fn<(options: unknown) => Promise<string | null>>();
@@ -56,8 +58,9 @@ describe("the desktop export", () => {
 
 describe("the web export", () => {
   function webToolsFor(file: File) {
-    const fileForToolInput = vi.fn(() => file);
-    return { tools: webToolsOf({ fileForToolInput } as unknown as WebToolRunner), fileForToolInput };
+    const webFiles = createWebFiles();
+    const path = webFiles.register(file);
+    return { tools: webToolsOf({} as Processing, webFiles), cloud: { ...cloud, path } };
   }
 
   it("downloads the open File itself and revokes its URL afterwards", async () => {
@@ -66,11 +69,10 @@ describe("the web export", () => {
     const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:made");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const readAll = vi.spyOn(file, "arrayBuffer");
-    const { tools, fileForToolInput } = webToolsFor(file);
+    const { tools, cloud } = webToolsFor(file);
 
     await tools.exportPointCloud(cloud, (await tools.choosePointCloudDestination("site.copc.laz"))!, {});
 
-    expect(fileForToolInput).toHaveBeenCalledWith("key-1");
     expect(create).toHaveBeenCalledWith(file);
     expect(startDownload).toHaveBeenCalledWith("blob:made", "site.copc.laz");
     expect(readAll).not.toHaveBeenCalled();
@@ -82,7 +84,7 @@ describe("the web export", () => {
   it("reports a File that can no longer be read and downloads nothing", async () => {
     const file = new File(["points"], "opened.laz");
     vi.spyOn(file, "slice").mockReturnValue({ arrayBuffer: () => Promise.reject(new Error("NotReadableError")) } as Blob);
-    const { tools } = webToolsFor(file);
+    const { tools, cloud } = webToolsFor(file);
 
     await expect(tools.exportPointCloud(cloud, { kind: "download" }, {})).rejects.toThrow("書き出す点群を読めませんでした: NotReadableError");
     expect(startDownload).not.toHaveBeenCalled();
