@@ -52,6 +52,7 @@ import {
 import type { WorkerAnswer, WorkerLike } from "./recovering-worker";
 import { rejectAll, WorkerConnection, WorkerReplacedError } from "./worker-connection";
 import { StaleNodeRequestError } from "./stale-node-error";
+import { checkInsufficientSpace } from "./web-free-space";
 import { webToolsOf } from "./web-tools";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
@@ -67,8 +68,6 @@ import {
 import { decodeSectionProfile, type SectionLineInput, type SectionPoints } from "./section-profile";
 import { decodeSectionLine, type SectionGroundLine, type SectionLineRequest } from "./section-line";
 
-type InsufficientSpaceWeb = Extract<ConversionOutcome, { kind: "insufficientSpaceWeb" }>;
-
 interface ToolDone {
   outputName: string;
   pointCount: number;
@@ -82,56 +81,6 @@ const POINT_COUNT_ESTIMATORS: Record<PointFileFormat, (file: File) => Promise<nu
   ply: estimatePointCountForPlyFile,
   e57: estimatePointCountForE57File,
 };
-
-async function checkInsufficientSpace(
-  file: File,
-  pointCountEstimator: (file: File) => Promise<number | null>,
-): Promise<InsufficientSpaceWeb | null> {
-  await opfs.ensurePersistentStorage(navigator.storage);
-
-  const pointCount = await pointCountEstimator(file);
-  const requiredBytes =
-    pointCount !== null ? opfs.requiredBytesForPointCount(pointCount) : opfs.requiredScratchBytes(file.size);
-  const estimate = await opfs.estimateQuota();
-  if (opfs.hasEnoughQuota(estimate, requiredBytes)) return null;
-
-  const breakdown = await opfs.getOpfsUsageBreakdown();
-  const persisted = await opfs.isPersisted();
-  return {
-    kind: "insufficientSpaceWeb",
-    requiredBytes,
-    quotaBytes: estimate.quota,
-    usageBytes: estimate.usage,
-    persisted,
-    reclaimableBytes: breakdown.cachedConversionsTotalBytes + breakdown.staleScratchTotalBytes,
-  };
-}
-
-async function checkInsufficientSpaceMulti(
-  files: File[],
-  pointCountEstimator: (file: File) => Promise<number | null>,
-): Promise<InsufficientSpaceWeb | null> {
-  await opfs.ensurePersistentStorage(navigator.storage);
-
-  const pointCounts = await Promise.all(files.map(pointCountEstimator));
-  const allKnown = pointCounts.every((c): c is number => c !== null);
-  const requiredBytes = allKnown
-    ? opfs.requiredBytesForPointCount(pointCounts.reduce((sum, c) => sum + c, 0))
-    : opfs.requiredScratchBytes(files.reduce((sum, f) => sum + f.size, 0));
-  const estimate = await opfs.estimateQuota();
-  if (opfs.hasEnoughQuota(estimate, requiredBytes)) return null;
-
-  const breakdown = await opfs.getOpfsUsageBreakdown();
-  const persisted = await opfs.isPersisted();
-  return {
-    kind: "insufficientSpaceWeb",
-    requiredBytes,
-    quotaBytes: estimate.quota,
-    usageBytes: estimate.usage,
-    persisted,
-    reclaimableBytes: breakdown.cachedConversionsTotalBytes + breakdown.staleScratchTotalBytes,
-  };
-}
 
 function createRealWorker(): WorkerLike {
   return new Worker(new URL("./copc.worker.ts", import.meta.url), {
@@ -396,7 +345,7 @@ export class WebSource implements DataSource {
       return { kind: "opfsUnavailable" };
     }
 
-    const insufficient = await checkInsufficientSpace(file, estimatePointCountForLasFile);
+    const insufficient = await checkInsufficientSpace([file], estimatePointCountForLasFile);
     if (insufficient) return insufficient;
 
     const id = this.nextRequestId++;
@@ -431,9 +380,7 @@ export class WebSource implements DataSource {
     }
 
     const estimator = (file: File) => POINT_COUNT_ESTIMATORS[formatOf.get(file) ?? "lasLaz"](file);
-    const insufficient = isMulti
-      ? await checkInsufficientSpaceMulti(sorted, estimator)
-      : await checkInsufficientSpace(sorted[0], estimator);
+    const insufficient = await checkInsufficientSpace(sorted, estimator);
     if (insufficient) return insufficient;
 
     const id = this.nextRequestId++;
@@ -457,7 +404,7 @@ export class WebSource implements DataSource {
       return { kind: "opfsUnavailable" };
     }
 
-    const insufficient = await checkInsufficientSpaceMulti(files, estimatePointCountForLasFile);
+    const insufficient = await checkInsufficientSpace(files, estimatePointCountForLasFile);
     if (insufficient) return insufficient;
 
     const id = this.nextRequestId++;
@@ -530,7 +477,7 @@ export class WebSource implements DataSource {
     if (!(await opfs.isOpfsAvailable())) {
       throw new Error("このブラウザでは点群ツールを使えません(OPFSが使えません)");
     }
-    const insufficient = await checkInsufficientSpace(file, estimatePointCountForLasFile);
+    const insufficient = await checkInsufficientSpace([file], estimatePointCountForLasFile);
     if (insufficient) throw new Error("空き容量が足りないため、点群ツールを実行できません");
     const id = this.nextRequestId++;
     return await this.runTool(
@@ -557,7 +504,7 @@ export class WebSource implements DataSource {
     if (!(await opfs.isOpfsAvailable())) {
       throw new Error("このブラウザでは点群ツールを使えません(OPFSが使えません)");
     }
-    const insufficient = await checkInsufficientSpace(file, estimatePointCountForLasFile);
+    const insufficient = await checkInsufficientSpace([file], estimatePointCountForLasFile);
     if (insufficient) throw new Error("空き容量が足りないため、点群ツールを実行できません");
     return file;
   }
@@ -666,7 +613,7 @@ export class WebSource implements DataSource {
     if (!(await opfs.isOpfsAvailable())) {
       throw new Error("このブラウザでは点群ツールを使えません(OPFSが使えません)");
     }
-    const insufficient = await checkInsufficientSpaceMulti(files, estimatePointCountForLasFile);
+    const insufficient = await checkInsufficientSpace(files, estimatePointCountForLasFile);
     if (insufficient) throw new Error("空き容量が足りないため、合成を実行できません");
     const id = this.nextRequestId++;
     const label = `合成: ${opfs.multiDisplayNameFor(files.map((f) => f.name).sort())}`;
