@@ -87,21 +87,22 @@ jobs:
           link-to-sdk: true
       - name: NDK_HOME を設定する
         run: echo "NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
-      - name: debug.keystore をキャッシュする
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-      - name: debug.keystore が無ければ生成する
+      - name: 署名の鍵を用意する
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'only-for-this-run' }}
         run: |
-          if [ ! -f ~/.android/debug.keystore ]; then
-            mkdir -p ~/.android
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/android-signing.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 が未登録なので、この実行だけの鍵で署名します。この APK は配布しないでください"
+            keytool -genkeypair -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias pcv \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=point-cloud-viewer test"
           fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
       - run: npm ci
       - name: tauri android init
         run: npm run tauri android init
@@ -109,8 +110,10 @@ jobs:
         run: npm run build:icons
       - name: tauri android build (release最適化、arm64のみ)
         run: npm run tauri android build -- --target aarch64 --apk
-      - name: APKにdebug鍵で署名する(zipalign→apksigner)
+      - name: APKに署名する(zipalign→apksigner)
         shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'only-for-this-run' }}
         run: |
           set -euo pipefail
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk')
@@ -124,11 +127,11 @@ jobs:
           fi
           echo "using build-tools: $BUILD_TOOLS_DIR"
           ALIGNED="$OUT_DIR/app-aligned.apk"
-          SIGNED="$OUT_DIR/app-universal-release-debug-signed.apk"
+          SIGNED="$OUT_DIR/app-universal-release-signed.apk"
           "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks ~/.android/debug.keystore --ks-pass pass:android \
-            --key-pass pass:android --ks-key-alias androiddebugkey \
+            --ks "$KEYSTORE_PATH" --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias pcv \
             --out "$SIGNED" "$ALIGNED"
           rm -f "$UNSIGNED" "$ALIGNED"
       - name: 生成されたAPKを確認する
