@@ -24,7 +24,7 @@ fn is_copc_header(header: &las::Header) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use copc_writer::{
         write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
@@ -50,7 +50,7 @@ mod tests {
         }
     }
 
-    fn write_synthetic_copc(path: &Path) {
+    pub(crate) fn write_synthetic_copc(path: &Path) {
         let points = vec![CopcPointFields {
             x: 500_000.0,
             y: 4_000_000.0,

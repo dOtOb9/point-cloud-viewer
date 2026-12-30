@@ -5,6 +5,7 @@ use crate::copc_detect;
 use crate::import::{self, SourceFormat};
 
 const HEAD_BYTES: u64 = 1024;
+const LAS_SIGNATURE: &[u8] = b"LASF";
 const E57_SIGNATURE: &[u8] = b"ASTM-E57";
 const PLY_FIRST_LINE: &[u8] = b"ply";
 const PCD_FIRST_KEYWORD: &[u8] = b"VERSION";
@@ -27,6 +28,7 @@ where
     match copc_detect::is_copc_reader(BufReader::new(reader)) {
         Ok(true) => Ok(SourceKind::Copc),
         Ok(false) => Ok(SourceKind::LasOrLaz),
+        Err(broken_las) if head.starts_with(LAS_SIGNATURE) => Err(broken_las),
         Err(not_las) => import::detect_format(name)
             .map(SourceKind::Import)
             .ok_or(not_las),
@@ -50,7 +52,8 @@ fn import_format_from_head(head: &[u8]) -> Option<SourceFormat> {
     }
     lines
         .find(|line| !line.is_empty() && !line.starts_with(b"#"))
-        .filter(|line| line.starts_with(PCD_FIRST_KEYWORD))
+        .and_then(|line| line.get(..PCD_FIRST_KEYWORD.len()))
+        .filter(|keyword| keyword.eq_ignore_ascii_case(PCD_FIRST_KEYWORD))
         .map(|_| SourceFormat::Pcd)
 }
 
@@ -96,6 +99,30 @@ mod tests {
     fn pcd_without_a_leading_comment_is_identified() {
         let kind = identify_bytes("cloud", b"VERSION 0.7\nFIELDS x y z\n").unwrap();
         assert_eq!(kind, SourceKind::Import(SourceFormat::Pcd));
+    }
+
+    #[test]
+    fn pcd_with_a_lowercase_version_is_identified() {
+        let kind = identify_bytes("cloud", b"version 0.7\nfields x y z\n").unwrap();
+        assert_eq!(kind, SourceKind::Import(SourceFormat::Pcd));
+    }
+
+    #[test]
+    fn copc_is_told_apart_from_plain_las() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthetic.copc.laz");
+        crate::copc_detect::tests::write_synthetic_copc(&path);
+        let copc = std::fs::read(&path).unwrap();
+        assert_eq!(identify_bytes("cloud", &copc).unwrap(), SourceKind::Copc);
+        assert_eq!(
+            identify_bytes("cloud", &las_bytes()).unwrap(),
+            SourceKind::LasOrLaz
+        );
+    }
+
+    #[test]
+    fn a_truncated_las_named_ply_reports_the_las_error() {
+        assert!(identify_bytes("renamed.ply", &las_bytes()[..100]).is_err());
     }
 
     #[test]
