@@ -146,7 +146,7 @@ P コアに固定し、直す前後を交互に7回ずつ測った。同じ PC �
 
 | ファイル | 画面に出たもの | 続けて正しいファイルを開けたか |
 |---|---|---|
-| 圧縮データが `0xff`、点形式 6 | ノード読み出しエラー（`unexpected end of file`） | 確かめられなかった。エラーのダイアログが、閉じても30秒の間はまた出た |
+| 圧縮データが `0xff`、点形式 6 | ノード読み出しエラー（`unexpected end of file`） | 確かめられなかった。エラーのダイアログを閉じても、また出る（残った問題の 5） |
 | 同、点形式 7 | 変換エラー（`unexpected end of file`） | 開けた |
 | チャンクの表の件数が最大 | 何も出ない（COPC を開くときは表を使わない） | 開けた |
 | 点形式 3 の LAZ が `0xff` | `GPS time keeps switching between sequences` | 開けた |
@@ -171,17 +171,92 @@ P コアに固定し、直す前後を交互に7回ずつ測った。同じ PC �
 
 #### 残った問題
 
-1. **`las` クレート（vendor していない）が、EVLR の長さをそのまま確保する。** COPC の EVLR の長さを 1 TiB に書き換えると、
-   `las::Reader` は `memory allocation of 1099511627776 bytes failed` で終了した。`pcv_core::CopcFile` と `copc-reader` はエラーを返す。
-   `las::Reader` はデスクトップの取り込み（`src-tauri/src/conversion.rs` の `is_copc_reader` など）と Web の変換で使う。
-   この作業の範囲（`vendor/laz` と `vendor/copc-reader`）の外なので直していない
-2. 壊れたファイルで panic する箇所が `vendor/laz` に残る（`sequential/decompression.rs` の表の添字、`byteslice.rs`、`decoders.rs`、`details.rs` など）。
-   panic はプロセスを終了させず、入口の `catch_unwind` で受け止められる（入口の実装は今回は確かめていない）。今回のテストは数えるだけで落とさない
-3. 点レコード長と VLR の項目が両方とも約 65,535 バイトのファイルは、数百 MiB を確保する
+1. **EVLR の長さが壊れたファイルで、アプリが終了しうる（LZ-2 で直す）。** `las` クレート（vendor していない）は、EVLR の長さをそのまま確保する。
+   COPC の EVLR の長さを 1 TiB に書き換えると、`las::Reader` は `memory allocation of 1099511627776 bytes failed` で終了した。
+   `pcv_core::CopcFile` と `copc-reader` はエラーを返す。`las::Reader` を通る操作は次のとおり（コードを読んで確かめた。アプリでは試していない）。
+
+   | 操作 | 経路 |
+   |---|---|
+   | デスクトップでファイルを1つ開く（COPC も通る） | `src-tauri/src/conversion.rs:205` `start_las_conversion` → `:489` `decide_and_start` → `:502` `is_copc_reader` |
+   | カット | `crates/pcv-convert/src/extract.rs:226` |
+   | 合成 | `crates/pcv-convert/src/merge.rs:191`、`:303` |
+   | 間引き・フィルタ | `crates/pcv-convert/src/thin_filter.rs:199` |
+   | DTM、ラスタ化 | `crates/pcv-convert/src/dtm.rs:195`、`raster.rs:63` |
+   | 変換 | `crates/pcv-convert/src/streaming.rs:163`、`import/las.rs:20` |
+   | Web の変換 | `crates/pcv-wasm/src/convert.rs:94` `inspectLasHeaderSummary` と `WasmConverter` |
+   | Web のツール | `crates/pcv-wasm/src/` の `dtm.rs:86`、`extract.rs:75`、`raster.rs:42`、`thin_filter.rs:60`、`point_merge.rs:58` |
+
+   Web で COPC を1つ開くときは通らない。Web で止まるのは Worker の wasm の見込みである（未検証）。
+2. 壊れたファイルで panic する箇所が `vendor/laz` に残る（`sequential/decompression.rs` の表の添字、`parallel/decompression.rs` の `assert_eq!`、
+   `byteslice.rs`、`decoders.rs`、`details.rs` など）。デスクトップ向けのビルドでは、`catch_unwind` で受け止める書き方の箇所がある
+   （すべての入口がそうなっているかは確かめていない）。**Web（wasm32-unknown-unknown）では `catch_unwind` で受け止められない。**
+   監査役が直す前の wasm で試すと、panic の後に `recursive use of an object detected` が続き、正しいファイルも開けなくなった。
+   残っている panic でも同じになるかは確かめていない
+3. 点レコード長と VLR の項目が両方とも大きいファイルは、数百 MiB を確保する。余分バイト 65,000 のファイルで、伸長器1つが
+   633,001,400 バイトを確保した（監査役の計測）。並列の読み方では、スレッドの数だけ掛かると推定する
 4. 壊れたデータが長く点に復号できる場合は、ファイルが宣言する点数まで伸びる
+5. Web で点形式 6 の壊れた COPC を開くと、エラーのダイアログが出続ける。`src/renderer/node-loader.ts` の `setWanted` が失敗したノードを覚えず、
+   次の描画でまた要求するためである。この作業より前からの動きで、コードは変えていない。後続で直す
 
 #### 確かめていないこと
 
 - デスクトップのアプリで壊れたファイルを開くこと
 - Android
 - 静かな PC での速さ
+
+### 実装の記録 R2（2026-12-30）
+
+監査 R1 の指摘（must 2、should 4、nit 1）への対応。
+
+| 指摘 | 対応 |
+|---|---|
+| F-1 | 直した。下の「項目の大きさ」 |
+| F-2 | 「残った問題」の 1 に、壊れ方と経路を書いた |
+| F-3 | 「残った問題」の 2 を書き直した |
+| F-4 | 「30秒」の記述を直し、原因を「残った問題」の 5 に書いた |
+| F-5 | テスト `seeking_into_the_last_fixed_size_chunk_gives_the_remaining_points_and_no_more` を足した |
+| F-6 | 「残った問題」の 3 に実測の値を書いた |
+| F-7 | `variable_size_laz` を消し、`chunked_laz_data` にまとめた |
+
+#### 項目の大きさ（F-1）
+
+R1 の先の検査は、VLR に書かれた大きさの合計だけを点レコード長と比べていた。RGB のように大きさが決まっている項目は、
+VLR に何と書いてあっても伸長器が決まった大きさで書くので、点の位置がずれたまま `Ok` を返した。
+
+- `vendor/copc-reader/src/points.rs` `configure_layered_decompressor`: 先の検査は残し、`set_fields_from` の後で
+  `record_size` も点レコード長と比べる。文は元と同じ
+- `vendor/laz` の順次と並列の読み方にも同じ形が残っていた。出力は宣言の大きさで切り、伸長器は実際の大きさで書く。
+  点形式 3 の LAZ の色の項目を 8 バイトに書き換えると、順次の `las::Reader` はエラーを返さなかった。上流からある作りである。
+  `laszip/details.rs` の `record_decompressor_from_laz_items` で、宣言の合計と実際の長さが違えば `InvalidData` にした
+- `las` の読み方には、ヘッダーの点レコード長だけが VLR と違う形が残る。順次はエラーになったが、並列は
+  `parallel/decompression.rs` の `assert_eq!` で panic した。点の集まりがちょうど割り切れる場合は、ずれたまま読めると推定する。
+  ヘッダーの長さは `vendor/laz` に渡らないので、ここでは直していない（LZ-2 と同じ `las` の側）
+
+テストは次の2つ。
+
+- `laszip_items_that_decode_to_another_record_length_than_they_declare_are_refused`（監査役のテスト。`copc-reader` と `pcv_core`）
+- `las_readers_refuse_laszip_items_that_decode_to_another_length_than_they_declare`（順次と並列の `las::Reader`）
+
+直した2箇所と、並列の `seek` の 0 埋めを1つずつ元に戻し、それぞれのテストが落ちることを確かめた。
+
+#### AC-4 の確かめ直しと検査
+
+直した後の `vendor` で、autzen の全点（10,653,336 点）をもう一度読み比べた。どの読み方も、直す前とハッシュが同じだった。
+
+| 読み方 | ハッシュ |
+| --- | --- |
+| `las::Reader`（順次・並列） | `7122d01c8a9f45cb` |
+| `copc-reader` の `read_node`（278 ノード） | `2266e323abe4e21d` |
+| `copc-reader` の `decompress_chunk` | `4045839f81b4b704` |
+| `pcv_core` | `b7ad3eca3dadb568` |
+
+速さは測り直していない。AC-5 の判定は R1 のとおり「判定できない」のままである。
+
+| 検査 | 結果 |
+| --- | --- |
+| `npm run check:all` | 13 項目すべて OK。vitest は 2153 件成功、40 件スキップ |
+| `cargo test --workspace` | 560 件成功、0 件失敗、5 件は対象外（`ignored`） |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 警告なし |
+| `npm run e2e -- --workers=2` | 18 件成功 |
+
+確かめていないのは、デスクトップ版と Android 版の実機で壊れたファイルを開くことと、wasm で panic が残る経路の動き。
