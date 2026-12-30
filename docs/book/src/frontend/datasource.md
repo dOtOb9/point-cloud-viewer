@@ -116,7 +116,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 |---|---|
 | [`web-conversion.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-conversion.ts) | 開く前の変換と、変換中の下見 |
 | [`web-tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-tools.ts) | カット・間引き・フィルタ・合成・断面・DTM・ラスタ化 |
-| [`web-processing.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-processing.ts) | `Processing`（処理用の Worker、実行中の処理、処理用でも開いている点群）と、依頼・中止・点群を開く・閉じる |
+| [`web-processing.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-processing.ts) | `Processing`（処理用の Worker、実行中の処理、処理用でも開いている点群）と、中止・点群を開く・閉じる |
 | [`web-files.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-files.ts) | `WebFiles`（登録したファイルと、どの点群がどのファイルか） |
 
 ノードの読み出しに使う Worker は1つなので、デスクトップ版の

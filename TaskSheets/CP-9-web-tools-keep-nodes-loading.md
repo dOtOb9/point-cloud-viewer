@@ -135,7 +135,7 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 | `src/datasource/web-running-jobs.ts` | 変換・ツール・断面線・ラスタ化の書き出しの待ち、返事の振り分け、実行中の処理の id |
 | `src/datasource/web-conversion.ts` | 変換と、変換中の下見。3つあった開始の関数を1つの流れにまとめ、形式ごとの違いを `ConversionPlan` に分けた |
 | `src/datasource/web-tools.ts` | カット・間引き・フィルタ・合成・断面・DTM・ラスタ化。`WebSource` への中継をなくし、本体を置いた |
-| `src/datasource/web-processing.ts` | 処理用の Worker と実行中の処理、処理用でも開いている点群（`Processing`）。依頼・中止・点群を開く・閉じる |
+| `src/datasource/web-processing.ts` | 処理用の Worker と実行中の処理、処理用でも開いている点群（`Processing`）。中止・点群を開く・閉じる |
 | `src/datasource/web-files.ts` | 登録したファイルと、どの点群がどのファイルか（`WebFiles`） |
 
 - クラスごとに分ける案は採らなかった。`web.ts` のクラスは `WebSource` だけで、分けても大きさが変わらない
@@ -148,6 +148,7 @@ Web 版で断面・フィルタ・DTM などを実行している間も、視点
 - アプリで使っていなかった `lastBytesRead` と、1か所でしか使わない `makeFileKey` を消した
 - 引数をオブジェクトに入れるだけだった `build〜Request` の21個を、所有者の指摘で消した。Worker への要求は送る所にそのまま書く。項目の抜けや型の違いは `WorkerRequest` の型で見つかる。関数だけを確かめていた `web-protocol.test.ts` も消し、変換の要求の中身を `web-prepare.test.ts` で、ツールの表示名を `web-tools.test.ts` で確かめる
 - 点群の番号は、`readNode` の要求と `open` の結果だけ `generation` という名前だったので、`cloudId` に揃えた
+- 実行中の処理の id（`activeJobId`）は、`send` と `post` の引数で奥まで渡していたが、使うのは Worker を作り直すかを決める所だけなので、所有者の指摘でやめた。`WorkerConnection` を作るときに調べ方を渡し、`RecoveringWorker` が要るときに調べる。id を足すだけだった `askProcessing` も消した
 - テストはツールを `source.tools` から、変換を `prepareToOpen` から呼ぶ形に直した。変換の失敗は `PrepareOutcome` の形で確かめるようにした。中継だけを確かめていた `web-tools-forwarding.test.ts` は消し、代わりに、各ツールが Worker に送る要求を `web-tools.test.ts` で確かめる。空き容量の確認のテスト（`web-free-space.test.ts`）も足した
 - 上の計測は分割の前のもので、分割の後は測り直していない
 - 分割の後の差分はまだ監査を受けていない
