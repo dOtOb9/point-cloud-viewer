@@ -17,17 +17,17 @@ pub struct PointCloudInput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ProjectEntry {
-    name: String,
+    layer_name: String,
     start: u64,
     length: u64,
 }
 
 impl PointCloudInput {
-    pub fn in_project(project: PathBuf, entry_name: String, start: u64, length: u64) -> Self {
+    pub fn in_project(project: PathBuf, layer_name: String, start: u64, length: u64) -> Self {
         Self {
             path: project,
             entry: Some(Box::new(ProjectEntry {
-                name: entry_name,
+                layer_name,
                 start,
                 length,
             })),
@@ -41,7 +41,20 @@ impl PointCloudInput {
     pub fn file_name(&self) -> Option<&OsStr> {
         match &self.entry {
             None => self.path.file_name(),
-            Some(entry) => Path::new(&entry.name).file_name(),
+            Some(_) => None,
+        }
+    }
+
+    pub(crate) fn surface_name(&self) -> &str {
+        match &self.entry {
+            None => self
+                .path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("DTM")
+                .trim_end_matches(".laz")
+                .trim_end_matches(".copc"),
+            Some(entry) => &entry.layer_name,
         }
     }
 
@@ -80,7 +93,7 @@ impl fmt::Display for PointCloudInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.entry {
             None => write!(f, "{}", self.path.display()),
-            Some(entry) => write!(f, "{} の中の {}", self.path.display(), entry.name),
+            Some(entry) => write!(f, "{} の中の {}", self.path.display(), entry.layer_name),
         }
     }
 }

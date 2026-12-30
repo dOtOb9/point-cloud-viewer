@@ -6,6 +6,7 @@ use copc_writer::{
     write_streaming_with_cancel_and_timings, CopcWriterParams, IngestStageTimings,
     PostProcessStageTimings,
 };
+use pcv_convert::input::PointCloudInput;
 use pcv_convert::merge::{collect_input_paths, summarize_headers_with_options, MultiFileLasPoints};
 
 const PITCH: f64 = 5000.0;
@@ -120,7 +121,8 @@ fn run(
         return Err("copies must be at least 1".to_string());
     }
     let paths = collect_input_paths(input).map_err(|e| e.to_string())?;
-    let summary = summarize_headers_with_options(&paths, true).map_err(|e| e.to_string())?;
+    let inputs: Vec<PointCloudInput> = paths.iter().map(PointCloudInput::from).collect();
+    let summary = summarize_headers_with_options(&inputs, true).map_err(|e| e.to_string())?;
     let total = summary
         .declared_points_total
         .checked_mul(copies)
