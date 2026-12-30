@@ -30,3 +30,38 @@
 - **AC-5** 所有者の iPhone で、続けて5回選んで毎回「開いています…」に変わる
 
 ## 記録
+
+### したこと（2026-12-30）
+
+- `src/datasource/file-picker.ts`: `<input>` に `hidden` を付けて `document.body` に足してから `click()` する。`change` か `cancel` が来たら外す
+- `src/app/open-files.ts`: 描画の準備ができていないときに、エラーを出して終わる
+- `docs/book/src/flows/open-file.md`: 説明を実装に合わせた
+- テスト: `src/datasource/file-picker.test.ts`（新規）と `src/app/open-files.test.ts`
+
+### この方法を選んだ理由
+
+監査役が見つけた公開の資料に、同じ症状と同じ直し方がある。
+
+- Google の browser-fs-access は、`display: none` の `<input>` を body に付けて開く。コードに「付けないと iOS の Safari で `change` が確実には届かない」という説明がある（<https://raw.githubusercontent.com/GoogleChromeLabs/browser-fs-access/main/src/legacy/file-open.mjs>）
+- WebKit の不具合 201289 はページに無い `<input>` が選択中に片付けられ、選んだ結果が捨てられるという報告（<https://bugs.webkit.org/show_bug.cgi?id=201289>）
+
+採らなかった案: `<input>` を React の部品として常に置く方法。ファイルの選び方の違いを `file-picker.ts` にまとめる今の形が崩れる。
+
+### 確かめたこと
+
+- `npm run check:all`: 全部 OK
+- `PCV_E2E_PORT=4417 npx playwright test`: 18 passed（Chromium）
+- 新しいテスト3件は直す前の `file-picker.ts` では3件とも落ちる
+- 監査（実装していない別のエージェント）: APPROVE
+
+### 確かめていないこと
+
+- iPhone で直ったか（AC-5）。原因も推定のまま
+- 描画の準備の不足はボタンを押せる時点では起きにくいことが監査で分かった。エラーの追加は念のための対処である
+- `change` が0件のファイルで届いた場合は、今も取り消しと同じく何も出ない。AC-5 で無反応が残ったら、まずここを調べる
+
+### 所有者の確認手順
+
+1. マージの後、公開ページの更新が終わったら、iPhone の Safari で Web 版を読み込み直す
+2. 「開く」で iPhone 本体の点群を選ぶ。ボタンが「開いています…」に変わることを見る
+3. 同じことを続けて5回する。1回は選ばずに取り消し、その後も開けることを見る
