@@ -489,3 +489,80 @@ main（`6b484ef`）を取り込んだ。衝突した9ファイルは main の新
 | `npx playwright test` | 20 件が成功 |
 
 main では、点群を開く処理が別のスレッドに移り、2つ目以降のリーダーは必要になってから開くようになった。開いている途中の変換結果を「保存領域」から消した場合の動きは、確かめていない。
+
+### 監査の記録（2026-12-31、PR・CI の監査役、`deda05b`）
+
+判定は CHANGES_REQUESTED。R5 から R7 の変更と main の取り込みを見た。
+
+| 指摘 | 重さ | 内容 | 対応 |
+|---|---|---|---|
+| F-1 | must | PR の本文が、R5 より前の動きのまま残っていた | 本文を書き直す |
+| F-2 | should | 開いている途中のファイルが「開いている」と数えられず、変換結果を消すことも、書き出しで上書きすることもできた。その後の読み込みが失敗し続ける | R8 で直した |
+| F-3 | should | `converted` の中にほかのフォルダへのリンクがあると、リンク先のファイルを一覧に出し、消せた | R8 で直した |
+| F-4 | should | 設計書のコマンドの表に `list_converted_files` と `remove_converted_files` がなかった | R8 で足した |
+| F-5 | should | コミットの著者のメールアドレスが noreply でない。main にもある | 所有者の決定（2026-12-31）で直さない。noreply にする決まりを `AGENTS.md` から消した |
+| N-1 | nit | 変換の錠を取る前に出力先のフォルダを作るので、その間に消されると変換が書けない | R8 で直した |
+| N-2 | nit | `RECURRENCE.md` に、R5 で消した判定の説明が残っていた | R8 で一言足した |
+| N-3 | nit | このシートの「状態」が古かった | R8 で直した |
+
+main からある問題も1つ挙がった。複数ファイルをまとめる変換の出力名は、先頭の名前と件数だけで決まる。別のフォルダにある同じ名前の組を続けて変換すると、開いている変換結果が置き換わると推定している。この PR では直さない。
+
+### 実装の記録 R8
+
+#### 直し方と理由
+
+- F-2: 開き始めるときにパスを `CopcState` の `opening` に載せ、開き終えるか失敗したら外す（`open_file_in_use`）。消す処理と書き出し先の判定は、`opening` も使用中として扱う。消している間は、次のファイルを開き始めない（`while_no_file_starts_opening`）
+- F-3: 一覧を作るときにリンクを除く（`entries_that_are_not_links`）。`converted` そのものを別のドライブへのリンクにする使い方は、そのまま動く
+- N-1: 錠を取った後に、出力先のフォルダをもう一度作る（`create_folder_of_the_output`）
+
+#### 変異の確かめ
+
+足した判定を1つずつ外し、`cargo test -p pcv-tauri --lib` を実行した。リポジトリの写しの中で行った。
+
+| 外したもの | 落ちたテスト |
+|---|---|
+| 開き始めるときに `opening` へ載せる行 | 3 件 |
+| 開き終えたときに `opening` から外す行 | `a_file_is_in_use_from_the_start_of_opening_until_it_is_closed_or_fails_to_open` |
+| 書き出しで守るファイルに `opening` を足す2か所（1つずつ） | どちらも `export_refuses_a_file_that_is_being_opened_and_what_it_was_converted_from` |
+| リンクを除く判定 | `a_link_to_another_folder_is_neither_listed_nor_followed_when_removing` |
+| 出力先のフォルダを作り直す処理 | `the_folder_of_the_output_is_created_again_when_it_was_removed` |
+
+`create_folder_of_the_output` を呼ぶ2行は、`AppHandle` が要る関数の中にあるのでテストがない。
+
+#### main の2回目の取り込み
+
+main（`ecbbc71`、#42）を取り込んだ。衝突した5ファイルは両方の追加を残した。`AppShell.tsx` では、整理した後の形に Android の「戻る」（`useBackButton` と `ExitDialog`）を足した。
+
+#### デスクトップ版の実機での確認
+
+取り込んだ後のコードを debug ビルドにし、Windows のアプリを起動して確かめた。識別子を `com.pointcloudviewer.verify` に変え、ふだんのアプリの保存先と分けた。画面は WebView2 へのデバッグ接続で、保存と開くのダイアログは Windows のメッセージで操作した。点群は合成した6万点の `.las` を使った。
+
+| 操作 | 結果 |
+|---|---|
+| `.las` を開いて変換する | 元のフォルダにファイルは増えない。レイヤーの名前は `source.copc.laz` |
+| 変換した点群を書き出す | 変換結果と SHA-256 が同じ |
+| 保存先に元の `.las` を選び、上書きの確認で「はい」にあたる応答を送る | 断る文が出て、元のファイルは変わらない |
+| 開いたまま「保存領域」を見る | 「開いている」と出て、消すボタンはない |
+| レイヤーを削除して「消す」を押す | 変換結果が消える。元のファイルは残る |
+| `converted` に別のフォルダへのリンクを置いて同じ操作をする | リンク先のファイルは一覧に出ず、残る |
+| もう一度 `.las` を開く | 変換し直される |
+| カットして書き出し、開き直す | どちらも 7,873 点 |
+
+「消す」を押した後は Escape でダイアログが閉じない。押したボタンがなくなり、フォーカスがダイアログの外に移るためである。「戻る」のボタンでは閉じられる。この PR では直していない。
+
+#### 実行したコマンドと結果
+
+| コマンド | 結果 |
+|---|---|
+| `cargo test --workspace` | 628 件が成功、失敗 0、除外 4 |
+| `cargo clippy --workspace --all-targets -- -D warnings`・`cargo fmt --all -- --check` | OK |
+| `crates/pcv-wasm` の `cargo test` と `cargo clippy` | テストは 61 件が成功、除外 1。clippy は wasm 向けの指定で OK |
+| `npx vitest run` | 2331 件が成功、40 件がスキップ |
+| `npx tsc --noEmit`・`npx eslint src scripts`・`npm run check:circular`・`npm run check:docs`・`node scripts/check-comments.mjs` | すべて OK |
+| `npx playwright test` | 20 件が成功 |
+
+#### 限界と確かめていないこと
+
+- 変換が終わってから `open_copc` が呼ばれるまでの短い間に消すと、開くことがエラーになると推定している。元のファイルは残るので、開き直せば変換し直される
+- Android 版の実機では確かめていない
+- デスクトップ版の実機では、大きい点群、書き出しの途中の中止、開いている途中に消す操作を試していない。色は見比べていない
