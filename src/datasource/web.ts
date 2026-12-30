@@ -70,8 +70,11 @@ export class WebSource implements DataSource {
   async open(path: string): Promise<OpenedCloud> {
     const file = this.localFiles.get(path);
     if (!file) throw new Error(`未登録のファイルキー: ${path}(先にregisterFile(file)を呼ぶこと)`);
-    const response = await this.displayWorker.send(buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file));
+    const response = await this.displayWorker.send(
+      buildOpenRequest(this.nextRequestId++, this.nextCloudId++, file),
+    );
     const opened = expectAnswer(response, "open-result", "open");
+
     this.lastBytesRead = opened.bytesRead;
     this.sections.cloudOpened(opened.generation, file);
     return {
