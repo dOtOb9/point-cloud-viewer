@@ -8,9 +8,10 @@ use std::time::Instant;
 use copc_writer::CopcWriterParams;
 use pcv_convert::import::{self, SourceFormat};
 use pcv_convert::merge;
+use pcv_convert::source_kind::{self, SourceKind};
 use pcv_convert::stage_timings::ConversionStageTimings;
 use pcv_convert::streaming::{convert_and_timings_with_preview, AtomicCancel, ReadProgress};
-use pcv_convert::{cache, copc_detect, disk_space, output_path};
+use pcv_convert::{cache, disk_space, output_path};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
@@ -499,13 +500,17 @@ fn decide_and_start(
         .map_err(|e| format!("ファイル情報の取得に失敗した ({display_path}): {e}"))?;
     let input_len = source_fingerprint.len;
 
-    if copc_detect::is_copc_reader(BufReader::new(probe_file))
+    let import_format = match source_kind::identify(path_for_naming, probe_file)
         .map_err(|e| format!("ヘッダーの読み取りに失敗した ({display_path}): {e}"))?
     {
-        return Ok(ConversionOutcome::AlreadyCopc {
-            path: display_path.to_string(),
-        });
-    }
+        SourceKind::Copc => {
+            return Ok(ConversionOutcome::AlreadyCopc {
+                path: display_path.to_string(),
+            });
+        }
+        SourceKind::LasOrLaz => None,
+        SourceKind::Import(format) => Some(format),
+    };
 
     let fallback_dir = app
         .path()
@@ -542,7 +547,6 @@ fn decide_and_start(
 
     let conversion_id = next_conversion_id();
 
-    let import_format = import::detect_format(path_for_naming);
     let source_format_label = path_for_naming
         .extension()
         .and_then(|e| e.to_str())
