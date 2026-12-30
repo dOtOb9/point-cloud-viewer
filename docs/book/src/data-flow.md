@@ -55,7 +55,7 @@ hierarchy 全体は `Hierarchy` 型（`BTreeMap<NodeKey, HierarchyNode>`）と�
 ## ノードのバイナリ形式
 
 Rust からレンダラへノードの点データを渡す唯一の重いインターフェースです。
-ヘッダ32バイト + 点ごと20バイトの固定長レイアウトで、**GPU の頂点バッファに
+ヘッダ32バイト + 点ごと20バイトの固定長レイアウトで、**GPU のストレージバッファに
 そのまま流し込める形**にしてあります（[`crates/pcv-core/src/node_format.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/node_format.rs)）。
 
 ```text

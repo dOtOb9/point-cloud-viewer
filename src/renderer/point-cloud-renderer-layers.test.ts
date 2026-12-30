@@ -43,7 +43,7 @@ vi.mock("./gpu-resources", () => ({
         key,
         origin: node.origin,
         pointCount: node.pointCount,
-        vertexBuffer: fakeBuffer() as unknown as GPUBuffer,
+        pointBuffer: fakeBuffer() as unknown as GPUBuffer,
         uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
         bindGroup: {} as GPUBindGroup,
         firstDrawnAtMs: null,
@@ -201,7 +201,7 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
 
     expect(renderFrame(renderer)).toEqual(["1:c0@g2"]);
     expect(cachedEntry(renderer, "1:c0@g2")?.firstDrawnAtMs).toBe(firstDrawn);
-    expect((old?.vertexBuffer as unknown as FakeBuffer).destroyed).toBe(true);
+    expect((old?.pointBuffer as unknown as FakeBuffer).destroyed).toBe(true);
     expect(cachedEntry(renderer, "1:c0@g1")).toBeUndefined();
   });
 

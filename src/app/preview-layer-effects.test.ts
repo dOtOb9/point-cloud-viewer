@@ -31,7 +31,7 @@ vi.mock("../renderer/gpu-resources", () => {
           key,
           origin: node.origin,
           pointCount: node.pointCount,
-          vertexBuffer: buffer() as unknown as GPUBuffer,
+          pointBuffer: buffer() as unknown as GPUBuffer,
           uniformBuffer: buffer() as unknown as GPUBuffer,
           bindGroup: {} as GPUBindGroup,
           firstDrawnAtMs: null,

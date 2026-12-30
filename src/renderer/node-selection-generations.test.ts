@@ -33,7 +33,7 @@ function cachedNode(key: string, pointCount: number): CachedNode {
     key,
     origin: [0, 0, 0],
     pointCount,
-    vertexBuffer: {} as GPUBuffer,
+    pointBuffer: {} as GPUBuffer,
     uniformBuffer: {} as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
     firstDrawnAtMs: null,

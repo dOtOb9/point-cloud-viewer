@@ -30,7 +30,7 @@ function makeCache(cachedKeys: string[]): NodeSelectionCache {
     key,
     origin: [0, 0, 0],
     pointCount: 0,
-    vertexBuffer: {} as GPUBuffer,
+    pointBuffer: {} as GPUBuffer,
     uniformBuffer: {} as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
     firstDrawnAtMs: null,

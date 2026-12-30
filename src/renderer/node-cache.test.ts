@@ -20,7 +20,7 @@ function fakeNode(key: string, pointCount: number): CachedNode {
     key,
     origin: [0, 0, 0],
     pointCount,
-    vertexBuffer: fakeBuffer() as unknown as GPUBuffer,
+    pointBuffer: fakeBuffer() as unknown as GPUBuffer,
     uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
     firstDrawnAtMs: null,
@@ -44,9 +44,9 @@ describe("NodeCache.remove", () => {
     expect(cache.has("1:a")).toBe(false);
     expect(cache.has("1:b")).toBe(true);
     expect(cache.totalCachedPoints()).toBe(20);
-    expect(isDestroyed(a.vertexBuffer)).toBe(true);
+    expect(isDestroyed(a.pointBuffer)).toBe(true);
     expect(isDestroyed(a.uniformBuffer)).toBe(true);
-    expect(isDestroyed(b.vertexBuffer)).toBe(false);
+    expect(isDestroyed(b.pointBuffer)).toBe(false);
   });
 
   it("does nothing for a key that is not cached", () => {
