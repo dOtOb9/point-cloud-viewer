@@ -1,12 +1,13 @@
 # 配布
 
-このアプリには3つの GitHub Actions ワークフローがあります。
+このアプリには4つの GitHub Actions ワークフローがあります。
 
 | ファイル | いつ走るか | 目的 |
 |---|---|---|
 | [`ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml) | 毎 push・PR | 壊れていないことを速く確認する |
 | [`release.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/release.yml) | タグ push（`v*`）、手動実行 | インストーラ・APK を作って配る |
 | [`pages.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pages.yml) | 毎 push（main）・PR | Web 版と、この本を GitHub Pages へ公開する |
+| [`pr-screenshots.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pr-screenshots.yml) | PR | 変えた部品の画像を PR の説明に載せる |
 
 目的も所要時間も違うため、意図的に別ファイルに分けられています。
 
@@ -21,31 +22,61 @@
 ## `release.yml`: インストーラと APK
 
 タグ（`v*`）を push すると、`check-version`（タグと `tauri.conf.json` の
-バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、下書きの Release に添付）→
-`android`（debug 署名の APK をビルドし、ワークフローの成果物として残す）の順で走ります。
+バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、アプリの更新が読む `latest.json` と一緒に下書きの Release に添付）→
+`android`（APK をビルドして署名し、同じ下書きの Release に添付）の順で走ります。
 
 - Release は下書きで作られます。インストーラーを入れて確かめてから、GitHub の画面で公開します
 - 説明文は `docs/releases/<タグ>.md`（日本語と英語）、画像は `docs/releases/images/` に置きます。タグを付ける前に用意します。画像の URL には、タグでなく画像を入れたコミットの番号を使います。タグを付ける前から表示を確かめられます
 - インストーラーは英語と日本語です。MSI は言語ごとに1つ、NSIS は1つのファイルに両方が入り、Windows の言語に合わせて選ばれます。アプリの画面は日本語だけです
-- Android の APK は、保存などの不具合を直すまで Release に載せません
+- Release を公開すると、入っているアプリに更新の通知が出ます。下書きの間は出ません
 
-**署名はしていません。** 当初は Tauri の updater プラグインによる署名付き自動
-更新を計画していましたが、所有者が「当面、署名鍵を作らない」と判断したため、
-更新マニフェスト（`latest.json`）の生成自体をやめています。デスクトップも
-Android と同じ「GitHub API で最新版を確認し、同意したらリリースページを開く」
-という自前の通知方式に統一されました（[ADR-0004 の追記4](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md#追記42026-09-23-当面は署名鍵を作らない)）。
+### アプリの更新
 
-この決定の帰結:
+起動時に GitHub の API で最新の Release を調べ、新しければ画面の下に知らせます。黙って更新はしません。
 
-- Windows の MSI/NSIS は無署名なので、SmartScreen が「発行元不明」の警告を出します
+- **Windows**: 「ダウンロードする」を押すと、Rust のコマンド `download_update`（`src-tauri/src/app_update.rs`）が Release の `latest.json` を読み、
+  インストーラーをダウンロードして署名を確かめます。続けて「閉じて更新する」を押すと、`install_downloaded_update` がインストーラーを実行します。アプリは閉じて、新しい版で開き直します。
+  MSI で入れたアプリの更新には管理者の許可が要ります。断ると、アプリは古い版のまま閉じる見込みです（未確認）
+- **Android**: Tauri の updater プラグインが対応していないので、リリースページを開きます。APK は手で入れます
+
+`latest.json` は `scripts/make-latest-json.mjs` が作ります。NSIS で入れた人には exe、MSI で入れた人には msi を渡します。
+決めた理由は [ADR-0004 の追記5](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) にあります。
+
+### 更新の署名の鍵
+
+更新のファイルが本物かを確かめる鍵です。公開鍵は `src-tauri/tauri.conf.json` の `plugins.updater.pubkey`、秘密鍵は GitHub の secrets
+（`TAURI_SIGNING_PRIVATE_KEY`・`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）にあります。未登録だと `windows` ジョブが失敗します。
+
+**この鍵を失うと、すでに入っているアプリに更新を届けられません。** 鍵は所有者が作って保管します。作り方は次のとおりです。
+
+```powershell
+npx tauri signer generate -w <保存する場所>\pcv-updater.key
+```
+
+できた `pcv-updater.key` の中身とパスワードを、上の2つの secrets に登録します。`pcv-updater.key.pub` の中身は `src-tauri/tauri.conf.json` に書きます。
+
+```json
+"plugins": {
+  "updater": {
+    "pubkey": "<pcv-updater.key.pub の中身>",
+    "endpoints": ["https://github.com/dOtOb9/point-cloud-viewer/releases/latest/download/latest.json"],
+    "requireSignedVersion": true
+  }
+}
+```
+
+`scripts/make-latest-json.test.mjs` がこの設定の有無と形を調べ、`release.yml` は、公開鍵とインストーラーの署名が同じ鍵のものでなければ止まります。
+違う鍵のまま公開すると、その版を入れた人は次の更新を受け取れなくなるためです。
+
+### インストーラーと APK の署名
+
+- Windows の MSI/NSIS には Windows のコード署名が無いので、SmartScreen が「発行元不明」の警告を出します
   （リリース本文に明記されています）
 - Android の APK は、GitHub の secrets に登録した決まった鍵で署名します
   （`ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`、鍵の別名は `pcv`、
   鍵のパスワードはキーストアのパスワードと同じ）。鍵が同じ間は、新しい APK を上書きで入れられます。
   鍵が未登録のとき、手動の実行ではその実行だけの鍵で署名し（配布には使えません）、タグの実行では失敗します。
   2026-12-31 より前に作った APK とは鍵が違うので、入れ替えるときは一度アンインストールが要ります
-- デスクトップの更新適用は手作業です（チェックは自動、ダウンロード・インストールは
-  利用者が行います）
 
 `workflow_dispatch`（手動実行）では Release を作らず、ビルドの成否だけを確認でき、
 Android の APK は `actions/upload-artifact` でワークフロー実行の成果物として
@@ -114,8 +145,23 @@ Web 版は `crates/pcv-wasm` が `wasm32-unknown-unknown` でビルドできる�
 `Cargo.lock` から実際のバージョンを読んで決めており、ハードコードしていません
 （バージョンがずれると `wasm-bindgen` は動かないため）。
 
+## `pr-screenshots.yml`: PR の説明に載せる画面の画像
+
+PR で変えた部品の見た目を、アプリを動かさずに確かめるためのワークフローです。
+`src/ui/` と `src/plugins/` の `.tsx` のうち、PR で追加か変更があり、同じフォルダに `<部品名>.stories.tsx` があるものを撮ります。
+
+- `capture` ジョブは Storybook をビルドし、story を明るいテーマと暗いテーマで撮ります。撮る部品が無ければビルドしません。story を表示できないときと、コンソールにエラーが出たときは失敗します
+- `publish` ジョブは画像を `pr-screenshots` ブランチに push し、PR の説明の「画面」の欄を書き換えます。欄の外は変えません。フォークからの PR では動きません
+
+手元では `npm run pr:screenshots` で同じ画像を撮れます。先に `npx playwright install chromium` が要ります。
+`origin/main` から変わった部品が対象です。コミットしていない変更も入ります。画像は `pr-screenshots/` にできます。
+
+画像は公開されます。`pr-screenshots` ブランチを消すと、過去の PR の画像が見えなくなります。
+決めた理由は [ADR-0027 の改訂](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0027-storybook.md) にあります。
+
 ## まず読むファイル
 
 - [`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml)
 - [`.github/workflows/pages.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pages.yml)
-- [`TaskSheets/ADR-0004-distribution-and-update.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) — 署名鍵を作らない決定とその帰結
+- [`TaskSheets/ADR-0004-distribution-and-update.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) — 配布と更新の決定。Windows 版の自動更新は追記5
+- [`.github/workflows/pr-screenshots.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pr-screenshots.yml)

@@ -1,4 +1,4 @@
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { Channel, invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { getVersion, onBackButtonPress } from "@tauri-apps/api/app";
 import { basename } from "@tauri-apps/api/path";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -19,6 +19,7 @@ import type {
   TextFileFormat,
 } from "./DataSource";
 import { basenameOfPath } from "./file-name";
+import type { UpdateDownloadProgress } from "./update-check";
 import { toConversionFailureOutcome, toPrepareOutcome } from "./prepare-outcome";
 import {
   toCloudInfo,
@@ -83,6 +84,19 @@ export async function getAppVersion(): Promise<string> {
 
 export async function openReleasePage(url: string): Promise<void> {
   await openUrl(url);
+}
+
+export function canInstallUpdateInApp(): boolean {
+  return isTauriEnvironment() && !isAndroidApp();
+}
+
+export async function downloadUpdate(onProgress: (progress: UpdateDownloadProgress) => void): Promise<void> {
+  const channel = new Channel<UpdateDownloadProgress>(onProgress);
+  await invoke("download_update", { onProgress: channel });
+}
+
+export async function installDownloadedUpdate(): Promise<void> {
+  await invoke("install_downloaded_update");
 }
 
 export async function onAndroidBackButton(onPress: () => void): Promise<() => void> {

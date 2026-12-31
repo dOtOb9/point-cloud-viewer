@@ -3,7 +3,11 @@ const REPO = "dOtOb9/point-cloud-viewer";
 export interface LatestRelease {
   tagName: string;
   htmlUrl: string;
-  body: string;
+}
+
+export interface UpdateDownloadProgress {
+  receivedBytes: number;
+  totalBytes: number | null;
 }
 
 export async function fetchLatestRelease(): Promise<LatestRelease | null> {
@@ -13,10 +17,10 @@ export async function fetchLatestRelease(): Promise<LatestRelease | null> {
     });
     if (!res.ok) return null;
 
-    const json = (await res.json()) as { tag_name?: string; html_url?: string; body?: string };
+    const json = (await res.json()) as { tag_name?: string; html_url?: string };
     if (!json.tag_name || !json.html_url) return null;
 
-    return { tagName: json.tag_name, htmlUrl: json.html_url, body: json.body ?? "" };
+    return { tagName: json.tag_name, htmlUrl: json.html_url };
   } catch {
     return null;
   }

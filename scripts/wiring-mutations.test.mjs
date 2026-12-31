@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   addedLineNumbers,
+  changedSourcesLeftOut,
   DECISION_MARK,
   describeSurvivor,
   looksLikeDecision,
   survivorSummary,
   isProcessAlive,
+  leftOutSummary,
   mutationsOfFile,
   mutationsOfLine,
   OWNER_FILE,
@@ -144,6 +146,19 @@ describe("wiring-mutations", () => {
   });
 });
 
+describe("wiring-mutations names the changed files it did not look at (SB-2 audit R1 F-1)", () => {
+  it("lists changed sources that were not given, and no tests, stories, declarations or documents", () => {
+    const changed = ["s/capture.mjs", "s/publish.mjs", "s/publish.test.mjs", "src/ui/A.tsx", "src/ui/A.stories.tsx", "src/a.d.ts", "README.md"];
+    expect(changedSourcesLeftOut(changed, ["s/publish.mjs"])).toEqual(["s/capture.mjs", "src/ui/A.tsx"]);
+    expect(changedSourcesLeftOut(changed, ["./s/publish.mjs", "s\\capture.mjs", "src/ui/A.tsx"])).toEqual([]);
+  });
+
+  it("prints nothing when every changed source was given", () => {
+    expect(leftOutSummary([])).toEqual([]);
+    expect(leftOutSummary(["s/capture.mjs"])[1]).toBe("  s/capture.mjs");
+  });
+});
+
 const BASE_TEXT = "a();\n";
 const WORKING_TEXT = "a();\nb();\n";
 const MODULES_MARKER = "keep-me.txt";
@@ -236,6 +251,7 @@ describe("wiring-mutations never leaves a mutation in the working tree (PF-1a-RP
       const { out, code } = await startScript(dir, scratchRoot, "node -e 0").ended;
 
       expect(out).toContain("SURVIVED a.ts:2 delete the statement: b();");
+      expect(out).toContain("1 changed source files were not given, so nothing is known about their tests:\n  check.mjs");
       expect(code).toBe(1);
       expect(scratchCopies(scratchRoot)).toEqual([]);
       expect(existsSync(join(dir, "node_modules", MODULES_MARKER))).toBe(true);

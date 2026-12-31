@@ -103,6 +103,12 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput` など)で返します。
 出力先は一時フォルダ配下の `pcv-tools/`(`tool_output_path`)です。流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
+## `app_update.rs`: アプリの更新
+
+`download_update` が、新しい版の確認とダウンロードを行います。進み具合は引数の `Channel` で画面に送ります。`install_downloaded_update` が、ダウンロードしたインストーラーを実行してアプリを閉じます。
+Windows ではインストーラーを起動したところでアプリが終わるので、成功したときは画面に戻りません。Android ではエラーを返します。
+流れは[配布](../distribution.md)の章を見てください。
+
 ## `lib.rs`: プロトコルの振り分けとログ
 
 `run()` が起動時に行う初期化を1箇所にまとめています。

@@ -3,14 +3,17 @@ import {
   checkForUpdateIfEnabled,
   createUpdateCheckContext,
   dismissUpdate,
+  downloadLatestUpdate,
+  installDownloadedUpdate as installDownloadedUpdateStep,
   openLatestRelease,
   setUpdateCheckEnabled,
   stopUpdateChecks,
   updateStatus,
+  type UpdateInstall,
   type UpdateStatus,
 } from "../app/update-check";
 import { fetchLatestRelease, type LatestRelease } from "../datasource/update-check";
-import { getAppVersion, openReleasePage } from "../datasource/tauri";
+import { canInstallUpdateInApp, downloadUpdate, getAppVersion, installDownloadedUpdate, openReleasePage } from "../datasource/tauri";
 import { saveSettingIfStorageAllows } from "./setting-storage";
 import { useStore } from "./useStore";
 
@@ -32,6 +35,10 @@ export interface UpdateCheckState {
   setEnabled: (enabled: boolean) => void;
   dismiss: () => void;
   openRelease: () => Promise<void>;
+  canInstallInApp: boolean;
+  install: UpdateInstall;
+  downloadLatest: () => Promise<void>;
+  installDownloaded: () => Promise<void>;
 }
 
 export function useUpdateCheck(): UpdateCheckState {
@@ -42,6 +49,8 @@ export function useUpdateCheck(): UpdateCheckState {
         getAppVersion,
         fetchLatestRelease,
         openReleasePage,
+        downloadUpdate,
+        installDownloadedUpdate,
         saveEnabled: (enabled) => saveSettingIfStorageAllows(() => localStorage.setItem(STORAGE_KEY, String(enabled))),
       },
       readStoredEnabled(),
@@ -61,5 +70,9 @@ export function useUpdateCheck(): UpdateCheckState {
     setEnabled: (enabled) => setUpdateCheckEnabled(ctx, enabled),
     dismiss: () => dismissUpdate(ctx),
     openRelease: () => openLatestRelease(ctx),
+    canInstallInApp: canInstallUpdateInApp(),
+    install: model.install,
+    downloadLatest: () => downloadLatestUpdate(ctx),
+    installDownloaded: () => installDownloadedUpdateStep(ctx),
   };
 }

@@ -1,0 +1,79 @@
+name: PR screenshots
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: 撮る部品があるか調べる
+        id: targets
+        run: node scripts/pr-screenshots/capture.mjs --base "$BASE_SHA" --check >> "$GITHUB_OUTPUT"
+      - if: steps.targets.outputs.capture == 'true'
+        run: npm ci
+      - name: Playwrightブラウザのキャッシュ
+        if: steps.targets.outputs.capture == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Playwright Chromiumと日本語フォントの導入
+        if: steps.targets.outputs.capture == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: 撮る
+        run: npm run pr:screenshots -- --base "$BASE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-screenshots
+          path: pr-screenshots/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: [capture]
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: scripts/pr-screenshots
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-screenshots
+          path: received-screenshots
+      - name: 画像をpushして、PRの説明の欄を書き換える
+        run: node scripts/pr-screenshots/publish.mjs received-screenshots
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

@@ -8,7 +8,7 @@ export function UpdateDialog({ update, ...page }: PageProps & { update: UpdateCh
         <input type="checkbox" checked={update.enabled} onChange={(e) => update.setEnabled(e.target.checked)} />
         起動時に新しいバージョンを確認する
       </label>
-      <p className="text-xs opacity-60">新しい版があるか確認するだけで、ダウンロードとインストールは自分で行う。</p>
+      <p className="text-xs opacity-60">確認するだけで、自動では更新しない。</p>
       {update.currentVersion && <p className="text-xs opacity-60">現在のバージョン: {update.currentVersion}</p>}
     </SettingsPageDialog>
   );
