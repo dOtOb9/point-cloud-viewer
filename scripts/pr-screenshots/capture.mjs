@@ -2,7 +2,8 @@ import { execFileSync, execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkManifest, imagesOf, MANIFEST_NAME, THEMES } from "./manifest.mjs";
+import { captureEveryStory, captureStory } from "./capture-story.mjs";
+import { checkManifest, imagesOf, MANIFEST_NAME } from "./manifest.mjs";
 import { selectTargets, storyFileOf } from "./targets.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -10,7 +11,6 @@ const OUTPUT_FOLDER = join(ROOT, "pr-screenshots");
 const STORYBOOK_FOLDER = join(ROOT, "storybook-static");
 const STORYBOOK_ORIGIN = "http://localhost";
 const APP_WINDOW = { width: 800, height: 600 };
-const STORY_TIMEOUT_MS = 30_000;
 
 const USAGE = `usage: node scripts/pr-screenshots/capture.mjs [--base <ref>] [--check]   (npm run pr:screenshots)
 
@@ -55,50 +55,20 @@ function serveBuiltStorybook(route) {
   return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 });
 }
 
-function storyHasSettled() {
-  return (
-    document.body.classList.contains("sb-show-errordisplay") ||
-    document.body.classList.contains("sb-show-nopreview") ||
-    window.__STORYBOOK_PREVIEW__?.currentRender?.phase === "finished"
-  );
-}
-
-function errorShownByStorybook() {
-  if (document.body.classList.contains("sb-show-main")) return null;
-  return document.querySelector("#error-message")?.textContent?.trim() || "Storybook did not show the story";
-}
-
-async function captureStory(browser, id, theme) {
-  const problems = [];
-  const page = await browser.newPage({ viewport: APP_WINDOW, locale: "ja-JP" });
-  page.on("console", (message) => message.type() === "error" && problems.push(`console: ${message.text()}`));
-  page.on("pageerror", (error) => problems.push(`uncaught: ${error.message}`));
-  try {
-    await page.route("**/*", serveBuiltStorybook);
-    await page.goto(`${STORYBOOK_ORIGIN}/iframe.html?id=${id}&viewMode=story&globals=theme:${theme}`);
-    await page.waitForFunction(storyHasSettled, null, { timeout: STORY_TIMEOUT_MS });
-    const shownError = await page.evaluate(errorShownByStorybook);
-    if (shownError) problems.push(`not shown: ${shownError}`);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await page.screenshot({ path: join(OUTPUT_FOLDER, `${id}-${theme}.png`), animations: "disabled" });
-  } catch (error) {
-    problems.push(error.message);
-  } finally {
-    await page.close();
-  }
-  return problems.map((problem) => `${id} (${theme}): ${problem}`);
-}
-
-async function captureAll(ids) {
+async function captureInBrowser(ids) {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch({ channel: "chromium" });
-  const problems = [];
   try {
-    for (const id of ids) for (const theme of THEMES) problems.push(...(await captureStory(browser, id, theme)));
+    await captureEveryStory(ids, async (id, theme) => {
+      const page = await browser.newPage({ viewport: APP_WINDOW, locale: "ja-JP" });
+      await page.route("**/*", serveBuiltStorybook);
+      const problems = await captureStory(page, { origin: STORYBOOK_ORIGIN, id, theme, folder: OUTPUT_FOLDER });
+      await page.close();
+      return problems;
+    });
   } finally {
     await browser.close();
   }
-  return problems;
 }
 
 async function buildAndCapture(targets) {
@@ -106,8 +76,7 @@ async function buildAndCapture(targets) {
   const storybookIndex = JSON.parse(readFileSync(join(STORYBOOK_FOLDER, "index.json"), "utf8"));
   const manifest = manifestOf(targets, storybookIndex);
   const ids = targets.withStory.flatMap((path) => storiesOf(path, storybookIndex).map((story) => story.id));
-  const problems = await captureAll(ids);
-  if (problems.length > 0) throw new Error(`some stories have problems:\n${problems.join("\n")}`);
+  await captureInBrowser(ids);
   return manifest;
 }
 
