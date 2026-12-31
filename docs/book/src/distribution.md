@@ -1,12 +1,13 @@
 # 配布
 
-このアプリには3つの GitHub Actions ワークフローがあります。
+このアプリには4つの GitHub Actions ワークフローがあります。
 
 | ファイル | いつ走るか | 目的 |
 |---|---|---|
 | [`ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml) | 毎 push・PR | 壊れていないことを速く確認する |
 | [`release.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/release.yml) | タグ push（`v*`）、手動実行 | インストーラ・APK を作って配る |
 | [`pages.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pages.yml) | 毎 push（main）・PR | Web 版と、この本を GitHub Pages へ公開する |
+| [`pr-screenshots.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pr-screenshots.yml) | PR | 変えた部品の画像を PR の説明に載せる |
 
 目的も所要時間も違うため、意図的に別ファイルに分けられています。
 
@@ -144,8 +145,23 @@ Web 版は `crates/pcv-wasm` が `wasm32-unknown-unknown` でビルドできる�
 `Cargo.lock` から実際のバージョンを読んで決めており、ハードコードしていません
 （バージョンがずれると `wasm-bindgen` は動かないため）。
 
+## `pr-screenshots.yml`: PR の説明に載せる画面の画像
+
+PR で変えた部品の見た目を、アプリを動かさずに確かめるためのワークフローです。
+`src/ui/` と `src/plugins/` の `.tsx` のうち、PR で追加か変更があり、同じフォルダに `<部品名>.stories.tsx` があるものを撮ります。
+
+- `capture` ジョブは Storybook をビルドし、story を明るいテーマと暗いテーマで撮ります。撮る部品が無ければビルドしません。story を表示できないときと、コンソールにエラーが出たときは失敗します
+- `publish` ジョブは画像を `pr-screenshots` ブランチに push し、PR の説明の「画面」の欄を書き換えます。欄の外は変えません。フォークからの PR では動きません
+
+手元では `npm run pr:screenshots` で同じ画像を撮れます。先に `npx playwright install chromium` が要ります。
+`origin/main` から変わった部品が対象です。コミットしていない変更も入ります。画像は `pr-screenshots/` にできます。
+
+画像は公開されます。`pr-screenshots` ブランチを消すと、過去の PR の画像が見えなくなります。
+決めた理由は [ADR-0027 の改訂](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0027-storybook.md) にあります。
+
 ## まず読むファイル
 
 - [`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml)
 - [`.github/workflows/pages.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pages.yml)
 - [`TaskSheets/ADR-0004-distribution-and-update.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) — 配布と更新の決定。Windows 版の自動更新は追記5
+- [`.github/workflows/pr-screenshots.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pr-screenshots.yml)
