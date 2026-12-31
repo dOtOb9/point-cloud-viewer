@@ -69,6 +69,7 @@ export class SkyBackground {
     rightScaled: Vec3,
     upScaled: Vec3,
     upAxis: Vec3,
+    lineWidthPx: number,
   ): void {
     if (!this.pipeline || !this.uniformBuffer || !this.bindGroup) return;
 
@@ -79,7 +80,7 @@ export class SkyBackground {
     this.uniformData.set([...SKY_COLORS.zenith, 0], 16);
     this.uniformData.set([...SKY_COLORS.horizon, 0], 20);
     this.uniformData.set([...SKY_COLORS.ground, 0], 24);
-    this.uniformData.set([...SKY_COLORS.horizonLine, 0], 28);
+    this.uniformData.set([...SKY_COLORS.horizonLine, lineWidthPx], 28);
     device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData.buffer, this.uniformData.byteOffset, this.uniformData.byteLength);
 
     pass.setPipeline(this.pipeline);

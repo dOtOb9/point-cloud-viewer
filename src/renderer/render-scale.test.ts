@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCanvasBackingSize } from "./render-scale";
+import { canvasPixelsPerCssPixel, computeCanvasBackingSize } from "./render-scale";
 
 describe("computeCanvasBackingSize", () => {
   it("renderScale=1.0(デスクトップの既定)では、devicePixelRatioに関わらずCSSサイズと完全に一致する(変更前と同じ挙動)", () => {
@@ -27,5 +27,26 @@ describe("computeCanvasBackingSize", () => {
     const size = computeCanvasBackingSize(1600, 900, 0.75);
     expect(size.width).toBe(Math.round(1600 * 0.75));
     expect(size.height).toBe(Math.round(900 * 0.75));
+  });
+});
+
+describe("canvasPixelsPerCssPixel", () => {
+  const tablet = { renderScale: 1, movingRenderScale: 0.5, pixelRatio: 1.75 };
+
+  it("uses the screen pixels for a still camera", () => {
+    expect(canvasPixelsPerCssPixel(tablet, true)).toBe(1.75);
+  });
+
+  it("uses the smaller moving scale while the camera moves", () => {
+    expect(canvasPixelsPerCssPixel(tablet, false)).toBe(0.875);
+  });
+
+  it("keeps one size when there is no moving scale", () => {
+    const chosen = { renderScale: 0.75, movingRenderScale: null, pixelRatio: 1.75 };
+    expect(canvasPixelsPerCssPixel(chosen, false)).toBe(canvasPixelsPerCssPixel(chosen, true));
+  });
+
+  it("never draws larger while moving than while still", () => {
+    expect(canvasPixelsPerCssPixel({ renderScale: 0.25, movingRenderScale: 0.5, pixelRatio: 2 }, false)).toBe(0.5);
   });
 });

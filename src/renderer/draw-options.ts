@@ -32,7 +32,7 @@ export interface DrawFrameOptions {
   edlEnabled: boolean;
   edlStrength: number;
   edlRadiusPx: number;
-  renderScale: number;
+  canvasPixelsPerCssPixel: number;
   nodePortion: (node: CachedNode) => NodePortion;
   nodeStyle: (node: CachedNode) => NodePointStyle;
   cameraEye: readonly [number, number, number];

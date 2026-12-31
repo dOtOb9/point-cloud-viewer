@@ -6,6 +6,7 @@ export type PointShape = "round" | "square";
 export interface DeviceProfileInput {
   deviceMemoryGiB: number | undefined;
   pointerCoarse: boolean;
+  devicePixelRatio?: number;
 }
 
 export const MOBILE_LOW_MEMORY_THRESHOLD_GIB = 4;
@@ -19,7 +20,12 @@ export function isMobileDevice(input: DeviceProfileInput): boolean {
 }
 
 export const DESKTOP_RENDER_SCALE = 1.0;
-export const MOBILE_RENDER_SCALE = 0.5;
+export const MOBILE_RENDER_SCALE = 1.0;
+export const MOBILE_MOVING_RENDER_SCALE = 0.5;
+export const MOBILE_MAX_PIXEL_RATIO = 2;
+
+export const DESKTOP_PICK_REACH_CSS_PX = 4;
+export const MOBILE_PICK_REACH_CSS_PX = 8;
 
 export const DESKTOP_MOVING_FRAME_TARGET_MS = null;
 export const MOBILE_MOVING_FRAME_TARGET_MS = 25;
@@ -33,6 +39,9 @@ export const MOBILE_FALLBACK_DEVICE_MEMORY_GIB = 4;
 export interface RenderDefaults {
   isMobile: boolean;
   renderScale: number;
+  movingRenderScale: number | null;
+  pixelRatio: number;
+  pickReachCssPx: number;
   pointShape: PointShape;
   edlEnabled: boolean;
   glassEnabled: boolean;
@@ -53,6 +62,9 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
     return {
       isMobile: false,
       renderScale: DESKTOP_RENDER_SCALE,
+      movingRenderScale: null,
+      pixelRatio: 1,
+      pickReachCssPx: DESKTOP_PICK_REACH_CSS_PX,
       pointShape: "round",
       edlEnabled: true,
       glassEnabled: true,
@@ -68,6 +80,9 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
   return {
     isMobile: true,
     renderScale: MOBILE_RENDER_SCALE,
+    movingRenderScale: MOBILE_MOVING_RENDER_SCALE,
+    pixelRatio: Math.min(input.devicePixelRatio ?? 1, MOBILE_MAX_PIXEL_RATIO),
+    pickReachCssPx: MOBILE_PICK_REACH_CSS_PX,
     pointShape: "square",
     edlEnabled: false,
     glassEnabled: false,
@@ -80,5 +95,5 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
 export function readDeviceProfileInput(): DeviceProfileInput {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const pointerCoarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  return { deviceMemoryGiB: nav.deviceMemory, pointerCoarse };
+  return { deviceMemoryGiB: nav.deviceMemory, pointerCoarse, devicePixelRatio: globalThis.devicePixelRatio };
 }

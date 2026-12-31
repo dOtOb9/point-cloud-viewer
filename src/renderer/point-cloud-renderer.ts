@@ -26,7 +26,9 @@ import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, 
 import type { ColorMode } from "./colormap";
 import type { SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
-import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
+import { canvasPixelsPerCssPixel, computeCanvasBackingSize, MIN_RENDER_SCALE, type RenderResolution } from "./render-scale";
+import { INITIAL_CAMERA_STILLNESS, stepCameraStillness } from "./idle-boost";
+import { COARSE_HALF } from "./pick-math";
 import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
 import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
 import { replaceLayerNodes, stillCached, storeLoadedNode, type NodeReplacement } from "./layer-nodes";
@@ -104,7 +106,10 @@ export class PointCloudRenderer {
   private centerPriorityStrength = DEFAULT_CENTER_PRIORITY_STRENGTH;
   private minCenterPriorityWeight = DEFAULT_MIN_CENTER_PRIORITY_WEIGHT;
 
-  private renderScale: number;
+  private resolution: RenderResolution;
+  private cameraStillness = INITIAL_CAMERA_STILLNESS;
+  private cameraStill = true;
+  private readonly pickReachCssPx: number;
   private readonly pointShape: PointShape;
   private readonly isMobileProfile: boolean;
   private lastDisplayWidthCss = 1;
@@ -116,7 +121,9 @@ export class PointCloudRenderer {
 
     const deviceProfile = defaultRenderSettings(readDeviceProfileInput());
     this.isMobileProfile = deviceProfile.isMobile;
-    this.renderScale = deviceProfile.renderScale;
+    const { renderScale, movingRenderScale, pixelRatio } = deviceProfile;
+    this.resolution = { renderScale, movingRenderScale, pixelRatio };
+    this.pickReachCssPx = deviceProfile.pickReachCssPx;
     this.pointShape = deviceProfile.pointShape;
     this.edlEnabled = deviceProfile.edlEnabled;
     this.autoBudget = initialAutoPointBudget(
@@ -171,7 +178,8 @@ export class PointCloudRenderer {
     if (!frame) return null;
     const [px, py] = cssToCanvasPixels(this.canvas, cssX, cssY).map(Math.floor);
     const { width, height } = this.canvas;
-    return pickPointAt(frame, { width, height }, px, py, {
+    const coarseHalf = Math.max(COARSE_HALF, Math.round(this.pickReachCssPx * frame.drawOptions.canvasPixelsPerCssPixel));
+    return pickPointAt(frame, { width, height }, px, py, coarseHalf, {
       readDrawn: (x0, y0, size) => this.gpu.readDepthWindow(x0, y0, size, frame.drawOptions.edlEnabled),
       redraw: (viewProj, size) => this.gpu.renderDepthWindow(viewProj, size, stillCached(this.lastDrawn, this.cache), frame.drawOptions),
     });
@@ -404,7 +412,7 @@ export class PointCloudRenderer {
   }
 
   private fitDistanceFor(bounds: SceneBounds): number {
-    return fitDistance(this.projectionMode, bounds.diagonal, this.canvas.width / Math.max(this.canvas.height, 1));
+    return fitDistance(this.projectionMode, bounds.diagonal, this.displayAspect());
   }
 
   setGridEnabled(enabled: boolean): void {
@@ -428,12 +436,12 @@ export class PointCloudRenderer {
   }
 
   setRenderScale(scale: number): void {
-    this.renderScale = Math.max(MIN_RENDER_SCALE, scale);
+    this.resolution = { ...this.resolution, renderScale: Math.max(MIN_RENDER_SCALE, scale), movingRenderScale: null };
     this.applyCanvasSize();
   }
 
   getRenderScale(): number {
-    return this.renderScale;
+    return this.resolution.renderScale;
   }
 
   getPointShape(): PointShape {
@@ -491,15 +499,25 @@ export class PointCloudRenderer {
     this.applyCanvasSize();
   }
 
+  private displayAspect(): number {
+    return this.lastDisplayWidthCss / this.lastDisplayHeightCss;
+  }
+
   private applyCanvasSize(): void {
-    const { width, height } = computeCanvasBackingSize(
-      this.lastDisplayWidthCss,
-      this.lastDisplayHeightCss,
-      this.renderScale,
-    );
+    const pixelsPerCss = canvasPixelsPerCssPixel(this.resolution, this.cameraStill);
+    const { width, height } = computeCanvasBackingSize(this.lastDisplayWidthCss, this.lastDisplayHeightCss, pixelsPerCss);
     this.canvas.width = width;
     this.canvas.height = height;
     this.gpu.resize(width, height);
+  }
+
+  private resizeCanvasForCameraMotion(time: number): void {
+    const pose = { eye: this.camera.eye(), target: [...this.camera.target] as [number, number, number] };
+    const { state, still } = stepCameraStillness(this.cameraStillness, time, pose, this.camera.isAnimating());
+    this.cameraStillness = state;
+    const changesSize = canvasPixelsPerCssPixel(this.resolution, still) !== canvasPixelsPerCssPixel(this.resolution, this.cameraStill);
+    this.cameraStill = still;
+    if (changesSize) this.applyCanvasSize();
   }
 
   start(): void {
@@ -568,9 +586,10 @@ export class PointCloudRenderer {
       }),
     );
 
+    this.resizeCanvasForCameraMotion(time);
     const width = this.canvas.width;
     const height = this.canvas.height;
-    const aspect = width / Math.max(height, 1);
+    const aspect = this.displayAspect();
     const fitBounds = visibleFitBounds(this.layers);
     const sceneDiagonal = fitBounds?.diagonal ?? 0;
     const target = this.camera.target;
@@ -632,7 +651,7 @@ export class PointCloudRenderer {
       edlEnabled: this.edlEnabled,
       edlStrength: this.edlStrength,
       edlRadiusPx: this.edlRadiusPx,
-      renderScale: this.renderScale,
+      canvasPixelsPerCssPixel: canvasPixelsPerCssPixel(this.resolution, this.cameraStill),
       nodePortion: (node) => selection.portions.get(node.key) ?? NOTHING_DRAWN,
       nodeStyle: (node) => this.nodeStyleOf(node),
       cameraEye: this.camera.eye(),
@@ -640,7 +659,7 @@ export class PointCloudRenderer {
       upAxis: this.camera.getUpAxis(),
       projection,
     };
-    this.lastFrame = { view, viewProj, projection, drawOptions };
+    this.lastFrame = { view, viewProj, projection, aspect, drawOptions };
     this.gpu.drawFrame(viewProj, width, height, selection.toDraw, drawOptions);
 
     this.updateStats(time, visibleLayers.length);
@@ -686,7 +705,7 @@ export class PointCloudRenderer {
       edlStrength: this.edlStrength,
       layerCount: this.layers.byId.size,
       visibleLayerCount,
-      renderScale: this.renderScale,
+      renderScale: this.resolution.renderScale,
       pointShape: this.pointShape,
       isMobile: this.isMobileProfile,
       pointBudgetMax: this.autoBudget.max,

@@ -76,3 +76,21 @@ export function cameraPoseChanged(previous: CameraPose | null, current: CameraPo
   }
   return false;
 }
+
+export interface CameraStillness {
+  pose: CameraPose | null;
+  movedAtMs: number;
+}
+
+export const INITIAL_CAMERA_STILLNESS: CameraStillness = { pose: null, movedAtMs: -Infinity };
+
+export function stepCameraStillness(
+  state: CameraStillness,
+  nowMs: number,
+  pose: CameraPose,
+  animating: boolean,
+): { state: CameraStillness; still: boolean } {
+  const moved = animating || (state.pose !== null && cameraPoseChanged(state.pose, pose));
+  const movedAtMs = moved ? nowMs : state.movedAtMs;
+  return { state: { pose, movedAtMs }, still: nowMs - movedAtMs >= IDLE_BOOST_DELAY_MS };
+}

@@ -229,7 +229,7 @@ export class GpuResources {
       device,
       pass,
       options.edlStrength,
-      options.edlRadiusPx * options.renderScale,
+      options.edlRadiusPx * options.canvasPixelsPerCssPixel,
       options.projection.near,
       options.projection.far,
       width,

@@ -23,6 +23,9 @@ import {
 const DEFAULTS: DeviceDefaults = {
   isMobile: false,
   renderScale: 1,
+  movingRenderScale: null,
+  pixelRatio: 1,
+  pickReachCssPx: 4,
   pointShape: "round",
   edlEnabled: true,
   glassEnabled: true,

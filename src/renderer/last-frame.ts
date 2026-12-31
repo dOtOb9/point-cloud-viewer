@@ -1,7 +1,7 @@
 import type { DrawFrameOptions } from "./draw-options";
 import { cameraBasis, multiply, type Mat4 } from "./mat4";
 import type { OrbitCamera } from "./orbit-camera";
-import { COARSE_HALF, REFINE_HALF, nearestHit, unprojectWindowSample, windowViewProj } from "./pick-math";
+import { REFINE_HALF, nearestHit, unprojectWindowSample, windowViewProj } from "./pick-math";
 import { eyeDistanceFromDepth, orthoCursorZoomDirection, refinedProjection, type Projection } from "./projection";
 import { screenPointToWorldRay } from "./raycast";
 
@@ -11,6 +11,7 @@ export interface LastFrame {
   view: Mat4;
   viewProj: Mat4;
   projection: Projection;
+  aspect: number;
   drawOptions: DrawFrameOptions;
 }
 
@@ -35,9 +36,8 @@ export function cursorDirection(frame: LastFrame, camera: OrbitCamera, canvas: C
   if (frame.projection.mode !== "orthographic") return ray.direction;
   const ndcX = (x / canvas.width) * 2 - 1;
   const ndcY = 1 - (y / canvas.height) * 2;
-  const aspect = canvas.width / Math.max(canvas.height, 1);
   const { right, up } = cameraBasis(camera.eye(), camera.target, camera.screenUp());
-  return orthoCursorZoomDirection(right, up, ndcX, ndcY, aspect, frame.projection.halfHeight, camera.distance);
+  return orthoCursorZoomDirection(right, up, ndcX, ndcY, frame.aspect, frame.projection.halfHeight, camera.distance);
 }
 
 export async function pickPointAt(
@@ -45,18 +45,19 @@ export async function pickPointAt(
   { width, height }: CanvasSize,
   px: number,
   py: number,
+  coarseHalf: number,
   depth: DepthWindows,
 ): Promise<{ point: Vec3; refined: boolean } | null> {
-  const coarseSize = 2 * COARSE_HALF + 1;
-  const coarse = await depth.readDrawn(px - COARSE_HALF, py - COARSE_HALF, coarseSize);
+  const coarseSize = 2 * coarseHalf + 1;
+  const coarse = await depth.readDrawn(px - coarseHalf, py - coarseHalf, coarseSize);
   const hit = coarse ? nearestHit(coarse, coarseSize) : null;
   if (!hit) return null;
   const coarseViewProj = windowViewProj(frame.viewProj, px, py, coarseSize, width, height);
   const coarsePoint = unprojectWindowSample(coarseViewProj, hit.ix, hit.iy, coarseSize, hit.depth);
 
-  const hitX = px - COARSE_HALF + hit.ix;
-  const hitY = py - COARSE_HALF + hit.iy;
-  const refined = refinedProjection(frame.projection, width / Math.max(height, 1), eyeDistanceFromDepth(frame.projection, hit.depth));
+  const hitX = px - coarseHalf + hit.ix;
+  const hitY = py - coarseHalf + hit.iy;
+  const refined = refinedProjection(frame.projection, frame.aspect, eyeDistanceFromDepth(frame.projection, hit.depth));
   const refineSize = 2 * REFINE_HALF + 1;
   const refineViewProj = windowViewProj(multiply(refined.matrix, frame.view), hitX, hitY, refineSize, width, height);
   const fine = await depth.redraw(refineViewProj, refineSize);

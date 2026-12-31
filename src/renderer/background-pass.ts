@@ -26,13 +26,14 @@ export function drawBackground(
   const upScaled: Vec3 = [up[0] * tanHalfFovY, up[1] * tanHalfFovY, up[2] * tanHalfFovY];
   const orthographic = options.projection.mode === "orthographic";
   const halfHeight = options.projection.halfHeight;
+  const lineWidthPx = Math.max(1, options.canvasPixelsPerCssPixel);
   const gridRightScaled: Vec3 = orthographic
     ? [right[0] * aspect * halfHeight, right[1] * aspect * halfHeight, right[2] * aspect * halfHeight]
     : rightScaled;
   const gridUpScaled: Vec3 = orthographic ? [up[0] * halfHeight, up[1] * halfHeight, up[2] * halfHeight] : upScaled;
 
   if (options.backgroundMode === "sky") {
-    sky.draw(device, pass, forward, rightScaled, upScaled, upAxis);
+    sky.draw(device, pass, forward, rightScaled, upScaled, upAxis, lineWidthPx);
   }
   if (options.gridEnabled) {
     const { right: gridRight, forward: gridForward } = horizontalBasis(upAxis);
@@ -53,6 +54,7 @@ export function drawBackground(
       options.gridFadeDistance,
       floorMod(eyeGridRight, options.gridCellSize),
       floorMod(eyeGridForward, options.gridCellSize),
+      lineWidthPx,
       orthographic,
     );
   }

@@ -112,6 +112,7 @@ export class GroundGrid {
     fadeDistance: number,
     phaseU: number,
     phaseV: number,
+    lineWidthPx: number,
     orthographic = false,
   ): void {
     if (!this.pipeline || !this.uniformBuffer || !this.bindGroup) return;
@@ -123,7 +124,7 @@ export class GroundGrid {
     this.uniformData.set([gridRight[0], gridRight[1], gridRight[2], 0], 16);
     this.uniformData.set([gridForward[0], gridForward[1], gridForward[2], 0], 20);
     this.uniformData.set([relGroundHeight, cellSize, fadeDistance, orthographic ? 1 : 0], 24);
-    this.uniformData.set([phaseU, phaseV, 0, 0], 28);
+    this.uniformData.set([phaseU, phaseV, lineWidthPx, 0], 28);
     this.uniformData.set([...GRID_LINE_COLOR, GRID_MAX_ALPHA], 32);
     device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData.buffer, this.uniformData.byteOffset, this.uniformData.byteLength);
 
