@@ -57,7 +57,7 @@ export function toggleMeasure(tools: CanvasTools, kind: MeasureKind): void {
 
 export function toggleLayerTool(tools: CanvasTools, mode: LayerToolMode): void {
   tools.measure.dispatch({ type: "stopped" });
-  if (tools.layerTool.getModel().mode === null) selectPointCloudInsteadOfMeasurement(tools.context);
+  if (tools.layerTool.getModel().mode !== mode) selectPointCloudInsteadOfMeasurement(tools.context);
   tools.layerTool.dispatch({ type: "toggled", mode });
 }
 

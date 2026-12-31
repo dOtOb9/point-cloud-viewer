@@ -257,6 +257,13 @@ describe("starting a cut or a section while a measurement is selected", () => {
     expect(selectedLayerId).toBe("layer-1");
   });
 
+  it("selects the measured point cloud again when switching from one tool to the other", () => {
+    toggleLayerTool(tools, "select");
+    selectedLayerId = "layer-3";
+    toggleLayerTool(tools, "section");
+    expect(selectedLayerId).toBe("layer-2");
+  });
+
   it("keeps the measurement selected when the tool is turned off", () => {
     toggleLayerTool(tools, "select");
     selectedLayerId = "layer-3";
