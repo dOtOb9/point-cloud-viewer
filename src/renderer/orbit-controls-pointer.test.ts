@@ -1,19 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachOrbitControls, OrbitCamera } from "./orbit-camera";
 
 let canvas: HTMLCanvasElement;
 let camera: OrbitCamera;
 let detach: () => void;
 let now: number;
+let flyAllowed: boolean;
+const flyTo = vi.fn();
 
 beforeEach(() => {
+  vi.clearAllMocks();
   now = 1000;
+  flyAllowed = true;
   canvas = document.createElement("canvas");
   canvas.setPointerCapture = () => {};
   canvas.releasePointerCapture = () => {};
   camera = new OrbitCamera([0, 0, 0], 100);
-  detach = attachOrbitControls(canvas, camera);
+  detach = attachOrbitControls(canvas, camera, { onFlyTo: flyTo, isDoubleTapFlyAllowed: () => flyAllowed });
 });
 
 afterEach(() => detach());
@@ -93,5 +97,35 @@ describe("two fingers", () => {
     pointer("pointerup", 200, 100, { id: 2 });
     pointer("pointermove", 103, 100, { id: 1 });
     expect(camera.yaw).toBeCloseTo(-3 * 0.005);
+  });
+});
+
+describe("double tap", () => {
+  function tap(x: number, y: number) {
+    pointer("pointerdown", x, y);
+    now += 30;
+    pointer("pointerup", x, y);
+    now += 100;
+  }
+
+  it("flies to the point", () => {
+    tap(50, 60);
+    tap(50, 60);
+    expect(flyTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fly while not allowed", () => {
+    flyAllowed = false;
+    tap(50, 60);
+    tap(50, 60);
+    expect(flyTo).not.toHaveBeenCalled();
+  });
+
+  it("does not pair a tap made while not allowed with a later one", () => {
+    flyAllowed = false;
+    tap(50, 60);
+    flyAllowed = true;
+    tap(50, 60);
+    expect(flyTo).not.toHaveBeenCalled();
   });
 });

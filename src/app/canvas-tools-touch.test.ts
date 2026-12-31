@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachOrbitControls, OrbitCamera } from "../renderer/orbit-camera";
 import type { ViewerLayer } from "../state/layers";
 import { createCanvasTools, listenToCanvas, sampleCameraEveryFrame, toggleLayerTool, type CanvasTools } from "./canvas-tools";
-import type { PointCloudToolsContext } from "./point-cloud-tools";
+import { extractFromLayer, type PointCloudToolsContext } from "./point-cloud-tools";
 
 vi.mock("./point-cloud-tools", () => ({ extractFromLayer: vi.fn(async () => {}) }));
 
@@ -13,11 +13,14 @@ let tools: CanvasTools;
 let detach: () => void;
 let stopListening: () => void;
 let now: number;
+let flyAllowed: boolean;
+const flyTo = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   now = 1000;
+  flyAllowed = true;
   canvas = document.createElement("canvas");
   canvas.setPointerCapture = () => {};
   canvas.releasePointerCapture = () => {};
@@ -31,9 +34,10 @@ beforeEach(() => {
     pickPoint: vi.fn(async () => null),
     addMeasurement: vi.fn(),
     selectLayer: vi.fn(),
+    setDoubleTapFlyAllowed: (allowed) => (flyAllowed = allowed),
     getToolContext: () => toolContext,
   });
-  detach = attachOrbitControls(canvas, camera);
+  detach = attachOrbitControls(canvas, camera, { onFlyTo: flyTo, isDoubleTapFlyAllowed: () => flyAllowed });
   stopListening = listenToCanvas(tools, canvas);
 });
 
@@ -74,6 +78,41 @@ describe("cutting by touch with a finger that moves a little on every tap", () =
     jitteryTap(100, 200);
     expect(tools.layerTool.getModel().polygon?.vertices).toHaveLength(4);
     stopSampling();
+  });
+});
+
+describe("double tap while a tool is active", () => {
+  function doubleTap(x: number, y: number) {
+    jitteryTap(x, y);
+    now += 100;
+    pointer("pointerdown", x, y);
+    pointer("pointerup", x, y);
+    pointer("click", x, y, 2);
+    pointer("dblclick", x, y, 2);
+  }
+
+  it("cuts with the vertices tapped so far, without flying", () => {
+    toggleLayerTool(tools, "select");
+    jitteryTap(100, 100);
+    jitteryTap(200, 100);
+    doubleTap(200, 200);
+    expect(extractFromLayer).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(extractFromLayer).mock.calls[0][2]).toMatchObject({ polygonNdc: { length: 3 } });
+    expect(flyTo).not.toHaveBeenCalled();
+  });
+
+  it("flies again once the tool is left", () => {
+    toggleLayerTool(tools, "select");
+    toggleLayerTool(tools, "select");
+    doubleTap(100, 100);
+    expect(flyTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("is allowed again after the canvas is no longer listened to", () => {
+    toggleLayerTool(tools, "section");
+    expect(flyAllowed).toBe(false);
+    stopListening();
+    expect(flyAllowed).toBe(true);
   });
 });
 

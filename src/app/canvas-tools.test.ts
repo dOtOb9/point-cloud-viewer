@@ -37,6 +37,7 @@ beforeEach(() => {
     pickPoint,
     addMeasurement,
     selectLayer: (id) => (selectedLayerId = id),
+    setDoubleTapFlyAllowed: vi.fn(),
     getToolContext: () => toolContext,
   });
   stopListening = listenToCanvas(tools, canvas);

@@ -24,6 +24,7 @@ export interface CanvasToolsContext {
   pickPoint: (cssX: number, cssY: number) => Promise<{ point: Vec3 } | null>;
   addMeasurement: (measurement: Measurement) => void;
   selectLayer: (id: string) => void;
+  setDoubleTapFlyAllowed: (allowed: boolean) => void;
   getToolContext: () => PointCloudToolsContext;
 }
 
@@ -114,12 +115,14 @@ export function listenToCanvas(tools: CanvasTools, canvas: HTMLCanvasElement): (
     else if (e.key === "Enter") finishActiveTool(tools);
   };
 
+  const stopFollowingTools = allowDoubleTapFlyOnlyWithoutTool(tools);
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("click", onClick);
   canvas.addEventListener("dblclick", onDoubleClick, true);
   window.addEventListener("keydown", onKeyDown);
   return () => {
+    stopFollowingTools();
     canvas.removeEventListener("pointerdown", onPointerDown);
     canvas.removeEventListener("pointermove", onPointerMove);
     canvas.removeEventListener("click", onClick);
@@ -137,6 +140,16 @@ export function sampleCameraEveryFrame({ context, layerTool }: CanvasTools): () 
   };
   frame = requestAnimationFrame(sample);
   return () => cancelAnimationFrame(frame);
+}
+
+function allowDoubleTapFlyOnlyWithoutTool(tools: CanvasTools): () => void {
+  const update = () => tools.context.setDoubleTapFlyAllowed(!isAnyToolActive(tools));
+  update();
+  const unsubscribes = [tools.measure.subscribe(update), tools.layerTool.subscribe(update)];
+  return () => {
+    for (const unsubscribe of unsubscribes) unsubscribe();
+    tools.context.setDoubleTapFlyAllowed(true);
+  };
 }
 
 function isSingleClickInPlace(start: Press, e: MouseEvent): boolean {

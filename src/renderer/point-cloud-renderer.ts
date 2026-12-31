@@ -73,6 +73,7 @@ export class PointCloudRenderer {
   private cache: NodeCache;
   private loader: NodeLoader | null = null;
   private lastFrame: LastFrame | null = null;
+  private doubleTapFlyAllowed = true;
   private lastDrawn: CachedNode[] = [];
 
   private autoBudget: AutoPointBudget;
@@ -144,7 +145,12 @@ export class PointCloudRenderer {
     this.detachControls = attachOrbitControls(this.canvas, this.camera, {
       getCursorDirection: (x, y) => (this.lastFrame ? cursorDirection(this.lastFrame, this.camera, this.canvas, x, y) : null),
       onFlyTo: (screenX, screenY) => this.flyToScreenPoint(screenX, screenY),
+      isDoubleTapFlyAllowed: () => this.doubleTapFlyAllowed,
     });
+  }
+
+  setDoubleTapFlyAllowed(allowed: boolean): void {
+    this.doubleTapFlyAllowed = allowed;
   }
 
   private flyToScreenPoint(screenX: number, screenY: number): void {

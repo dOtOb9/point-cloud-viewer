@@ -5,7 +5,7 @@ import type { CopcViewerState } from "./useCopcViewer";
 import { useProgramModel } from "./useProgramModel";
 
 export interface CanvasToolsInputs {
-  viewer: Pick<CopcViewerState, "tools" | "layers" | "getViewSnapshot" | "pickPoint">;
+  viewer: Pick<CopcViewerState, "tools" | "layers" | "getViewSnapshot" | "pickPoint" | "setDoubleTapFlyAllowed">;
   canvasRef: RefObject<HTMLCanvasElement | null>;
 }
 
@@ -18,6 +18,7 @@ export function useCanvasTools(inputs: CanvasToolsInputs): CanvasTools {
       pickPoint: viewer.pickPoint,
       addMeasurement: (measurement) => addMeasurement(viewer.layers, measurement),
       selectLayer: (id) => selectLayer(viewer.layers, id),
+      setDoubleTapFlyAllowed: viewer.setDoubleTapFlyAllowed,
       getToolContext: () => viewer.tools.toolContext,
     }),
   );

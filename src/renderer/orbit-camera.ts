@@ -352,6 +352,7 @@ const ZOOM_STEP = 1.1;
 export interface OrbitControlsOptions {
   getCursorDirection?: (screenX: number, screenY: number) => [number, number, number] | null;
   onFlyTo?: (screenX: number, screenY: number) => void;
+  isDoubleTapFlyAllowed?: () => boolean;
 }
 
 interface TrackedPointer extends TouchPoint {
@@ -445,7 +446,7 @@ export function attachOrbitControls(
 
     if (wasOnlyPointer && e.type === "pointerup" && e.pointerType === "touch" && press) {
       const isTap = isWithinClickTolerance(e.pointerType, press, e) && e.timeStamp - press.t < DOUBLE_TAP_MAX_INTERVAL_MS;
-      if (isTap) {
+      if (isTap && (options.isDoubleTapFlyAllowed?.() ?? true)) {
         const prev = lastTap;
         if (
           prev &&
