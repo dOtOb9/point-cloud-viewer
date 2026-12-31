@@ -2,7 +2,7 @@ import { useState, type RefObject } from "react";
 import { setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, type LayerContext } from "../app/layer-operations";
 import type { PointCloudToolsContext, ToolProgressState } from "../app/point-cloud-tools";
 import { focusLayerFacing, type ViewContext } from "../app/view";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type PointCloudToolsInputs = Pick<

@@ -16,7 +16,7 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const android = vi.hoisted(() => ({ pressBack: () => {}, exitApp: vi.fn(async () => {}) }));
-vi.mock("../../datasource/tauri", () => ({
+vi.mock("../../datasource/tauri/tauri", () => ({
   onAndroidBackButton: async (onPress: () => void) => {
     android.pressBack = onPress;
     return () => {};

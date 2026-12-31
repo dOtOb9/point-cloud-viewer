@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { frustumPlanes } from "./frustum";
 import { lookAt, multiply, perspective, type Mat4 } from "./mat4";
 import { selectNodesForFrame, type NodeSelectionCache, type NodeSelectionResult } from "./node-selection";
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import type { CachedNode } from "./node-cache";
 import type { PointCell } from "./point-cells";
 

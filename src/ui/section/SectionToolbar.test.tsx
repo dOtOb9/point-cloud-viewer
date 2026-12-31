@@ -11,7 +11,7 @@ import { createCanvasTools } from "../../app/canvas-tools";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import type { LayerContext } from "../../app/layer-operations";
 import type { SectionViewContext } from "../../app/section-view";
-import type { DataSource } from "../../datasource/DataSource";
+import type { DataSource } from "../../datasource/api/DataSource";
 import { SectionPanel } from "./SectionPanel";
 
 declare global {

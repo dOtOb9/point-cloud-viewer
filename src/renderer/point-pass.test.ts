@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
+import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 import type { DrawFrameOptions, NodePortion } from "./draw-options";
 import { arrangePointsInCells } from "./point-cells";
 import { translation } from "./mat4";

@@ -12,8 +12,8 @@ import {
   type UpdateInstall,
   type UpdateStatus,
 } from "../app/update-check";
-import { fetchLatestRelease, type LatestRelease } from "../datasource/update-check";
-import { canInstallUpdateInApp, downloadUpdate, getAppVersion, installDownloadedUpdate, openReleasePage } from "../datasource/tauri";
+import { fetchLatestRelease, type LatestRelease } from "../datasource/api/update-check";
+import { canInstallUpdateInApp, downloadUpdate, getAppVersion, installDownloadedUpdate, openReleasePage } from "../datasource/tauri/tauri";
 import { saveSettingIfStorageAllows } from "./setting-storage";
 import { useStore } from "./useStore";
 

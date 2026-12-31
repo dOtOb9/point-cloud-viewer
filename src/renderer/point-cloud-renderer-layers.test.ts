@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
-import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
+import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/api/node-format";
 import type { CachedNode } from "./node-cache";
 import { arrangePointsInCells } from "./point-cells";
 import type { LayerHierarchyNode } from "./node-selection";

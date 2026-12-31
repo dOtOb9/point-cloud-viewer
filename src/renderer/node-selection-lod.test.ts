@@ -8,7 +8,7 @@ import {
   selectNodesForFrame,
   type NodeSelectionCache,
 } from "./node-selection";
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;

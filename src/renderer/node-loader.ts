@@ -1,6 +1,6 @@
-import type { NodeReader } from "../datasource/DataSource";
-import { parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
-import { StaleRequestError } from "../datasource/stale-node-error";
+import type { NodeReader } from "../datasource/api/DataSource";
+import { parseNodeBuffer, type ParsedNode } from "../datasource/api/node-format";
+import { StaleRequestError } from "../datasource/api/stale-node-error";
 
 export interface NodeLoadRequest {
   key: string;

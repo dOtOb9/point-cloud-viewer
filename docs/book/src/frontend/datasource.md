@@ -1,9 +1,24 @@
 # src/datasource: データの入口
 
 `src/datasource/` は、Tauri 版と Web 版の違いをすべて閉じ込める層です。
-[規約2](../conventions.md#規約2-tauri-の-api-を-import-してよいのは-srcdatasourcetaurits-だけ) により、
-`@tauri-apps/api` を import してよいのは [`tauri.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri.ts) だけです。
-レンダラ・state・UI は [`DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/DataSource.ts) で定義されたインターフェースしか見ません。
+[規約2](../conventions.md#規約2-tauri-の-api-を-import-してよいのは-srcdatasourcetauritaurits-だけ) により、
+`@tauri-apps/api` を import してよいのは [`tauri.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri/tauri.ts) だけです。
+レンダラ・state・UI は [`DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/DataSource.ts) で定義されたインターフェースしか見ません。
+
+## フォルダの分け方
+
+ふだんは `api/` を読めば、画面から使える機能が分かります。Tauri 版と Web 版の中身は直すときにだけ開きます。
+
+| フォルダ | 置くもの | `src/datasource/` の中で import してよい相手 |
+|---|---|---|
+| `api/` | 外から見てよい約束と型 | `api/` |
+| `tauri/` | デスクトップ版と Android 版の中身 | `api/`、`shared/` |
+| `web/` | Web 版の中身。Worker の中で動くものは `web/worker/` | `api/`、`shared/` |
+| `shared/` | 両方の版が使う、外には見せない計算 | `api/`、`shared/` |
+
+直下には版を選んでファイルを受け取る入口の `file-picker.ts` だけがあります。
+
+右の列は決まりで、検査はまだありません。いまは合っていない所があり、`TaskSheets/DS-1-datasource-folders.md` の記録に一覧があります。
 
 ```ts
 export interface DataSource {
@@ -56,13 +71,13 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 選択・断面・結合は、**選んだレイヤーのファイルから新しい COPC を作る**関数です（元は書き換えない。ADR-0018）。
 口は `DataSource.tools`（`PointCloudToolBackend`、`DataSource.ts`）にまとまっています。デスクトップは `tauri.ts` の `TAURI_TOOLS`（自由関数を並べたもの）、Web は `web-tools.ts` の `webToolsOf`（処理用の Worker に頼む関数を並べたもの）が実装です。
-引数と結果の型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tools.ts) などにあります。下は主な口で、全部の一覧は ADR-0025 の「口の一覧」です。
+引数と結果の型は [`tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/tools.ts) などにあります。下は主な口で、全部の一覧は ADR-0025 の「口の一覧」です。
 
 - `ExtractFilter` — `ScreenPolygonFilter`（画面上の多角形と `viewProj`。多角形の中に映り、カメラの手前にある点）または `OrientedBoxFilter`（断面の板）。座標はファイルの実座標（f64）。
 - `extractToCopc(path, filter, options)` — フィルターに合う点だけを新しい COPC にする。点が 0 なら「選んだ範囲に点がありません」で失敗（Rust 側のエラー文をそのまま画面に出す）。
   デスクトップは `tauri.ts` の関数（Tauri コマンド `extract_copc`）、Web は `web-tools.ts` の `extractToCopc`（Worker + OPFS）。
 - `mergeCopcs(paths, options)` — 開いている複数の COPC を一つにする（デスクトップ `merge_copcs`、Web は `web-tools.ts` の `mergeCopcs`）。CRS が無いファイルは通し、理由を `warnings` で返す。CRS が違えば失敗。
-- ラスタ化のウィンドウ用（G1。型とバッファの読み方は `src/datasource/raster.ts`。結果はレイヤーにしない）:
+- ラスタ化のウィンドウ用（G1。型とバッファの読み方は `src/datasource/api/raster.ts`。結果はレイヤーにしない）:
   - `openRasterPreview(path)` / `renderRasterPreview(sessionId, request)` / `closeRasterPreview(sessionId)` — 上のほうのレベルだけを読んで Rust 側に持ち、設定ごとにプレビューの絵（RGBA）を返し、閉じるときに捨てる。`request` は `{ cellSize（ファイルの単位）, value, groundOnly }`。
     デスクトップは `tauri.ts`（Tauri コマンド `raster_preview_open` / `_render` / `_close`）、Web は `web-tools.ts` の同名の関数（Worker の `rasterPreviewOpen` / `Render` / `Close`）。
   - `chooseGeoTiffDestination(suggestedName)` → `exportRasterGeoTiff(path, request, destination, options)` — 先に保存先を選び（デスクトップは保存のダイアログ。取り消したら `null` で、何も走らない。Web はダイアログを出さずに `{ kind: "download" }`）、全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。
@@ -76,7 +91,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 ## `tauri.ts`: デスクトップ・Android 実装
 
-[`TauriSource`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri.ts) は `DataSource` を実装し、`pcv://`（`convertFileSrc`）でノードを取得し、
+[`TauriSource`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri/tauri.ts) は `DataSource` を実装し、`pcv://`（`convertFileSrc`）でノードを取得し、
 `invoke` で `open_copc`・`close_copc` 等の制御コマンドを呼びます。ノードの URL は
 `"<cloudId>/<level>-<x>-<y>-<z>"`（`tauri-protocol.ts` の `buildNodeRequestPath`）を `convertFileSrc` に渡して作ります。
 このファイルはほかにも次を持ちます。**Tauri 系のパッケージを import するのはすべてここに閉じています。**
@@ -88,13 +103,13 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 ## `web.ts`・`copc.worker.ts`: Web 実装
 
-[`WebSource`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web.ts) は Tauri の npm パッケージを一切 import しません。COPC の読み込みと
-変換はすべて [`copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts) という専用の Web Worker の中で行われ、`WebSource` は
+[`WebSource`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web.ts) は Tauri の npm パッケージを一切 import しません。COPC の読み込みと
+変換はすべて [`copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/worker/copc.worker.ts) という専用の Web Worker の中で行われ、`WebSource` は
 `postMessage` でメッセージをやり取りするだけです。Worker の中でなければならない
 理由（`FileReaderSync` が Worker 専用の API であること）は
 [データの流れの章](../data-flow.md#web-worker-経路web)を参照してください。
 
-メッセージの形は [`web-protocol.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-protocol.ts) に定義されており、Worker の実体や
+メッセージの形は [`web-protocol.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-protocol.ts) に定義されており、Worker の実体や
 `pcv-wasm` には依存しない「ただのデータ形と組み立てる純粋関数」だけが置かれて
 います。これにより、Worker を実際に起動できない `vitest` 環境でも
 メッセージの組み立てが正しいかをテストできます。
@@ -108,17 +123,17 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 処理の間は処理用の Worker が何秒も返事をしないことがありますが、ノードは表示用から読めるので、視点を動かした先の点が出ます。
 断面は開いている点群を読むため、最初の断面のときに、処理用でも同じ `File` を同じ `cloudId` で開きます（`web-processing.ts` の `openInProcessing`）。`close` は両方で閉じます。
-要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-connection.ts) の `WorkerConnection` が持ちます。
-変換・ツール・断面線・ラスタ化の書き出しは、進捗と完了で返事が何度も来るので、待ちと返事の振り分けを [`web-running-jobs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-running-jobs.ts) が受け持ちます。
+要求の id と返事の対応は、Worker ごとに [`worker-connection.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/worker-connection.ts) の `WorkerConnection` が持ちます。
+変換・ツール・断面線・ラスタ化の書き出しは、進捗と完了で返事が何度も来るので、待ちと返事の振り分けを [`web-running-jobs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-running-jobs.ts) が受け持ちます。
 
 `WebSource` に残しているのは、開く・ノードの読み出し・閉じる・地図のタイルの計算だけです。処理用の Worker に頼む仕事は、次のファイルの関数が受け持ちます。関数は状態を持たず、使う物（`Processing`・`WebFiles`）だけを引数で受け取ります。
 
 | ファイル | 受け持つこと |
 |---|---|
-| [`web-conversion.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-conversion.ts) | 開く前の変換と、変換中の下見 |
-| [`web-tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-tools.ts) | カット・間引き・フィルタ・合成・断面・DTM・ラスタ化 |
-| [`web-processing.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-processing.ts) | `Processing`（処理用の Worker、実行中の処理、処理用でも開いている点群）と、中止・点群を開く・閉じる |
-| [`web-files.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web-files.ts) | `WebFiles`（登録したファイルと、どの点群がどのファイルか） |
+| [`web-conversion.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-conversion.ts) | 開く前の変換と、変換中の下見 |
+| [`web-tools.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-tools.ts) | カット・間引き・フィルタ・合成・断面・DTM・ラスタ化 |
+| [`web-processing.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-processing.ts) | `Processing`（処理用の Worker、実行中の処理、処理用でも開いている点群）と、中止・点群を開く・閉じる |
+| [`web-files.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web-files.ts) | `WebFiles`（登録したファイルと、どの点群がどのファイルか） |
 
 ノードの読み出しに使う Worker は1つなので、デスクトップ版の
 ようにリーダーをプールして並列読み出しする仕組みはありません（[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md)）。
@@ -126,18 +141,18 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 ### Worker が止まったとき
 
-どちらの Worker も、生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。片方が止まっても、もう片方で待っている処理は続きます。
+どちらの Worker も、生成と作り直しは [`recovering-worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/recovering-worker.ts) の `RecoveringWorker` が受け持ちます。片方が止まっても、もう片方で待っている処理は続きます。
 
 - **Worker が落ちた**（`onerror`）: その Worker で待っている処理を全部失敗で終わらせます。新しい Worker は、次の操作が来たときに作ります
 - **wasm がトラップした**（メモリ不足など）: Worker が `wasm-trapped` を送ります。処理用の Worker が変換やツールの途中でトラップしたら、次の変換・ツールで作り直し、それまでの下見のノードの読み出しは元の Worker が続けます。変換に失敗しても下見を残すためです（[ADR-0024](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0024-progressive-open.md)）。点群を開く途中やノードの読み出しの途中なら、次の要求で作り直します。動いている変換やツールは止めません
 - 作り直した Worker には、開いている点群を同じ `cloudId` で開き直してから、次の要求を送ります
-- 処理用の Worker が wasm を読み込んでいる間に届いた中止は、処理の id で覚えておき（`worker/state.ts` の `cancelJob`）、処理が始まったときに中止します
+- 処理用の Worker が wasm を読み込んでいる間に届いた中止は、処理の id で覚えておき（`web/worker/state.ts` の `cancelJob`）、処理が始まったときに中止します
 
-いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/worker-recovery.ts) の `needsFreshWorker` です。
+いつ作り直すかの判定は [`worker-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/worker-recovery.ts) の `needsFreshWorker` です。
 
 ## `opfs.ts`: Web 版の変換用一時ファイル
 
-[`opfs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/opfs.ts) は OPFS（Origin Private File System）上の一時ファイルプールを TypeScript 側
+[`opfs.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/opfs.ts) は OPFS（Origin Private File System）上の一時ファイルプールを TypeScript 側
 から管理します。変換ごとに一意な一時ディレクトリ名（`crypto.randomUUID()`）を使い、
 複数タブでの同時変換は Web Locks API（`navigator.locks`）で防いでいます。
 これは実機不具合（`createSyncAccessHandle` の衝突）を受けて追加された仕組みで、
@@ -145,11 +160,11 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
 
 ## `node-format.ts` / `copc-dto.ts` / `conversion-dto.ts`
 
-- [`node-format.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/node-format.ts) — `pcv-core` が決めたノードのバイナリ形式のパーサ。`magic`/`version`/
+- [`node-format.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/node-format.ts) — `pcv-core` が決めたノードのバイナリ形式のパーサ。`magic`/`version`/
   バイト長を検証してから読み返します（[データの流れの章](../data-flow.md)参照）
-- [`copc-dto.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc-dto.ts) — Rust 側（`CloudInfoDto`/`HierarchyNodeDto`）が JSON で返す値を、
+- [`copc-dto.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/shared/copc-dto.ts) — Rust 側（`CloudInfoDto`/`HierarchyNodeDto`）が JSON で返す値を、
   フロントの `CloudInfo`/`HierarchyNodeInfo` に変換します
-- [`conversion-dto.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/conversion-dto.ts) — 変換の進捗・結果のイベントを同様に変換します
+- [`conversion-dto.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/conversion-dto.ts) — 変換の進捗・結果のイベントを同様に変換します
 
 ## `copc-header.ts`: COPC かどうかの判定（Web 版）
 
@@ -172,6 +187,6 @@ GitHub Releases の最新版を `fetch` で確認し、新しければ知らせ�
 
 ## まず読むファイル
 
-- [`src/datasource/DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/DataSource.ts) — すべての実装が従うインターフェース
-- [`src/datasource/tauri.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri.ts) / [`web.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web.ts) — 2つの実装
-- [`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts) — Web 版の Worker の入口。メッセージを振り分けるだけで、処理は `src/datasource/worker/`（`open-read.ts`・`convert-las.ts`・`convert-point-file.ts`・`parallel-read.ts`・`tools.ts`・`section-line.ts`・`raster.ts`）、状態は `worker/state.ts` の `workerState`
+- [`src/datasource/api/DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/DataSource.ts) — すべての実装が従うインターフェース
+- [`src/datasource/tauri/tauri.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/tauri/tauri.ts) / [`web.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/web.ts) — 2つの実装
+- [`src/datasource/web/worker/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/worker/copc.worker.ts) — Web 版の Worker の入口。メッセージを振り分けるだけで、処理は `src/datasource/web/worker/`（`open-read.ts`・`convert-las.ts`・`convert-point-file.ts`・`parallel-read.ts`・`tools.ts`・`section-line.ts`・`raster.ts`）、状態は `web/worker/state.ts` の `workerState`

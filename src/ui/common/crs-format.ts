@@ -1,4 +1,4 @@
-import type { CrsInfo } from "../../datasource/DataSource";
+import type { CrsInfo } from "../../datasource/api/DataSource";
 
 export const CRS_READ_FAILED = "読み取れなかった";
 export const CRS_NONE_LONG = "なし（ファイルに座標系情報が無い）";

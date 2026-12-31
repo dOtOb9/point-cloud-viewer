@@ -1,4 +1,4 @@
-import type { CrsInfo } from "../datasource/DataSource";
+import type { CrsInfo } from "../datasource/api/DataSource";
 
 export type DisplayUnit = "meter" | "foot";
 

@@ -1,6 +1,6 @@
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
-import type { ParsedNode } from "../datasource/node-format";
-import { StaleNodeRequestError } from "../datasource/stale-node-error";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
+import type { ParsedNode } from "../datasource/api/node-format";
+import { StaleNodeRequestError } from "../datasource/api/stale-node-error";
 import { attachOrbitControls, OrbitCamera } from "./orbit-camera";
 import { flyToGoal, pickFlyToPoint } from "./fly-to";
 import { multiply, type Mat4 } from "./mat4";

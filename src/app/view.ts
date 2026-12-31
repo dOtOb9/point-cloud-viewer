@@ -1,5 +1,5 @@
 import type { PlaceBeforeMapView, PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { MapTile, MapTileCover, MapViewport, ViewState } from "../plugin-api";
 import { DEFAULT_PROJECTION_MODE, type ProjectionMode } from "../renderer/projection";
 import type { ViewPresetId } from "../renderer/view-presets";

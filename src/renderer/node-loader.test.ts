@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { NodeReader } from "../datasource/DataSource";
-import { StaleNodeRequestError, StaleRequestError } from "../datasource/stale-node-error";
-import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION } from "../datasource/node-format";
+import type { NodeReader } from "../datasource/api/DataSource";
+import { StaleNodeRequestError, StaleRequestError } from "../datasource/api/stale-node-error";
+import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION } from "../datasource/api/node-format";
 import { NodeLoader } from "./node-loader";
 
 function makeEmptyNodeBuffer(): ArrayBuffer {

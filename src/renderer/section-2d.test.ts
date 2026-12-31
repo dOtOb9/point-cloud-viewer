@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SectionPoints } from "../datasource/section-profile";
+import type { SectionPoints } from "../datasource/api/section-profile";
 import { classificationPalette, drawGroundLine, fillSectionPixels, formatTick, GROUND_LINE_WIDTH_PX, niceStep, niceTicks, SMALL_DOT_MAX_POINTS } from "./section-2d";
 
 function makePoints(list: { s: number; z: number; r?: number; g?: number; b?: number; cls?: number }[], hasColor: boolean): SectionPoints {
