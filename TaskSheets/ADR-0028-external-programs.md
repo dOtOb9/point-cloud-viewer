@@ -23,7 +23,7 @@ ADR-0023 の外部のプラグインは隔離した iframe の中で JavaScript 
 | `src-tauri/src/conversion.rs:118` | `begin` | 変換とツールは同時に1つしか動かない。2つ目は断られる |
 | `src-tauri/src/conversion.rs:603` | `begin` | LAS の変換も同じ枠を取る。外部のプログラムが終わって枠を空けてからでないと、結果を変換できない |
 | `src/app/open-files.ts:43` | `openFiles` | パスの一覧を受け取り、変換が要るファイルは変換してからレイヤーに足す。戻り値はなく、成功したかどうかは呼び出し側に伝わらない |
-| `src/datasource/source-format.ts:22` | `OPENABLE_EXTENSIONS` | 開ける拡張子は `las`・`laz`・`e57`・`ply`・`pcd` の5つ |
+| `src/datasource/api/source-format.ts:22` | `OPENABLE_EXTENSIONS` | 開ける拡張子は `las`・`laz`・`e57`・`ply`・`pcd` の5つ |
 | `src/app/point-cloud-tools.ts:57` | `runTool` | 進捗のダイアログ、中止、エラーの表示を受け持つ。結果は COPC である前提で、変換を通さずに開く |
 | `src/core/plugin-host.ts:321` | `activateOne` | 組み込みのプラグインを1つずつ登録する。同じ形の値を作れば、リボンのボタンとダイアログを足せる |
 | `src/core/plugin-host.ts:341` | `deactivate` | ID を渡すと、そのプラグインの登録を消す。無効化と削除に使える |
