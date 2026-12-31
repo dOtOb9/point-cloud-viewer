@@ -39,7 +39,7 @@ struct HeaderFacts {
 }
 
 fn read_header(file: &File) -> Result<HeaderFacts, JsValue> {
-    let header_reader = las::Reader::new(open_source(file.clone()))
+    let header_reader = pcv_core::las_open::open_las(open_source(file.clone()))
         .map_err(|e| JsValue::from_str(&format!("ヘッダーを読めませんでした: {e}")))?;
     let header = header_reader.header();
     let b = header.bounds();

@@ -55,7 +55,7 @@ pub(crate) struct LasStream {
 
 impl LasStream {
     fn open<R: PointSourceReader>(source: R) -> Result<Self, String> {
-        let reader = las::Reader::new(source).map_err(|e| e.to_string())?;
+        let reader = pcv_core::las_open::open_las(source).map_err(|e| e.to_string())?;
         let header = reader.header();
         let has_color = StreamingLayout::from_las_header(header).has_color;
         let declared_points = header.number_of_points();

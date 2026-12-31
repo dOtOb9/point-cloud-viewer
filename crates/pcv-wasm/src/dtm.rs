@@ -83,7 +83,7 @@ impl WasmDtm {
             .trim_end_matches(".copc")
             .to_string();
 
-        let header_reader = las::Reader::new(open_source(file.clone()))
+        let header_reader = pcv_core::las_open::open_las(open_source(file.clone()))
             .map_err(|e| JsValue::from_str(&format!("ヘッダーを読めませんでした: {e}")))?;
         let header = header_reader.header();
         let layout = StreamingLayout::from_las_header(header);
