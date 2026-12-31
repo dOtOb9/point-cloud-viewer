@@ -114,6 +114,6 @@ Microsoft の文書では、`IsPinchZoomEnabled` を `FALSE` にした効果は�
 - `origin/develop`（`424cded9`、DS-1 の `datasource` のフォルダ分けを含む）をマージした（`46f8d5b8`）。コンフリクトは出なかった。このタスクで足したファイルは `datasource` を import していないので、直す所は無かった
 - `README.md` の操作の表に、タッチパッドのピンチを書き足した。`docs/releases/next/tc-2.md` を足した。画面の見た目は変わらないので、画像は無い
 - 所有者の判断（2027-01-01）: Web 版で Ctrl とホイールによるブラウザの拡大を止めたままにする
-- 取り込んだ直後の `check:docs` は、`ADR-0028` が DS-1 で移る前の `source-format.ts` を指していたので失敗した。このファイルは `origin/develop` と同じ内容だったので、`develop` でも失敗するはずである（推定）。参照の場所だけを直した
+- 取り込んだ直後の `check:docs` は、`ADR-0028` が DS-1 で移る前の `source-format.ts` を指していたので失敗した。このファイルは `origin/develop` と同じ内容だったので、`develop` の CI（run 53019942648、PR #55 のマージ）も同じ行で失敗している。参照の場所だけを直した
 - 最後のコードでの検査: `npm run check:all` は 13 項目すべて OK、`src-tauri` の `cargo test` は 117 passed、E2E は 31 passed。実際のアプリでの合成操作は R1 の結果で、取り込みの後はやり直していない
 - `node scripts/check-task-sheet.mjs origin/develop` は終了コード 1 になる。指摘は `ADR-0028-external-programs.md` の参照の場所を直した1行だけで、このシートへの指摘は無い。`check:docs` を通すために要る直しなので、直したままにした（DS-1 の `ADR-0026` と同じ扱い）
