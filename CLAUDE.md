@@ -29,11 +29,11 @@
 ## 規約（ESLint の `no-restricted-imports` と CI が検査する。詳細は `TaskSheets/ARCHITECTURE.md`）
 
 1. `crates/pcv-core` は Tauri に依存せず、`wasm32-unknown-unknown` でビルドできる
-2. Tauri の API パッケージ（`@tauri-apps/` で始まる npm パッケージ）を import してよいのは `src/datasource/tauri.ts` だけ。
+2. Tauri の API パッケージ（`@tauri-apps/` で始まる npm パッケージ）を import してよいのは `src/datasource/tauri/tauri.ts` だけ。
    例外は無い（`@tauri-apps/plugin-opener` も `tauri.ts` から呼ぶ）。検査は `eslint.config.js` のルールで、**import 文（動的 `import()` と型の `import()` を含む）だけを見る**ので、コメントにパッケージ名を書いても落ちない
 3. `src/renderer/` は React を import しない。`src/ui/` は `PointCloudRenderer` クラス（`point-cloud-renderer.ts`）を import しない
    （純粋な関数・定数・型、たとえば `screen-project.ts`・`colormap.ts` はよい。操作は `src/app/` の関数を呼ぶ）
-5. `src/app/` は React も `src/state/use*` も import しない（`import type` も不可）。`src/datasource/tauri.ts`・`web.ts` も import しない（型も、テストの `vi.mock` も不可。ツールは `DataSource.tools` から呼ぶ。RF-2、ADR-0025）。番号は `ARCHITECTURE.md` に合わせている。4 は検査の対象外
+5. `src/app/` は React も `src/state/use*` も import しない（`import type` も不可）。`src/datasource/tauri/tauri.ts`・`web/web.ts` も import しない（型も、テストの `vi.mock` も不可。ツールは `DataSource.tools` から呼ぶ。RF-2、ADR-0025）。番号は `ARCHITECTURE.md` に合わせている。4 は検査の対象外
 
 規約 2・3・5 は `npm run lint`（CI の `frontend` ジョブ）が、import の循環は `npm run check:circular`（madge。同じジョブ）が、規約 1 は `invariants` ジョブが検査する。
 将来の `src/plugins/**`（ADR-0023）が import してよいのは `src/plugin-api`・自分のフォルダ・`react`・`lucide-react`・`src/ui/kit` だけで、このルールも `eslint.config.js` に入っている（`src/layer-rules.test.ts` がテストする）
@@ -68,10 +68,12 @@
 ## 機能はプラグインで作る（`TaskSheets/ADR-0023-plugins.md`、所有者の決定 2026-12-29）
 
 - 新しい機能は `src/plugins/` のプラグインとして作る
+- プラグインにするのは、独自の状態か画面を持つ機能（計測、カット・断面、DTM、ラスタ化など）。ボタンとダイアログからコアの処理を呼ぶだけの機能（合成、間引き・フィルタ）は移さない
 - 足したい機能の元になる処理がアプリ側（`src/app/`・`src/state/`・`src/ui/`）にあるときは、先にその処理をプラグインに移す。移すのは、足す機能に要る分だけにする
 - 移す PR と機能を足す PR は分ける。移す PR では動きを変えない
 - `src/plugin-api` の口は、使う物だけを足す
-- 対象外: 描画（`src/renderer/`）、ファイルの読み込み（`src/datasource/`）、Rust の計算、レイヤーの一覧、画面の枠。これらはコアに置き、プラグインは口を通して使う。不具合の修正も、移すのを待たずに直す
+- 対象外: 描画（`src/renderer/`）、ファイルの読み込み（`src/datasource/`）、Rust の計算、レイヤーの一覧、画面の枠。これらはコアに置き、プラグインは口を通して使う
+- 移す対象の機能の不具合は、先にプラグインに移してから直す（所有者の決定 2027-01-01）。公開済みの版で利用者が困っているものと、原因がコアにあるものは、移さずに直す。移す PR と直す PR は分ける
 
 ## メモリ
 
@@ -126,8 +128,8 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 
 ## エージェントとしての作業の手順
 
-- 作業は作業ブランチ（または worktree）で行い、main に直接 push しない（所有者の決定 2026-11-17。`AGENTS.md`）。始める前にベースのブランチを `git fetch origin` で最新にする。
-  push する前に `git diff origin/main --stat` で自分の差分だけか確かめる（push はメイン＝所有者と話しているセッションがする）
+- 作業は作業ブランチ（または worktree）で行い、`main` と `develop` に直接 push しない。作業ブランチは `develop` から切り、PR も `develop` に出す（`main` は公開した版。リリースと公開した版の急ぎの直しは別で、`AGENTS.md` の「ブランチとリリース」に従う。所有者の決定 2027-01-01）。始める前にベースのブランチを `git fetch origin` で最新にする。
+  push する前に `git diff origin/develop --stat` で自分の差分だけか確かめる（push はメイン＝所有者と話しているセッションがする）
 - **`git stash` は使わない**（他のセッションと共有されている）。退避は一時コミットで
 - 10分以上かかりうるコマンド（大きなビルド、数億点の変換、CI の完了待ち）は `run_in_background` で走らせる。返らないと中断される
 - 時間を測る計測は、プロセスを **P コアに固定して**走らせる（`ProcessorAffinity = 0xFFF`。この PC の i5-14600K の値）。
@@ -147,4 +149,5 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 - コミットメッセージの末尾に、ハーネスが指定する `Co-Authored-By` の行を付ける
 - 画面の見た目に関わる PR では、本文にスクリーンショットを載せる（所有者の決定 2026-12-31）。不具合の直しでは、直す前と後を並べる。
   実機で撮った画像は `pr-screenshots` ブランチの `device-pr-<番号>/` に置き、コミットのハッシュを含む URL で参照する。画像は公開されるので、通知や個人の情報を塗りつぶしてから置く
+- 利用者や所有者が気づく変更の PR には、次の版の説明文に使うメモと画像を `docs/releases/next/` に入れる（書き方は同じフォルダの `README.md`）
 - 終わったら、実行したコマンドとその出力（テスト結果、CI・Pages の run id）、確かめていないこと、所有者の確認手順を添えて報告する

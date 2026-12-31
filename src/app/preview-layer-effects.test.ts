@@ -1,7 +1,7 @@
-import { basenameOfPath } from "../datasource/file-name";
+import { basenameOfPath } from "../datasource/shared/file-name";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { ConversionPreview, DataSource, PrepareOptions, PrepareOutcome } from "../datasource/DataSource";
-import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, type ParsedNode } from "../datasource/node-format";
+import type { ConversionPreview, DataSource, PrepareOptions, PrepareOutcome } from "../datasource/api/DataSource";
+import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, type ParsedNode } from "../datasource/api/node-format";
 import type { CachedNode } from "../renderer/node-cache";
 import { arrangePointsInCells } from "../renderer/point-cells";
 import type { ViewerLayer } from "../state/layers";
@@ -18,7 +18,7 @@ function cellsAndAreaOf(node: ParsedNode): Pick<CachedNode, "cells" | "occupiedA
   return { cells, occupiedArea };
 }
 
-vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
+vi.mock("../datasource/api/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
 
 vi.mock("../renderer/gpu-resources", () => {
   const buffer = () => ({ destroy() {} });

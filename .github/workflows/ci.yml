@@ -22,7 +22,7 @@ jobs:
       - run: npm run check:circular
       - name: Check docs
         run: |
-          BASE="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}"
+          BASE="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.event.before || 'origin/develop' }}"
           if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             npm run check:docs -- --base "$BASE"
           else

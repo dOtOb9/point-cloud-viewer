@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CrsInfo } from "../../datasource/DataSource";
+import type { CrsInfo } from "../../datasource/api/DataSource";
 import { formatCrsLong, formatCrsShort } from "./crs-format";
 
 const jgd: CrsInfo = { epsg: 6677, name: "JGD2011 / 平面直角座標系 第IX系", kind: "plane-rectangular" };

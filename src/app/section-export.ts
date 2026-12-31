@@ -1,4 +1,4 @@
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { findLayer, type LayersState, type SectionInfo } from "../state/layers";
 import { sectionAlong } from "../state/tool-math";

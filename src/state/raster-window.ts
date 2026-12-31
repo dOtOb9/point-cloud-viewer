@@ -1,4 +1,4 @@
-import type { RasterExportResult, RasterPreviewImage, RasterPreviewSession, RasterValueKind, TiffKind } from "../datasource/raster";
+import type { RasterExportResult, RasterPreviewImage, RasterPreviewSession, RasterValueKind, TiffKind } from "../datasource/api/raster";
 
 export interface RasterSettings {
   value: RasterValueKind;

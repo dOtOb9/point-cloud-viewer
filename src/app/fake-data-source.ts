@@ -1,5 +1,5 @@
-import type { DataSource, PointCloudToolBackend } from "../datasource/DataSource";
-import { basenameOfPath } from "../datasource/file-name";
+import type { DataSource, PointCloudToolBackend } from "../datasource/api/DataSource";
+import { basenameOfPath } from "../datasource/shared/file-name";
 
 function notExpected(name: string): () => never {
   return () => {

@@ -1,4 +1,4 @@
-import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
+import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 import { nodeFadeFactor } from "./animation";
 import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
 import type { DrawFrameOptions, NodePortion } from "./draw-options";

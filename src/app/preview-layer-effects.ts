@@ -1,4 +1,4 @@
-import type { ConversionPreview, DataSource } from "../datasource/DataSource";
+import type { ConversionPreview, DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import type { PointShape } from "../renderer/device-profile";

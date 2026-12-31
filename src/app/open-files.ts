@@ -1,8 +1,8 @@
-import { multiDisplayNameFor } from "../datasource/opfs";
-import { formatConversionBreakdown } from "../datasource/conversion-breakdown";
-import { detectSourceFormatByName } from "../datasource/source-format";
-import type { ConversionProgress } from "../datasource/conversion-dto";
-import type { DataSource } from "../datasource/DataSource";
+import { multiDisplayNameFor } from "../datasource/web/opfs";
+import { formatConversionBreakdown } from "../datasource/api/conversion-breakdown";
+import { detectSourceFormatByName } from "../datasource/api/source-format";
+import type { ConversionProgress } from "../datasource/api/conversion-dto";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import type { PointShape } from "../renderer/device-profile";

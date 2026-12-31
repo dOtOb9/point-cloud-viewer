@@ -29,17 +29,17 @@
 さらに `.github/workflows/pages.yml` では、`crates/pcv-wasm` を実際にビルドし直して
 Pages へ配信するため、規約1が壊れていれば Pages のデプロイ自体が失敗します。
 
-## 規約2: Tauri の API を import してよいのは `src/datasource/tauri.ts` だけ
+## 規約2: Tauri の API を import してよいのは `src/datasource/tauri/tauri.ts` だけ
 
-他のファイルは `DataSource` インターフェース（[`src/datasource/DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/DataSource.ts)）
-しか見ません。Web 版は `src/datasource/web.ts`（`WebSource`）がこれを実装します。
+他のファイルは `DataSource` インターフェース（[`src/datasource/api/DataSource.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/DataSource.ts)）
+しか見ません。Web 版は `src/datasource/web/web.ts`（`WebSource`）がこれを実装します。
 
 **なぜ**: Tauri の API が他のファイルに散らばると、Web 版を出すときにそのファイルも
 書き直す必要が生まれます。1ファイルに閉じ込めておけば、`WebSource` を差し替えるだけで
 Web 版が成立します（[ADR-0001](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0001-architecture.md)）。
 
 **CI での検査**: `frontend` ジョブの `npm run lint`。`eslint.config.js` の `no-restricted-imports`・`no-restricted-syntax` が、
-`src/datasource/tauri.ts` 以外のファイルで `@tauri-apps/` で始まるパッケージ（`@tauri-apps/api` も、`@tauri-apps/plugin-dialog`・`@tauri-apps/plugin-opener` などのプラグインも）を
+`src/datasource/tauri/tauri.ts` 以外のファイルで `@tauri-apps/` で始まるパッケージ（`@tauri-apps/api` も、`@tauri-apps/plugin-dialog`・`@tauri-apps/plugin-opener` などのプラグインも）を
 import すると落とします。見るのは import 文・動的 `import()`・型の `import()`・`require()` だけなので、コメントや文字列にパッケージ名を書いても落ちません。
 このルールが捕まえる形は `src/layer-rules.test.ts` がテストしています。
 
@@ -103,7 +103,7 @@ React の部品（`src/ui/`）は、状態を表示し、操作されたら `src
 **CI での検査**: `frontend` ジョブの `npm run lint`（ESLint）。`src/app/` で `react` の import、JSX、
 `src/state/use*` の import（`import type` も）があると落ちます。決定の記録は
 [ADR-0021](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0021-thin-react.md) です。
-`src/app/` が `src/datasource/tauri`・`web` を import しても（`import type` も）落ち、`src/app/` のテストがこの2つを `vi.mock` などで差し替えても落ちます。
+`src/app/` が `src/datasource/tauri/tauri`・`web/web` を import しても（`import type` も）落ち、`src/app/` のテストがこの2つを `vi.mock` などで差し替えても落ちます。
 ツール・保存・キャンセルは `DataSource.tools` から呼びます（RF-2、[ADR-0025](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0025-tools-in-datasource.md)）。
 
 ## まず読むファイル

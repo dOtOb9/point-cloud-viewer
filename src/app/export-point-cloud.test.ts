@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PointCloudToolBackend } from "../datasource/DataSource";
+import type { PointCloudToolBackend } from "../datasource/api/DataSource";
 import { fakeDataSource } from "./fake-data-source";
 import { exportPointCloudLayer } from "./export-point-cloud";
 import type { PointCloudToolsContext, ToolProgressState } from "./point-cloud-tools";

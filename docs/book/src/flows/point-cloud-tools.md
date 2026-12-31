@@ -33,13 +33,13 @@
    - カット: `canvasClicked` が頂点(画面のピクセル座標)を貯め、最初の頂点のときのカメラの `viewProj` を覚える。描いている間は `sampleCameraEveryFrame` が毎フレームのカメラを `cameraSampled` で送り、動いていたら多角形を捨てて描き直させる(頂点が点群の同じ場所に載らなくなるため)。`polygonFinishRequested` が `pixelToNdc`(`src/state/tool-math.ts`)で NDC に直し、`{ kind: "screenPolygon", viewProj, polygonNdc }` を作る。
    - 断面: `canvasClicked` のたびに `viewer.pickPoint`(GPU の深度から3D の点を拾う)を1つずつ順番に待ち、2点を貯める。`sectionConfirmed` が `sectionBox`(`tool-math.ts`)で `{ kind: "orientedBox", center, axes, halfExtents }` を作る。2点が同じ鉛直線上なら向きが決まらないので止める。
 3. `src/app/point-cloud-tools.ts` `extractFromLayer` / `mergeSelectedLayers` — 対象のレイヤーの `sourcePath`(`open()` に渡したパス)を取り、`runTool` に渡す。合成は `toolSourceLayers`(`src/state/layer-selection.ts`)で測定レイヤーを除き、2つ未満なら案内を出して終わり。
-4. 同 `runTool` — 同時に1つだけ(`ctx.toolLock.running`。`openLock` と同じ、アプリの間ずっと同じ素のオブジェクト)。進捗を `ctx.setToolProgress` に流し、`source` が `WebSource` なら `source.extractToCopc` / `source.mergeCopcs`、そうでなければ `src/datasource/tauri.ts` の `extractToCopc` / `mergeCopcs` を呼ぶ。
+4. 同 `runTool` — 同時に1つだけ(`ctx.toolLock.running`。`openLock` と同じ、アプリの間ずっと同じ素のオブジェクト)。進捗を `ctx.setToolProgress` に流し、`source` が `WebSource` なら `source.extractToCopc` / `source.mergeCopcs`、そうでなければ `src/datasource/tauri/tauri.ts` の `extractToCopc` / `mergeCopcs` を呼ぶ。
 5. 成功したら: 警告(`result.warnings`)をエラーログに出し、`ctx.addOpenedLayer(result.outputPath, ...)`(中身は `src/app/open-files.ts` の `addOpenedLayer`。ツールは `openLock` を取らない)で新しいレイヤーとして開き、`hideSourceLayers` で元のレイヤーを非表示にし(レイヤー欄のチェックを外すのと同じ `setLayerVisible`。消さず、書き換えない。失敗・キャンセルのときは表示のまま)、`focusLayer` でそこへ寄る。断面は `sectionYaw` で板を正面から見る向きにする。
    失敗・キャンセル(メッセージに「キャンセル」を含む)は `reportToolMessage` でそのまま出す(ADR-0011 のエラー表示、種別 `"tool"`)。
 
 ### 3-B. デスクトップ
 
-1. `src/datasource/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
+1. `src/datasource/tauri/tauri.ts` `extractToCopc` / `mergeCopcs` — `invoke("extract_copc", { path, filter, tempDir })` / `invoke("merge_copcs", { paths, tempDir })`。進捗はツール専用の `tool-progress` イベントを `withToolProgress` が `onProgress` に流す（変換の `conversion-progress` とは別。RF-3）。
 2. `src-tauri/src/tools.rs` `extract_copc` / `merge_copcs`(非同期の Tauri コマンド) — `content://` は未対応エラー。出力先は `tool_output_path`(一時フォルダ配下の `pcv-tools/<名前>-<時刻>-<連番>.copc.laz`)。一時ファイルの置き場所は `conversion.rs` の `resolve_spill_dir` + `redirect_os_temp_dir`(変換と共通)。
 3. 同 `run_tool` — 同時に1つだけ(`ConversionState::begin` で変換と同じ枠を取る。変換中なら「別の変換またはツールの処理が進行中です」。逆にツールの実行中に変換が要るファイルを開いても、同じ文で断る。F17)。`spawn_blocking` で別スレッドに出し、`catch_unwind` で panic を文字列のエラーにする(ADR-0015)。キャンセルは変換と同じ `cancel_las_conversion`。
 4. カット・断面: `crates/pcv-convert/src/extract.rs` `extract_path`(CP-1)
@@ -54,8 +54,8 @@
 
 ### 3-C. Web
 
-1. `src/datasource/web-tools.ts` `webToolsOf` の `extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`inputFile`)。OPFS が使えるか、空き容量(`web-free-space.ts` の `checkInsufficientSpace`)を確かめ、`extractStart` / `toolMergeStart` の要求を Worker に送る。
-2. カット・断面: `src/datasource/worker/tools.ts` `handleExtractStart` → `runExtract`
+1. `src/datasource/web/web-tools.ts` `webToolsOf` の `extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`inputFile`)。OPFS が使えるか、空き容量(`web-free-space.ts` の `checkInsufficientSpace`)を確かめ、`extractStart` / `toolMergeStart` の要求を Worker に送る。
+2. カット・断面: `src/datasource/web/worker/tools.ts` `handleExtractStart` → `runExtract`
    1. `opfs.withConversionLock`(変換と同じロック。空いていなければ、前の処理の片付けが終わるのを3秒まで待つ。他のタブで変換中なら失敗)。
    2. 一時ファイルのプールと出力ハンドルを作り、`new WasmExtractor(file, filter, handles, outputHandle, outputName, maxPointsPerNode)`(`crates/pcv-wasm/src/extract.rs`)。
    3. `extractor.feed(CONVERT_BATCH_SIZE)` をバッチごとに呼ぶ(中で `ExtractPoints` から点を取り `SpillWriter::push`)。バッチの間に `yieldToEventLoop` してキャンセルを受け取り、`tool-progress` を返す。
@@ -73,10 +73,10 @@
 
 1. `src/app/layer-tool.ts` の `confirmSection` が作った A・B・`up`・厚みを、効果 `extractSection`(`src/app/canvas-tools.ts`)が `extractFromLayer(..., "断面", box.normal, section)` に渡す。`runTool` は `addOpenedLayer(..., section)` でレイヤーに持たせる。新しいレイヤーは自動で選択されるので、上の `followSelectedLayer` がパネルを開く。
 2. `src/app/section-view.ts` `openSectionPanel` — レイヤーの点を `(s, z)` で読む。`s` = A から A→B の水平方向への距離、`z` = 上方向の高さ(どちらもファイルの単位)。
-   - デスクトップ: `src/datasource/tauri.ts` `readSectionProfile` → Tauri コマンド `read_section_profile`(`src-tauri/src/copc_state.rs`。開いているファイルの世代番号で読む。`spawn_blocking` + `catch_unwind`)。バイナリをそのまま返す。
-   - Web: `src/datasource/web-tools.ts` の `readSectionProfile` → `web-processing.ts` の `openInProcessing` で処理用の Worker にも点群を開き(最初の1回だけ) → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
+   - デスクトップ: `src/datasource/tauri/tauri.ts` `readSectionProfile` → Tauri コマンド `read_section_profile`(`src-tauri/src/copc_state.rs`。開いているファイルの世代番号で読む。`spawn_blocking` + `catch_unwind`)。バイナリをそのまま返す。
+   - Web: `src/datasource/web/web-tools.ts` の `readSectionProfile` → `web-processing.ts` の `openInProcessing` で処理用の Worker にも点群を開き(最初の1回だけ) → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
    - Rust の本体は `crates/pcv-core/src/profile.rs` `read_section_profile`。ノードを1つずつ読み、**返す点は最大 200 万点**(既定)。点数が上限以下なら全部、超えるなら `(s, z)` の細かい格子(セルは上限以下)の1セルに最初の1点だけ残す。メモリは上限×12 B(約 24 MB)で、点数に比例しません(テスト: `never_returns_more_than_the_cap_and_still_covers_the_whole_section`)。
-   - バッファの形は `src/datasource/section-profile.ts`(24 B のヘッダー + 1点 12 B: f32 s, f32 z, u8 r, g, b, 分類)。RGB があれば RGB、無ければ分類の色(`classificationToColor`)で塗る。
+   - バッファの形は `src/datasource/api/section-profile.ts`(24 B のヘッダー + 1点 12 B: f32 s, f32 z, u8 r, g, b, 分類)。RGB があれば RGB、無ければ分類の色(`classificationToColor`)で塗る。
 3. 状態は `src/app/section-view.ts` の `SectionViewContext.state`(小さなストア。開いているレイヤー・点・表示(拡大と位置)・パネルの大きさ)。`src/state/useSectionView.ts` は `createSectionViewContext` で一度だけ作り、`useStore` で読むだけ。手順の関数はストアの `get()` で最新を読むので、描き直しの前に続けて届いたポインタやホイールの動きも、前の動きの結果から計算する(RF-13)。表示が `null` の間は「全部が入るように自動で合わせる」(`effectiveSectionView`)。
 4. 描画は `src/renderer/section-2d.ts`(React を使わない)。点を `ImageData` に直接書き(`fillSectionPixels`)、軸・目盛り・単位(m / ft。計測と同じ換算)を Canvas 2D で重ねる。縦と横の倍率は同じ(縦の強調は無い)。
 5. 操作は `src/ui/section/SectionPanel.tsx` が `section-view.ts` の関数に渡すだけ。ホイールとピンチは `zoomAt`、右ボタンのドラッグ・右ボタンの長押し・2本指のドラッグは `panBy`(計算は `src/app/section-math.ts`)。ブラウザの右クリックメニューは出さない。
@@ -134,7 +134,7 @@
 
 ## 4. データの形・メモリとディスクの上限
 
-- 条件の形(`ExtractFilter`): 画面の多角形は `{ kind: "screenPolygon", viewProj(16要素・列優先), polygonNdc }`、板は `{ kind: "orientedBox", center, axes(単位ベクトル3本), halfExtents }`。座標はファイルの実座標(f64)。TS の型は `src/datasource/tools.ts`、Rust の型は `crates/pcv-core/src/extract.rs`(camelCase の JSON から読む)。
+- 条件の形(`ExtractFilter`): 画面の多角形は `{ kind: "screenPolygon", viewProj(16要素・列優先), polygonNdc }`、板は `{ kind: "orientedBox", center, axes(単位ベクトル3本), halfExtents }`。座標はファイルの実座標(f64)。TS の型は `src/datasource/api/tools.ts`、Rust の型は `crates/pcv-core/src/extract.rs`(camelCase の JSON から読む)。
 - デスクトップのカット・断面が同時に抱える量は**バイト数で制限**しています(`byte_budget.rs`。デスクトップ 256 MiB、Android 64 MiB)。点の総数には比例しません。テスト: `crates/pcv-convert/src/extract.rs` の `held_bytes_do_not_grow_with_the_point_count`。Web は1ノード分です。
 - 今の方式の実測は `TaskSheets/CP-1-cut-copies-nodes.md` にあります。
 - CP-1 より前の方式の実測(`TaskSheets/L2-layer-tools.md` の L2-C。**別の重い変換が同時に動いている状態**の数字で、速度として読まないこと):

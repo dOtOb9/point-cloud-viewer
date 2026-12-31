@@ -1,11 +1,11 @@
-import type { DataSource } from "../datasource/DataSource";
-import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "../datasource/tools";
-import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
-import type { DtmFile, DtmFileKind, DtmInfo, DtmRequest } from "../datasource/dtm";
+import type { DataSource } from "../datasource/api/DataSource";
+import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "../datasource/api/tools";
+import type { FilterRequest, ThinRequest } from "../datasource/api/thin-filter";
+import type { DtmFile, DtmFileKind, DtmInfo, DtmRequest } from "../datasource/api/dtm";
 import type { ColorMode } from "../renderer/colormap";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { horizontalBasis } from "../renderer/up-axis";
-import type { SectionGroundLine } from "../datasource/section-line";
+import type { SectionGroundLine } from "../datasource/api/section-line";
 import { findLayer, isMeasureLayer, type LayersState, type SectionInfo } from "../state/layers";
 import { effectiveSelectedIds, toolSourceLayers } from "../state/layer-selection";
 import { sectionYaw } from "../state/tool-math";

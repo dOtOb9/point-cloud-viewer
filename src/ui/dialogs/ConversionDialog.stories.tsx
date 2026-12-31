@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { OpenFilesContext } from "../../app/open-files";
 import { createPreviewProgram } from "../../app/preview-layer-effects";
-import type { ConversionProgress } from "../../datasource/conversion-dto";
+import type { ConversionProgress } from "../../datasource/api/conversion-dto";
 import type { FileOpen } from "../../state/useFileOpen";
 import { ConversionDialog } from "./ConversionDialog";
 

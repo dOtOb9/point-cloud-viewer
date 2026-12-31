@@ -1,4 +1,4 @@
-import { NODE_POINT_STRIDE } from "../datasource/node-format";
+import { NODE_POINT_STRIDE } from "../datasource/api/node-format";
 
 export const CELLS_PER_AXIS = 3;
 export const RANK_LEVELS = 256;

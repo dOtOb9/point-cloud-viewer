@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import { computeSceneBounds, elevationRangeFromCloudBounds } from "./scene-bounds";
 
 describe("computeSceneBounds", () => {

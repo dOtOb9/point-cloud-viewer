@@ -32,7 +32,7 @@
 | 単位 | `UnitDialog` | `useDisplayUnit()` の `setDisplayUnit`（`useDisplayUnit.ts`） | 計測ラベル・レイヤー情報（購読している側が再描画） | localStorage `pcv-display-unit` |
 | 解像度 | `RenderScaleDialog` | `setRenderScale` | `renderer.setRenderScale` → `applyCanvasSize`（描画バッファを作り直す） | なし |
 | 更新の確認 | `UpdateDialog` | `update.setEnabled`（`useUpdateCheck.ts`） | 起動時の更新チェック（開発中は走らない） | localStorage `pcv-update-check-enabled` |
-| 一時ファイル（デスクトップのみ） | `TempDirDialog` | `viewer.tempDirSetting.pickAndSetTempDir`／`clearTempDir`（`useTempDir.ts`。フォルダ選択は `pickTempDirectory`、`src/datasource/tauri.ts`） | `openFiles`（`ctx.tempDir`）／`src/app/point-cloud-tools.ts`（`ctx.tempDir`）が Rust に `tempDir` として渡す | localStorage `pcv-conversion-temp-dir` |
+| 一時ファイル（デスクトップのみ） | `TempDirDialog` | `viewer.tempDirSetting.pickAndSetTempDir`／`clearTempDir`（`useTempDir.ts`。フォルダ選択は `pickTempDirectory`、`src/datasource/tauri/tauri.ts`） | `openFiles`（`ctx.tempDir`）／`src/app/point-cloud-tools.ts`（`ctx.tempDir`）が Rust に `tempDir` として渡す | localStorage `pcv-conversion-temp-dir` |
 | 保存領域（Web のみ） | `StorageDialog` | `viewer.opfs.refreshOpfsStorageInfo`（`useOpfsStorage.ts`）、消すのは `removeStorageUnlessConverting`（`src/app/storage-cleanup.ts`。変換のロックを取れたときだけ消す） | OPFS の変換キャッシュ・作業フォルダ | OPFS 自体 |
 | 保存領域（デスクトップ・Android） | `ConvertedFilesDialog` | `refreshConvertedFiles`・`removeConvertedFilesAndRefresh`（`src/app/converted-files.ts`） | Rust の `list_converted_files`・`remove_converted_files`（`src-tauri/src/converted_files.rs`）。開いているレイヤーのファイルと、変換やツールの実行中は消さない | アプリのキャッシュの `converted` フォルダ |
 

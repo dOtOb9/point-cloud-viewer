@@ -1,4 +1,4 @@
-import type { TiffKind } from "../datasource/raster";
+import type { TiffKind } from "../datasource/api/raster";
 import { saveSettingIfStorageAllows } from "./setting-storage";
 
 export type DtmFormat = "geotiff" | "landxml" | "both";

@@ -1,4 +1,4 @@
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import type { Mat4 } from "./mat4";
 import { aabbIntersectsFrustum, type Plane } from "./frustum";
 import type { NodePortion, PointRun } from "./draw-options";
