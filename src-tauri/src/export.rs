@@ -47,25 +47,36 @@ pub(crate) fn export_to_new_document(
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), String> {
     let total = reader.metadata().map_err(|e| cannot_read(source, e))?.len();
-    refuse_a_document_with_content(destination, open_for_reading)?;
+    require_an_empty_document(destination, open_for_reading)?;
     let mut document = open_for_writing().map_err(|e| cannot_save(destination, e))?;
     let copied = copy_in_chunks(&mut reader, &mut document, total, cancel, on_progress)
         .and_then(|()| flush_to_storage(&document).map_err(CopyError::Write));
     copied.map_err(|e| {
-        discard_partial_content(&document, destination);
-        copy_error_message(e, source, destination, total)
+        let message = copy_error_message(e, source, destination, total);
+        match discard_partial_content(&document) {
+            Ok(()) => message,
+            Err(leftover) => format!(
+                "{message}。書きかけの {} が残っています。開かずに削除してください ({leftover})",
+                file_name_of(destination)
+            ),
+        }
     })
 }
 
-fn refuse_a_document_with_content(
+fn require_an_empty_document(
     destination: &Path,
     open_for_reading: impl FnOnce() -> std::io::Result<File>,
 ) -> Result<(), String> {
-    let length = open_for_reading()
+    let document = open_for_reading()
         .and_then(|document| document.metadata())
-        .map_err(|e| cannot_save(destination, e))?
-        .len();
-    if length == 0 {
+        .map_err(|e| cannot_save(destination, e))?;
+    if !document.is_file() {
+        return Err(format!(
+            "この場所には書き出せません（{}）。端末の中のフォルダを選んでください",
+            file_name_of(destination)
+        ));
+    }
+    if document.len() == 0 {
         return Ok(());
     }
     Err(format!(
@@ -81,13 +92,8 @@ fn flush_to_storage(document: &File) -> std::io::Result<()> {
     }
 }
 
-fn discard_partial_content(document: &File, destination: &Path) {
-    if let Err(e) = document.set_len(0) {
-        log::warn!(
-            "[export] 書きかけの中身を消せなかった ({}): {e}",
-            destination.display()
-        );
-    }
+fn discard_partial_content(document: &File) -> std::io::Result<()> {
+    document.set_len(0)
 }
 
 pub(crate) fn refuse_to_save_among_conversions(
@@ -428,6 +434,69 @@ mod tests {
 
         assert_eq!(result, Err(CANCELLED_MESSAGE.to_string()));
         assert_eq!(std::fs::metadata(&document).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_failure_midway_leaves_no_partial_content_in_the_document() {
+        let folder = Folder::new();
+        let source = folder.file("a.copc.laz", &several_chunks());
+        let document = folder.file("new.copc.laz", b"");
+
+        let result = run_to_document(&source, &document, &AtomicBool::new(false), |_, _| {
+            File::create(&source).unwrap();
+        });
+
+        assert!(result.is_err());
+        assert_eq!(std::fs::metadata(&document).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn partial_content_that_cannot_be_discarded_is_reported() {
+        let folder = Folder::new();
+        let source = folder.file("a.copc.laz", b"points");
+        let document = folder.file("new.copc.laz", b"");
+
+        let error = export_to_new_document(
+            &source,
+            File::open(&source).unwrap(),
+            &document,
+            || File::open(&document),
+            || File::open(&document),
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
+
+        assert!(error.contains("書きかけの new.copc.laz"), "{error}");
+    }
+
+    fn refused_without_opening_for_writing(open_for_reading: std::io::Result<File>) -> bool {
+        let folder = Folder::new();
+        let source = folder.file("a.copc.laz", b"points");
+        let result = export_to_new_document(
+            &source,
+            File::open(&source).unwrap(),
+            Path::new("document.copc.laz"),
+            || open_for_reading,
+            || panic!("the document was opened for writing"),
+            &AtomicBool::new(false),
+            |_, _| {},
+        );
+        result.is_err()
+    }
+
+    #[test]
+    fn an_unreadable_document_is_never_opened_for_writing() {
+        let unreadable = Err(std::io::Error::from(ErrorKind::PermissionDenied));
+        assert!(refused_without_opening_for_writing(unreadable));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_never_opened_for_writing() {
+        let (reader, _writer) = std::io::pipe().unwrap();
+        let pipe = File::from(std::os::fd::OwnedFd::from(reader));
+        assert!(refused_without_opening_for_writing(Ok(pipe)));
     }
 
     #[test]
