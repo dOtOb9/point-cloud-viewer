@@ -74,7 +74,7 @@ const EVERY_TARGET: StorageCleanupTarget[] = [
 ];
 
 describe("removeStorageUnlessConverting", () => {
-  it.each(EVERY_TARGET)("asks for the conversion lock by the same name, only if available: $kind", async (target) => {
+  it.each(EVERY_TARGET)("asks for the conversion lock by the same name: $kind", async (target) => {
     const lockManager = fakeLockManager(false);
     await removeStorageUnlessConverting(fakeContext(lockManager), target);
     expect(lockManager.requests).toEqual([CONVERSION_LOCK_NAME]);

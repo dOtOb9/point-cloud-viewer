@@ -10,6 +10,7 @@ const VLR_DATA_LENGTH_AT: usize = 20;
 const EVLR_HEADER_BYTES: u64 = 60;
 const EVLR_DATA_LENGTH_AT: u64 = 20;
 const CHUNK_TABLE_START_BYTES: u64 = 8;
+const CHUNKS_WITH_A_SMALL_TABLE: u64 = 100_000;
 
 pub fn open_las<R>(mut source: R) -> las::Result<las::Reader>
 where
@@ -143,6 +144,9 @@ fn check_chunk_count<R: Read + Seek>(
     }
     let [_, _, _, _, count @ ..] = version_and_count;
     let chunk_count = u64::from(u32::from_le_bytes(count));
+    if chunk_count <= CHUNKS_WITH_A_SMALL_TABLE {
+        return Ok(());
+    }
     let compressed_bytes = table_start.saturating_sub(points_start);
     let first_points_of_chunks = chunk_count * u64::from(header.point_data_record_length);
     if first_points_of_chunks > compressed_bytes {
@@ -381,17 +385,61 @@ mod tests {
     }
 
     #[test]
-    fn more_chunks_than_compressed_bytes_are_refused() {
+    fn a_large_chunk_table_that_the_compressed_points_cannot_fill_is_refused() {
         let mut bytes = las_file(3, true, 300, &[]);
         let points_start = u32_at(&bytes, POINT_DATA_OFFSET_AT);
         let table_start = u64_at(&bytes, points_start);
-        let record_length = u32::from(u16::from_le_bytes([
-            bytes[RECORD_LENGTH_AT],
-            bytes[RECORD_LENGTH_AT + 1],
-        ]));
-        let too_many = (table_start - points_start) as u32 / record_length + 1;
+        let too_many = CHUNKS_WITH_A_SMALL_TABLE as u32 + 1;
         put(&mut bytes, table_start + 4, &too_many.to_le_bytes());
         assert_refused(bytes, "圧縮の区切り");
+    }
+
+    fn laz_file_with_chunks_of(point_format: u8, points_per_chunk: &[usize]) -> Vec<u8> {
+        let mut bytes = las_file(point_format, true, 0, &[]);
+        let points_start = u32_at(&bytes, POINT_DATA_OFFSET_AT);
+        bytes.truncate(points_start);
+        let vlr = laz::LazVlrBuilder::default()
+            .with_point_format(point_format, 0)
+            .expect("format")
+            .with_variable_chunk_size()
+            .build();
+        let mut vlr_data = Vec::new();
+        vlr.write_to(&mut vlr_data).expect("vlr");
+        put(&mut bytes, HEADER_BYTES + VLR_HEADER_BYTES, &vlr_data);
+
+        let record_length = vlr.items_size() as usize;
+        let mut compressed = Cursor::new(Vec::new());
+        let mut compressor = laz::LasZipCompressor::new(&mut compressed, vlr).expect("compressor");
+        for points in points_per_chunk {
+            compressor
+                .compress_many(&vec![0; record_length * points])
+                .expect("points");
+            compressor.finish_current_chunk().expect("chunk");
+        }
+        compressor.done().expect("done");
+        drop(compressor);
+
+        let mut compressed = compressed.into_inner();
+        let table_start = (points_start + u64_at(&compressed, 0)) as u64;
+        put(&mut compressed, 0, &table_start.to_le_bytes());
+        bytes.extend_from_slice(&compressed);
+        let total = points_per_chunk.iter().sum::<usize>() as u64;
+        put(&mut bytes, LEGACY_POINT_COUNT_AT, &0u32.to_le_bytes());
+        put(&mut bytes, POINT_COUNT_AT, &total.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_small_file_with_many_empty_chunks_opens() {
+        for point_format in [0, 3, 6, 10] {
+            for points_per_chunk in [&[1000, 0, 0, 0, 0, 0][..], &[1, 0, 0, 0, 0, 0], &[0, 0, 0]] {
+                let bytes = laz_file_with_chunks_of(point_format, points_per_chunk);
+                let total = points_per_chunk.iter().sum::<usize>();
+                let mut reader = open_las(Cursor::new(bytes)).expect("open");
+                let read = reader.read_all().expect("points");
+                assert_eq!(read.len(), total, "format {point_format}");
+            }
+        }
     }
 
     #[test]
