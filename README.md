@@ -38,15 +38,16 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 <img src="docs/readme/memory-by-points-light.svg" alt="点の数とメモリの比較。約640万点では約290MB、約3.5億点では約300MB" width="100%">
 </picture>
 
-| 点群 | 開いた端末 | 結果 |
+| 約3.5億点（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 |
 |---|---|---|
-| 約10.6億点（13.1GB） | Windows PC（RTX 4070）のブラウザ | 約1秒で最初の点が出た。メモリの量は約3.5億点のときと同じくらい |
-| 約3.5億点（4.2GB） | 内蔵 GPU（Iris Xe）のノート PC（メモリ 16GB）のブラウザ | 約1秒で最初の点が出た。視点を動かしている間は、全体の表示で 60fps、街に近づくと約30fps。ブラウザ全体のメモリは約770MB |
-| 約3.5億点（4.2GB） | メモリ 4GB の Android タブレット（OPPO Pad Air） | 約2秒で最初の点が出た。視点を動かしている間は、全体の表示で 60fps、街に近づくと約45fps |
+| ノート PC（内蔵 GPU、メモリ 16GB） | 約1秒 | 30〜60fps |
+| Android タブレット（メモリ 4GB） | 約2秒 | 45〜60fps |
 
-<sub>どれも、東京都の点群をつないで作った COPC 形式のファイルで測りました。fps は中央値です。一度に描く点の数は端末の速さに合わせて自動で変わります。タブレットは公開前の Android 版での結果です。条件と詳しい値は[計測の記録](TaskSheets/BENCH-low-spec-devices.md)にあります。</sub>
+<sub>fps は中央値です。[計測の条件](TaskSheets/BENCH-low-spec-devices.md)</sub>
 
-COPC は、見る所だけを読めるように点を並べた LAZ です。LAS や LAZ などを開くと、アプリが COPC に変換します。数億点の LAS や LAZ は、Windows 版で開くのがお勧めです。約10.6億点を COPC にしたときも、変換の処理が確保したメモリは約400MB でした。
+RTX 4070 の PC では、[約10.6億点（13.1GB）も約1秒](TaskSheets/BENCH-1b-points.md)で開きました。
+
+LAS や LAZ は、開くときに COPC という形式へ自動で変換します。数億点なら Windows 版がお勧めです。
 
 ## どこでも使える
 
