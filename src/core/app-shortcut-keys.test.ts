@@ -3,6 +3,7 @@ import { createViewContext } from "../app/view";
 import { viewPlugin } from "../plugins/view";
 import { APP_SHORTCUT_KEYS, createPluginHost } from "./plugin-host";
 import { fakePluginLayers } from "../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../app/fake-plugin-tools";
 
 const RAW = import.meta.glob(["../**/*.{ts,tsx}", "!../wasm/**", "!../**/*.test.{ts,tsx}", "!./plugin-host.ts"], {
   query: "?raw",
@@ -113,7 +114,7 @@ describe("keys the app already uses are not given to plugins", () => {
 
   it.each(APP_SHORTCUT_KEYS)("refuses a plugin shortcut on %s and reports it", (key) => {
     const reported: string[] = [];
-    const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
+    const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     const run = vi.fn();
     host.activateAll([{ id: "a", name: "a", apiVersion: 1, activate: (h) => (h.shortcuts.add({ key, label: key, kind: "harmless", run }), () => {}) }]);
     expect(host.getState().shortcuts).toEqual([]);
@@ -125,7 +126,7 @@ describe("keys the app already uses are not given to plugins", () => {
 describe("the view keys belong to the pcv.view plugin", () => {
   function hostWithViewPlugin() {
     const reported: string[] = [];
-    const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
+    const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     host.activateAll([viewPlugin]);
     return { host, reported };
   }

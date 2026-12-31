@@ -7,9 +7,12 @@ export function selectFakeCloud(layers: { state: Store<LayersState> }): void {
   layers.state.set({ layers: [cloud], selectedLayerId: cloud.id });
 }
 
-export function fakePluginLayers(changes: Partial<Omit<PluginLayers, "state">> = {}): PluginLayers & { state: Store<LayersState> } {
+type FakeLayers = PluginLayers & { state: Store<LayersState>; extraSelectedIds: Store<readonly string[]> };
+
+export function fakePluginLayers(changes: Partial<Pick<PluginLayers, "exportPointCloud">> = {}): FakeLayers {
   return {
     state: createStore<LayersState>(EMPTY_LAYERS),
+    extraSelectedIds: createStore<readonly string[]>([]),
     exportPointCloud: () => {
       throw new Error("exportPointCloud was not expected in this test");
     },

@@ -2,7 +2,7 @@ import type { ViewerStatus } from "../state/viewer-status";
 import { conversionDialogChange, hasConvertingPreview, type ConversionDialogChange, type ConversionDialogView, type PreviewModel } from "./preview-layer";
 import { createStore, type Store } from "./store";
 
-export type ToolForm = "thin" | "filter" | "dtm";
+export type ToolForm = "thin" | "filter";
 export type ErrorView = "current" | "history";
 
 export interface ShellDialogs {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStore } from "./store";
-import { onSelectedLayerChange, pluginLayersOf, selectedLayerOf } from "./plugin-layers";
+import { onSelectedLayerChange, pluginLayersOf, selectedLayerOf, selectionIncludesPreview } from "./plugin-layers";
 import type { PointCloudToolsContext } from "./point-cloud-tools";
 import { makeMeasureLayer, type LayersState, type ViewerLayer } from "../state/layers";
 
@@ -13,7 +13,7 @@ describe("pluginLayersOf", () => {
   it("hands the export of a layer to the tools of the viewer", () => {
     const getSource = vi.fn(() => null);
     const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
-    const access = pluginLayersOf({ getSource } as unknown as PointCloudToolsContext, state);
+    const access = pluginLayersOf({ getSource } as unknown as PointCloudToolsContext, state, createStore<readonly string[]>([]));
 
     access.exportPointCloud("layer-1");
 
@@ -40,7 +40,7 @@ describe("onSelectedLayerChange", () => {
   it("is called when another layer is selected or the selected one is renamed, and for nothing else", () => {
     const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
     const listener = vi.fn();
-    const stop = onSelectedLayerChange(state, listener);
+    const stop = onSelectedLayerChange({ state, extraSelectedIds: createStore<readonly string[]>([]) }, listener);
 
     state.set({ layers: [{ ...cloud, visible: false }, measure, preview], selectedLayerId: "layer-1" });
     expect(listener).not.toHaveBeenCalled();
@@ -53,5 +53,22 @@ describe("onSelectedLayerChange", () => {
     stop();
     state.set({ layers, selectedLayerId: "layer-1" });
     expect(listener).toHaveBeenCalledTimes(3);
+  });
+
+  it("is called when a preview joins or leaves the selection", () => {
+    const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
+    const extraSelectedIds = createStore<readonly string[]>([]);
+    const listener = vi.fn();
+    const stop = onSelectedLayerChange({ state, extraSelectedIds }, listener);
+
+    extraSelectedIds.set(["layer-1", "preview-1"]);
+    expect(selectionIncludesPreview({ state, extraSelectedIds })).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    extraSelectedIds.set(["layer-1"]);
+    expect(selectionIncludesPreview({ state, extraSelectedIds })).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+    stop();
+    extraSelectedIds.set(["layer-1", "preview-1"]);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });

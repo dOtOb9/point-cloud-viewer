@@ -94,6 +94,12 @@ it("opens the settings from the toolbar and closes them", async () => {
   expect(openDialogTitles()).toEqual([]);
 });
 
+it("keeps the order of the buttons on the ribbon", () => {
+  const labels = Array.from(document.querySelectorAll('[data-testid="ribbon"] button'), (button) => button.textContent);
+
+  expect(labels).toEqual(["開く", "書き出す", "視点", "距離", "高さ", "面積", "カット", "断面", "合成", "ラスタ化", "間引き", "フィルタ", "DTM", "設定"]);
+});
+
 it.each([
   ["thin-button", "間引き"],
   ["filter-button", "フィルタ（外れ値の除去）"],

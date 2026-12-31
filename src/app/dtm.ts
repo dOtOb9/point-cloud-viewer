@@ -1,13 +1,12 @@
 import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/dtm";
 import type { SectionLinePreset } from "../datasource/section-line";
+import type { DtmValues } from "../plugin-api";
+import { findLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";
-import { INTERNATIONAL_FOOT_IN_METERS, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
+import { INTERNATIONAL_FOOT_IN_METERS, lengthUnitsFor, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
 import type { DtmOutputSetting } from "../state/dtm-setting";
 import { CSF_PRESETS_METRES, csfParamsInFileUnits, type CsfParamsInMetres } from "./csf-params";
-
-export type DtmPreset = SectionLinePreset | "custom";
-
-export const DTM_DEFAULT_CELL_SIZE_M = 0.5;
+import { makeDtm, type PointCloudToolsContext } from "./point-cloud-tools";
 
 export function csfPresetInDisplay(preset: SectionLinePreset, display: DisplayUnit): CsfParamsInMetres {
   const m = CSF_PRESETS_METRES[preset];
@@ -33,17 +32,6 @@ function csfDisplayToMetres(values: CsfParamsInMetres, display: DisplayUnit): Cs
   };
 }
 
-export function presetOf(values: CsfParamsInMetres, display: DisplayUnit): DtmPreset {
-  const same = (a: CsfParamsInMetres, b: CsfParamsInMetres) =>
-    (Object.keys(a) as (keyof CsfParamsInMetres)[]).every((k) =>
-      typeof a[k] === "number" && typeof b[k] === "number" ? Math.abs((a[k] as number) - (b[k] as number)) < 1e-9 : a[k] === b[k],
-    );
-  for (const preset of ["standard", "steep"] as const) {
-    if (same(values, csfPresetInDisplay(preset, display))) return preset;
-  }
-  return "custom";
-}
-
 const UNIT_FACTOR_TOLERANCE = 1e-8;
 
 export function landXmlUnitFor(horizontalToMeter: number | null): LandXmlUnit {
@@ -65,13 +53,8 @@ export function dtmOutputOptionsFor(setting: DtmOutputSetting, units: LengthUnit
   };
 }
 
-export interface DtmDialogValues {
-  csf: CsfParamsInMetres;
-  cellSize: number;
-}
-
 export function dtmRequestFor(
-  values: DtmDialogValues,
+  values: DtmValues,
   units: LengthUnits,
   output: DtmOutputSetting,
 ): { request: DtmRequest; warning: string | null } {
@@ -89,4 +72,17 @@ export function dtmRequestFor(
     },
     warning,
   };
+}
+
+export function requestDtm(
+  ctx: PointCloudToolsContext,
+  layerId: string,
+  values: DtmValues,
+  display: DisplayUnit,
+  output: DtmOutputSetting,
+): void {
+  const layer = findLayer(ctx.getLayersState().layers, layerId);
+  const { request, warning } = dtmRequestFor(values, lengthUnitsFor(layer?.info.crs, display), output);
+  if (warning) ctx.reportError(warning, "tool");
+  void makeDtm(ctx, layerId, request);
 }

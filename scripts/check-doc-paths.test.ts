@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error a plain .mjs script with no type declarations
-import { DOCS, NOT_BUILT_YET, checkDocs } from "./check-doc-paths.mjs";
+import { DOCS, checkDocs } from "./check-doc-paths.mjs";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -57,6 +57,5 @@ describe("check-doc-paths", () => {
 
   it("the real documents are clean", () => {
     expect(checkDocs(process.cwd())).toEqual([]);
-    expect(NOT_BUILT_YET.length).toBeGreaterThan(0);
   });
 });

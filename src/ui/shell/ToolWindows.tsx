@@ -4,7 +4,6 @@ import type { RasterWindow as RasterWindowHolder } from "../../state/useRasterWi
 import { useStore } from "../../state/useStore";
 import type { CopcViewerState } from "../../state/viewer-types";
 import { SectionPanel } from "../section/SectionPanel";
-import { DtmDialog } from "../tools/DtmDialog";
 import { FilterDialog } from "../tools/FilterDialog";
 import { RasterWindow } from "../tools/RasterWindow";
 import { SectionDialog } from "../tools/SectionDialog";
@@ -29,7 +28,6 @@ export function ToolWindows({ viewer: { layers, section, tools }, canvasTools, r
       <RasterWindow layers={layers} toolRunning={tools.toolProgress !== null} holder={raster} />
       {toolForm === "thin" && <ThinDialog {...form} />}
       {toolForm === "filter" && <FilterDialog {...form} />}
-      {toolForm === "dtm" && <DtmDialog {...form} />}
       <ToolProgressDialog tools={tools} open={toolProgressOpen} onCollapse={() => setToolProgressOpen(dialogs, false)} />
     </>
   );

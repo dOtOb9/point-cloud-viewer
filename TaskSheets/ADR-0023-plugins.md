@@ -278,3 +278,22 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 ## 改訂（EX-2、2026-12-31）: `layers.exportSupported()` を消した
 
 Android 版でも点群を書き出せるようにしたので（[EX-2](./EX-2-export-on-android.md)）、`layers.exportSupported()` は使う所が無くなり、口から消した。押せないときのツールチップは、どの版でも同じ1つの文になった。
+
+## 改訂（PL-3、2027-01-01）: DTM を `pcv.dtm` に移すために足した口
+
+[PL-3](./PL-3-dtm-plugin.md) で、DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移した。画面と動きは変えていない。そのために次を足した。
+
+- **リボンの `group` の `"tool"`**: 「フィルタ」の後、「設定」の区切りの前に置く。DTM のボタンがあった場所である
+- **`RibbonHandle.setTitle`**: DTM のボタンのツールチップは、選んでいるレイヤーで3通りに変わる。押せないときの1つの文（`disabledTitle`）では足りない。実行中は、押せないがツールチップは押せるときの文である
+- **`DialogSpec.footer`**: ダイアログの下に置く部品を `ReactNode` で返す。「作る」は入力が正しい間だけ押せるので、プラグインの部品が Model を購読して描く。`closeButtonLabel` と両方を指定したら、両方を描く。見た目の定数は `src/ui/kit` から import する
+- **`layers.selectionIncludesPreview()`**: 複数選択を含めて、下見のレイヤーが選ばれているか。`layers.onChange` は、この値が変わったときにも呼ぶ
+- **`units`**: `fromMeters(m)` は m の長さを表示の単位にする。`selectedLayerLabel()` は、選んでいるレイヤーの長さの欄に添える文（`m`・`ft`、座標の単位が分からないときはその説明）を返す
+- **`tools`**: `isRunning()` と `onChange` は点群ツールを実行中かどうか。`csfPresets()` は地表の判定のプリセットを表示の単位で返す。`dtmOutputDescription()` は設定の「DTM の出力」の説明の文を返す。`makeDtm(layerId, values)` に渡す長さは表示の単位で、ファイルの単位への換算、出力の設定の読み出し、単位が分からないときの警告、DTM の計算はコアの `src/app/dtm.ts` の `requestDtm` が受け持つ
+- **`src/plugin-api` が出す関数**: `parsePositive`・`parseWholeAtLeast`・`roundedText`。数の入力欄の読み方を、コアのダイアログと同じにするためである
+- **`src/ui/kit`**: `NumberField`・`OptionRow`・ダイアログのボタンの見た目を、`src/ui/dialogs` から出し直す。ファイルは動かしていない。設定の画面など、ほかの使い手を変えないためである
+
+ツールの進捗は、`usePointCloudTools` の `useState` から `createStore` のストアに移した。ホストが React の外から購読するためである。
+
+`tools` の `dtmOutputDescription` と `makeDtm` は、G1-T19 で DTM の結果が面のレイヤーになるときに見直す。
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`units`・`tools`・`settings`・`program`

@@ -13,6 +13,7 @@ import { PluginRibbonItems } from "./PluginRibbonItems";
 import { PluginStatusItems } from "./PluginStatusItems";
 import { usePluginHost } from "./usePluginHost";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -24,7 +25,7 @@ function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void):
 }
 
 function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; reportError: (message: string) => void }) {
-  const host: PluginHostCore = usePluginHost(plugins, { reportError, view: createViewContext(), layers: fakePluginLayers() });
+  const host: PluginHostCore = usePluginHost(plugins, { reportError, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
   return (
     <div>
       <div data-testid="ribbon-slot">
@@ -297,7 +298,7 @@ const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, 
 
 describe("a plugin UI that throws leaves nothing behind, in every place the host draws", () => {
   it("covers every drawn list of the host state (a new place must be added here)", () => {
-    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).getState()).filter((k) => k !== "shortcuts");
+    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }).getState()).filter((k) => k !== "shortcuts");
     expect(drawn.sort()).toEqual(Object.keys(THROWING_UI_BY_PLACE).sort());
   });
 
@@ -311,5 +312,39 @@ describe("a plugin UI that throws leaves nothing behind, in every place the host
     const reported = mount([fakePlugin("demo.broken", register)]);
     expect(container.innerHTML).toBe(empty);
     expect(reported).toContain("demo.broken: render failed");
+  });
+});
+
+describe("the footer of a plugin dialog", () => {
+  function opening(footer: () => React.ReactNode, closeButtonLabel?: string) {
+    return fakePlugin("demo.footer", (host) => {
+      host.ribbon.add({
+        group: "view",
+        label: "開く",
+        icon: Circle,
+        onClick: () => void host.dialogs.open({ title: "フッター", closeButtonLabel, footer, render: () => null }),
+      });
+    });
+  }
+
+  it("is drawn before the close button", () => {
+    mount([opening(() => <button type="button">作る</button>, "閉じる")]);
+    act(() => buttonLabelled("開く")!.click());
+
+    const labels = [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent);
+    expect(labels).toEqual(["作る", "閉じる"]);
+  });
+
+  it("takes the dialog away and reports when it throws", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reported = mount([
+      opening(() => {
+        throw new Error("footer broke");
+      }),
+    ]);
+    act(() => buttonLabelled("開く")!.click());
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(reported).toEqual(["demo.footer: footer broke"]);
   });
 });

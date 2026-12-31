@@ -4,6 +4,7 @@ import { attachViewRenderer, createViewContext } from "../app/view";
 import { fakeViewRenderer } from "../app/fake-view-renderer";
 import { createPluginHost, isEnabled, pluginErrorMessage, ribbonInGroup, type ShortcutKeyEvent } from "./plugin-host";
 import { fakePluginLayers } from "../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../app/fake-plugin-tools";
 
 function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void): PcvPlugin {
   return { id, name: id, apiVersion: 1, activate: (host) => activate(host) ?? (() => {}) };
@@ -11,7 +12,7 @@ function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void):
 
 function makeHost() {
   const reported: string[] = [];
-  const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers() });
+  const host = createPluginHost({ reportError: (message) => reported.push(message), view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
   return { host, reported };
 }
 
@@ -410,7 +411,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
 
   it("files plugin errors under the existing tool source of the error log", () => {
     const reportError = vi.fn();
-    createPluginHost({ reportError, view: createViewContext(), layers: fakePluginLayers() }).report("a", new Error("x"));
+    createPluginHost({ reportError, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }).report("a", new Error("x"));
     expect(reportError).toHaveBeenCalledWith("a: x", "tool");
   });
 
@@ -531,7 +532,7 @@ describe("plugin host: layers and view", () => {
     const view = createViewContext();
     const renderer = fakeViewRenderer();
     attachViewRenderer(view, renderer);
-    const host = createPluginHost({ reportError: (message) => reported.push(message), view, layers: fakePluginLayers() });
+    const host = createPluginHost({ reportError: (message) => reported.push(message), view, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     let given: PluginHost | null = null;
     host.activateAll([fakePlugin("a", (h) => void (given = h))]);
     return { host, reported, view, renderer, api: given! };
@@ -590,7 +591,7 @@ describe("plugin host: layers and view", () => {
 describe("plugin host: the subscriptions a plugin leaves behind", () => {
   it("lets a cleanup call the unsubscribe the host has already run, and a stopped plugin cannot subscribe again", () => {
     const view = createViewContext();
-    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
+    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     const listener = vi.fn();
     let saved: PluginHost | null = null;
     host.activateAll([
@@ -608,11 +609,30 @@ describe("plugin host: the subscriptions a plugin leaves behind", () => {
 
   it("keeps the subscriptions of the other plugins when one is deactivated", () => {
     const view = createViewContext();
-    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers() });
+    const host = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     const kept = vi.fn();
     host.activateAll([fakePlugin("a", (h) => void h.layers.onChange(() => {})), fakePlugin("b", (h) => void h.layers.onChange(kept))]);
     host.deactivate("a");
     view.pointCloud.set(true);
     expect(kept).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("plugin host: ribbon titles", () => {
+  it("changes the title of the same button, and nothing after the plugin stopped", () => {
+    const { host } = makeHost();
+    let handle: RibbonHandle | null = null;
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "tool", label: "a", icon, title: "before", onClick: () => {} })))]);
+    const key = host.getState().ribbon[0].key;
+    const changed = vi.fn();
+    host.subscribe(changed);
+
+    handle!.setTitle("before");
+    expect(changed).not.toHaveBeenCalled();
+    handle!.setTitle("after");
+    expect(host.getState().ribbon.map((e) => [e.key, e.item.title])).toEqual([[key, "after"]]);
+    host.deactivate("a");
+    handle!.setTitle("late");
+    expect(host.getState().ribbon).toEqual([]);
   });
 });

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CSF_PRESETS_METRES } from "./csf-params";
 import {
-  DTM_DEFAULT_CELL_SIZE_M,
   csfPresetInDisplay,
   dtmOutputOptionsFor,
   dtmRequestFor,
   landXmlUnitFor,
-  presetOf,
 } from "./dtm";
 import { INTERNATIONAL_FOOT_IN_METERS, type LengthUnits } from "../state/units";
 
@@ -28,21 +26,10 @@ describe("csfPresetInDisplay", () => {
   });
 });
 
-describe("presetOf", () => {
-  it("knows the presets in either unit, and calls any other value custom", () => {
-    for (const display of ["meter", "foot"] as const) {
-      expect(presetOf(csfPresetInDisplay("standard", display), display)).toBe("standard");
-      expect(presetOf(csfPresetInDisplay("steep", display), display)).toBe("steep");
-      expect(presetOf({ ...csfPresetInDisplay("standard", display), rigidness: 5 }, display)).toBe("custom");
-      expect(presetOf({ ...csfPresetInDisplay("standard", display), slopeSmooth: false }, display)).toBe("custom");
-    }
-  });
-});
-
 describe("dtmRequestFor", () => {
   it("in metres with metre files the request is the preset and the cell size as they are", () => {
     const { request, warning } = dtmRequestFor(
-      { csf: csfPresetInDisplay("standard", "meter"), cellSize: DTM_DEFAULT_CELL_SIZE_M },
+      { csf: csfPresetInDisplay("standard", "meter"), cellSize: 0.5 },
       METRES,
       OUTPUT,
     );
