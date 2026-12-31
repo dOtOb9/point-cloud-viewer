@@ -49,7 +49,7 @@ function typeLine(text: string, name: string): string | undefined {
   return declarationLines(text).find((line) => line.startsWith(`type ${name} =`));
 }
 
-describe("ADR-0025 and src/datasource/DataSource.ts declare the same tool backend", () => {
+describe("ADR-0025 and src/datasource/api/DataSource.ts declare the same tool backend", () => {
   const declarations = tsBlocksOf(ADR_0025).filter((block) => block.includes("interface PointCloudToolBackend"));
   const adrBlock = declarations[declarations.length - 1] ?? "";
 
