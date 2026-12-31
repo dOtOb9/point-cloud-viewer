@@ -56,4 +56,74 @@
 
 ## 記録
 
-まだない。
+### 実装の記録 R1
+
+#### 原因の再現
+
+直す前の `src/`（`afa7b5f`）にテストを足して走らせると、13件のうち9件が落ちた。シートの2つの原因は、どちらもテストで再現した。
+
+- 原因1: `src/app/canvas-tools-touch.test.ts` の "keeps every vertex and cuts" では、指が少し動くタップを4回行っても、頂点は1個しか残らなかった
+- 原因2: `src/renderer/orbit-controls-pointer.test.ts` の "does not fly while not allowed" では、ダブルタップで `onFlyTo` が呼ばれた
+
+Pad Air の実機では再現していない。所有者が実機で見た文が同じ原因で出たかは未確認である。
+
+#### 直したこと
+
+- `src/renderer/orbit-camera.ts` に `isWithinClickTolerance` を置いた。押した位置からの移動がマウスは 5px 以下、タッチは 10px 以下ならクリックとみなす。カメラと道具は同じ関数を使う
+- カメラは、1本目の指がこの範囲を出るまで回らず、横にもずれない。範囲を出たイベントの動きは加えず、次の動きから回す。範囲内で離したときは慣性を始めない。2本目の指が付いたら、この扱いをやめる
+- `src/app/canvas-tools.ts` は、一度でも範囲を出た押下をクリックにしない。指を戻して離しても点は打たれない
+- ダブルタップで移動してよいかは、`PointCloudRenderer.setDoubleTapFlyAllowed` で渡す。`listenToCanvas` が道具の状態を購読して、このメソッドを呼ぶ。移動してはいけないあいだのタップは、後のタップと組にしない
+- 案内の文は `layerToolGuide` と `measureGuide` に移してテストした。ボタンとツールチップも、シートの表の言葉にそろえた
+- 設計書は `flows/measure.md` と `flows/point-cloud-tools.md` を直した
+
+#### 選んだこと
+
+- ペン（`pointerType` が `pen`）は、タッチと同じ 10px にした。シートに指定は無い。ペンも指と同じように押した所で揺れると考えた（推定。ペンの実機では未確認）
+- ダブルタップでの確定には、今ある `dblclick` の処理をそのまま使う。Chromium のタッチの入力では、2回目のタップの `click` が `detail` 2 になり、`dblclick` も出た（E2E "ダブルタップで、角を増やしすぎずにカットを確定できる"）。タップを自分で数える処理は足していない
+- 移動してよいかどうかは、`useCopcViewer` のストアに置かず、レンダラの欄にした。読むのはレンダラだけで、画面の部品は読まない
+
+#### 今あったテストの変更
+
+- `orbit-camera-map-view.test.ts` のドラッグの補助は、1回の移動でカメラが動くことを前提にしていた。範囲を出る移動を先に1回入れた
+- `CanvasToolsContext` に `setDoubleTapFlyAllowed` が増えたので、5つのテストの偽の文脈に足した
+- 案内の文を比べるテスト2件を、新しい文に直した
+
+#### 元に戻して落ちることの確認
+
+`e2e/web-tools.spec.ts` の「タッチの入力」の3件で確かめた。
+
+| 戻した所 | 落ちたテスト |
+|---|---|
+| カメラを回さない範囲（`pressInPlace` を常に `null`）と、ダブルタップの可否 | 3件とも |
+| `orbit-camera.ts` のダブルタップの可否の判定だけ | 「ツールを使っているあいだのダブルタップではカメラが動かず、角が残る」の1件 |
+| `point-cloud-renderer.ts` の `setDoubleTapFlyAllowed` の代入だけ | 上の1件と「ダブルタップで、角を増やしすぎずにカットを確定できる」の2件 |
+
+下の2行で落ちる件数が違う。ダブルタップの移動が始まってから確定するまでに画面が1回描かれるかで、結果が変わると考えている（推定）。直したコードでは移動が始まらない。
+
+#### 検査
+
+- `npm run check:all`: 全部の項目が OK。vitest は 203 ファイル、2566 件が通り、40 件はスキップした。1回目は配線の変異の検査と同時に走らせ、`preview-layer-sequences.test.ts` の2件が 5 秒の時間切れで落ちた。単独で走らせ直すと通った
+- `npx playwright test`（`PCV_E2E_PORT=4411`）: 32 件のうち 31 件が通った。`web-point-file-conversion.spec.ts` の E57 の変換の1件は 60 秒の時間切れで落ち、その1件だけを走らせ直すと 4.2 秒で通った。原因は、ほかの作業役と同じ PC で走っていた負荷だと考えている（推定）
+- `node scripts/wiring-mutations.mjs afa7b5f`（12 ファイル）: 1回目は `33 mutations, 12 survived`。テストを足し、残りがあった3ファイルで走らせ直して `25 mutations, 4 survived` になった
+
+残った4件は次のとおりで、どれも振る舞いは変わらない。
+
+| 残った行 | 理由 |
+|---|---|
+| `canvas-tools.ts` の `setDoubleTapFlyAllowed` の型の宣言 | 型だけで、実行時の動きが無い |
+| `orbit-camera.ts` の `isDoubleTapFlyAllowed` の型の宣言 | 同上 |
+| `canvas-tools.ts` の `pointermove` の解除 | 解除を忘れても、動くのは押下を捨てる処理だけである。`click` は解除するので、結果は変わらない |
+| `orbit-camera.ts` の指を離したときの `pressInPlace = null` | 次の `pointerdown` が必ず代入し直す。押している指が無い `pointermove` は、先に戻る |
+
+#### 画面
+
+幅 375px と 1280px で、直す前と後を撮って見た（`autzen-classified.copc.laz`、ヘッドレスの Chromium）。
+
+- 案内とボタンは、シートの表のとおりだった
+- 幅 375px では案内の箱が画面の半分ほどの幅になり、「切り出す」などの文が途中で折り返す。箱は点群の下の端を隠す。箱の置き方は直す前と同じで、今回は変えていない
+
+#### 確かめていないこと
+
+- Pad Air などの実機、Android の WebView、ペン
+- 実機の指の揺れが 10px に収まるか
+- README の操作の説明（「2か所をクリックし」「点をクリックして」）は、触ってよい範囲の外なので直していない
