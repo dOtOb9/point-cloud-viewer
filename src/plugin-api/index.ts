@@ -94,28 +94,30 @@ export interface LayersApi {
   onChange(listener: () => void): () => void;
 }
 
+export type DisplayLength = number;
+
 export interface UnitsApi {
-  fromMeters(meters: number): number;
+  metersToDisplayLength(meters: number): DisplayLength;
   selectedLayerLabel(): string;
 }
 
 export interface CsfValues {
-  clothResolution: number;
+  clothResolution: DisplayLength;
   rigidness: number;
   timeStep: number;
-  classThresholdUpper: number;
-  classThresholdLower: number;
+  classThresholdUpper: DisplayLength;
+  classThresholdLower: DisplayLength;
   iterations: number;
   slopeSmooth: boolean;
-  hdiff: number;
-  convergenceThreshold: number;
+  hdiff: DisplayLength;
+  convergenceThreshold: DisplayLength;
 }
 
 export interface DtmToolRequest {
   readonly kind: "dtm";
   readonly layerId: string;
   readonly csf: CsfValues;
-  readonly cellSize: number;
+  readonly cellSize: DisplayLength;
 }
 
 export type ToolRequest = DtmToolRequest;

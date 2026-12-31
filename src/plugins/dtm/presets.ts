@@ -1,4 +1,4 @@
-import type { CsfValues } from "../../plugin-api";
+import type { CsfValues, DisplayLength } from "../../plugin-api";
 
 export type CsfPresetId = "standard" | "steep";
 
@@ -21,17 +21,17 @@ export const CSF_PRESETS_METRES: CsfPresets = {
   steep: { ...STANDARD, clothResolution: 0.25, rigidness: 1, iterations: 1500 },
 };
 
-function shown(values: CsfValues, fromMeters: (meters: number) => number): CsfValues {
+function shown(values: CsfValues, metersToDisplayLength: (meters: number) => DisplayLength): CsfValues {
   return {
     ...values,
-    clothResolution: fromMeters(values.clothResolution),
-    classThresholdUpper: fromMeters(values.classThresholdUpper),
-    classThresholdLower: fromMeters(values.classThresholdLower),
-    hdiff: fromMeters(values.hdiff),
-    convergenceThreshold: fromMeters(values.convergenceThreshold),
+    clothResolution: metersToDisplayLength(values.clothResolution),
+    classThresholdUpper: metersToDisplayLength(values.classThresholdUpper),
+    classThresholdLower: metersToDisplayLength(values.classThresholdLower),
+    hdiff: metersToDisplayLength(values.hdiff),
+    convergenceThreshold: metersToDisplayLength(values.convergenceThreshold),
   };
 }
 
-export function csfPresetsShown(fromMeters: (meters: number) => number): CsfPresets {
-  return { standard: shown(CSF_PRESETS_METRES.standard, fromMeters), steep: shown(CSF_PRESETS_METRES.steep, fromMeters) };
+export function csfPresetsShown(metersToDisplayLength: (meters: number) => DisplayLength): CsfPresets {
+  return { standard: shown(CSF_PRESETS_METRES.standard, metersToDisplayLength), steep: shown(CSF_PRESETS_METRES.steep, metersToDisplayLength) };
 }

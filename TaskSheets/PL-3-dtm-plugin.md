@@ -145,3 +145,18 @@ DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移�
 #### 残っていること
 
 `develop` の `check:docs` が失敗している。DS-1 で `source-format.ts` が移り、ADR-0028 の表のパスが古くなったためである。`develop` の CI（run 53019942648）も同じ所で落ちた。表は記録の節の外にあり、直すと `check-task-sheet.mjs` が落ちるので、このブランチでは直していない。別の PR で直すまで、このブランチの CI も同じ所で落ちる。
+
+### 実装の記録 R3（監査 R1 の後）
+
+監査 R1 は APPROVE で、should は F-1 の1件だった。
+
+F-1 は、`src/plugin-api` に `DisplayLength` を足して直した。付けたのは `cellSize` と、`CsfValues` の `clothResolution`・`classThresholdUpper`・`classThresholdLower`・`hdiff`・`convergenceThreshold` である。どれもコアの `src/app/dtm.ts` が表示の単位から m に換算している欄に合わせた。`units.fromMeters` は `metersToDisplayLength` に改名した。動きとスナップショットは変えていない。根本原因は [RECURRENCE](./RECURRENCE.md) の PL-3 の節に書いた。
+
+nit は直していない。
+
+- F-2: G1-T19 で消えるので見送る
+- F-3: 直さない（メインの判断。内容と理由は作業役に渡っていない）
+- F-4: 直さない（メインの判断。内容と理由は作業役に渡っていない）
+- F-5: 型の名前だけの話なので見送る
+- F-6: 直さない（メインの判断。内容と理由は作業役に渡っていない）
+

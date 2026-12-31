@@ -74,6 +74,6 @@ describe("pluginUnitsOf", () => {
   ] as const)("in %s over a layer whose unit is %s", (display, horizontalUnitToMeter, label, converted) => {
     const units = pluginUnitsOf(layersSelecting(horizontalUnitToMeter), () => display);
     expect(units.selectedLayerLabel()).toBe(label);
-    expect(units.fromMeters(3)).toBeCloseTo(converted, 9);
+    expect(units.metersToDisplayLength(3)).toBeCloseTo(converted, 9);
   });
 });

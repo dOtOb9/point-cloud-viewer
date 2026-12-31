@@ -1,4 +1,4 @@
-import type { ToolRequest } from "../plugin-api";
+import type { DisplayLength, ToolRequest } from "../plugin-api";
 import { describeDtmOutput, type DtmOutputSetting } from "../state/dtm-setting";
 import { findLayer, type LayersState } from "../state/layers";
 import { lengthUnitsFor, metersToDisplay, unitSymbol, UNKNOWN_UNIT_NOTE, type DisplayUnit } from "../state/units";
@@ -14,7 +14,7 @@ export interface PluginTools {
 }
 
 export interface PluginUnits {
-  fromMeters(meters: number): number;
+  metersToDisplayLength(meters: number): DisplayLength;
   selectedLayerLabel(): string;
 }
 
@@ -54,7 +54,7 @@ export function pluginUnitsOf(
   getDisplayUnit: () => DisplayUnit,
 ): PluginUnits {
   return {
-    fromMeters: (meters) => metersToDisplay(meters, getDisplayUnit()),
+    metersToDisplayLength: (meters) => metersToDisplay(meters, getDisplayUnit()),
     selectedLayerLabel() {
       const { layers: list, selectedLayerId } = layers.get();
       const display = getDisplayUnit();

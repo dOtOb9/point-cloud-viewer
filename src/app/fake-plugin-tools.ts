@@ -15,5 +15,5 @@ export function fakePluginTools(): PluginTools & { running: Store<boolean> } {
 }
 
 export function fakePluginUnits(): PluginUnits {
-  return { fromMeters: (meters) => meters, selectedLayerLabel: () => "m" };
+  return { metersToDisplayLength: (meters) => meters, selectedLayerLabel: () => "m" };
 }

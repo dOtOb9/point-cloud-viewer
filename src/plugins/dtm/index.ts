@@ -11,8 +11,8 @@ import { DtmDialogFooter } from "./view/DtmDialogFooter";
 
 function dialogDefaults(host: PluginHost): DtmDialogDefaults {
   return {
-    presets: csfPresetsShown(host.units.fromMeters),
-    cellSize: host.units.fromMeters(DTM_DEFAULT_CELL_SIZE_M),
+    presets: csfPresetsShown(host.units.metersToDisplayLength),
+    cellSize: host.units.metersToDisplayLength(DTM_DEFAULT_CELL_SIZE_M),
     unitLabel: host.units.selectedLayerLabel(),
     outputDescription: host.tools.dtmOutputDescription(),
   };
