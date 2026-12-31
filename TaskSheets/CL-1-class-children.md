@@ -96,7 +96,7 @@
 - 隠した点も点の予算と「表示点数」に数える
 - 幅 375px では、パネルを開くボタン（◀）が子の行のチェックボックスに重なることがある。スクロールすれば避けられる。ボタンの位置は変えていない
 - `CLAUDE.md` の `data-testid` の表は変えていない
-- ADR-0026 に改訂を足した。`hiddenClasses` を案件に保存するかは決めていない
+- `ViewerLayer` に `foundClasses`、`hiddenClasses`、`classListOpen` の3欄が増えた。ADR-0026 の「欄ごとに保存するかを決めた」表にはまだない。改訂を足すと、`check-task-sheet.mjs` がメインの部分の変更とみなして落ちる。`npm run check:docs` も、ADR-0026 の古い参照（`src-tauri/src/tools.rs:46` の `tool_output_path`）で落ちるので、ADR は変えていない。案の一つは、`foundClasses` は保存せず、`hiddenClasses` と `classListOpen` は案件の保存を実装するときに決める、である
 
 #### 見た画面
 
