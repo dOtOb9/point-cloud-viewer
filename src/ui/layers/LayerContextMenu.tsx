@@ -11,11 +11,15 @@ export interface MenuState {
 
 export function LayerContextMenu({
   menu,
+  toggleSelectionLabel,
+  onToggleSelection,
   onFocus,
   onDelete,
   onClose,
 }: {
   menu: MenuState;
+  toggleSelectionLabel: string;
+  onToggleSelection: () => void;
   onFocus: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -60,6 +64,14 @@ export function LayerContextMenu({
         className="flex min-h-11 w-full items-center rounded px-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
       >
         移動
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onToggleSelection}
+        className="flex min-h-11 w-full items-center rounded px-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        {toggleSelectionLabel}
       </button>
       <button
         type="button"
