@@ -43,7 +43,7 @@
 | AC | 結果 | 根拠 |
 |---|---|---|
 | AC-1 | 満たした | `vendor/laz/PATCH.md` に外してよい条件として書いてあったテスト。`crates/pcv-wasm` の 61 件が通った（1 件は飛ばす指定） |
-| AC-2 | 満たした | `bounded_allocation.rs` の 19 件が通った（1 件は時間がかかるので飛ばす指定）。無作為に壊した 300 個のファイルで panic は 0 件だった |
+| AC-2 | 満たした | `bounded_allocation.rs` の 19 件が通った（1 件は時間がかかるので飛ばす指定）。無作為に壊した 300 個のファイルで panic は 0 件だった。飛ばす指定の1件（20,000 個）を監査役が走らせると、メモリの上限は超えず、panic は 13 件だった（PR #32 の記録では 335 件）。EVLR の長さが壊れたファイルは `las` に読ませていない（300 個中 2 個、20,000 個中 245 個） |
 | AC-3 | 満たした | `beer.laz`（66,848,096 点）を両方で変換し、`compare_copc_nodes` で 1,330 ノードの点が一致した。比べたのは画面に渡す値で、LAS のすべての項目ではない |
 | AC-4 | 差は見えなかった | 下の「計測」 |
 | AC-5 | 満たした | `pcv_core::CopcFile` で開き、13,163 ノードの階層と、間を空けて選んだ約 40 ノードを読めた |
@@ -52,7 +52,8 @@
 #### PR #32 のテストで変えたところ
 
 `laz` 0.14.0 は同じ壊れ方を断るが、エラーの文が違う。5 件のテストの期待する文を本家のものに合わせた。
-`a_gps_time_layer_that_keeps_switching_sequences_is_an_error` は、本家では系列の切り替えより前の検査で断るので、名前を `a_gps_time_layer_filled_with_ff_is_an_error` に変えた。
+`a_gps_time_layer_that_keeps_switching_sequences_is_an_error` は、本家では系列の切り替えより前の検査で断る。切り替えの上限は本家のテストが見ている。名前を `a_gps_time_layer_filled_with_ff_is_an_error` に変えた。
+`more_chunks_than_bytes_before_the_chunk_table_are_refused` は、本家では表が途中で切れていることだけを見るので、`a_chunk_table_that_ends_too_early_is_an_error` に変えた。
 
 `copc-reader` を直す前は `a_huge_node_point_count_in_the_hierarchy_is_an_error` が 292,057,775,992 バイトを確保しようとして終了した。直しを移すと通った。
 
@@ -67,18 +68,20 @@
 
 ぶれが差より大きいので、速くなったとも遅くなったとも言えない。
 
-出力の大きさは 494,844,694 バイトと 494,844,667 バイトで、バイトは一致しない。同じ版で2回変換してもハッシュが変わったので、版の違いによるものかは分からない。
+出力の大きさは 494,844,694 バイトと 494,844,667 バイトで、バイトは一致しない。同じ版で2回変換してもハッシュが変わるので、版の違いとは言えない。監査役が `autzen` で見た差も、同じ版の中のぶれに収まった。
 
 #### 残ったこと
 
 - `las` 0.11.3 も、末尾の追加情報（EVLR）の長さをそのまま確保する（`src/raw/vlr.rs`）。PR #32 が LZ-2 として残した問題は、この作業では直らない
+- ヘッダーの点レコード長だけが LASzip の VLR と違うと、並列の読み方で panic する。これも LZ-2 の対象で、本家 0.14.0 でも起きる（監査役が確かめた）
+- PR #32 は、点データのバイト数より多いチャンクの数を断っていた。本家は断らない。32,559 バイトのファイルから約 800 MB のチャンクの表を作れた（監査役の試し。今の main でも同じ）。LZ-2 の検査に足す
 - wasm は 2,148,380 バイトから 2,186,417 バイトに増えた
 
 #### 実行したコマンドと結果
 
 | コマンド | 結果 |
 |---|---|
-| `cargo test --workspace` | 634 件が通り、4 件は飛ばす指定（`copc-reader` を直す前の実行） |
+| `cargo test --workspace` | 653 件が通り、5 件は飛ばす指定（最後の形で実行。`src-tauri` も含む） |
 | `cargo test -p pcv-convert --test bounded_allocation` | 19 件が通った |
 | `cargo test --manifest-path vendor/copc-writer/Cargo.toml` | 43 件が通った |
 | `cargo test`（`crates/pcv-wasm`） | 61 件が通った |
