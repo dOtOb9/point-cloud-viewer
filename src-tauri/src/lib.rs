@@ -1,3 +1,4 @@
+mod app_update;
 mod blocking;
 mod conversion;
 mod conversion_preview;
@@ -244,7 +245,10 @@ fn end_process_without_cpp_destructors() {
 pub fn run() {
     init_logging();
     install_panic_hook();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -260,6 +264,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             report_diagnostic,
             exit_app,
+            app_update::install_update,
             copc_state::open_copc,
             copc_state::close_copc,
             conversion::start_las_conversion,

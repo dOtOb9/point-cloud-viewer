@@ -1,8 +1,13 @@
-import type { LatestRelease } from "../datasource/update-check";
+import type { LatestRelease, UpdateDownloadProgress } from "../datasource/update-check";
 import { isNewerVersion } from "../datasource/version-compare";
 import { createStore, type Store } from "./store";
 
 export type UpdateStatus = "disabled" | "checking" | "none" | "available" | "dismissed";
+
+export type UpdateInstall =
+  | { phase: "idle" }
+  | { phase: "running"; percent: number | null }
+  | { phase: "failed"; message: string };
 
 export interface UpdateCheckModel {
   enabled: boolean;
@@ -10,6 +15,7 @@ export interface UpdateCheckModel {
   dismissed: boolean;
   latest: LatestRelease | null;
   currentVersion: string | null;
+  install: UpdateInstall;
 }
 
 export interface UpdateCheckDeps {
@@ -17,6 +23,7 @@ export interface UpdateCheckDeps {
   getAppVersion: () => Promise<string>;
   fetchLatestRelease: () => Promise<LatestRelease | null>;
   openReleasePage: (url: string) => Promise<void>;
+  installUpdate: (onProgress: (progress: UpdateDownloadProgress) => void) => Promise<void>;
   saveEnabled: (enabled: boolean) => void;
 }
 
@@ -28,7 +35,14 @@ export interface UpdateCheckContext extends UpdateCheckDeps {
 export function createUpdateCheckContext(deps: UpdateCheckDeps, enabled: boolean): UpdateCheckContext {
   return {
     ...deps,
-    state: createStore<UpdateCheckModel>({ enabled, phase: "checking", dismissed: false, latest: null, currentVersion: null }),
+    state: createStore<UpdateCheckModel>({
+      enabled,
+      phase: "checking",
+      dismissed: false,
+      latest: null,
+      currentVersion: null,
+      install: { phase: "idle" },
+    }),
     checks: { generation: 0 },
   };
 }
@@ -80,4 +94,23 @@ export function dismissUpdate(ctx: UpdateCheckContext): void {
 export async function openLatestRelease(ctx: UpdateCheckContext): Promise<void> {
   const { latest } = ctx.state.get();
   if (latest) await ctx.openReleasePage(latest.htmlUrl);
+}
+
+export function downloadPercent({ receivedBytes, totalBytes }: UpdateDownloadProgress): number | null {
+  if (!totalBytes) return null;
+  return Math.min(100, Math.floor((receivedBytes / totalBytes) * 100));
+}
+
+export async function installLatestUpdate(ctx: UpdateCheckContext): Promise<void> {
+  if (ctx.state.get().install.phase === "running") return;
+  patch(ctx, { install: { phase: "running", percent: null } });
+  try {
+    await ctx.installUpdate((progress) => {
+      const { install } = ctx.state.get();
+      const percent = downloadPercent(progress);
+      if (install.phase === "running" && install.percent !== percent) patch(ctx, { install: { phase: "running", percent } });
+    });
+  } catch (e) {
+    patch(ctx, { install: { phase: "failed", message: String(e) } });
+  }
 }

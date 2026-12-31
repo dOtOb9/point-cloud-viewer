@@ -4,13 +4,15 @@ import {
   checkForUpdateIfEnabled,
   createUpdateCheckContext,
   dismissUpdate,
+  downloadPercent,
+  installLatestUpdate,
   openLatestRelease,
   setUpdateCheckEnabled,
   updateStatus,
   type UpdateCheckDeps,
 } from "./update-check";
 
-const NEWER: LatestRelease = { tagName: "v9.0.0", htmlUrl: "https://example.test/v9", body: "" };
+const NEWER: LatestRelease = { tagName: "v9.0.0", htmlUrl: "https://example.test/v9" };
 
 function deps(overrides: Partial<UpdateCheckDeps> = {}): UpdateCheckDeps {
   return {
@@ -18,6 +20,7 @@ function deps(overrides: Partial<UpdateCheckDeps> = {}): UpdateCheckDeps {
     getAppVersion: async () => "1.0.0",
     fetchLatestRelease: async () => NEWER,
     openReleasePage: vi.fn(async () => {}),
+    installUpdate: vi.fn(async () => {}),
     saveEnabled: vi.fn(),
     ...overrides,
   };
@@ -85,5 +88,48 @@ describe("update check", () => {
     expect(d.openReleasePage).toHaveBeenCalledWith("https://example.test/v9");
     await checkForUpdateIfEnabled(ctx);
     expect(statusOf(ctx)).toBe("available");
+  });
+});
+
+describe("installing the update", () => {
+  it("shows the download percent and stays running until the app is replaced", async () => {
+    const seen: (number | null)[] = [];
+    const ctx = createUpdateCheckContext(
+      deps({
+        installUpdate: async (onProgress) => {
+          for (const receivedBytes of [50, 100]) {
+            onProgress({ receivedBytes, totalBytes: 200 });
+            const { install } = ctx.state.get();
+            if (install.phase === "running") seen.push(install.percent);
+          }
+        },
+      }),
+      true,
+    );
+    await installLatestUpdate(ctx);
+    expect(seen).toEqual([25, 50]);
+    expect(ctx.state.get().install.phase).toBe("running");
+  });
+
+  it("does not start a second download while one is running", async () => {
+    const installUpdate = vi.fn(() => new Promise<void>(() => {}));
+    const ctx = createUpdateCheckContext(deps({ installUpdate }), true);
+    void installLatestUpdate(ctx);
+    void installLatestUpdate(ctx);
+    expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the reason of a failure and can be tried again", async () => {
+    const installUpdate = vi.fn().mockRejectedValueOnce("offline").mockResolvedValueOnce(undefined);
+    const ctx = createUpdateCheckContext(deps({ installUpdate }), true);
+    await installLatestUpdate(ctx);
+    expect(ctx.state.get().install).toEqual({ phase: "failed", message: "offline" });
+    await installLatestUpdate(ctx);
+    expect(ctx.state.get().install.phase).toBe("running");
+  });
+
+  it("has no percent when the size of the download is unknown", () => {
+    expect(downloadPercent({ receivedBytes: 10, totalBytes: null })).toBeNull();
+    expect(downloadPercent({ receivedBytes: 10, totalBytes: 0 })).toBeNull();
   });
 });
