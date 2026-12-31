@@ -26,6 +26,7 @@
 `android`（APK をビルドして署名し、同じ下書きの Release に添付）の順で走ります。
 
 - Release は下書きで作られます。インストーラーを入れて確かめてから、GitHub の画面で公開します
+- `main` は公開した版、`develop` は次の版です。`develop` にたまった変更のメモと画像は [`docs/releases/next/`](https://github.com/dOtOb9/point-cloud-viewer/blob/develop/docs/releases/next/README.md) にあり、リリースするときに説明文へまとめます
 - 説明文は `docs/releases/<タグ>.md`（日本語と英語）、画像は `docs/releases/images/` に置きます。タグを付ける前に用意します。画像の URL には、タグでなく画像を入れたコミットの番号を使います。タグを付ける前から表示を確かめられます
 - インストーラーは英語と日本語です。MSI は言語ごとに1つ、NSIS は1つのファイルに両方が入り、Windows の言語に合わせて選ばれます。アプリの画面は日本語だけです
 - Release を公開すると、入っているアプリに更新の通知が出ます。下書きの間は出ません
@@ -154,7 +155,7 @@ PR で変えた部品の見た目を、アプリを動かさずに確かめる�
 - `publish` ジョブは画像を `pr-screenshots` ブランチに push し、PR の説明の「画面」の欄を書き換えます。欄の外は変えません。フォークからの PR では動きません
 
 手元では `npm run pr:screenshots` で同じ画像を撮れます。先に `npx playwright install chromium` が要ります。
-`origin/main` から変わった部品が対象です。コミットしていない変更も入ります。画像は `pr-screenshots/` にできます。
+`origin/develop` から変わった部品が対象です。コミットしていない変更も入ります。画像は `pr-screenshots/` にできます。
 
 画像は公開されます。`pr-screenshots` ブランチを消すと、過去の PR の画像が見えなくなります。
 決めた理由は [ADR-0027 の改訂](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0027-storybook.md) にあります。
