@@ -70,6 +70,19 @@ export function survivorSummary(tried, survivors) {
   return lines;
 }
 
+const MUTABLE_SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const NOT_MUTATED = /\.(test|spec|stories|generated)\.\w+$|\.d\.ts$/;
+
+export function changedSourcesLeftOut(changedFiles, givenFiles) {
+  const given = new Set(givenFiles.map((file) => file.replaceAll("\\", "/").replace(/^\.\//, "")));
+  return changedFiles.filter((file) => MUTABLE_SOURCE.test(file) && !NOT_MUTATED.test(file) && !given.has(file));
+}
+
+export function leftOutSummary(files) {
+  if (files.length === 0) return [];
+  return [`${files.length} changed source files were not given, so nothing is known about their tests:`, ...files.map((file) => `  ${file}`)];
+}
+
 export function mutationsOfFile(text, lineNumbers) {
   const lines = text.split("\n");
   const out = [];
@@ -162,7 +175,8 @@ mutations one at a time: deletes the statement, and replaces a call that wraps i
 (exit 1 if any). Declarations (types, interfaces, imports, method headers), declarations of variables and lines of
 closing brackets only are not mutated.
 A surviving mutation is a wire no test goes through; add a test that fails with it, or write in the task sheet
-why the mutation does not change the behavior. A survivor whose line holds a condition, a comparison or a branch is
+why the mutation does not change the behavior. The changed source files (not tests) you did not give are listed at
+the end: give them too, or write in the task sheet that they were left out. A survivor whose line holds a condition, a comparison or a branch is
 marked [decision?]: that is a decision, not wiring; move it into a pure function with a test.
 The mutations are made in a scratch copy, never in your working tree: a plain folder under <dir>
 (default: the temp folder's pcv-wiring-mutations) with the tracked and untracked, not ignored files of the working
@@ -241,6 +255,12 @@ function filesOf(repoRoot) {
   return [...new Set([...list(["ls-files", "-z"]), ...list(["ls-files", "--others", "--exclude-standard", "-z"])])];
 }
 
+function filesChangedSince(repoRoot, baseRef) {
+  const tracked = git(repoRoot, ["diff", "--name-only", "--diff-filter=d", "-z", baseRef]);
+  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  return `${tracked}${untracked}`.split("\u0000").filter(Boolean);
+}
+
 function makeScratchCopy(repoRoot, scratchRoot) {
   mkdirSync(scratchRoot, { recursive: true });
   const path = mkdtempSync(join(scratchRoot, SCRATCH_COPY_PREFIX));
@@ -292,6 +312,7 @@ function mutateInScratchCopy(repoRoot, scratch, baseRef, files, command) {
   }
   console.log("");
   for (const line of survivorSummary(tried, survivors)) console.log(line);
+  for (const line of leftOutSummary(changedSourcesLeftOut(filesChangedSince(repoRoot, baseRef), files))) console.log(line);
   return survivors.length > 0 ? 1 : 0;
 }
 
