@@ -238,7 +238,6 @@ function layersFor(ctx: HostContext, pluginId: string): LayersApi {
   return {
     hasPointCloud: () => ctx.deps.view.pointCloud.get(),
     selected: () => selectedLayerOf(ctx.deps.layers.state.get()),
-    exportSupported: () => ctx.deps.layers.exportSupported,
     exportPointCloud: (layerId) => ctx.deps.layers.exportPointCloud(layerId),
     onChange: (listener) => subscribeReported(ctx, pluginId, (notify) => subscribeToLayerChanges(ctx, notify), listener),
   };

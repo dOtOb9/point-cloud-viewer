@@ -130,13 +130,12 @@ describe("the layers part of the host follows the selection too", () => {
 
   it("answers about the selection and passes the export on", () => {
     const exportPointCloud = vi.fn();
-    const layers = fakePluginLayers({ exportSupported: false, exportPointCloud });
+    const layers = fakePluginLayers({ exportPointCloud });
     selectFakeCloud(layers);
     let given: PluginHost | null = null;
     createPluginHost({ reportError: () => {}, view: createViewContext(), layers }).activateAll([fakePlugin("probe", (h) => void (given = h))]);
 
     expect(given!.layers.selected()).toEqual({ id: "layer-1", name: "site.laz", kind: "pointCloud" });
-    expect(given!.layers.exportSupported()).toBe(false);
     given!.layers.exportPointCloud("layer-1");
     expect(exportPointCloud).toHaveBeenCalledWith("layer-1");
   });

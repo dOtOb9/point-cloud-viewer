@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { pluginLayersOf } from "../../app/plugin-layers";
 import { conversionDialogVisible, setConversionOpen, setSettingsOpen } from "../../app/shell-dialogs";
-import { canExportPointClouds } from "../../datasource/environment";
 import { builtinPlugins } from "../../plugins/builtin";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
 import { getLocalStorage } from "../../state/setting-storage";
@@ -50,7 +49,7 @@ export function AppShell() {
   const pluginHost = usePluginHost(builtinPlugins, {
     reportError: viewer.errors.reportError,
     view: viewer.viewContext,
-    layers: pluginLayersOf(viewer.tools.toolContext, viewer.layers.state, canExportPointClouds()),
+    layers: pluginLayersOf(viewer.tools.toolContext, viewer.layers.state),
     storage: getLocalStorage(),
   });
   const canvasTools = useCanvasTools({ viewer, canvasRef });
