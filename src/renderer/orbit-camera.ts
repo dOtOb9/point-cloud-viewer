@@ -392,6 +392,7 @@ export function attachOrbitControls(
     if (pressInPlace) {
       if (!isWithinClickTolerance(e.pointerType, pressInPlace, e)) {
         pressInPlace = null;
+        lastTap = null;
         velocity.reset();
         velocity.add(e.timeStamp, e.clientX, e.clientY);
       }

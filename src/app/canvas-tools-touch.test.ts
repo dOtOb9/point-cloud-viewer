@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachOrbitControls, OrbitCamera } from "../renderer/orbit-camera";
 import type { ViewerLayer } from "../state/layers";
-import { createCanvasTools, listenToCanvas, sampleCameraEveryFrame, toggleLayerTool, type CanvasTools } from "./canvas-tools";
+import { createCanvasTools, listenToCanvas, sampleCameraEveryFrame, toggleLayerTool, toggleMeasure, type CanvasTools } from "./canvas-tools";
 import { extractFromLayer, type PointCloudToolsContext } from "./point-cloud-tools";
 
 vi.mock("./point-cloud-tools", () => ({ extractFromLayer: vi.fn(async () => {}) }));
@@ -62,9 +62,9 @@ function pointer(type: string, x: number, y: number, detail = type === "click" ?
 function jitteryTap(x: number, y: number) {
   now += 1000;
   pointer("pointerdown", x, y);
-  pointer("pointermove", x + 3, y + 2);
-  pointer("pointerup", x + 3, y + 2);
-  pointer("click", x + 3, y + 2);
+  pointer("pointermove", x + 6, y + 4);
+  pointer("pointerup", x + 6, y + 4);
+  pointer("click", x + 6, y + 4);
   vi.advanceTimersByTime(50);
 }
 
@@ -141,6 +141,13 @@ describe("listening to the canvas and the tools", () => {
     toggleLayerTool(tools, "select");
     stopListening = listenToCanvas(tools, canvas);
     expect(flyAllowed).toBe(false);
+  });
+
+  it.each(["distance", "height", "area"] as const)("stops the flight while measuring %s", (kind) => {
+    toggleMeasure(tools, kind);
+    expect(flyAllowed).toBe(false);
+    toggleMeasure(tools, kind);
+    expect(flyAllowed).toBe(true);
   });
 
   it("no longer follows the tools after it stops listening", () => {

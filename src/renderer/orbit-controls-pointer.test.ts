@@ -43,10 +43,23 @@ describe("a press that stays within the click tolerance", () => {
     const before = view();
     pointer("pointerdown", 100, 100, { kind });
     pointer("pointermove", 100 + tolerance, 100, { kind });
+    pointer("pointermove", 100, 100, { kind });
     now += 16;
-    pointer("pointerup", 100 + tolerance, 100, { kind });
+    pointer("pointerup", 100, 100, { kind });
     camera.update(16);
     expect(view()).toEqual(before);
+  });
+
+  it.each([
+    ["touch", 11],
+    ["pen", 11],
+    ["mouse", 6],
+  ])("no longer holds the camera once %s has moved %d px", (kind, distance) => {
+    const before = view();
+    pointer("pointerdown", 100, 100, { kind });
+    pointer("pointermove", 100 + distance, 100, { kind });
+    pointer("pointermove", 100, 100, { kind });
+    expect(view()).not.toEqual(before);
   });
 
   it("does not pan with the middle button either", () => {
@@ -166,5 +179,57 @@ describe("a release far from the press without a movement in between", () => {
     pointer("pointerdown", 75, 60);
     pointer("pointerup", 75, 60);
     expect(flyTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("double tap after other gestures", () => {
+  it("does not pair taps around a drag", () => {
+    const tap = () => {
+      pointer("pointerdown", 50, 60);
+      now += 30;
+      pointer("pointerup", 50, 60);
+      now += 40;
+    };
+    tap();
+    pointer("pointerdown", 100, 100);
+    pointer("pointermove", 160, 100);
+    now += 30;
+    pointer("pointerup", 160, 100);
+    now += 30;
+    tap();
+    expect(flyTo).not.toHaveBeenCalled();
+  });
+
+  type Gesture = "tap" | "drag" | "dragAndBack" | "longPress" | "tapWhileNotAllowed";
+  const GESTURES: readonly Gesture[] = ["tap", "drag", "dragAndBack", "longPress", "tapWhileNotAllowed"];
+  const PRESS_MS: Record<Gesture, number> = { tap: 30, drag: 30, dragAndBack: 30, longPress: 400, tapWhileNotAllowed: 30 };
+
+  function perform(gesture: Gesture) {
+    flyAllowed = gesture !== "tapWhileNotAllowed";
+    pointer("pointerdown", 50, 60);
+    if (gesture === "drag" || gesture === "dragAndBack") pointer("pointermove", 110, 60);
+    if (gesture === "dragAndBack") pointer("pointermove", 50, 60);
+    now += PRESS_MS[gesture];
+    pointer("pointerup", gesture === "drag" ? 110 : 50, 60);
+    now += 40;
+  }
+
+  function seededGestures(seed: number, length: number): Gesture[] {
+    let state = seed;
+    return Array.from({ length }, () => {
+      state = (state * 48271) % 2147483647;
+      return GESTURES[state % GESTURES.length];
+    });
+  }
+
+  it.each(Array.from({ length: 50 }, (_, i) => i + 1))("flies only on a tap that directly follows an unused tap (seed %i)", (seed) => {
+    let unusedTap = false;
+    for (const gesture of seededGestures(seed, 30)) {
+      const expected: boolean = gesture === "tap" && unusedTap;
+      flyTo.mockClear();
+      perform(gesture);
+      expect(flyTo).toHaveBeenCalledTimes(expected ? 1 : 0);
+      unusedTap = gesture === "tap" && !expected;
+    }
   });
 });
