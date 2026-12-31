@@ -75,6 +75,6 @@
   ③ `settings/pages/` に 1 ファイル、`SettingsModal.tsx` の `PAGE_BUTTONS` と `settings-nav.ts` の `SettingsPageId`・`visibleSettingsPages` に追加。保存したいなら localStorage を `try/catch` で。
 - 点予算は、手で変えると自動調整が止まる。UI が 500ms 遅れて気づくと「勝手に切り替わった」ように見えるため、`setPointBudget` は UI 側でも自動調整のフラグを先に下ろす。
   自動調整が変えた値は `stats` 経由で UI に写る（`receiveStats`）。
-- レンダースケールに `devicePixelRatio` を掛けない（掛けるとモバイルの既定 0.5 が実質 1.0 になる。`render-scale.ts` 冒頭）。
+- レンダースケールの基準は端末で違う。タッチの端末では画面の画素（`devicePixelRatio`、上限 2）で、デスクトップでは CSS の大きさ。モバイルの既定は、止まっている間が 1.0、視点を動かしている間が 0.5。利用者がダイアログで選んだ値は、止まっている間にも動かしている間にも使う（[ADR-0009](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0009-adaptive-render-settings.md) の改訂）。
 - localStorage は読み書きとも `try/catch`。プライベートウィンドウやサイトデータのブロックで例外になる。
 - 中央優先度が変えるのは読み込む順だけで、描く点の密度は変えない。下限を 0 にすると、画面の端のノードが最後に回る。

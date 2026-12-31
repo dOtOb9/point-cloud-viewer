@@ -47,7 +47,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
    - EDL オン: パス1で点群だけをオフスクリーンの色＋深度へ描く → 空・グリッドをスワップチェーンへ → EDL 合成パス（`edl.ts`）。
    - EDL オフ: 一つのパスで背景と点群を直接スワップチェーンへ描く。
    - ノードごとに `options.nodeStyle(node)`（= `PointCloudRenderer.nodeStyleOf` が**ノードのキーの前置きからレイヤーを引いて**点の形と大きさを返す）で
-     丸/四角のパイプラインを選び、点の大きさは `sizePx × renderScale`。着色はノードの bind group が指すレイヤーの uniform バッファが決める。
+     丸/四角のパイプラインを選び、点の大きさは `sizePx × canvasPixelsPerCssPixel`。着色はノードの bind group が指すレイヤーの uniform バッファが決める。
 10. `updateStats(time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。
     受け口は `src/app/frame-stats.ts` の `receiveFrameStats` で、3つを順に呼ぶ: `src/app/display-settings.ts` の `receiveStats`（`stats` と、自動調整で変わった点予算を `viewer.display` のストアへ写す）、`syncViewWithStats`（視点の名前とレイヤーの有無）、`samplePreviewSwitch`（変換中の下見から COPC への切り替えを見る）。
 
