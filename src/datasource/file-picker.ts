@@ -1,6 +1,6 @@
-import { isTauriEnvironment } from "./environment";
-import { OPENABLE_EXTENSIONS } from "./source-format";
-import { onFilesDropped, pickLocalFiles } from "./tauri";
+import { isTauriEnvironment } from "./api/environment";
+import { OPENABLE_EXTENSIONS } from "./api/source-format";
+import { onFilesDropped, pickLocalFiles } from "./tauri/tauri";
 
 export function pickFilesToOpen(): Promise<string[] | File[] | null> {
   if (isTauriEnvironment()) return pickLocalFiles();

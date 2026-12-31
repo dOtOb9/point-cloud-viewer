@@ -1,5 +1,5 @@
-import type { CloudInfo } from "../datasource/DataSource";
-import type { FilterRequest, GridKeep, ThinRequest } from "../datasource/thin-filter";
+import type { CloudInfo } from "../datasource/api/DataSource";
+import type { FilterRequest, GridKeep, ThinRequest } from "../datasource/api/thin-filter";
 import { convertLength, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
 import { displayLengthToFile } from "../state/tool-math";
 import { parseNotNegative, parsePositive, parseWholeAtLeast } from "./number-input";

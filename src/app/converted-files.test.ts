@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ConvertedFile } from "../datasource/converted-files";
+import type { ConvertedFile } from "../datasource/api/converted-files";
 import {
   createConvertedFilesContext,
   refreshConvertedFiles,

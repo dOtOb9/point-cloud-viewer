@@ -1,6 +1,6 @@
 import { saveDtmFile, type PointCloudToolsContext } from "../../app/point-cloud-tools";
-import type { CrsInfo } from "../../datasource/DataSource";
-import type { DtmFile, DtmInfo } from "../../datasource/dtm";
+import type { CrsInfo } from "../../datasource/api/DataSource";
+import type { DtmFile, DtmInfo } from "../../datasource/api/dtm";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 

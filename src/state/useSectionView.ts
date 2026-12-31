@@ -1,7 +1,7 @@
 import { useState, type RefObject } from "react";
 import { setLayerSectionLineHistory, type LayerContext } from "../app/layer-operations";
 import { createSectionViewContext, type SectionViewContext, type SectionViewState } from "../app/section-view";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import { useStore } from "./useStore";
 
 export type SectionViewInputs = Pick<SectionViewContext, "reportError"> & {

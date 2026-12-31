@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConversionPreview } from "../datasource/DataSource";
+import type { ConversionPreview } from "../datasource/api/DataSource";
 import { INITIAL_PREVIEW_MODEL, updatePreview, type PreviewEffects, type PreviewModel, type PreviewMsg } from "./preview-layer";
 
 function preview(conversionId: number): ConversionPreview {

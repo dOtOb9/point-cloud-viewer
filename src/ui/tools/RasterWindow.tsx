@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { changeRasterSettings, closeRasterWindow, exportRaster, fileCellSizeOf } from "../../app/raster-window";
-import type { RasterPreviewImage, RasterValueKind, TiffKind } from "../../datasource/raster";
+import type { RasterPreviewImage, RasterValueKind, TiffKind } from "../../datasource/api/raster";
 import { ELEVATION_INTENSITY_RAMP } from "../../renderer/colormap";
 import { findLayer } from "../../state/layers";
 import type { RasterWindow as RasterWindowHolder } from "../../state/useRasterWindow";

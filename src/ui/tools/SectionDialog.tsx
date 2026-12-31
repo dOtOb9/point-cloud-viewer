@@ -8,7 +8,7 @@ import { useProgramModel } from "../../state/useProgramModel";
 import { convertLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { displayLengthToFile, heightRange } from "../../state/tool-math";
-import type { SectionLinePreset } from "../../datasource/section-line";
+import type { SectionLinePreset } from "../../datasource/api/section-line";
 import { NumberField } from "../dialogs/NumberField";
 import { OptionRow } from "../dialogs/OptionRow";
 import { Dialog } from "../dialogs/Dialog";

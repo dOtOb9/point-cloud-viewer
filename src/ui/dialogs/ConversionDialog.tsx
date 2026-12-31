@@ -1,5 +1,5 @@
 import { cancelConversion } from "../../app/open-files";
-import type { PreparingStep } from "../../datasource/conversion-dto";
+import type { PreparingStep } from "../../datasource/api/conversion-dto";
 import type { FileOpen } from "../../state/useFileOpen";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { Dialog } from "./Dialog";

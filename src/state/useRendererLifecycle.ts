@@ -1,8 +1,8 @@
 import { useEffect, type RefObject } from "react";
-import { TauriSource, reportToBackendConsole } from "../datasource/tauri";
-import { WebSource } from "../datasource/web";
-import { isTauriEnvironment } from "../datasource/environment";
-import type { DataSource } from "../datasource/DataSource";
+import { TauriSource, reportToBackendConsole } from "../datasource/tauri/tauri";
+import { WebSource } from "../datasource/web/web";
+import { isTauriEnvironment } from "../datasource/api/environment";
+import type { DataSource } from "../datasource/api/DataSource";
 import { PointCloudRenderer, type RenderStats } from "../renderer/point-cloud-renderer";
 import { attachViewRenderer, detachViewRenderer, type ViewContext } from "../app/view";
 import { readStoredAnimationEnabled } from "./motion-setting";

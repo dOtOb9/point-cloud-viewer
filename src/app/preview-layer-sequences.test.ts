@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ConversionPreview } from "../datasource/DataSource";
-import { createWorkerPreviews, type PreviewStoreHandle } from "../datasource/worker-preview";
+import type { ConversionPreview } from "../datasource/api/DataSource";
+import { createWorkerPreviews, type PreviewStoreHandle } from "../datasource/web/worker/worker-preview";
 import type { Effect } from "./tea";
 import {
   INITIAL_PREVIEW_MODEL,

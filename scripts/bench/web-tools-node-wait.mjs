@@ -45,7 +45,7 @@ async function rendererMegabytes(context) {
 }
 
 async function openSource() {
-  const { WebSource } = await import("/src/datasource/web.ts");
+  const { WebSource } = await import("/src/datasource/web/web.ts");
   const input = document.querySelector("input").files[0];
   window.workerCount = 0;
   const NativeWorker = window.Worker;

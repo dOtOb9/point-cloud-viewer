@@ -1,4 +1,4 @@
-import type { OpfsUsageBreakdown, QuotaEstimate } from "../datasource/opfs";
+import type { OpfsUsageBreakdown, QuotaEstimate } from "../datasource/web/opfs";
 import { createStore, type Store } from "./store";
 
 export interface OpfsStorageInfo {
