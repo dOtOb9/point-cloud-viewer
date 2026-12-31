@@ -86,7 +86,7 @@ PR で変えた画面の部品の見た目を、アプリを動かさずに PR �
 - 変わった部品が無い状態で実行すると、Storybook をビルドせずに空の一覧を書いた
 - `scripts/pr-screenshots/push-images.test.mjs` は、一時フォルダの bare リポジトリに実際に push する。ブランチが無いところへの4つの同時の push で、4つとも画像が残った
 - 撮った16枚を bare リポジトリに push し、説明を2回書き換えた。2回目は「変更なし」になり、欄は1つのままだった。GitHub の API は偽物を使った
-- 検査や手順の行を1行ずつ消して、テストが落ちるかを調べた。46行のうち43行で落ちた。残った3行のうち、環境変数の検査にはテストを足した。引数が無いときの使い方の表示と、push をやり直す前の待ち時間には、テストを置いていない
+- R1 では、検査や手順の行を1行ずつ消して、テストが落ちるかを調べた。対象は `targets.mjs`・`manifest.mjs`・`description.mjs`・`push-images.mjs`・`publish.mjs` から選んだ46行で、43行で落ちた。`capture.mjs` は対象に入れておらず、自動のテストも無かった。壊れた story で失敗することは、上のとおり手で確かめただけだった。R2 でテストを足した
 - `npm run build` の `dist/` は変更の前と一致した
 
 #### 確かめていないこと
@@ -94,3 +94,18 @@ PR で変えた画面の部品の見た目を、アプリを動かさずに PR �
 - GitHub 上での動き全部: ワークフローの実行、権限、画像の表示、フォークからの PR、同じ PR の古い実行の置き換え
 - Linux での撮影と、そのときの日本語のフォント
 - 説明を取得してから書き戻すまでの短い間に、人が説明を直した場合。直した分は消える見込み（推定）
+
+### 実装の記録 R2（2026-12-31、監査 R1 の指摘を直した）
+
+- F-1: 撮影の失敗の判定を `scripts/pr-screenshots/capture-story.mjs` に、撮る story の一覧を作る処理を `targets.mjs` に切り出し、テストを置いた。判定の条件を `false` に変えると、`capture-story.test.mjs` の "fails after trying all of them, and names every story that has a problem" が落ちた
+- F-1: 小さなリポジトリで `capture.mjs` を動かすテスト（`capture.test.mjs`）と、`publish.mjs` が失敗を終了コードで返すテストを足した。わざと壊した story で終了コード 1 になることを、切り出した後にもう一度手で確かめた
+- `scripts/wiring-mutations.mjs` で変異を試した。`capture.mjs` は 38 個のうち 12 個が残った。Storybook とブラウザが要る所、`--help`、最後の件数の表示で、自動のテストは無い。`capture-story.mjs`・`description.mjs`・`manifest.mjs`・`publish.mjs` は 99 個のうち、`publish.mjs` の 4 個が残った。そのうち 3 個には、後でテストを足した。残る 1 個は結果の表示である。`push-images.mjs` は途中で止め、`targets.mjs` には試していない
+- F-2: ADR-0027 の「引き受けること」に、取得する量が増えることを書いた
+
+#### 残件
+
+- F-3: `gh pr view` で説明を取って書き戻すと、末尾に改行が1つ増える。その後に CI が欄を消すと、空行が残る
+- F-4: story だけを消した PR では、その部品は「story が無く、撮っていない部品」に載らない
+- F-5: `BASE_SHA` が main より古いと、main の側の変更も撮る可能性がある（未確認）
+- CI が説明を読んで書き戻すまでの間に人が編集すると、その編集は消える見込み（推定）
+- Storybook をビルドしてブラウザで撮る所は、`npm run pr:screenshots` を実行したときだけ確かめられる
