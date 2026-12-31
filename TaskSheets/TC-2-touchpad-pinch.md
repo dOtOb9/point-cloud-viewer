@@ -117,3 +117,21 @@ Microsoft の文書では、`IsPinchZoomEnabled` を `FALSE` にした効果は�
 - 取り込んだ直後の `check:docs` は、`ADR-0028` が DS-1 で移る前の `source-format.ts` を指していたので失敗した。このファイルは `origin/develop` と同じ内容だったので、`develop` の CI（run 53019942648、PR #55 のマージ）も同じ行で失敗している。参照の場所だけを直した
 - 最後のコードでの検査: `npm run check:all` は 13 項目すべて OK、`src-tauri` の `cargo test` は 117 passed、E2E は 31 passed。実際のアプリでの合成操作は R1 の結果で、取り込みの後はやり直していない
 - `node scripts/check-task-sheet.mjs origin/develop` は終了コード 1 になる。指摘は `ADR-0028-external-programs.md` の参照の場所を直した1行だけで、このシートへの指摘は無い。`check:docs` を通すために要る直しなので、直したままにした（DS-1 の `ADR-0026` と同じ扱い）
+
+### 実装の記録 R3（監査 R1 の should の3件）
+
+#### F-1: Firefox のホイール1段
+
+Firefox は、`deltaMode` より先に `deltaY` を読むと、行単位の値を px に直して返す（監査の指摘による。Firefox の実機では未確認）。R1 のコードは `deltaY` を先に読んでいたので、1段が約 1.05 倍になる見込みだった。
+
+- `wheel-zoom.ts` は、`readDeltaModeBeforeDeltaY` で `deltaMode` を先に読む。`orbit-camera.ts` の `onWheel` は `deltaY` を直接読まず、倍率が 1 なら何もしない
+- 行単位の換算は、1行を 100/3 px にした。3行で 100px になり、約 1.105 倍になる。Chrome・Edge・WebView2 の px の値とピンチの計算は変えていない
+- テストは、読む順番で返す値が変わる代役（`fake-firefox-wheel.ts`）を使う。`deltaY` を先に読む形に戻すと、3件が落ちることを確かめた
+- Firefox のピンチの `deltaMode` と値は確かめていない
+
+#### F-3: 配線のテスト
+
+- 断面図の上の `wheel` で倍率が変わるテストと、ピンチで断面図のボタンの列が横に動かないテストを足した（`SectionToolbar.test.tsx`）
+- 滑らかなズームの途中の横スクロールで、ズームの向きが変わらないテストを足した（`orbit-camera-wheel.test.ts`）
+- `src/main.tsx` の `blockPageZoom` の呼び出しと import を一時的に消すと、`e2e/web-page-zoom.spec.ts` の「ピンチの wheel は打ち消し」が落ちた
+- `node scripts/wiring-mutations.mjs origin/develop`（対象は `section-view.ts`・`main.tsx`・`orbit-camera.ts`・`wheel-zoom.ts`・`page-zoom.ts`・`SectionPanel.tsx`・`useToolbarDragScroll.ts`、テストは関係する vitest）の結果は `14 mutations, 1 survived`。残った1件は `main.tsx` の呼び出しで、vitest は `main.tsx` を読まないためである。上の E2E が落ちることで代える。`fake-firefox-wheel.ts` はテストの代役なので対象から外した
