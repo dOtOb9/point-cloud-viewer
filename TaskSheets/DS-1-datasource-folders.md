@@ -154,3 +154,8 @@
 - `npm run check:all` は `check:docs` と vitest が FAILED、ほかの 11 項目は OK。失敗は 2 つとも同じ原因で、`CLAUDE.md` に古いパス `src/datasource/tauri.ts` が残っていることである。上の 3 行の変更を当てれば通る見込みで、当てた写しに `check-doc-paths` の検査をかけると、リンクを除いて指摘は 0 件だった。当てた状態での `check:all` は未実施
 - `node scripts/check-task-sheet.mjs 3d7b1b40` は終了コード 1 になる。指摘は `ADR-0026-project-file.md` の「依存するコードの確認」の 4 行（パス 3 行と行番号 1 行）だけで、このシートへの指摘は無い。ADR のパスを直すのはこのタスクの範囲なので、直したままにした
 - デスクトップ版（`npm run tauri dev`）と Android 版の画面は未確認
+
+#### メインが足した記録（2027-01-01）
+
+- 所有者の了承を得て、上の 3 行を `CLAUDE.md` と `AGENTS.md` に当てた（`3cb4d0b7`）
+- その後の `npm run check:all` は 13 項目とも OK。vitest は 200 ファイル、2531 passed、40 skipped（計 2571）で、移す前と同じ
