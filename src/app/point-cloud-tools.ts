@@ -2,6 +2,7 @@ import type { DataSource } from "../datasource/DataSource";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "../datasource/tools";
 import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
 import type { DtmFile, DtmFileKind, DtmInfo, DtmRequest } from "../datasource/dtm";
+import { NO_CLASSES } from "../renderer/class-set";
 import type { ColorMode } from "../renderer/colormap";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { horizontalBasis } from "../renderer/up-axis";
@@ -12,6 +13,7 @@ import { sectionYaw } from "../state/tool-math";
 import { lengthUnitsFor } from "../state/units";
 import { sectionLineRequestFor } from "./csf-params";
 import type { ViewerStatus } from "../state/viewer-status";
+import { hiddenClassesAreIncludedMessage } from "../state/class-names";
 
 export interface ToolProgressState {
   title: string;
@@ -46,6 +48,14 @@ function reportToolMessage(ctx: PointCloudToolsContext, message: string): void {
   ctx.reportError(message, "tool");
 }
 
+export function tellThatHiddenClassesAreIncluded(ctx: PointCloudToolsContext, sourceLayerIds: readonly string[]): void {
+  for (const id of sourceLayerIds) {
+    const layer = findLayer(ctx.getLayersState().layers, id);
+    if (!layer?.hiddenClasses || layer.hiddenClasses === NO_CLASSES) continue;
+    reportToolMessage(ctx, hiddenClassesAreIncludedMessage(layer.name, layer.hiddenClasses));
+  }
+}
+
 export function toolOptionsFor(ctx: PointCloudToolsContext, onProgress: (progress: ToolProgress) => void): ToolOptions {
   return { tempDir: ctx.getTempDir(), isMobile: ctx.isMobile, onProgress };
 }
@@ -71,6 +81,7 @@ async function runTool(
     return null;
   }
   ctx.toolLock.running = true;
+  tellThatHiddenClassesAreIncluded(ctx, sourceLayerIds);
   ctx.setToolProgress({ title, pointsRead: 0, totalPoints: 0, ...(showAsPercent ? { showAsPercent } : {}) });
   try {
     const result = await run(

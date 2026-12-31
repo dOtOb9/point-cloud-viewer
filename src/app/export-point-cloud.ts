@@ -1,6 +1,11 @@
 import { findLayer, layerHoldsOpenFile } from "../state/layers";
 import { pointCloudFileName } from "./export-file-name";
-import { ANOTHER_TOOL_IS_RUNNING_MESSAGE, toolOptionsFor, type PointCloudToolsContext } from "./point-cloud-tools";
+import {
+  ANOTHER_TOOL_IS_RUNNING_MESSAGE,
+  tellThatHiddenClassesAreIncluded,
+  toolOptionsFor,
+  type PointCloudToolsContext,
+} from "./point-cloud-tools";
 
 const CANCELLED_BY_THE_BACKEND = "キャンセルされた";
 
@@ -22,6 +27,7 @@ export async function exportPointCloudLayer(ctx: PointCloudToolsContext, layerId
   try {
     const destination = await source.tools.choosePointCloudDestination(cloud.fileName);
     if (destination === null) return;
+    tellThatHiddenClassesAreIncluded(ctx, [layerId]);
     const showProgress = (pointsRead: number, totalPoints: number) =>
       ctx.setToolProgress({ title, pointsRead, totalPoints, isExport: true });
     if (destination.kind === "file") showProgress(0, 0);

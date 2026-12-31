@@ -167,3 +167,19 @@ describe("exportPointCloudLayer", () => {
     expect(reported).toEqual(["点群のレイヤーを選んでください"]);
   });
 });
+
+describe("exportPointCloudLayer with hidden classes", () => {
+  const hiding = [layer({ hiddenClasses: 1n << 6n })];
+
+  it("says that the hidden points are exported too, once the place is chosen", async () => {
+    const { ctx, reported } = setup({ choosePointCloudDestination: toFile, exportPointCloud: async () => {} }, hiding);
+    await exportPointCloudLayer(ctx, "layer-1");
+    expect(reported).toEqual(["「カット - site.laz」で隠している分類（6 建物）の点も、ツールの対象に含まれます"]);
+  });
+
+  it("says nothing when the save dialog is closed", async () => {
+    const { ctx, reported } = setup({ choosePointCloudDestination: async () => null }, hiding);
+    await exportPointCloudLayer(ctx, "layer-1");
+    expect(reported).toEqual([]);
+  });
+});

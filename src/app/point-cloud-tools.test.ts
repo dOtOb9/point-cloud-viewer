@@ -6,7 +6,7 @@ import type { ViewerStatus } from "../state/viewer-status";
 import type { ToolProgressState } from "./point-cloud-tools";
 import { sectionLineRequestFor, UNKNOWN_UNIT_CSF_WARNING } from "./csf-params";
 import { fakeDataSource } from "./fake-data-source";
-import { cancelTool, computeSectionLine, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
+import { ANOTHER_TOOL_IS_RUNNING_MESSAGE, cancelTool, computeSectionLine, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
 
 const tools = {
   extractToCopc: vi.fn(),
@@ -310,5 +310,36 @@ describe("cancelTool", () => {
     const h = makeHarness([], null);
     cancelTool({ ...h.ctx, getSource: () => null });
     expect(tools.cancel).not.toHaveBeenCalled();
+  });
+});
+
+describe("tools on a layer with hidden classes", () => {
+  const hiding = (id: string, name: string): ViewerLayer => ({ ...pointCloudLayer(id, name), hiddenClasses: (1n << 2n) | (1n << 6n) });
+  const told = (name: string): [string, string] => [`「${name}」で隠している分類（2 地表、6 建物）の点も、ツールの対象に含まれます`, "tool"];
+
+  it("says that the hidden points are included when a tool starts", async () => {
+    tools.extractToCopc.mockResolvedValueOnce(result());
+    const h = makeHarness([hiding("a", "地形")], "a");
+    await extractFromLayer(h.ctx, "a", FILTER, "カット");
+    expect(h.errors).toEqual([told("地形")]);
+  });
+
+  it("says it for each merged layer that hides classes, and not for the others", async () => {
+    tools.mergeCopcs.mockResolvedValueOnce(result());
+    const h = makeHarness([hiding("a", "地形"), pointCloudLayer("b", "建物")], "a", ["a", "b"]);
+    await mergeSelectedLayers(h.ctx);
+    expect(h.errors).toEqual([told("地形")]);
+  });
+
+  it("says nothing when every hidden class is shown again, or when the tool cannot start", async () => {
+    tools.extractToCopc.mockResolvedValueOnce(result());
+    const shownAgain = makeHarness([{ ...pointCloudLayer("a", "地形"), hiddenClasses: 0n }], "a");
+    await extractFromLayer(shownAgain.ctx, "a", FILTER, "カット");
+    expect(shownAgain.errors).toEqual([]);
+
+    const busy = makeHarness([hiding("a", "地形")], "a");
+    busy.ctx.toolLock.running = true;
+    await extractFromLayer(busy.ctx, "a", FILTER, "カット");
+    expect(busy.errors).toEqual([[ANOTHER_TOOL_IS_RUNNING_MESSAGE, "tool"]]);
   });
 });
