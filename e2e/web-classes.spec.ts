@@ -1,0 +1,94 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { buildSyntheticLas } from "../scripts/make-test-las";
+
+const CONVERSION_TIMEOUT_MS = 45_000;
+const DRAW_TIMEOUT_MS = 30_000;
+const GROUND = 2;
+const BUILDING = 6;
+const WEST_HALF_ENDS_AT_X = 25;
+
+const LEFT_OF_CENTRE: [number, number] = [0.47, 0.5];
+const RIGHT_OF_CENTRE: [number, number] = [0.53, 0.5];
+
+let tmpDir: string;
+
+test.beforeEach(async ({ page }) => {
+  tmpDir = mkdtempSync(join(tmpdir(), "pcv-e2e-classes-"));
+  const lasPath = join(tmpDir, "two-classes.las");
+  writeFileSync(
+    lasPath,
+    buildSyntheticLas({ pointCount: 20_000, seed: 3, classificationOf: (x) => (x < WEST_HALF_ENDS_AT_X ? GROUND : BUILDING) }),
+  );
+  await page.goto("./");
+  const openButton = page.getByTestId("open-button");
+  await expect(openButton).toBeVisible({ timeout: 30_000 });
+  const chooserPromise = page.waitForEvent("filechooser");
+  await openButton.click();
+  await (await chooserPromise).setFiles(lasPath);
+  const conversionDoneDialog = page.getByRole("dialog", { name: "変換が完了しました" });
+  await conversionDoneDialog.getByRole("button", { name: "閉じる" }).click({ timeout: CONVERSION_TIMEOUT_MS });
+  await expect(conversionDoneDialog).toHaveCount(0);
+  await page.getByTestId("view-button").click();
+  await page.getByTestId("view-preset-top").click();
+  await page.keyboard.press("Escape");
+});
+
+test.afterEach(async ({ page }) => {
+  rmSync(tmpDir, { recursive: true, force: true });
+  await expect(page.getByTestId("viewer-error")).toHaveCount(0);
+});
+
+function classCheckbox(page: Page, name: string) {
+  return page.getByTestId("layer-class-row").filter({ hasText: name }).getByRole("checkbox");
+}
+
+async function canvasPoint(page: Page, [x, y]: [number, number]): Promise<{ x: number; y: number }> {
+  const box = await page.locator("canvas").first().boundingBox();
+  if (!box) throw new Error("the viewer canvas has no box");
+  return { x: box.x + box.width * x, y: box.y + box.height * y };
+}
+
+async function pixelsAround(page: Page, at: [number, number]): Promise<string> {
+  const centre = await canvasPoint(page, at);
+  const shot = await page.screenshot({ clip: { x: centre.x - 8, y: centre.y - 8, width: 16, height: 16 } });
+  return shot.toString("base64");
+}
+
+async function clickToMeasure(page: Page, at: [number, number]): Promise<void> {
+  const { x, y } = await canvasPoint(page, at);
+  await page.mouse.click(x, y);
+}
+
+test("分類のチェックを外すと、その分類の点が画面から消えて計測でも選ばれず、戻すと現れる", async ({ page }) => {
+  await page.getByTestId("layer-classes-toggle").click();
+  await expect(page.getByTestId("layer-class-row")).toHaveCount(2);
+  await expect(page.getByTestId("layer-row")).toHaveCount(1);
+
+  let building = "";
+  await expect(async () => {
+    const before = await pixelsAround(page, RIGHT_OF_CENTRE);
+    await page.waitForTimeout(500);
+    building = await pixelsAround(page, RIGHT_OF_CENTRE);
+    expect(building).toBe(before);
+  }).toPass({ timeout: DRAW_TIMEOUT_MS });
+  const ground = await pixelsAround(page, LEFT_OF_CENTRE);
+
+  await classCheckbox(page, "建物").uncheck();
+  await expect(page.getByTestId("layer-hidden-classes-badge")).toBeVisible();
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
+  expect(await pixelsAround(page, LEFT_OF_CENTRE)).toBe(ground);
+
+  await page.getByRole("button", { name: "距離" }).click();
+  await clickToMeasure(page, RIGHT_OF_CENTRE);
+  await expect(page.getByTestId("measure-hud")).toContainText("点がありません");
+  await clickToMeasure(page, LEFT_OF_CENTRE);
+  await clickToMeasure(page, [0.45, 0.45]);
+  await expect(page.getByTestId("layer-row")).toHaveCount(2);
+
+  await classCheckbox(page, "建物").check();
+  await expect(page.getByTestId("layer-hidden-classes-badge")).toHaveCount(0);
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
+});
