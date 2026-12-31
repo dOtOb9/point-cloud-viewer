@@ -177,3 +177,20 @@ nit は次の理由で直さなかった。
 
 - `npm run check:all`（`CARGO_BUILD_JOBS=4`）: 全部の項目が OK。vitest は 203 ファイル、2624 件が通り、40 件はスキップした
 - `npx playwright test`（`PCV_E2E_PORT=4550`、`check:all` の後に単独で走らせた）: 1回目は 32 件のうち 31 件が通った。`web-map-credit.spec.ts` の1件は、ダイアログの背景が出典のリンクにかぶって落ちた。その1件だけを走らせ直すと通り、2回目の全部の実行は 32 件すべて通った。原因は負荷でダイアログが閉じるのが遅れたことだと考えている（推定）
+
+### story の記録
+
+触った部品には story を作る決まりである（所有者の指摘 2027-01-01）。次の5つを足した。値は `src/app/fake-canvas-tools.ts` で作った作り物である。
+
+| story のファイル | story |
+|---|---|
+| `src/ui/toolbar/buttons/MeasureButton.stories.tsx` | 距離、高さ、面積、使っている間、開く前 |
+| `src/ui/toolbar/buttons/SectionButton.stories.tsx` | 通常、使っている間、開く前 |
+| `src/ui/toolbar/buttons/SelectPointsButton.stories.tsx` | 通常、使っている間、開く前 |
+| `src/ui/tools/LayerToolOverlay.stories.tsx` | カット（角を選ぶ前、3つ選んだ後）、断面（1点目の前、2点目の前、点がありません） |
+| `src/ui/tools/MeasureHud.stories.tsx` | 距離（1点目の前、2点目の前）、高さ（1点目の前）、面積（角を選ぶ前、3つ選んだ後） |
+
+カットの案内は `MeasureHud` ではなく `LayerToolOverlay` が出すので、カットの story は `LayerToolOverlay` の側に置いた。ボタンで変えた文はツールチップなので、画像には写らない。
+
+`npm run pr:screenshots` で5部品の42枚を撮り、明るいテーマと暗いテーマを見た。案内の文は直した文言で、「切り出す」と「確定」のボタンは写っている。
+story を足した後に `npm run check:all` は全部の項目が OK で、E2E は 32 件すべて通った。
