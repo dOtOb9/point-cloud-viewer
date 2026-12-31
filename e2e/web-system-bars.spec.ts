@@ -25,3 +25,17 @@ test("ブラウザに翻訳を勧めさせない", async ({ page }) => {
   await expect(page.locator('meta[name="google"]')).toHaveAttribute("content", "notranslate");
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 });
+
+const BAR_COLOR = { light: "rgb(241, 245, 249)", dark: "rgb(0, 0, 0)" } as const;
+
+for (const deviceScheme of ["light", "dark"] as const) {
+  for (const appTheme of ["light", "dark"] as const) {
+    test(`帯の色は、アプリのテーマでなく端末の明るさに合わせる（端末 ${deviceScheme}、アプリ ${appTheme}）`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: deviceScheme });
+      await page.addInitScript((theme) => localStorage.setItem("pcv-theme-preference", theme), appTheme);
+      await page.goto("./");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", appTheme);
+      await expect(page.locator("body")).toHaveCSS("background-color", BAR_COLOR[deviceScheme]);
+    });
+  }
+}
