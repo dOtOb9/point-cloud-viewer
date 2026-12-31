@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
+import { createStore } from "../../app/store";
 import type { PointCloudTools } from "../../state/usePointCloudTools";
 
 const cancelTool = vi.fn();
@@ -17,6 +18,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const tools: PointCloudTools = {
   toolProgress: { title: "断面", pointsRead: 5, totalPoints: 10 },
+  progress: createStore<PointCloudTools["toolProgress"]>(null),
   toolContext: {} as PointCloudToolsContext,
 };
 

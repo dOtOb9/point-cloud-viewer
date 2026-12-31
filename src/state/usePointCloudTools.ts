@@ -1,9 +1,11 @@
 import { useState, type RefObject } from "react";
 import { setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, type LayerContext } from "../app/layer-operations";
 import type { PointCloudToolsContext, ToolProgressState } from "../app/point-cloud-tools";
+import { createStore, type Store } from "../app/store";
 import { focusLayerFacing, type ViewContext } from "../app/view";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
+import { useStore } from "./useStore";
 
 export type PointCloudToolsInputs = Pick<
   PointCloudToolsContext,
@@ -17,11 +19,13 @@ export type PointCloudToolsInputs = Pick<
 
 export interface PointCloudTools {
   toolProgress: ToolProgressState | null;
+  progress: Store<ToolProgressState | null>;
   toolContext: PointCloudToolsContext;
 }
 
 export function usePointCloudTools(inputs: PointCloudToolsInputs): PointCloudTools {
-  const [toolProgress, setToolProgress] = useState<ToolProgressState | null>(null);
+  const [progress] = useState(() => createStore<ToolProgressState | null>(null));
+  const toolProgress = useStore(progress);
   const [toolContext] = useState<PointCloudToolsContext>(() => {
     const { layers } = inputs;
     return {
@@ -35,7 +39,7 @@ export function usePointCloudTools(inputs: PointCloudToolsInputs): PointCloudToo
       focusLayer: (id, orientation) => focusLayerFacing(inputs.viewContext, layers, id, orientation),
       setLayerVisible: (id, visible) => setLayerVisible(layers, id, visible),
       setStatus: inputs.setStatus,
-      setToolProgress,
+      setToolProgress: progress.set,
       reportError: inputs.reportError,
       toolLock: inputs.toolLock,
       setSectionLine: (id, line) => setLayerSectionLine(layers, id, line),
@@ -43,5 +47,5 @@ export function usePointCloudTools(inputs: PointCloudToolsInputs): PointCloudToo
       setLayerColorMode: (id, mode) => setLayerColorMode(layers, id, mode),
     };
   });
-  return { toolProgress, toolContext };
+  return { toolProgress, progress, toolContext };
 }
