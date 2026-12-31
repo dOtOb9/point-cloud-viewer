@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { portalOutsideLayerPanel } from "../common/portal-target";
 import { OPAQUE_GLASS_SURFACE } from "../common/glass";
 
+const THREE_ITEMS_HEIGHT = "9.25rem";
+
 export interface MenuState {
   layerId: string;
   x: number;
@@ -53,7 +55,7 @@ export function LayerContextMenu({
       ref={ref}
       role="menu"
       data-testid="layer-context-menu"
-      style={{ left: menu.x, top: menu.y }}
+      style={{ left: menu.x, top: `max(0px, min(${menu.y}px, calc(100dvh - ${THREE_ITEMS_HEIGHT})))` }}
       className={`fixed z-50 min-w-28 rounded-lg p-1 text-sm shadow-xl ${OPAQUE_GLASS_SURFACE}`}
     >
       <button

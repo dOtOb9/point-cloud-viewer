@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer } from "../../app/layer-operations";
+import { layerSelection, selectLayer, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -105,6 +105,12 @@ describe("LayerList", () => {
     chooseFromMenu("選択から外す");
     expect(selection().selectedLayerIds).toEqual(["layer-1"]);
     cleanup();
+  });
+
+  it("keeps the selection when the layer of the open menu is already gone", () => {
+    const { layers, selection } = firstOfTwoSelected();
+    toggleLayerSelection(layers, "layer-that-is-gone");
+    expect(selection().selectedLayerIds).toEqual(["layer-1"]);
   });
 
   it("ダブルクリックと、メニューの「移動」でfocusLayerが呼ばれる", () => {
