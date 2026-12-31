@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CLASS_SET_WORDS } from "../class-set";
 import edlSource from "../edl.ts?raw";
 import pointPassSource from "../point-pass.ts?raw";
 import groundGridSource from "../ground-grid.ts?raw";
@@ -34,11 +35,19 @@ describe("uniform layouts written on the TypeScript side match the WGSL structs"
     ["edl.ts", "EDL_UNIFORM_F32_FIELDS", "EdlUniforms", edlSource, edlWgsl],
     ["sky.ts", "SKY_UNIFORM_VEC4_FIELDS", "SkyUniforms", skySource, skyWgsl],
     ["ground-grid.ts", "GRID_UNIFORM_VEC4_FIELDS", "GridUniforms", groundGridSource, groundGridWgsl],
-    ["point-pass.ts", "COLOR_SETTINGS_UNIFORM_F32_FIELDS", "ColorSettings", pointPassSource, pointsWgsl],
   ])("%s %s lists the fields of %s in order", (_file, constName, structName, source, wgsl) => {
     const fields = tsStringList(source, constName);
     expect(fields.length).toBeGreaterThan(0);
     expect(fields).toEqual(wgslStructFields(wgsl, structName));
+  });
+
+  it("point-pass.ts lists the f32 fields of ColorSettings and then the words of the hidden classes", () => {
+    const f32Fields = tsStringList(pointPassSource, "COLOR_SETTINGS_UNIFORM_F32_FIELDS");
+    expect(wgslStructFields(pointsWgsl, "ColorSettings")).toEqual([...f32Fields, "hiddenClasses"]);
+    const vectors = Number(pointsWgsl.match(/hiddenClasses: array<vec4<u32>, (\d+)>/)?.[1]);
+    expect(vectors * 4).toBe(CLASS_SET_WORDS);
+    const bytesBeforeTheArray = f32Fields.length * 4;
+    expect(bytesBeforeTheArray % 16).toBe(0);
   });
 
   it("point-pass.ts NODE_UNIFORM_FIELD_BYTES follows the Uniforms struct of points.wgsl, and the float indices point at its fields", () => {

@@ -24,6 +24,7 @@ import type { DrawFrameOptions, NodePointStyle, NodePortion } from "./draw-optio
 import { GpuResources } from "./gpu-resources";
 import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import type { ColorMode } from "./colormap";
+import type { ClassSet } from "./class-set";
 import type { SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
 import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
@@ -33,6 +34,7 @@ import { replaceLayerNodes, stillCached, storeLoadedNode, type NodeReplacement }
 import {
   dropLayer,
   focusBoundsOf,
+  growFoundClasses,
   growIntensityRange,
   layerOfNodeKey,
   newLayerTable,
@@ -89,6 +91,8 @@ export class PointCloudRenderer {
   private onGpuError: ((message: string) => void) | null = null;
 
   private onNodeLoadError: ((message: string) => void) | null = null;
+
+  private onLayerClassesFound: ((layerId: string, found: ClassSet) => void) | null = null;
 
   private backgroundMode: BackgroundMode = DEFAULT_BACKGROUND_MODE;
 
@@ -230,6 +234,11 @@ export class PointCloudRenderer {
   setLayerPointSize(layerId: string, px: number): void {
     const layer = this.layers.byId.get(layerId);
     if (layer) layer.style = { ...layer.style, sizePx: sanitizePointSize(px) };
+  }
+
+  setLayerHiddenClasses(layerId: string, hidden: ClassSet): void {
+    const layer = this.layers.byId.get(layerId);
+    if (layer) layer.hiddenClasses = hidden;
   }
 
   private nodeStyleOf(node: CachedNode): NodePointStyle {
@@ -471,6 +480,10 @@ export class PointCloudRenderer {
     return layer.colorBuffer;
   }
 
+  onLayerClassesReported(callback: (layerId: string, found: ClassSet) => void): void {
+    this.onLayerClassesFound = callback;
+  }
+
   onNodeLoadErrorReported(callback: (message: string) => void): void {
     this.onNodeLoadError = callback;
   }
@@ -535,7 +548,9 @@ export class PointCloudRenderer {
     const { layer, nodeKey } = owner;
     const colorBuffer = this.ensureColorBuffer(layer);
     if (!colorBuffer) return;
-    if (storeLoadedNode(layer, nodeKey, this.cache, () => this.gpu.createCachedNode(key, node, colorBuffer))) growIntensityRange(layer, node);
+    if (!storeLoadedNode(layer, nodeKey, this.cache, () => this.gpu.createCachedNode(key, node, colorBuffer))) return;
+    growIntensityRange(layer, node);
+    if (growFoundClasses(layer, node)) this.onLayerClassesFound?.(layer.id, layer.foundClasses);
   }
 
   private shownBackground(mapPlane: MapPlane | null): Pick<DrawFrameOptions, "backgroundMode" | "gridEnabled"> {
@@ -619,6 +634,7 @@ export class PointCloudRenderer {
         layer.colorMode,
         elevationRange,
         layer.intensityRange ?? { min: 0, max: 0 },
+        layer.hiddenClasses,
       );
     }
 

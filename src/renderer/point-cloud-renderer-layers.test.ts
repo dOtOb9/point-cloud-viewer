@@ -23,6 +23,8 @@ function fakeBuffer(): FakeBuffer {
 const gpuLog = vi.hoisted(() => ({
   drawnFrames: [] as string[][],
   intensityRanges: [] as ({ min: number; max: number } | null)[],
+  hiddenClasses: [] as { buffer: unknown; hidden: bigint }[],
+  createdNodes: 0,
   depthWindowNodes: [] as string[][],
 }));
 
@@ -41,10 +43,12 @@ vi.mock("./gpu-resources", () => ({
     createColorSettingsBuffer() {
       return fakeBuffer();
     }
-    writeColorSettings(_buffer: unknown, _mode: unknown, _elevation: unknown, intensity: { min: number; max: number } | null) {
+    writeColorSettings(buffer: unknown, _mode: unknown, _elevation: unknown, intensity: { min: number; max: number } | null, hidden: bigint) {
+      gpuLog.hiddenClasses.push({ buffer, hidden });
       gpuLog.intensityRanges.push(intensity);
     }
     createCachedNode(key: string, node: ParsedNode): CachedNode {
+      gpuLog.createdNodes++;
       return {
         key,
         origin: node.origin,
@@ -75,7 +79,7 @@ vi.mock("./gpu-resources", () => ({
 const { PointCloudRenderer } = await import("./point-cloud-renderer");
 type Renderer = InstanceType<typeof PointCloudRenderer>;
 
-function nodeBuffer(intensities: number[]): ArrayBuffer {
+function nodeBuffer(intensities: number[], classes: number[] = []): ArrayBuffer {
   const buffer = new ArrayBuffer(NODE_HEADER_BYTES + intensities.length * NODE_POINT_STRIDE);
   const view = new DataView(buffer);
   for (let i = 0; i < NODE_MAGIC.length; i++) view.setUint8(i, NODE_MAGIC.charCodeAt(i));
@@ -83,6 +87,7 @@ function nodeBuffer(intensities: number[]): ArrayBuffer {
   view.setUint32(8, intensities.length, true);
   view.setUint32(12, NODE_POINT_STRIDE, true);
   intensities.forEach((value, i) => view.setUint16(NODE_HEADER_BYTES + i * NODE_POINT_STRIDE + 16, value, true));
+  classes.forEach((code, i) => view.setUint8(NODE_HEADER_BYTES + i * NODE_POINT_STRIDE + 18, code));
   return buffer;
 }
 
@@ -100,6 +105,7 @@ class ControlledReader {
   readonly requested: string[] = [];
   private readonly waiting = new Map<string, (buffer: ArrayBuffer) => void>();
   intensitiesFor: (key: string) => number[] = () => [100, 200];
+  classesFor: (key: string) => number[] = () => [];
 
   readonly readNode = (key: string): Promise<ArrayBuffer> => {
     this.requested.push(key);
@@ -110,7 +116,7 @@ class ControlledReader {
     const resolve = this.waiting.get(key);
     if (!resolve) throw new Error(`readNode("${key}") is not waiting`);
     this.waiting.delete(key);
-    resolve(nodeBuffer(this.intensitiesFor(key)));
+    resolve(nodeBuffer(this.intensitiesFor(key), this.classesFor(key)));
     await flushMicrotasks();
   }
 
@@ -159,6 +165,8 @@ beforeEach(() => {
   gpuLog.drawnFrames.length = 0;
   gpuLog.intensityRanges.length = 0;
   gpuLog.depthWindowNodes.length = 0;
+  gpuLog.hiddenClasses.length = 0;
+  gpuLog.createdNodes = 0;
 });
 
 describe("PointCloudRenderer.replaceLayerHierarchy", () => {
@@ -458,5 +466,67 @@ describe("memory limits of the renderer", () => {
     addLayer(renderer, "a", [cell("r1"), cell("r2"), cell("r3")], reader);
     renderFrame(renderer);
     expect(reader.requested).toHaveLength(2);
+  });
+});
+
+describe("PointCloudRenderer classifications", () => {
+  const GROUND_AND_BUILDING = (1n << 2n) | (1n << 6n);
+
+  async function twoLoadedLayers() {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    const reports: [string, bigint][] = [];
+    renderer.onLayerClassesReported((id, found) => reports.push([id, found]));
+    const readers = [new ControlledReader(), new ControlledReader()];
+    readers[0].classesFor = (key) => (key === "0-0-0-0" ? [2, 6] : [6, 2]);
+    readers[1].classesFor = () => [2, 6];
+    addLayer(renderer, "a", [cell("0-0-0-0"), cell("1-0-0-0")], readers[0]);
+    addLayer(renderer, "b", [cell("0-0-0-0")], readers[1]);
+    renderFrame(renderer);
+    await readers[0].deliverAll();
+    await readers[1].deliverAll();
+    renderFrame(renderer);
+    return { renderer, reports, readers };
+  }
+
+  function lastHiddenOf(renderer: Renderer, id: string): bigint | undefined {
+    const buffer = renderer["layers"].byId.get(id)?.colorBuffer;
+    return [...gpuLog.hiddenClasses].reverse().find((written) => written.buffer === buffer)?.hidden;
+  }
+
+  it("reports the classes of a layer only when a loaded node adds one", async () => {
+    const { reports } = await twoLoadedLayers();
+    expect(reports).toEqual([
+      ["a", GROUND_AND_BUILDING],
+      ["b", GROUND_AND_BUILDING],
+    ]);
+  });
+
+  it("hides a class in one layer without reading or building any node again, and leaves the other layer", async () => {
+    const { renderer, readers } = await twoLoadedLayers();
+    const requestedBefore = readers[0].requested.length;
+    const createdBefore = gpuLog.createdNodes;
+    const cachedBefore = cachedEntry(renderer, "1:0-0-0-0");
+
+    renderer.setLayerHiddenClasses("a", 1n << 6n);
+    renderFrame(renderer);
+
+    expect(lastHiddenOf(renderer, "a")).toBe(1n << 6n);
+    expect(lastHiddenOf(renderer, "b")).toBe(0n);
+    expect(readers[0].requested).toHaveLength(requestedBefore);
+    expect(gpuLog.createdNodes).toBe(createdBefore);
+    expect(cachedEntry(renderer, "1:0-0-0-0")).toBe(cachedBefore);
+  });
+
+  it("writes the hidden classes into the new buffer after the device is recovered", async () => {
+    const { renderer } = await twoLoadedLayers();
+    renderer.setLayerHiddenClasses("a", 1n << 6n);
+    renderFrame(renderer);
+    const lostBuffer = renderer["layers"].byId.get("a")?.colorBuffer;
+
+    renderer["handleDeviceRecovered"]();
+    renderFrame(renderer);
+
+    expect(renderer["layers"].byId.get("a")?.colorBuffer).not.toBe(lostBuffer);
+    expect(lastHiddenOf(renderer, "a")).toBe(1n << 6n);
   });
 });

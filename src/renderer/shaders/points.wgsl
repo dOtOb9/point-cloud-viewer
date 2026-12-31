@@ -19,6 +19,7 @@ struct ColorSettings {
   _pad0: f32,
   _pad1: f32,
   _pad2: f32,
+  hiddenClasses: array<vec4<u32>, 2>,
 };
 @group(0) @binding(1) var<uniform> cs: ColorSettings;
 
@@ -93,6 +94,12 @@ fn isShownAtDepth(point: Point, depth: f32) -> bool {
   return f32(rank + 1u) <= share * RANK_LEVELS;
 }
 
+fn isOfHiddenClass(point: Point) -> bool {
+  let code = (point.packed >> 16u) & 0xffu;
+  let word = cs.hiddenClasses[code / 128u][(code / 32u) % 4u];
+  return ((word >> (code % 32u)) & 1u) == 1u;
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOut {
   let point = readPoint(vertexIndex / CORNERS_PER_POINT);
@@ -103,7 +110,7 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOut {
   let ndcHalf = vec2<f32>(u.pointSizePx / u.viewportWidth, u.pointSizePx / u.viewportHeight);
 
   var out: VertexOut;
-  if (!isShownAtDepth(point, clip.w)) {
+  if (!isShownAtDepth(point, clip.w) || isOfHiddenClass(point)) {
     out.clipPosition = vec4<f32>(0.0, 0.0, -1.0, 1.0);
     return out;
   }

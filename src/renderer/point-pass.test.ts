@@ -75,3 +75,15 @@ describe("PointPass", () => {
     ]);
   });
 });
+
+describe("PointPass colour settings", () => {
+  it("writes the words of the hidden classes after the eight floats", () => {
+    const device = fakeDevice();
+    const buffer = {} as GPUBuffer;
+    readyPass(device).writeColorSettings(device, buffer, "classification", { min: 1, max: 2 }, { min: 3, max: 4 }, (1n << 2n) | (1n << 200n));
+    const bytes = writes.find((write) => write.buffer === buffer)?.data as ArrayBuffer;
+    expect(bytes.byteLength).toBe(64);
+    expect([...new Float32Array(bytes, 0, 5)]).toEqual([3, 1, 2, 3, 4]);
+    expect([...new Uint32Array(bytes, 32)]).toEqual([4, 0, 0, 0, 0, 0, 256, 0]);
+  });
+});
