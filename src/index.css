@@ -118,3 +118,14 @@ body,
   height: 100%;
   overflow: hidden;
 }
+
+body {
+  background-color: #f1f5f9;
+}
+:root[data-theme="dark"] body {
+  background-color: #000000;
+}
+.inside-system-bars {
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  contain: layout;
+}

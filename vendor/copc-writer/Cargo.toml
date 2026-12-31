@@ -82,13 +82,14 @@ version = "1"
 
 [dependencies.copc-core]
 version = "0.9.0"
+path = "../copc-core"
 
 [dependencies.las]
-version = "0.10"
+version = "0.11.3"
 features = ["laz"]
 
 [dependencies.laz]
-version = "0.12"
+version = "0.14"
 
 [dependencies.memmap2]
 version = "0.9"

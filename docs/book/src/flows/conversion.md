@@ -108,14 +108,13 @@ Web は処理用の Worker(`copc.worker.ts`)の中で動き、OPFS に一時フ�
 8. PCD・PLY・E57 は `runPointFileConversion`。Rust は `WasmPointFileConverter`(`point_file_import.rs`)1つで、読み元は形式ごとの `PointStream`(`point_merge.rs`。中身は `ply_import.rs`・`pcd_import.rs`・`e57_import.rs` で、読み込みの本体は `crates/pcv-import`、結合のときだけ LAS/LAZ の `LasStream`)。並列展開は無く、逐次の `feed` のみ。空き容量の見積もりは各ファイルの点数(PCD の `POINTS`、PLY の `element vertex`、E57 は XML の `recordCount`、LAS はヘッダー)の合計から求める。
 9. 形式をまたぐ結合(M4-17): 複数ファイルに PLY・PCD・E57 が1つでも混じるとき、`web-conversion.ts` の `planPointFiles` がファイルを名前順に並べて1回の `pointFileConvertStart` で渡す。`WasmPointFileConverter::new` が全ファイルのヘッダーを読み(ヘッダーパス)、色の有無・合計点数・CRS(LAS/LAZ 同士の食い違いは変換前にエラー)を決める。1つでも色があれば出力は色あり、色の無いファイルの点は灰色 `[32768, 32768, 32768]`。LAS/LAZ を含むときは「分類・GPS時刻・リターン番号などは出力に含まれません」、CRS があって LAS/LAZ 以外が混じるときは「PLY/PCD/E57 の点は LAS/LAZ と同じ座標系として結合しました」を `warnings` で返し、`openFiles` がエラーログに出す。キャッシュ(`findCachedMultiOutput`)は名前・サイズ・更新日時だけで決まるので形式を問わず同じ仕組み。
 
-#### vendor/laz のパッチ(Web の分担展開に必須)
+#### laz の seek(Web の分担展開に必須)
 
 分担展開は各 Worker が `las::Reader::seek(start)` で自分の範囲の先頭に飛びます。
-COPC のチャンクは**可変長**(ノードごとに点数が違う)ですが、上流の `laz` 0.12.2 の `LasZipDecompressor::seek` は「チャンクの中の位置」を `point_idx % チャンクの点数` で求めており、固定長のチャンクでしか正しくありません。
+COPC のチャンクは**可変長**(ノードごとに点数が違う)ですが、`laz` 0.12.2 の `LasZipDecompressor::seek` は「チャンクの中の位置」を `point_idx % チャンクの点数` で求めており、固定長のチャンクでしか正しくありませんでした。
 このため COPC を入力にした Web の結合で範囲の先頭がずれ、チャンクの境界を越えて**ごみのレイヤーサイズ**を読み、wasm32 の `Vec::resize` が `capacity overflow` で panic しました。
-`vendor/laz`(`PATCH.md`)は `delta = point_idx - points_before_chunk`(チャンクより前の点数の合計を引く)に直しています。
+今は、この計算が直った上流の `laz` 0.14.0 をそのまま使っています(LZ-3)。
 回帰テストは `crates/pcv-wasm/src/convert.rs` の `range_of_variable_chunk_copc_matches_the_same_slice_of_a_full_read`。
-ルートの `Cargo.toml` と `crates/pcv-wasm/Cargo.toml` の**両方**の `[patch.crates-io]` に `laz = { path = ... vendor/laz }` が要ります。
 
 ## 4. データの形・メモリとディスクの上限
 

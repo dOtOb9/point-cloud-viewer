@@ -11,39 +11,40 @@
 
 [package]
 edition = "2021"
-name = "laz"
-version = "0.12.2"
-authors = ["tmontaigu <thomas.montaigu@laposte.net>"]
+rust-version = "1.88"
+name = "copc-core"
+version = "0.9.0"
 build = false
-exclude = ["tests/data"]
 autolib = false
 autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Rust port of Laszip compression. of the LAS format"
+description = "Shared COPC metadata, hierarchy, streaming point, and error types"
+homepage = "https://github.com/roteiro-gis/copc-rust"
+documentation = "https://docs.rs/copc-core"
 readme = "README.md"
-license = "Apache-2.0"
-repository = "https://github.com/tmontaigu/laz-rs"
-
-[package.metadata.docs.rs]
-features = ["parallel"]
-
-[features]
-default = []
-parallel = ["rayon"]
+keywords = [
+    "copc",
+    "las",
+    "laz",
+    "point-cloud",
+    "gis",
+]
+categories = [
+    "science",
+    "data-structures",
+]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/roteiro-gis/copc-rust"
 
 [lib]
-name = "laz"
+name = "copc_core"
 path = "src/lib.rs"
 
-[dependencies.byteorder]
-version = "1.4.3"
+[dependencies.las]
+version = "0.11.3"
+features = ["laz"]
 
-[dependencies.num-traits]
-version = "0.2.14"
-
-[dependencies.rayon]
-version = "1.2.0"
-optional = true
-
+[dependencies.thiserror]
+version = "2"

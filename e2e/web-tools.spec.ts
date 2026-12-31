@@ -212,3 +212,27 @@ test("断面を作ると、板の中の点の新しいレイヤーと、断面�
   await expect(page.getByTestId("section-panel")).toBeVisible();
   await expect(page.getByTestId("section-export-csv")).toBeVisible({ timeout: TOOL_TIMEOUT_MS });
 });
+
+test("距離を測った直後にカットすると、測った点群が切り出される", async ({ page }) => {
+  await page.getByRole("button", { name: "距離" }).click();
+  const measurement = page.getByTestId("layer-row").filter({ hasText: "距離 1" });
+  await expect(async () => {
+    await clickCanvasAt(page, [
+      [0.48, 0.5],
+      [0.52, 0.5],
+    ]);
+    await expect(measurement).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+  }).toPass({ timeout: TOOL_TIMEOUT_MS });
+
+  await page.getByTestId("cut-button").click();
+  await drawPolygonUntilTheCameraIsStill(page, [
+    [0.45, 0.4],
+    [0.55, 0.4],
+    [0.5, 0.6],
+  ]);
+
+  await expect(page.getByTestId("layer-row").filter({ hasText: "カット - synthetic" })).toHaveAttribute("aria-selected", "true", {
+    timeout: TOOL_TIMEOUT_MS,
+  });
+  await expectFewerPointsThanTheSource(page);
+});

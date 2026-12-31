@@ -53,6 +53,7 @@ const tools = createCanvasTools({
   getViewSnapshot: () => null,
   pickPoint: async () => null,
   addMeasurement: vi.fn(),
+  selectLayer: () => {},
   getToolContext: () => ({}) as PointCloudToolsContext,
 });
 

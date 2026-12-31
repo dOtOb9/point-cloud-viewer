@@ -70,15 +70,22 @@ export function useRendererLifecycle(
         if (!cancelled) setError(String(e));
       });
 
-    const onResize = () => {
-      renderer.resize(canvas.clientWidth, canvas.clientHeight);
+    let fitted = { width: 0, height: 0 };
+    const fitToCanvas = () => {
+      fitted = { width: canvas.clientWidth, height: canvas.clientHeight };
+      renderer.resize(fitted.width, fitted.height);
     };
-    window.addEventListener("resize", onResize);
-    onResize();
+    const canvasSize = new ResizeObserver(() => {
+      if (canvas.clientWidth !== fitted.width || canvas.clientHeight !== fitted.height) fitToCanvas();
+    });
+    canvasSize.observe(canvas);
+    window.addEventListener("resize", fitToCanvas);
+    fitToCanvas();
 
     return () => {
       cancelled = true;
-      window.removeEventListener("resize", onResize);
+      canvasSize.disconnect();
+      window.removeEventListener("resize", fitToCanvas);
       detachViewRenderer(viewContext);
       viewContext.mapTileSource.set(null);
       renderer.dispose();

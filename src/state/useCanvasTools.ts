@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { createCanvasTools, listenToCanvas, sampleCameraEveryFrame, type CanvasTools } from "../app/canvas-tools";
-import { addMeasurement } from "../app/layer-operations";
+import { addMeasurement, selectLayer } from "../app/layer-operations";
 import type { CopcViewerState } from "./useCopcViewer";
 import { useProgramModel } from "./useProgramModel";
 
@@ -17,6 +17,7 @@ export function useCanvasTools(inputs: CanvasToolsInputs): CanvasTools {
       getViewSnapshot: viewer.getViewSnapshot,
       pickPoint: viewer.pickPoint,
       addMeasurement: (measurement) => addMeasurement(viewer.layers, measurement),
+      selectLayer: (id) => selectLayer(viewer.layers, id),
       getToolContext: () => viewer.tools.toolContext,
     }),
   );
