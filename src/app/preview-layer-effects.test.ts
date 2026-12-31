@@ -242,7 +242,7 @@ describe("the preview layer on the real renderer (PF-1c AC-3)", () => {
   it("switches from the preview to the COPC through the frame stats the viewer receives (F19)", async () => {
     const h = makeHarness();
     const display = createDisplayContext(
-      { isMobile: false, renderScale: 1, pointShape: "square", edlEnabled: false, glassEnabled: false, pointBudgetMax: 5_000_000, pointBudgetStart: 5_000_000, movingFrameTargetMs: 0 },
+      { isMobile: false, renderScale: 1, pointShape: "square", edlEnabled: false, glassEnabled: false, pointBudgetMax: 5_000_000, pointBudgetStart: 5_000_000, movingFrameTargetMs: null },
       false,
       () => h.renderer,
     );
