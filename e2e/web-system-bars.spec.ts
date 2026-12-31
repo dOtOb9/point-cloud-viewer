@@ -40,7 +40,7 @@ for (const deviceScheme of ["light", "dark"] as const) {
   }
 }
 
-test("開いたまま端末の明るさが変わっても、帯の色は変えない（Android は時計の色を起動時にだけ決める）", async ({ page }) => {
+test("開いたまま端末の明るさが変わっても、帯の色は変えない（このアプリの Android 版は、時計の色を起動時にだけ決める）", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("./");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
