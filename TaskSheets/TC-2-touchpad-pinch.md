@@ -41,4 +41,70 @@ wry 0.55.1 は、Tauri の `zoomHotkeysEnabled`（既定は `false`）の値を�
 
 ## 記録
 
-まだない。
+### 実装の記録 R1
+
+#### 何をしたか
+
+- `src-tauri/src/pinch_zoom.rs`（新規）: Windows だけ、`setup` で `with_webview` を使い、`ICoreWebView2Settings5::SetIsPinchZoomEnabled(true)` を呼ぶ。設定した後に `IsPinchZoomEnabled` と `IsZoomControlEnabled` を読み戻し、ログに出す。失敗は警告のログにして、起動は続ける。依存は `cfg(windows)` の `webview2-com` 0.38 と `windows-core` 0.61（どちらも `Cargo.lock` に入っていた版）
+- `src/renderer/wheel-zoom.ts`（新規）: 倍率を求める関数 `wheelZoomFactor`。`orbit-camera.ts` の `onWheel` と断面図が使う。`deltaY` が 0 の `wheel` は、点群では何もしない
+- `src/state/page-zoom.ts`（新規）: `ctrlKey` の付いた `wheel` を `window` の捕捉の段で打ち消す。`src/main.tsx` から呼ぶ
+- `src/index.css`: `html` に `touch-action: pan-x pan-y` を足した
+- `src/ui/toolbar/useToolbarDragScroll.ts`: `ctrlKey` の付いた `wheel` では横にスクロールしない
+- `src/core/app-shortcut-keys.test.ts`: このテストは `ctrlKey` を含むファイルをキー操作のファイルとして数える。ピンチのためだけに `ctrlKey` を見る3つのファイルは、`keydown` などが無ければ数えないようにした
+
+#### 倍率の決め方
+
+- `ctrlKey` なし: `exp(-px × 0.001)`。ホイール1段（100px）で 1.105 倍
+- `ctrlKey` あり: `exp(-px × 0.01)`。ただし1回の `px` は ±10 までにする。Chromium はタッチパッドのピンチを `deltaY = -100 × ln(指の広がりの比)` の `wheel` にする（`components/input/touchpad_pinch_event_queue.cc`）ので、指を 1.5 倍に広げると 1.5 倍になる
+- ±10 の上限は、Ctrl を押しながらマウスのホイールを回したとき（`ctrlKey` ありで 100px）のためにある。上限が無いと1段で約 2.7 倍になる。上限があれば、ふつうの1段と同じ 1.105 倍になる
+
+#### 設定を反映する時点
+
+Microsoft の文書では、`IsPinchZoomEnabled` を `FALSE` にした効果は次のナビゲーションから出る。`TRUE` に戻すときの時点は書かれていない。実際のアプリで試すと、起動して最初に読み込んだページにピンチの `wheel` が届いた。再読み込みなどの手当ては足していない。
+
+#### 実際のアプリで確かめたこと
+
+`npx tauri build --debug --no-bundle` で、識別子を `com.pointcloudviewer.tc2` に変え、WebView2 のデータのフォルダも一時フォルダにして起動した。所有者のインストール済みのアプリのデータは使っていない。`pinch_zoom::enable` の呼び出しだけを外したビルドと比べた。操作は CDP で合成した。
+
+| 操作 | 呼び出しを外したビルド | この変更 |
+|---|---|---|
+| 起動時のログ | なし | `IsPinchZoomEnabled=true, IsZoomControlEnabled=false` |
+| タッチパッドのピンチ（`Input.synthesizePinchGesture`、`mouse`）1.5 倍。最初のページ | `wheel` 0 回 | `wheel` 17 回。全部 `ctrlKey` あり、全部打ち消した。`deltaY` の合計 -40.5、絶対値の最大 3.3。ページの倍率 1.000 |
+| 同じ操作。`window` で打ち消していない空のページ | `wheel` 0 回、倍率 1.000 | 倍率 1.500 |
+| 指2本のタッチ（`Input.dispatchTouchEvent`）。アプリのページ | 倍率 1 | 倍率 1 |
+| 同じ操作。`html` の `touch-action` を `auto` に戻す | 倍率 1 | 倍率 4 |
+
+最後の行では、ピンチを有効にしたアプリが、合成したタッチでも画面の部品を拡大した。`touch-action` はこれを止めている。タッチ画面の Windows でも同じことが起きる見込みである（実機では未確認）。そのため、シートの「直し方」に無い CSS を足した。`Input.synthesizePinchGesture` の `touch` は、どちらのビルドでもページの倍率が変わらなかったので、根拠にしていない。
+
+#### 受け入れ基準
+
+| AC | 確かめ方 |
+|---|---|
+| AC-1 | 上の表の起動時のログ |
+| AC-2 | `wheel-zoom.test.ts`、`orbit-camera-wheel.test.ts`。実際のアプリの点群では未確認 |
+| AC-3 | 同じ2つのテスト |
+| AC-4 | `page-zoom.test.ts`、`e2e/web-page-zoom.spec.ts`（打ち消しとタッチのピンチ）、上の表 |
+| AC-5 | `section-view.test.ts` のピンチのテスト。実際のアプリの断面図では未確認 |
+| AC-6 | 追加した依存と Rust の処理は `cfg(windows)` の中にある。Android のビルドは、この PC に NDK が無いので未確認 |
+
+#### 実行した検査
+
+- `npm run check:all`: 13 項目すべて OK
+- `src-tauri` の `cargo test`: 117 passed
+- `PCV_E2E_PORT=4415 npx playwright test`: 31 passed
+
+#### 挙動が変わるところ
+
+- Web 版でも、Ctrl とホイールによるブラウザの拡大と、画面の部品の上のタッチのピンチが効かなくなる。Ctrl と + や − のキーは変わらない。Android 版にも同じ CSS と `wheel` の処理が入る
+- ホイールの倍率は `deltaY` の大きさに比例する。Windows の「1回にスクロールする行数」を変えている PC では、ズームの速さも変わる見込み（未確認）
+
+#### 採らなかった案
+
+- `zoomHotkeysEnabled` を `true` にしてから `IsZoomControlEnabled` を `false` に戻す: 戻すのに失敗すると、キーで画面の部品が拡大されたままになる
+- ページの再読み込みで設定を反映する: 上のとおり要らなかった
+
+#### 確かめていないこと
+
+- タッチパッドの実機のピンチ（この PC にタッチパッドが無い）。「所有者の確認手順」の 1〜3 が残っている
+- タッチ画面の実機
+- リリースビルド（確かめたのはデバッグビルド）
