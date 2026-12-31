@@ -127,3 +127,19 @@ Pad Air の実機では再現していない。所有者が実機で見た文が
 - Pad Air などの実機、Android の WebView、ペン
 - 実機の指の揺れが 10px に収まるか
 - README の操作の説明（「2か所をクリックし」「点をクリックして」）は、触ってよい範囲の外なので直していない
+
+### 取り込みの記録 R2
+
+`origin/develop`（`424cded9`）をマージした（`fbe834ed`）。コンフリクトは無かった。`src/datasource` はフォルダに分かれていたが、差分にある import は新しい場所になっていて、手で直した所は無い。
+
+取り込んだ決まりとの関係は次のとおり。
+
+- 計測・カット・断面はプラグインに移す対象だが、今回は移さずに直した。公開済みの版で利用者が困っている不具合で、原因の一部はコア（`src/renderer/orbit-camera.ts`）にある
+- `docs/releases/next/tc-1.md` と、直す前と後の画像を足した。画像は取り込む前のコードで撮った
+
+最後のコードで走らせた結果は次のとおり。
+
+- `npm run check:all`: `check:docs` だけが FAILED で、ほかの項目は OK。vitest は 203 ファイル、2567 件が通り、40 件はスキップした
+- `check:docs` の失敗は `TaskSheets/ADR-0028-external-programs.md` が `src/datasource/source-format.ts:22` を指していることによる。このファイルは DS-1 で `src/datasource/api/` に移った。`develop` の CI（run 53019942648）も同じ行で落ちている。このタスクの範囲の外なので直していない
+- `npx playwright test`（`PCV_E2E_PORT=4411`）: 32 件すべて通った
+- `node scripts/check-task-sheet.mjs origin/develop`: `task sheets OK`
