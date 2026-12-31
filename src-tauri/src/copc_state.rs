@@ -270,14 +270,14 @@ pub async fn read_section_profile(
 }
 
 impl CopcState {
-    pub(crate) fn export_source(&self, generation: u64) -> Result<PathBuf, String> {
+    pub(crate) fn export_source(&self, generation: u64) -> Result<FilePath, String> {
         let opened = self.lock_opened()?;
         let pool = opened
             .get(&generation)
             .ok_or_else(|| "書き出すレイヤーが閉じられています".to_string())?;
-        pool.source_path
+        pool.source
             .clone()
-            .ok_or_else(|| "この環境(content:// URI)では未対応です".to_string())
+            .ok_or_else(|| "書き出す元のファイルの場所が分かりません".to_string())
     }
 
     pub(crate) fn open_files(&self) -> Result<Vec<PathBuf>, String> {
@@ -293,7 +293,7 @@ impl CopcState {
         open_files.extend(
             self.lock_opened()?
                 .values()
-                .filter_map(|pool| pool.source_path.clone()),
+                .filter_map(|pool| pool.source_path()),
         );
         work(&open_files)
     }
@@ -304,15 +304,15 @@ impl CopcState {
         let other_open_files = opened
             .iter()
             .filter(|(other, _)| **other != generation)
-            .filter_map(|(_, pool)| pool.source_path.clone())
+            .filter_map(|(_, pool)| pool.source_path())
             .chain(opening.iter().cloned())
             .collect();
         let converted_from = self.lock_converted_from()?;
         let conversion_sources = opened
             .values()
-            .filter_map(|pool| pool.source_path.as_ref())
-            .chain(opening.iter())
-            .filter_map(|file| converted_from.get(file))
+            .filter_map(|pool| pool.source_path())
+            .chain(opening.iter().cloned())
+            .filter_map(|file| converted_from.get(&file))
             .flatten()
             .cloned()
             .collect();
@@ -539,7 +539,7 @@ pub(crate) mod tests {
         let destination = dir.path().join("exported.copc.laz");
         let export_to = |destination: &Path| {
             crate::export::export_file(
-                &state.export_source(opened.generation)?,
+                state.export_source(opened.generation)?.as_path().unwrap(),
                 || state.files_to_protect_from(opened.generation),
                 destination,
                 &std::sync::atomic::AtomicBool::new(false),
@@ -599,7 +599,7 @@ pub(crate) mod tests {
         on_progress: impl FnMut(u64, u64),
     ) -> Result<(), String> {
         crate::export::export_file(
-            &state.export_source(generation)?,
+            state.export_source(generation)?.as_path().unwrap(),
             || state.files_to_protect_from(generation),
             destination,
             &std::sync::atomic::AtomicBool::new(false),

@@ -10,7 +10,6 @@ export function selectFakeCloud(layers: { state: Store<LayersState> }): void {
 export function fakePluginLayers(changes: Partial<Omit<PluginLayers, "state">> = {}): PluginLayers & { state: Store<LayersState> } {
   return {
     state: createStore<LayersState>(EMPTY_LAYERS),
-    exportSupported: true,
     exportPointCloud: () => {
       throw new Error("exportPointCloud was not expected in this test");
     },

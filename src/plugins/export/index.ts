@@ -1,13 +1,13 @@
 import { Download } from "lucide-react";
 import { PLUGIN_API_VERSION, type Cleanup, type PcvPlugin, type PluginHost, type Program } from "../../plugin-api";
 import { createExportEffects } from "./effects";
-import { EXPORT_BUTTON_TITLE, exportDisabledTitle } from "./labels";
+import { EXPORT_BUTTON_TITLE, NOTHING_TO_EXPORT_TITLE } from "./labels";
 import { exportableLayer, initialExportModel, updateExport, type ExportModel, type ExportMsg } from "./model";
 
 function activateExport(host: PluginHost): Cleanup {
   const effects = createExportEffects(host);
   const program: Program<ExportModel, ExportMsg> = host.program<ExportModel, ExportMsg>(
-    initialExportModel(host.layers.exportSupported(), host.layers.selected()),
+    initialExportModel(host.layers.selected()),
     (model, msg) => updateExport(model, msg, effects),
     (error) => ({ type: "effectFailed", error }),
   );
@@ -17,7 +17,7 @@ function activateExport(host: PluginHost): Cleanup {
     label: "書き出す",
     icon: Download,
     title: EXPORT_BUTTON_TITLE,
-    disabledTitle: exportDisabledTitle(program.getModel().supported),
+    disabledTitle: NOTHING_TO_EXPORT_TITLE,
     enabled: exportableLayer(program.getModel()) !== null,
     testId: "export-button",
     onClick: () => program.dispatch({ type: "ribbonClicked" }),

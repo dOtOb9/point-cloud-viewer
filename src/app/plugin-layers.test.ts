@@ -13,13 +13,12 @@ describe("pluginLayersOf", () => {
   it("hands the export of a layer to the tools of the viewer", () => {
     const getSource = vi.fn(() => null);
     const state = createStore<LayersState>({ layers, selectedLayerId: "layer-1" });
-    const access = pluginLayersOf({ getSource } as unknown as PointCloudToolsContext, state, false);
+    const access = pluginLayersOf({ getSource } as unknown as PointCloudToolsContext, state);
 
     access.exportPointCloud("layer-1");
 
     expect(getSource).toHaveBeenCalledTimes(1);
     expect(access.state).toBe(state);
-    expect(access.exportSupported).toBe(false);
   });
 });
 

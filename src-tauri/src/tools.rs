@@ -13,6 +13,7 @@ use pcv_convert::streaming::{AtomicCancel, ReadProgress};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
+use crate::blocking::run_blocking;
 use crate::conversion::{
     open_uri_file, panic_message, redirect_os_temp_dir, resolve_spill_dir, ConversionState,
 };
@@ -45,7 +46,7 @@ pub struct ToolOutput {
     pub warnings: Vec<String>,
 }
 
-fn file_path_of(raw: &str) -> FilePath {
+pub(crate) fn file_path_of(raw: &str) -> FilePath {
     FilePath::from_str(raw).unwrap_or_else(|e: std::convert::Infallible| match e {})
 }
 
@@ -59,8 +60,8 @@ fn tool_input(app: &AppHandle, raw: &str) -> PointCloudInput {
         FilePath::Url(_) => {
             let app = app.clone();
             let uri = raw.to_string();
-            let name = app.path().file_name(raw).unwrap_or_else(|| raw.to_string());
-            PointCloudInput::opened_by(PathBuf::from(name), move || {
+            let name = shown_name(&app, raw);
+            PointCloudInput::opened_by(name, move || {
                 open_uri_file(&app, &uri).map_err(std::io::Error::other)
             })
         }
@@ -105,23 +106,6 @@ async fn run_tool<T: Send + 'static>(
     let result = run_blocking(move || work(cancel)).await;
     drop(job);
     result
-}
-
-async fn run_blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    let joined = tauri::async_runtime::spawn_blocking(move || {
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
-    })
-    .await;
-    match joined {
-        Ok(Ok(result)) => result,
-        Ok(Err(panic)) => {
-            let message = panic_message(panic.as_ref());
-            Err(format!("内部エラー(panic): {message}"))
-        }
-        Err(e) => Err(format!("処理を実行できなかった: {e}")),
-    }
 }
 
 #[tauri::command]
@@ -395,37 +379,83 @@ pub async fn export_point_cloud(
     state: State<'_, ConversionState>,
     copc: State<'_, crate::copc_state::CopcState>,
 ) -> Result<(), String> {
-    let destination = match file_path_of(&destination) {
-        FilePath::Path(path) => path,
-        FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
-    };
+    let source = copc.export_source(generation)?;
+    match file_path_of(&destination) {
+        FilePath::Path(path) => export_to_file(app, generation, source, path, &state).await,
+        FilePath::Url(_) => export_to_android_document(app, source, destination, &state).await,
+    }
+}
+
+async fn export_to_file(
+    app: AppHandle,
+    generation: u64,
+    source: FilePath,
+    destination: PathBuf,
+    state: &ConversionState,
+) -> Result<(), String> {
+    let source = source.into_path().map_err(|e| e.to_string())?;
     crate::export::refuse_to_save_among_conversions(
         &crate::converted_files::converted_dir(&app)?,
         &destination,
     )?;
-    let source = copc.export_source(generation)?;
-    let mut report = tool_progress(&app);
-    let app_for_check = app.clone();
-    run_tool(&state, move |cancel| {
+    let report = export_progress(&app);
+    run_tool(state, move |cancel| {
         let protected_files = || {
-            app_for_check
-                .state::<crate::copc_state::CopcState>()
+            app.state::<crate::copc_state::CopcState>()
                 .files_to_protect_from(generation)
         };
-        crate::export::export_file(
-            &source,
-            protected_files,
-            &destination,
+        crate::export::export_file(&source, protected_files, &destination, &cancel.0, report)
+    })
+    .await
+}
+
+async fn export_to_android_document(
+    app: AppHandle,
+    source: FilePath,
+    destination: String,
+    state: &ConversionState,
+) -> Result<(), String> {
+    let report = export_progress(&app);
+    run_tool(state, move |cancel| {
+        let source_name = shown_name(&app, &source.to_string());
+        let reader = open_for_reading(&app, source).map_err(|e| {
+            format!(
+                "書き出す元のファイルを読めませんでした ({}): {e}",
+                source_name.display()
+            )
+        })?;
+        crate::export::export_to_new_document(
+            &source_name,
+            reader,
+            &shown_name(&app, &destination),
+            || open_for_reading(&app, file_path_of(&destination)),
+            || open_uri_for_writing(&app, &destination),
             &cancel.0,
-            |copied, total| {
-                report(ReadProgress {
-                    points_read: copied,
-                    total_points: total,
-                });
-            },
+            report,
         )
     })
     .await
+}
+
+fn export_progress(app: &AppHandle) -> impl FnMut(u64, u64) + Send + 'static {
+    let mut report = tool_progress(app);
+    move |copied_bytes, total_bytes| {
+        report(ReadProgress {
+            points_read: copied_bytes,
+            total_points: total_bytes,
+        });
+    }
+}
+
+fn shown_name(app: &AppHandle, location: &str) -> PathBuf {
+    let name = app.path().file_name(location);
+    PathBuf::from(name.unwrap_or_else(|| location.to_string()))
+}
+
+fn open_for_reading(app: &AppHandle, location: FilePath) -> std::io::Result<std::fs::File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    app.fs().open(location, options)
 }
 
 #[tauri::command]

@@ -274,3 +274,7 @@ PL-1 で視点（TP-1）を組み込みプラグイン `pcv.view`（`src/plugins
 - ホストの依存に `layers`（`src/app/plugin-layers.ts` の `PluginLayers`）を足した
 
 押せないときのツールチップは、登録するときに決める1つの文にした。Android 版かどうかで文を変え、ほかの版では、レイヤーがない・計測・変換中の下見の3つの理由を1つの文に並べる。状態ごとに文を差し替える案は、`RibbonHandle` に口を足すことになり、EX-1 の「足す口は読むものと頼むものだけ」を越えるので採らなかった。
+
+## 改訂（EX-2、2026-12-31）: `layers.exportSupported()` を消した
+
+Android 版でも点群を書き出せるようにしたので（[EX-2](./EX-2-export-on-android.md)）、`layers.exportSupported()` は使う所が無くなり、口から消した。押せないときのツールチップは、どの版でも同じ1つの文になった。

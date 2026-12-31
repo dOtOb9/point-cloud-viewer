@@ -1,7 +1,11 @@
+import type { PointCell } from "./point-cells";
+
 export interface CachedNode {
   key: string;
   origin: readonly [number, number, number];
   pointCount: number;
+  cells: readonly PointCell[];
+  occupiedArea: number;
   pointBuffer: GPUBuffer;
   uniformBuffer: GPUBuffer;
   bindGroup: GPUBindGroup;

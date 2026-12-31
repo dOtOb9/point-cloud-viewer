@@ -13,7 +13,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 | 操作 | 最初に呼ばれる UI | 呼ばれる関数（`layer-operations.ts`） |
 |---|---|---|
 | 表示・非表示 | `LayerList.tsx` の行のチェックボックス | `setLayerVisible(id, visible)` |
-| 選択 | `LayerList.tsx` の行の `onClick` | `selectLayer`／`toggleLayerSelection`（Ctrl・Cmd）／`selectLayerRange`（Shift） |
+| 選択 | `LayerList.tsx` の行の `onClick` | `selectLayer`／`toggleLayerSelection`（Ctrl・Cmd、メニューの「一緒に選ぶ」「選択から外す」）／`selectLayerRange`（Shift） |
 | 移動 | `LayerList.tsx` の行の `onDoubleClick`、右クリックメニュー（`LayerContextMenu.tsx`）、`LayerActions.tsx` の「移動」 | `focusLayer(id)` |
 | 着色 | `LayerActions.tsx` の「着色」→ `src/ui/dialogs/ColorModeDialog.tsx` | `setLayerColorMode(id, mode)` |
 | 見た目 | `LayerActions.tsx` の「見た目」→ `src/ui/dialogs/AppearanceDialog.tsx` | `setLayerPointShape(id, shape)`・`setLayerPointSize(id, px)` |
@@ -31,7 +31,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 ### 選択（Ctrl／Shift）
 
 1. 通常クリック: `selectLayer(id)` — 追加選択（`extraSelectedIds`）を空にし、`selectLayerInState` で主選択だけにする。
-2. Ctrl／Cmd クリック: `toggleLayerSelection(id)` — `src/state/layer-selection.ts` の `toggleSelectedId` で追加・解除。主選択は「最後に選んだもの」。
+2. Ctrl／Cmd クリックと、メニュー（右クリック、タッチでは長押し）の「一緒に選ぶ」「選択から外す」: `toggleLayerSelection(id)` — `src/state/layer-selection.ts` の `toggleSelectedId` で追加・解除。主選択は「最後に選んだもの」。
 3. Shift クリック: `selectLayerRange(id)` — `rangeSelectedIds` で主選択から押した行までを選ぶ（主選択は動かさない）。
 4. `selectedLayerIds` は `effectiveSelectedIds` で毎回計算する。追加選択のリストは**主選択を含んでいるときだけ信用**する（通常クリック・開く・削除のあとに自然に無効になるので、リセットを書いて回らなくてよい）。
 5. 着色・見た目・移動・削除のボタンは**主選択（`selectedLayerId`）**に効く。複数選択を使うのは合成（`src/app/point-cloud-tools.ts` の `mergeSelectedLayers`。`toolSourceLayers`）だけ。

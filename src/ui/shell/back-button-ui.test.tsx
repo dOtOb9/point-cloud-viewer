@@ -92,7 +92,7 @@ describe("Escape on the layer menu", () => {
   it("closes the menu and keeps the measuring tool", async () => {
     const stopListening = listenToCanvas(canvasTools, document.createElement("canvas"));
     const onClose = vi.fn();
-    await mount(<LayerContextMenu menu={{ layerId: "layer-1", x: 0, y: 0 }} onFocus={() => {}} onDelete={() => {}} onClose={onClose} />);
+    await mount(<LayerContextMenu menu={{ layerId: "layer-1", x: 0, y: 0 }} toggleSelectionLabel="一緒に選ぶ" onToggleSelection={() => {}} onFocus={() => {}} onDelete={() => {}} onClose={onClose} />);
     toggleMeasure(canvasTools, "distance");
     document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(onClose).toHaveBeenCalledTimes(1);

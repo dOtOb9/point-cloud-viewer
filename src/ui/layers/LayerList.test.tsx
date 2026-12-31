@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer } from "../../app/layer-operations";
+import { layerSelection, selectLayer, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -81,11 +81,36 @@ describe("LayerList", () => {
       rows[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 20 }));
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="layer-context-menu"] button'));
-    expect(items.map((i) => i.textContent)).toEqual(["移動", "削除"]);
-    act(() => items[1].click());
+    expect(items.map((i) => i.textContent)).toEqual(["移動", "一緒に選ぶ", "削除"]);
+    act(() => items[2].click());
     expect(selection().layers.map((l) => l.id)).toEqual(["layer-1"]);
     expect(document.querySelector('[data-testid="layer-context-menu"]')).toBeNull();
     cleanup();
+  });
+
+  it("adds a layer to the selection from the menu, and takes it out again", () => {
+    const { layers, selection } = firstOfTwoSelected();
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
+    const secondRow = () => document.querySelectorAll<HTMLElement>('[data-testid="layer-row"]')[1];
+    const chooseFromMenu = (label: string) => {
+      act(() => void secondRow().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+      const items = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="layer-context-menu"] button'));
+      act(() => items.find((item) => item.textContent === label)!.click());
+    };
+
+    chooseFromMenu("一緒に選ぶ");
+    expect([...selection().selectedLayerIds].sort()).toEqual(["layer-1", "layer-2"]);
+    expect(document.querySelector('[data-testid="layer-context-menu"]')).toBeNull();
+
+    chooseFromMenu("選択から外す");
+    expect(selection().selectedLayerIds).toEqual(["layer-1"]);
+    cleanup();
+  });
+
+  it("keeps the selection when the layer of the open menu is already gone", () => {
+    const { layers, selection } = firstOfTwoSelected();
+    toggleLayerSelection(layers, "layer-that-is-gone");
+    expect(selection().selectedLayerIds).toEqual(["layer-1"]);
   });
 
   it("ダブルクリックと、メニューの「移動」でfocusLayerが呼ばれる", () => {
