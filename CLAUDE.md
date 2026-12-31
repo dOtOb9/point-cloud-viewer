@@ -110,8 +110,10 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `map-credit`・`map-notice` | `src/plugins/map/view/BackgroundCredit.tsx` | 地図の出典と、地図を重ねられない理由の文 |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |
-| `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`dtm-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |
-| `thin-size`・`thin-confirm`・`filter-radius`・`filter-min-neighbors`・`filter-confirm`・`section-thickness`・`section-confirm`・`dtm-confirm` | `src/ui/tools/` の各ダイアログ | ツールの入力欄と実行のボタン |
+| `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |
+| `dtm-button` | `src/plugins/dtm/index.ts`（リボンの `RibbonItem.testId`） | DTM のボタン |
+| `thin-size`・`thin-confirm`・`filter-radius`・`filter-min-neighbors`・`filter-confirm`・`section-thickness`・`section-confirm` | `src/ui/tools/` の各ダイアログ | ツールの入力欄と実行のボタン |
+| `dtm-confirm` | `src/plugins/dtm/view/DtmDialogFooter.tsx` | DTM のダイアログの実行のボタン |
 | `raster-canvas`・`raster-preview-error`・`raster-export`・`raster-download-link` | `src/ui/tools/RasterWindow.tsx` | ラスタ化のプレビュー・そのエラー・書き出し・GeoTIFF のリンク |
 | `dtm-info` | `src/ui/layers/DtmInfoSection.tsx` | DTM の結果の欄 |
 | `layer-tool-hud`・`layer-tool-overlay` | `src/ui/tools/LayerToolOverlay.tsx` | 断面の線を引いている間の案内（「点がありません」）と、取れた点の丸 |
