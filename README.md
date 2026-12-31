@@ -29,7 +29,7 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 <table>
 <tr>
 <td width="73%" valign="top"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、全体を見渡した画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></td>
-<td width="27%" valign="top"><img src="docs/readme/tablet-348m.jpg" alt="Android タブレットで同じ約3.5億点を開いた画面" width="100%"><br><sub>メモリ 4GB のタブレットで開いた同じ点群</sub></td>
+<td width="27%" valign="top"><img src="docs/readme/tablet-348m.jpg" alt="Android タブレットで同じ約3.5億点を開き、渋谷駅の周りに近づいた画面" width="100%"><br><sub>メモリ 4GB のタブレットで開いた同じ点群</sub></td>
 </tr>
 </table>
 
@@ -143,6 +143,8 @@ LAS や LAZ は、開くときに COPC という形式へ自動で変換しま�
 新しいバージョンが出ると起動したときに知らせ、アプリの中から更新できます。
 
 ## Android で使う
+
+試験版です。Android 12 以上が目安で、ファイルは1つずつ開きます。
 
 1. [Releases](https://github.com/dOtOb9/point-cloud-viewer/releases/latest) の Assets から `point-cloud-viewer_<バージョン>_android-arm64.apk` をダウンロードして開きます。
 2. 提供元が不明なアプリのインストールを許可するか聞かれたら、許可して進めます。Google Play を通さずに配っているためです。
