@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DtmRequest } from "../datasource/api/dtm";
 import type { LayersState, ViewerLayer } from "../state/layers";
-import { UNKNOWN_UNIT_NOTE, type DisplayUnit } from "../state/units";
+import { UNKNOWN_UNIT_NOTE } from "../state/units";
+import { CSF_PRESETS_METRES } from "./csf-params";
 import { pluginToolsOf, pluginUnitsOf } from "./plugin-tools";
 import type { PointCloudToolsContext, ToolProgressState } from "./point-cloud-tools";
 import { createStore } from "./store";
@@ -33,19 +34,6 @@ describe("pluginToolsOf", () => {
     expect(tools.dtmOutputDescription()).toBe("LandXML");
   });
 
-  it("gives the presets in the display unit of the moment", () => {
-    let display: DisplayUnit = "meter";
-    const tools = pluginToolsOf({} as PointCloudToolsContext, createStore<ToolProgressState | null>(null), {
-      getDisplayUnit: () => display,
-      getDtmOutput: () => ({ format: "geotiff", tiff: "colored" }),
-    });
-
-    expect(tools.csfPresets().standard.clothResolution).toBe(0.5);
-    display = "foot";
-    expect(tools.csfPresets().standard.clothResolution).toBeCloseTo(0.5 / 0.3048, 9);
-    expect(tools.csfPresets().steep.iterations).toBe(1500);
-  });
-
   it("makes the DTM of the layer with the output setting and warns about an unknown unit", async () => {
     const layers = createStore<LayersState>({
       layers: [{ id: "layer-1", name: "site.laz", sourcePath: "site.laz", info: { crs: { name: "", kind: "none" } } } as unknown as ViewerLayer],
@@ -69,9 +57,8 @@ describe("pluginToolsOf", () => {
       getDisplayUnit: () => "meter",
       getDtmOutput: () => ({ format: "both", tiff: "values" }),
     });
-    const presets = tools.csfPresets();
 
-    tools.makeDtm("layer-1", { csf: presets.standard, cellSize: 2 });
+    tools.start({ kind: "dtm", layerId: "layer-1", csf: CSF_PRESETS_METRES.standard, cellSize: 2 });
     await vi.waitFor(() => expect(reportError).toHaveBeenCalledTimes(2));
 
     expect(reportError.mock.calls[0][0]).toContain("座標の単位が分からない");

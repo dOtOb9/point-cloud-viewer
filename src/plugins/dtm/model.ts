@@ -1,5 +1,6 @@
-import type { DtmValues, Effect, SelectedLayer } from "../../plugin-api";
-import { choosePreset, dtmValuesOf, initialForm, type CsfPresets, type DtmForm, type DtmPreset, type NumericKey } from "./form";
+import type { Effect, SelectedLayer } from "../../plugin-api";
+import { choosePreset, dtmValuesOf, initialForm, type DtmForm, type DtmPreset, type DtmValues, type NumericKey } from "./form";
+import type { CsfPresets } from "./presets";
 
 export interface DtmDialog {
   readonly form: DtmForm;

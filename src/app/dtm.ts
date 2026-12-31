@@ -1,24 +1,13 @@
 import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/api/dtm";
-import type { SectionLinePreset } from "../datasource/api/section-line";
-import type { DtmValues } from "../plugin-api";
+import type { DtmToolRequest } from "../plugin-api";
 import { findLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";
-import { INTERNATIONAL_FOOT_IN_METERS, lengthUnitsFor, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
+import { INTERNATIONAL_FOOT_IN_METERS, lengthUnitsFor, type DisplayUnit, type LengthUnits } from "../state/units";
 import type { DtmOutputSetting } from "../state/dtm-setting";
-import { CSF_PRESETS_METRES, csfParamsInFileUnits, type CsfParamsInMetres } from "./csf-params";
+import { csfParamsInFileUnits, type CsfParamsInMetres } from "./csf-params";
 import { makeDtm, type PointCloudToolsContext } from "./point-cloud-tools";
 
-export function csfPresetInDisplay(preset: SectionLinePreset, display: DisplayUnit): CsfParamsInMetres {
-  const m = CSF_PRESETS_METRES[preset];
-  return {
-    ...m,
-    clothResolution: metersToDisplay(m.clothResolution, display),
-    classThresholdUpper: metersToDisplay(m.classThresholdUpper, display),
-    classThresholdLower: metersToDisplay(m.classThresholdLower, display),
-    hdiff: metersToDisplay(m.hdiff, display),
-    convergenceThreshold: metersToDisplay(m.convergenceThreshold, display),
-  };
-}
+type DtmValues = Pick<DtmToolRequest, "csf" | "cellSize">;
 
 function csfDisplayToMetres(values: CsfParamsInMetres, display: DisplayUnit): CsfParamsInMetres {
   const toM = (v: number) => (display === "foot" ? v * INTERNATIONAL_FOOT_IN_METERS : v);

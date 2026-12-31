@@ -5,12 +5,13 @@ import { createDtmEffects, type OpenedDialog } from "./effects";
 import { DTM_DEFAULT_CELL_SIZE_M } from "./form";
 import { dtmButtonTitle } from "./labels";
 import { canOpenDialog, initialDtmModel, updateDtm, type DtmDialogDefaults, type DtmModel, type DtmMsg } from "./model";
+import { csfPresetsShown } from "./presets";
 import { DtmDialogBody } from "./view/DtmDialogBody";
 import { DtmDialogFooter } from "./view/DtmDialogFooter";
 
 function dialogDefaults(host: PluginHost): DtmDialogDefaults {
   return {
-    presets: host.tools.csfPresets(),
+    presets: csfPresetsShown(host.units.fromMeters),
     cellSize: host.units.fromMeters(DTM_DEFAULT_CELL_SIZE_M),
     unitLabel: host.units.selectedLayerLabel(),
     outputDescription: host.tools.dtmOutputDescription(),

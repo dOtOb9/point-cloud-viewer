@@ -1,35 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { CSF_PRESETS_METRES } from "./csf-params";
 import {
-  csfPresetInDisplay,
   dtmOutputOptionsFor,
   dtmRequestFor,
   landXmlUnitFor,
 } from "./dtm";
-import { INTERNATIONAL_FOOT_IN_METERS, type LengthUnits } from "../state/units";
+import { csfPresetsShown, type CsfPresetId } from "../plugins/dtm/presets";
+import { INTERNATIONAL_FOOT_IN_METERS, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
 
 const METRES: LengthUnits = { horizontalToMeter: 1, verticalToMeter: 1, display: "meter" };
 const OUTPUT = { format: "geotiff", tiff: "colored" } as const;
 
-describe("csfPresetInDisplay", () => {
-  it("is the preset itself in metres", () => {
-    expect(csfPresetInDisplay("standard", "meter")).toEqual(CSF_PRESETS_METRES.standard);
-    expect(csfPresetInDisplay("steep", "meter")).toEqual(CSF_PRESETS_METRES.steep);
-  });
-
-  it("shows the lengths in feet and nothing else changes", () => {
-    const feet = csfPresetInDisplay("standard", "foot");
-    expect(feet.clothResolution).toBeCloseTo(0.5 / INTERNATIONAL_FOOT_IN_METERS, 9);
-    expect(feet.classThresholdLower).toBeCloseTo(1 / INTERNATIONAL_FOOT_IN_METERS, 9);
-    expect(feet.rigidness).toBe(3);
-    expect(feet.iterations).toBe(500);
-  });
-});
+function presetShown(preset: CsfPresetId, display: DisplayUnit) {
+  return csfPresetsShown((meters) => metersToDisplay(meters, display))[preset];
+}
 
 describe("dtmRequestFor", () => {
   it("in metres with metre files the request is the preset and the cell size as they are", () => {
     const { request, warning } = dtmRequestFor(
-      { csf: csfPresetInDisplay("standard", "meter"), cellSize: 0.5 },
+      { csf: presetShown("standard", "meter"), cellSize: 0.5 },
       METRES,
       OUTPUT,
     );
@@ -41,21 +30,21 @@ describe("dtmRequestFor", () => {
   });
 
   it("names the display unit: feet on screen over metre files is 0.3048 file units per ft", () => {
-    const { request } = dtmRequestFor({ csf: csfPresetInDisplay("standard", "foot"), cellSize: 2 }, { ...METRES, display: "foot" }, OUTPUT);
+    const { request } = dtmRequestFor({ csf: presetShown("standard", "foot"), cellSize: 2 }, { ...METRES, display: "foot" }, OUTPUT);
     expect(request.displayUnit.symbol).toBe("ft");
     expect(request.displayUnit.fileUnitsPerDisplayUnit).toBeCloseTo(INTERNATIONAL_FOOT_IN_METERS, 12);
   });
 
   it("metres on screen over foot files is 1 / 0.3048 file units per m", () => {
     const feetFile: LengthUnits = { horizontalToMeter: INTERNATIONAL_FOOT_IN_METERS, verticalToMeter: INTERNATIONAL_FOOT_IN_METERS, display: "meter" };
-    const { request } = dtmRequestFor({ csf: csfPresetInDisplay("standard", "meter"), cellSize: 1 }, feetFile, OUTPUT);
+    const { request } = dtmRequestFor({ csf: presetShown("standard", "meter"), cellSize: 1 }, feetFile, OUTPUT);
     expect(request.displayUnit.symbol).toBe("m");
     expect(request.displayUnit.fileUnitsPerDisplayUnit).toBeCloseTo(1 / INTERNATIONAL_FOOT_IN_METERS, 9);
   });
 
   it("converts through the display unit to the file's unit (feet files shown in metres)", () => {
     const feetFile: LengthUnits = { horizontalToMeter: INTERNATIONAL_FOOT_IN_METERS, verticalToMeter: INTERNATIONAL_FOOT_IN_METERS, display: "meter" };
-    const { request } = dtmRequestFor({ csf: csfPresetInDisplay("standard", "meter"), cellSize: 1 }, feetFile, OUTPUT);
+    const { request } = dtmRequestFor({ csf: presetShown("standard", "meter"), cellSize: 1 }, feetFile, OUTPUT);
     expect(request.cellSize).toBeCloseTo(1 / INTERNATIONAL_FOOT_IN_METERS, 9);
     expect(request.csf.clothResolution).toBeCloseTo(0.5 / INTERNATIONAL_FOOT_IN_METERS, 9);
     expect(request.csf.classThresholdUpper).toBeCloseTo(0.1 / INTERNATIONAL_FOOT_IN_METERS, 9);
@@ -64,11 +53,11 @@ describe("dtmRequestFor", () => {
 
   it("feet on screen and metre files give the same request as metres on screen", () => {
     const fromFeet = dtmRequestFor(
-      { csf: csfPresetInDisplay("steep", "foot"), cellSize: 0.5 / INTERNATIONAL_FOOT_IN_METERS },
+      { csf: presetShown("steep", "foot"), cellSize: 0.5 / INTERNATIONAL_FOOT_IN_METERS },
       { ...METRES, display: "foot" },
       OUTPUT,
     ).request;
-    const fromMetres = dtmRequestFor({ csf: csfPresetInDisplay("steep", "meter"), cellSize: 0.5 }, METRES, OUTPUT).request;
+    const fromMetres = dtmRequestFor({ csf: presetShown("steep", "meter"), cellSize: 0.5 }, METRES, OUTPUT).request;
     expect(fromFeet.cellSize).toBeCloseTo(fromMetres.cellSize, 9);
     expect(fromFeet.csf.clothResolution).toBeCloseTo(fromMetres.csf.clothResolution, 9);
     expect(fromFeet.csf.hdiff).toBeCloseTo(fromMetres.csf.hdiff, 9);
@@ -77,7 +66,7 @@ describe("dtmRequestFor", () => {
 
   it("an unknown unit leaves the values as they are and warns", () => {
     const unknown: LengthUnits = { horizontalToMeter: null, verticalToMeter: null, display: "meter" };
-    const { request, warning } = dtmRequestFor({ csf: csfPresetInDisplay("standard", "meter"), cellSize: 0.5 }, unknown, OUTPUT);
+    const { request, warning } = dtmRequestFor({ csf: presetShown("standard", "meter"), cellSize: 0.5 }, unknown, OUTPUT);
     expect(warning).not.toBeNull();
     expect(request.cellSize).toBe(0.5);
     expect(request.csf.clothResolution).toBe(0.5);

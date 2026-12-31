@@ -277,9 +277,8 @@ function toolsFor(ctx: HostContext, pluginId: string): ToolsApi {
   return {
     isRunning: () => ctx.deps.tools.isRunning(),
     onChange: (listener) => subscribeReported(ctx, pluginId, ctx.deps.tools.onRunningChange, listener),
-    csfPresets: () => ctx.deps.tools.csfPresets(),
+    start: (request) => ctx.deps.tools.start(request),
     dtmOutputDescription: () => ctx.deps.tools.dtmOutputDescription(),
-    makeDtm: (layerId, values) => ctx.deps.tools.makeDtm(layerId, values),
   };
 }
 

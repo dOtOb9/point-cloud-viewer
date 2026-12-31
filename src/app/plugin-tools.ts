@@ -1,17 +1,16 @@
-import type { CsfPresetId, CsfValues, DtmValues } from "../plugin-api";
+import type { ToolRequest } from "../plugin-api";
 import { describeDtmOutput, type DtmOutputSetting } from "../state/dtm-setting";
 import { findLayer, type LayersState } from "../state/layers";
 import { lengthUnitsFor, metersToDisplay, unitSymbol, UNKNOWN_UNIT_NOTE, type DisplayUnit } from "../state/units";
-import { csfPresetInDisplay, requestDtm } from "./dtm";
+import { requestDtm } from "./dtm";
 import type { PointCloudToolsContext, ToolProgressState } from "./point-cloud-tools";
 import type { Store } from "./store";
 
 export interface PluginTools {
   isRunning(): boolean;
   onRunningChange(listener: () => void): () => void;
-  csfPresets(): Readonly<Record<CsfPresetId, CsfValues>>;
+  start(request: ToolRequest): void;
   dtmOutputDescription(): string;
-  makeDtm(layerId: string, values: DtmValues): void;
 }
 
 export interface PluginUnits {
@@ -40,12 +39,13 @@ export function pluginToolsOf(
         listener();
       });
     },
-    csfPresets: () => ({
-      standard: csfPresetInDisplay("standard", settings.getDisplayUnit()),
-      steep: csfPresetInDisplay("steep", settings.getDisplayUnit()),
-    }),
+    start(request) {
+      switch (request.kind) {
+        case "dtm":
+          requestDtm(tools, request.layerId, request, settings.getDisplayUnit(), settings.getDtmOutput());
+      }
+    },
     dtmOutputDescription: () => describeDtmOutput(settings.getDtmOutput()),
-    makeDtm: (layerId, values) => requestDtm(tools, layerId, values, settings.getDisplayUnit(), settings.getDtmOutput()),
   };
 }
 

@@ -13,7 +13,7 @@ export function createDtmEffects(host: PluginHost, views: Pick<DialogSpec, "rend
     closeDialog: () => opened.handle?.close(),
     makeDtm: (layerId, values) => () => {
       opened.handle?.close();
-      host.tools.makeDtm(layerId, values);
+      host.tools.start({ kind: "dtm", layerId, ...values });
     },
   };
 }

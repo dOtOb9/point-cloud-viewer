@@ -2,16 +2,16 @@ import {
   parsePositive,
   parseWholeAtLeast,
   roundedText,
-  type CsfPresetId,
   type CsfValues,
-  type DtmValues,
+  type DtmToolRequest,
 } from "../../plugin-api";
+import type { CsfPresetId, CsfPresets } from "./presets";
 
 export const DTM_DEFAULT_CELL_SIZE_M = 0.5;
 
 export type DtmPreset = CsfPresetId | "custom";
 
-export type CsfPresets = Readonly<Record<CsfPresetId, CsfValues>>;
+export type DtmValues = Pick<DtmToolRequest, "csf" | "cellSize">;
 
 export type NumericKey = Exclude<keyof CsfValues, "slopeSmooth">;
 

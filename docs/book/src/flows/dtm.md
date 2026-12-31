@@ -26,7 +26,7 @@
 | 操作 | 最初に呼ばれるもの |
 |---|---|
 | ツールバーの「DTM」 | プラグイン `pcv.dtm`（`src/plugins/dtm/index.ts`）がボタンを登録し、押されたら `host.dialogs.open` でダイアログを出す |
-| ダイアログの「作る」 | `src/plugins/dtm/model.ts` の `confirmClicked` → `host.tools.makeDtm` → `requestDtm`（`src/app/dtm.ts`）→ **`makeDtm(toolContext, layerId, request)`**（`src/app/point-cloud-tools.ts`） |
+| ダイアログの「作る」 | `src/plugins/dtm/model.ts` の `confirmClicked` → `host.tools.start({ kind: "dtm", … })`（`src/app/plugin-tools.ts`）→ `requestDtm`（`src/app/dtm.ts`）→ **`makeDtm(toolContext, layerId, request)`**（`src/app/point-cloud-tools.ts`） |
 | レイヤー情報の「保存」（デスクトップ） | `src/ui/layers/DtmInfoSection.tsx` → `saveDtmFile`（`src/app/point-cloud-tools.ts`） |
 
 Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクトップと Web で同じ）。それを呼ぶ外側が2つあります。
@@ -40,7 +40,7 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
 
 ### 3-A. 画面から Rust まで
 
-1. `src/plugins/dtm/` — 布の解像度などの CSF の値とセルの大きさを **表示単位（m / ft）** で Model に持つ。「作る」で `host.tools.makeDtm` にそのまま渡す。
+1. `src/plugins/dtm/` — 布の解像度などの CSF の値とセルの大きさを **表示単位（m / ft）** で Model に持つ。地表の判定のプリセットはプラグインが持つ（`presets.ts`）。「作る」で、値を `host.tools.start` に `kind: "dtm"` と一緒に渡す。
    出力の設定は読まず、ダイアログに出す説明の文だけを `host.tools.dtmOutputDescription` で受け取る。
 2. `src/app/dtm.ts` `requestDtm` → `dtmRequestFor` — 表示単位 → m → **ファイルの単位** に換算する（CSF の換算は `src/app/csf-params.ts` の `csfParamsInFileUnits`。水平は布の間隔、鉛直はしきい値など）。出力形式は設定（`DtmOutputSetting`）から。
 3. `src/app/point-cloud-tools.ts` `makeDtm` — 他のツールと同じ `runTool`（[点群ツールの章](./point-cloud-tools.md)の 3-A）に、`source` が `WebSource` なら `source.dtmCopc`、そうでなければ `src/datasource/tauri/tauri.ts` の `dtmCopc` を渡す。

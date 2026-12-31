@@ -111,19 +111,20 @@ export interface CsfValues {
   convergenceThreshold: number;
 }
 
-export type CsfPresetId = "standard" | "steep";
-
-export interface DtmValues {
+export interface DtmToolRequest {
+  readonly kind: "dtm";
+  readonly layerId: string;
   readonly csf: CsfValues;
   readonly cellSize: number;
 }
 
+export type ToolRequest = DtmToolRequest;
+
 export interface ToolsApi {
   isRunning(): boolean;
   onChange(listener: () => void): () => void;
-  csfPresets(): Readonly<Record<CsfPresetId, CsfValues>>;
+  start(request: ToolRequest): void;
   dtmOutputDescription(): string;
-  makeDtm(layerId: string, values: DtmValues): void;
 }
 
 export type ProjectionMode = "perspective" | "orthographic";

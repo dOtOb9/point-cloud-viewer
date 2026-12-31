@@ -236,6 +236,12 @@ describe("the DTM button on the ribbon", () => {
     act(() => layers.extraSelectedIds.set([cloud.id]));
     expect(button().disabled).toBe(false);
 
+    act(() => {
+      layers.state.set({ layers: [cloud, preview], selectedLayerId: preview.id });
+      layers.extraSelectedIds.set([preview.id]);
+    });
+    expect(shown()).toEqual([true, PREVIEW_BLOCKS_TOOL_TITLE]);
+
     act(() => layers.state.set({ layers: [cloud, preview], selectedLayerId: null }));
     expect(shown()).toEqual([true, "レイヤー欄で点群のレイヤーを選ぶと、DTM を作れる"]);
   });

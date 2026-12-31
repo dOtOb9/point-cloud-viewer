@@ -6,6 +6,7 @@ import { CSF_PRESETS_METRES } from "./app/csf-params";
 import { MAX_ENDED_PREVIEWS_KEPT } from "./app/preview-layer";
 import { SCRATCH_SIZE_FACTOR } from "./datasource/web/opfs";
 import { MAX_ENDED_PREVIEWS_HELD } from "./datasource/web/worker/worker-preview";
+import { CSF_PRESETS_METRES as DTM_PLUGIN_PRESETS } from "./plugins/dtm/presets";
 
 function rustNumber(source: string, name: string): number {
   const value = new RegExp(`const ${name}: \\w+ = ([\\d._]+);`).exec(source)?.[1];
@@ -38,5 +39,9 @@ describe("values that both Rust and TypeScript hold", () => {
     const standard = rustCsfPreset("standard");
     expect(CSF_PRESETS_METRES.standard).toEqual(standard);
     expect(CSF_PRESETS_METRES.steep).toEqual({ ...standard, ...rustCsfPreset("steep") });
+  });
+
+  it("the DTM plugin offers the same CSF presets as the section line, which are the Rust ones", () => {
+    expect(DTM_PLUGIN_PRESETS).toEqual(CSF_PRESETS_METRES);
   });
 });

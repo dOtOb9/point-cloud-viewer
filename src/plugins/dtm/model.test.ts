@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CsfValues, SelectedLayer } from "../../plugin-api";
-import { choosePreset, initialForm, presetOf, selectedPreset, type CsfPresets } from "./form";
+import { choosePreset, initialForm, presetOf, selectedPreset } from "./form";
 import { dtmButtonTitle, DTM_BUTTON_TITLE, NO_LAYER_TITLE, PREVIEW_SELECTED_TITLE } from "./labels";
 import {
   canConfirm,
@@ -12,6 +12,7 @@ import {
   type DtmModel,
   type DtmMsg,
 } from "./model";
+import type { CsfPresets } from "./presets";
 
 const STANDARD: CsfValues = {
   clothResolution: 0.5,
