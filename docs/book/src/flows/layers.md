@@ -44,6 +44,17 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 3. renderer 側は `Layer.colorMode`・`Layer.style` を書き換えるだけ。反映は**次のフレーム**（[毎フレームの描画](./render-frame.md) の 8. で着色の uniform、9. で `nodeStyleOf`）。
    形・大きさ・着色はすべて**レイヤーごと**。レイヤーを足すときに形を省くと、端末プロファイルの既定値（`renderer` の `pointShape`、コンストラクタで決まり、後から変えられない）が初期値になる。
 
+### 分類ごとの表示
+
+点群に分類が付いていれば、レイヤーの行の右の開くボタンで、分類ごとの子の行（`LayerClassList.tsx`）が出る。子の行は表示の設定で、点もファイルもレイヤーも増えない。
+
+1. renderer は、ノードを読むたびに分類を 256 ビット（`src/renderer/class-set.ts` の `ClassSet`）に足す。増えたときだけ `onLayerClassesReported` で知らせ、`setLayerFoundClasses` が一覧に入れる。
+   読んでいないノードの分類は、まだ出ない。
+2. 子の行が出るのは、見つかった分類が2種類以上で、0（分類なし）と 1（未分類）だけではないとき（`listableClasses`）。
+3. チェックを外すと `setLayerClassVisible` が一覧を更新し、`renderer.setLayerHiddenClasses` に隠す分類を渡す。次のフレームで着色の uniform に書き、`points.wgsl` の頂点シェーダがその分類の点を捨てる。
+   ノードの読み直しも、頂点バッファの作り直しもしない。計測と断面の点を選ぶ描き直しも同じシェーダを通るので、隠した点は選ばれない。
+4. カット、間引き、書き出しなどのツールは、隠した分類の点も対象にする。ツールが始まるときに、その旨をエラーログに出す（`tellThatHiddenClassesAreIncluded`）。
+
 ### 移動（focusLayer）
 
 1. `focusLayer(ctx, id, orientation?)` — 計測レイヤー（`layer.measurement` あり）は renderer の外にあるので、
@@ -72,6 +83,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 | `LayerContext` を1回だけ作る | `src/state/useLayerContext.ts`（レンダラと `DataSource` をゲッターで渡すだけ） |
 | 一覧を編集する純粋関数（`addLayerToState`・`removeLayerFromState`・`setLayerVisibleInList` など） | `src/state/layers.ts`（テストあり） |
 | Ctrl／Shift の選択計算 | `src/state/layer-selection.ts`（純粋関数） |
+| 見つかった分類・隠した分類・子の行の開閉 | `ViewerLayer` の `foundClasses`・`hiddenClasses`・`classListOpen`。見つかった分類と隠した分類は `RendererLayer` も持つ |
 | レイヤー固有の描画状態（表示・着色・形・大きさ・範囲・ノード階層） | renderer の `RendererLayer`（`layer-table.ts`） |
 | `DataSource` 側のファイル（`cloudId`） | `TauriSource`／`WebSource`。`ViewerLayer.cloudId` が対応表 |
 | ダイアログの開閉 | `LayerActions.tsx`（`document.body` へ portal。パネルが transform で動くため） |
