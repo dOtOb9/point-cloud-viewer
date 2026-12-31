@@ -164,7 +164,7 @@ export async function mergeSelectedLayers(ctx: PointCloudToolsContext): Promise<
     effectiveSelectedIds(current.layers, current.selectedLayerId, ctx.getExtraSelectedIds()),
   );
   if (sources.length < 2) {
-    reportToolMessage(ctx, "合成するには点群のレイヤーを2つ以上選んでください（Ctrl か Shift を押しながらクリック）");
+    reportToolMessage(ctx, "合成するには点群のレイヤーを2つ以上選んでください（Ctrl か Shift を押しながらクリック。タッチでは長押しして「一緒に選ぶ」）");
     return;
   }
   const paths = sources.map((l) => l.sourcePath as string);

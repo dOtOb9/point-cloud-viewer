@@ -90,6 +90,7 @@ export function selectLayer(ctx: LayerContext, id: string): void {
 
 export function toggleLayerSelection(ctx: LayerContext, id: string): void {
   const current = ctx.state.get();
+  if (!findLayer(current.layers, id)) return;
   const next = toggleSelectedId(current.layers, current.selectedLayerId, ctx.extraSelectedIds.get(), id);
   ctx.extraSelectedIds.set(next.ids);
   ctx.state.set({ ...current, selectedLayerId: next.primaryId });
