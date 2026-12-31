@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
+use pcv_core::las_open::open_las_file;
 
 use super::point::{PointSource, RawPoint};
 use super::ImportError;
@@ -17,7 +18,7 @@ pub(crate) struct LasSource {
 
 impl LasSource {
     pub(crate) fn open(path: &Path) -> Result<Self, ImportError> {
-        let reader = las::Reader::from_path(path).map_err(|e| {
+        let reader = open_las_file(path).map_err(|e| {
             ImportError::Merge(format!("{}: LASを開けなかった: {e}", path.display()))
         })?;
         let header = reader.header();

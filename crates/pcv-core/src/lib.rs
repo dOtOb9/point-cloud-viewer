@@ -5,6 +5,7 @@ pub mod crs;
 pub mod csf;
 pub mod dtm;
 pub mod extract;
+pub mod las_open;
 pub mod map_tiles;
 mod node_format;
 pub mod outlier;

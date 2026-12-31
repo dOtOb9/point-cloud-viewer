@@ -1,0 +1,408 @@
+use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use las::raw;
+
+const MAX_BYTES_BEFORE_POINTS: u64 = 64 * 1024 * 1024;
+const MAX_BYTES_BETWEEN_POINTS_AND_EVLRS: u64 = 64 * 1024 * 1024;
+const VLR_HEADER_BYTES: usize = 54;
+const VLR_DATA_LENGTH_AT: usize = 20;
+const EVLR_HEADER_BYTES: u64 = 60;
+const EVLR_DATA_LENGTH_AT: u64 = 20;
+const CHUNK_TABLE_START_BYTES: u64 = 8;
+
+pub fn open_las<R>(mut source: R) -> las::Result<las::Reader>
+where
+    R: Read + Seek + Send + Sync + 'static,
+{
+    check_layout(&mut source)?;
+    source.rewind()?;
+    las::Reader::new(source)
+}
+
+pub fn open_las_file(path: &Path) -> las::Result<las::Reader> {
+    open_las(BufReader::new(std::fs::File::open(path)?))
+}
+
+fn check_layout<R: Read + Seek>(source: &mut R) -> las::Result<()> {
+    let file_length = source.seek(SeekFrom::End(0))?;
+    source.rewind()?;
+    let header = raw::Header::read_from(&mut *source)?;
+    let end_of_points =
+        end_of_uncompressed_points(&header).ok_or_else(|| broken("点の数が大きすぎます".into()))?;
+
+    let before_points = bytes_before_points(source, &header, file_length)?;
+    check_vlrs(&before_points, &header)?;
+    let is_compressed = las::point::Format::new(header.point_data_record_format)?.is_compressed;
+    if is_compressed {
+        check_chunk_count(source, u64::from(header.offset_to_point_data), file_length)?;
+    }
+
+    let Some(evlr) = header.evlr else {
+        return Ok(());
+    };
+    check_first_evlr(source, evlr.start_of_first_evlr, file_length)?;
+    let gap = evlr.start_of_first_evlr.saturating_sub(end_of_points);
+    if !is_compressed && gap > MAX_BYTES_BETWEEN_POINTS_AND_EVLRS {
+        return Err(broken(format!(
+            "点データの終わりから追加情報（EVLR）までが {gap} バイト空いています"
+        )));
+    }
+    Ok(())
+}
+
+fn end_of_uncompressed_points(header: &raw::Header) -> Option<u64> {
+    let point_count = match header.large_file {
+        Some(large_file) => large_file.number_of_point_records,
+        None => u64::from(header.number_of_point_records),
+    };
+    point_count
+        .checked_mul(u64::from(header.point_data_record_length))?
+        .checked_add(u64::from(header.offset_to_point_data))
+}
+
+fn bytes_before_points<R: Read + Seek>(
+    source: &mut R,
+    header: &raw::Header,
+    file_length: u64,
+) -> las::Result<Vec<u8>> {
+    let length = u64::from(header.offset_to_point_data);
+    if length > file_length {
+        return Err(broken(format!(
+            "点データの開始位置（{length}）が、ファイルの大きさ（{file_length}）を超えています"
+        )));
+    }
+    if length > MAX_BYTES_BEFORE_POINTS {
+        return Err(broken(format!(
+            "点データの前の情報が {length} バイトあり、大きすぎます"
+        )));
+    }
+    source.rewind()?;
+    let mut bytes = Vec::new();
+    source.by_ref().take(length).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn check_vlrs(before_points: &[u8], header: &raw::Header) -> las::Result<()> {
+    let mut rest = before_points
+        .get(usize::from(header.header_size)..)
+        .ok_or_else(vlrs_overlap_points)?;
+    for _ in 0..header.number_of_variable_length_records {
+        let (vlr_header, after_header) = rest
+            .split_at_checked(VLR_HEADER_BYTES)
+            .ok_or_else(vlrs_overlap_points)?;
+        let data_length = usize::from(u16::from_le_bytes([
+            vlr_header[VLR_DATA_LENGTH_AT],
+            vlr_header[VLR_DATA_LENGTH_AT + 1],
+        ]));
+        if after_header.len() < data_length {
+            return Err(vlrs_overlap_points());
+        }
+        let (whole_vlr, after_vlr) = rest.split_at(VLR_HEADER_BYTES + data_length);
+        check_if_laszip_vlr(whole_vlr, header.point_data_record_length)?;
+        rest = after_vlr;
+    }
+    Ok(())
+}
+
+fn check_if_laszip_vlr(whole_vlr: &[u8], record_length: u16) -> las::Result<()> {
+    let vlr = las::Vlr::new(raw::Vlr::read_from(Cursor::new(whole_vlr), false)?);
+    if vlr.user_id != laz::LazVlr::USER_ID || vlr.record_id != laz::LazVlr::RECORD_ID {
+        return Ok(());
+    }
+    let decoded_length = laz::LazVlr::from_buffer(&vlr.data)?.items_size();
+    if decoded_length != u64::from(record_length) {
+        return Err(broken(format!(
+            "点1つの長さが、ヘッダーでは {record_length} バイト、圧縮の情報では {decoded_length} バイトです"
+        )));
+    }
+    Ok(())
+}
+
+fn check_chunk_count<R: Read + Seek>(
+    source: &mut R,
+    points_start: u64,
+    file_length: u64,
+) -> las::Result<()> {
+    let Some(table_start) = read_chunk_table_start(source, points_start, file_length)? else {
+        return Ok(());
+    };
+    source.seek(SeekFrom::Start(table_start))?;
+    let mut version_and_count = [0; 8];
+    if source.read_exact(&mut version_and_count).is_err() {
+        return Ok(());
+    }
+    let [_, _, _, _, count @ ..] = version_and_count;
+    let chunk_count = u64::from(u32::from_le_bytes(count));
+    let compressed_bytes = table_start.saturating_sub(points_start);
+    if chunk_count > compressed_bytes {
+        return Err(broken(format!(
+            "圧縮の区切りの数（{chunk_count}）が、圧縮された点のバイト数（{compressed_bytes}）を超えています"
+        )));
+    }
+    Ok(())
+}
+
+fn read_chunk_table_start<R: Read + Seek>(
+    source: &mut R,
+    points_start: u64,
+    file_length: u64,
+) -> io::Result<Option<u64>> {
+    let end_of_file = file_length.saturating_sub(CHUNK_TABLE_START_BYTES);
+    for written_at in [points_start, end_of_file] {
+        source.seek(SeekFrom::Start(written_at))?;
+        let mut start = [0; CHUNK_TABLE_START_BYTES as usize];
+        if source.read_exact(&mut start).is_err() {
+            return Ok(None);
+        }
+        let start = u64::try_from(i64::from_le_bytes(start)).unwrap_or(0);
+        if start > points_start {
+            return Ok(Some(start));
+        }
+    }
+    Ok(None)
+}
+
+fn check_first_evlr<R: Read + Seek>(
+    source: &mut R,
+    start: u64,
+    file_length: u64,
+) -> las::Result<()> {
+    let bytes_after_header = start
+        .checked_add(EVLR_HEADER_BYTES)
+        .and_then(|header_end| file_length.checked_sub(header_end))
+        .ok_or_else(|| {
+            broken(format!(
+                "追加情報（EVLR）の開始位置（{start}）が、ファイルの大きさ（{file_length}）を超えています"
+            ))
+        })?;
+    source.seek(SeekFrom::Start(start + EVLR_DATA_LENGTH_AT))?;
+    let mut length = [0; 8];
+    source.read_exact(&mut length)?;
+    let data_length = u64::from_le_bytes(length);
+    if data_length > bytes_after_header {
+        return Err(broken(format!(
+            "追加情報（EVLR）の長さ（{data_length}）が、ファイルの残り（{bytes_after_header}）を超えています"
+        )));
+    }
+    Ok(())
+}
+
+fn vlrs_overlap_points() -> las::Error {
+    broken("点データの前の情報（VLR）が、点データに重なっています".into())
+}
+
+fn broken(message: String) -> las::Error {
+    las::Error::from(io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("LAS/LAZ が壊れています: {message}"),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const POINT_DATA_OFFSET_AT: usize = 96;
+    const VLR_COUNT_AT: usize = 100;
+    const RECORD_LENGTH_AT: usize = 105;
+    const FIRST_EVLR_AT: usize = 235;
+    const POINT_COUNT_AT: usize = 247;
+    const HEADER_BYTES: usize = 375;
+
+    fn las_file(point_format: u8, compressed: bool, points: u32, evlr_data: &[u8]) -> Vec<u8> {
+        let mut builder = las::Builder::from((1, 4));
+        let format = las::point::Format::new(point_format).expect("format");
+        builder.point_format = format;
+        builder.point_format.is_compressed = compressed;
+        if !evlr_data.is_empty() {
+            builder.evlrs.push(las::Vlr {
+                user_id: "test".into(),
+                record_id: 1,
+                description: String::new(),
+                data: evlr_data.to_vec(),
+            });
+        }
+        let header = builder.into_header().expect("header");
+        let mut writer = las::Writer::new(Cursor::new(Vec::new()), header).expect("writer");
+        for i in 0..points {
+            writer
+                .write_point(las::Point {
+                    x: f64::from(i),
+                    gps_time: format.has_gps_time.then_some(0.0),
+                    color: format.has_color.then(las::Color::default),
+                    nir: format.has_nir.then_some(0),
+                    waveform: format.has_waveform.then(Default::default),
+                    ..Default::default()
+                })
+                .expect("point");
+        }
+        writer.close().expect("close");
+        writer.into_inner().expect("inner").into_inner()
+    }
+
+    fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
+        bytes[at..at + value.len()].copy_from_slice(value);
+    }
+
+    fn u32_at(bytes: &[u8], at: usize) -> usize {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().expect("4 bytes")) as usize
+    }
+
+    fn u64_at(bytes: &[u8], at: usize) -> usize {
+        u64::from_le_bytes(bytes[at..at + 8].try_into().expect("8 bytes")) as usize
+    }
+
+    fn open(bytes: Vec<u8>) -> Result<u64, String> {
+        open_las(Cursor::new(bytes))
+            .map(|reader| reader.header().number_of_points())
+            .map_err(|e| e.to_string())
+    }
+
+    fn assert_refused(bytes: Vec<u8>, reason: &str) {
+        let error = open(bytes).expect_err(reason);
+        assert!(error.contains(reason), "{error}");
+    }
+
+    #[test]
+    fn intact_files_open_with_all_their_points() {
+        for point_format in 0..=10 {
+            for compressed in [false, true] {
+                for points in [0, 1, 300] {
+                    for evlr_data in [&[][..], &[7; 500]] {
+                        let bytes = las_file(point_format, compressed, points, evlr_data);
+                        assert_eq!(
+                            open(bytes),
+                            Ok(u64::from(points)),
+                            "format {point_format}, compressed {compressed}, evlr {}",
+                            evlr_data.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_evlr_longer_than_the_rest_of_the_file_is_refused() {
+        for compressed in [false, true] {
+            let mut bytes = las_file(6, compressed, 10, &[7; 500]);
+            let length_at = u64_at(&bytes, FIRST_EVLR_AT) + EVLR_DATA_LENGTH_AT as usize;
+            put(&mut bytes, length_at, &501u64.to_le_bytes());
+            assert_refused(bytes.clone(), "EVLR");
+            put(&mut bytes, length_at, &(1u64 << 40).to_le_bytes());
+            assert_refused(bytes, "EVLR");
+        }
+    }
+
+    #[test]
+    fn an_evlr_that_starts_after_the_end_of_the_file_is_refused() {
+        let mut bytes = las_file(6, true, 10, &[7; 500]);
+        let last_start = bytes.len() as u64 - EVLR_HEADER_BYTES;
+        for start in [last_start + 1, u64::MAX] {
+            put(&mut bytes, FIRST_EVLR_AT, &start.to_le_bytes());
+            assert_refused(bytes.clone(), "開始位置");
+        }
+    }
+
+    #[test]
+    fn a_large_gap_between_the_points_and_the_evlr_is_refused() {
+        let mut bytes = las_file(6, false, 10, &[7; 500]);
+        let evlr = bytes.split_off(u64_at(&bytes, FIRST_EVLR_AT));
+        let start = bytes.len() as u64 + MAX_BYTES_BETWEEN_POINTS_AND_EVLRS;
+        put(&mut bytes, FIRST_EVLR_AT, &start.to_le_bytes());
+        bytes.resize(start as usize, 0);
+        bytes.extend_from_slice(&evlr);
+        assert_eq!(open(bytes.clone()), Ok(10));
+
+        bytes.insert(start as usize, 0);
+        put(&mut bytes, FIRST_EVLR_AT, &(start + 1).to_le_bytes());
+        assert_refused(bytes, "空いています");
+    }
+
+    #[test]
+    fn point_data_that_starts_after_the_end_of_the_file_is_refused() {
+        let mut bytes = las_file(3, true, 10, &[]);
+        let start = bytes.len() as u32 + 1;
+        put(&mut bytes, POINT_DATA_OFFSET_AT, &start.to_le_bytes());
+        assert_refused(bytes, "点データの開始位置");
+    }
+
+    #[test]
+    fn too_many_bytes_before_the_points_are_refused() {
+        let mut bytes = las_file(0, false, 0, &[]);
+        let too_far = MAX_BYTES_BEFORE_POINTS as usize + 1;
+        bytes.resize(too_far, 0);
+        put(
+            &mut bytes,
+            POINT_DATA_OFFSET_AT,
+            &(too_far as u32).to_le_bytes(),
+        );
+        assert_refused(bytes, "大きすぎます");
+    }
+
+    #[test]
+    fn vlrs_that_reach_into_the_points_are_refused() {
+        let intact = las_file(3, true, 10, &[]);
+        let mut more_vlrs = intact.clone();
+        put(&mut more_vlrs, VLR_COUNT_AT, &u32::MAX.to_le_bytes());
+        assert_refused(more_vlrs, "重なっています");
+
+        let mut longer_vlr = intact;
+        let length_at = HEADER_BYTES + VLR_DATA_LENGTH_AT;
+        put(&mut longer_vlr, length_at, &u16::MAX.to_le_bytes());
+        assert_refused(longer_vlr, "重なっています");
+    }
+
+    #[test]
+    fn a_record_length_that_differs_from_the_compressed_points_is_refused() {
+        for point_format in [3, 7] {
+            let intact = las_file(point_format, true, 10, &[]);
+            let length =
+                u16::from_le_bytes([intact[RECORD_LENGTH_AT], intact[RECORD_LENGTH_AT + 1]]);
+            for wrong in [length + 1, length * 2] {
+                let mut bytes = intact.clone();
+                put(&mut bytes, RECORD_LENGTH_AT, &wrong.to_le_bytes());
+                assert_refused(bytes, "点1つの長さ");
+            }
+        }
+    }
+
+    #[test]
+    fn more_chunks_than_compressed_bytes_are_refused() {
+        let mut bytes = las_file(3, true, 300, &[]);
+        let points_start = u32_at(&bytes, POINT_DATA_OFFSET_AT);
+        let table_start = u64_at(&bytes, points_start);
+        let compressed_bytes = (table_start - points_start) as u32;
+        put(
+            &mut bytes,
+            table_start + 4,
+            &(compressed_bytes + 1).to_le_bytes(),
+        );
+        assert_refused(bytes, "区切りの数");
+    }
+
+    #[test]
+    fn a_chunk_table_start_written_at_the_end_of_the_file_is_followed() {
+        let mut bytes = las_file(3, true, 300, &[]);
+        let points_start = u32_at(&bytes, POINT_DATA_OFFSET_AT);
+        let table_start = u64_at(&bytes, points_start) as u64;
+        put(&mut bytes, points_start, &(-1i64).to_le_bytes());
+        bytes.extend_from_slice(&table_start.to_le_bytes());
+        assert_eq!(open(bytes.clone()), Ok(300));
+
+        put(
+            &mut bytes,
+            table_start as usize + 4,
+            &u32::MAX.to_le_bytes(),
+        );
+        assert_refused(bytes, "区切りの数");
+    }
+
+    #[test]
+    fn a_point_count_that_overflows_the_file_size_is_refused() {
+        let mut bytes = las_file(6, true, 10, &[]);
+        put(&mut bytes, POINT_COUNT_AT, &u64::MAX.to_le_bytes());
+        assert_refused(bytes, "点の数");
+    }
+}

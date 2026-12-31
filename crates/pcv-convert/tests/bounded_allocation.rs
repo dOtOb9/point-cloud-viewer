@@ -14,6 +14,7 @@ use laz::laszip::{ChunkTable, ChunkTableEntry};
 use laz::record::{LayeredPointRecordDecompressor, RecordDecompressor};
 use laz::{LazVlr, ParLasZipDecompressor};
 use pcv_convert::streaming::convert_path;
+use pcv_core::las_open::open_las;
 
 const PEAK_LIMIT: isize = 256 * 1024 * 1024;
 const REFUSED_ALLOCATION: isize = 1024 * 1024 * 1024;
@@ -197,7 +198,6 @@ const HEADER_SIZE_AT: usize = 94;
 const POINT_DATA_OFFSET_AT: usize = 96;
 const POINT_RECORD_LENGTH_AT: usize = 105;
 const FIRST_EVLR_AT: usize = 235;
-const EVLR_COUNT_AT: usize = 243;
 const POINT_COUNT_AT: usize = 247;
 const EVLR_HEADER_BYTES: usize = 60;
 const VLR_HEADER_BYTES: usize = 54;
@@ -681,21 +681,12 @@ fn mutate(bytes: &mut [u8], region: std::ops::Range<usize>, random: &mut Random)
     }
 }
 
-fn las_would_read_an_evlr_longer_than_the_file(bytes: &[u8]) -> bool {
-    let start = u64_at(bytes, FIRST_EVLR_AT);
-    u32_at(bytes, EVLR_COUNT_AT) > 0
-        && start
-            .checked_add(28)
-            .is_some_and(|end| end <= bytes.len() as u64)
-        && u64_at(bytes, start as usize + 20) > bytes.len() as u64
-}
-
 #[derive(Debug, Default)]
 struct Tally {
     ok: u32,
     error: u32,
     panic: u32,
-    left_to_the_las_crate: u32,
+    refused_before_reading: u32,
 }
 
 fn mutated_reads(seed: u64, cases: u64, point_format: u8) -> Tally {
@@ -717,11 +708,14 @@ fn mutated_reads(seed: u64, cases: u64, point_format: u8) -> Tally {
         let mut bytes = original.clone();
         let region = regions[case as usize % regions.len()].clone();
         mutate(&mut bytes, region, &mut random);
-        let las_reads: &[(&str, ReadAll)] = if las_would_read_an_evlr_longer_than_the_file(&bytes) {
-            tally.left_to_the_las_crate += 1;
-            &[]
-        } else {
+        let accepted = assert_bounded("open_las", || {
+            Ok(open_las(Cursor::new(bytes.clone())).is_ok())
+        });
+        let las_reads: &[(&str, ReadAll)] = if accepted == Ok(true) {
             &LAS_READS
+        } else {
+            tally.refused_before_reading += 1;
+            &[]
         };
         for (name, read) in COPC_READS.iter().chain(las_reads) {
             let (result, peak) = peak_growth_of(|| catch_unwind(AssertUnwindSafe(|| read(&bytes))));
