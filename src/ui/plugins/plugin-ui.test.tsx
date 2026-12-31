@@ -335,6 +335,13 @@ describe("the footer of a plugin dialog", () => {
     expect(labels).toEqual(["作る", "閉じる"]);
   });
 
+  it("is not there for a dialog without a footer or a close button", () => {
+    mount([dialogPlugin]);
+    act(() => buttonLabelled("デモ")!.click());
+
+    expect(document.querySelector('[role="dialog"]')!.lastElementChild!.hasAttribute("data-dialog-body")).toBe(true);
+  });
+
   it("takes the dialog away and reports when it throws", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const reported = mount([

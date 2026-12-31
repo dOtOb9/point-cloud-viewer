@@ -14,6 +14,8 @@ import type { CrsInfo } from "../../datasource/DataSource";
 import type { PluginHostCore } from "../../core/plugin-host";
 import { builtinPlugins } from "../../plugins/builtin";
 import { dtmPlugin } from "../../plugins/dtm";
+import { initialDtmModel } from "../../plugins/dtm/model";
+import { DtmDialogBody } from "../../plugins/dtm/view/DtmDialogBody";
 import { PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar/toolbar-state";
 import type { DtmOutputSetting } from "../../state/dtm-setting";
 import type { DisplayUnit } from "../../state/units";
@@ -252,6 +254,28 @@ describe("the DTM button on the ribbon", () => {
 
     click(button());
     expect(byTestId<HTMLInputElement>("dtm-cell-size").value).toBe("0.5");
+  });
+
+  it("closes the dialog when the DTM is asked for", async () => {
+    const { requests, button } = shownDtm(METRE_FILE);
+    click(button());
+
+    await confirm();
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("draws nothing for a dialog that has already closed", () => {
+    const closed = initialDtmModel(null, false, false);
+    const program = { getModel: () => closed, subscribe: () => () => {}, dispatch: () => {} };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    act(() => root!.render(<DtmDialogBody program={program} />));
+
+    expect(container.innerHTML).toBe("");
   });
 
   it("takes its button, dialog and subscriptions away when the plugin stops", () => {

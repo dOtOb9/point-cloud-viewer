@@ -108,6 +108,11 @@ describe("the DTM form", () => {
     expect(changed.dialog?.form).toEqual(opened.dialog?.form);
   });
 
+  it("ignores typing that arrives after the dialog closed", () => {
+    const closed = after(opened, { type: "cancelClicked" });
+    expect(updateDtm(closed, { type: "cellSizeTyped", text: "2" }, effects)).toEqual([closed, []]);
+  });
+
   it("closes on cancel", () => {
     const [closed, run] = updateDtm(opened, { type: "cancelClicked" }, effects);
     expect(closed.dialog).toBeNull();
