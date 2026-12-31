@@ -1,7 +1,7 @@
 # EX-1: 選んだ点群を COPC で書き出すボタンを作る
 
 - 日付: 2026-12-29
-- 状態: PR #28 の監査は APPROVE。所有者のマージを待っている（2026-12-31）
+- 状態: 完了。PR #28 でマージ済み（2026-12-31）
 - 関係: [ADR-0018](./ADR-0018-layer-centric-operations.md)、[ADR-0023](./ADR-0023-plugins.md)、[計測の書き出し（GP-1）](./GP-1-geopackage-export.md)、[案件ファイル（ADR-0026）](./ADR-0026-project-file.md)
 
 ## 目的
