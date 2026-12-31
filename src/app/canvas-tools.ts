@@ -1,3 +1,4 @@
+import { isWithinClickTolerance } from "../renderer/orbit-camera";
 import { findLayer, isMeasureLayer, pointCloudInUse } from "../state/layers";
 import type { Measurement, MeasureKind, Vec3 } from "../state/measure";
 import {
@@ -14,7 +15,6 @@ import { extractFromLayer, type PointCloudToolsContext } from "./point-cloud-too
 import { createProgram, type Program } from "./tea";
 import { isFormControl } from "./typing-target";
 
-const CLICK_MOVE_TOLERANCE_PX = 5;
 const MEASURE_NOTICE_MS = 2500;
 const LAYER_TOOL_NOTICE_MS = 3000;
 
@@ -25,6 +25,10 @@ export interface CanvasToolsContext {
   addMeasurement: (measurement: Measurement) => void;
   selectLayer: (id: string) => void;
   getToolContext: () => PointCloudToolsContext;
+}
+
+interface Press extends CanvasPoint {
+  readonly pointerType: string;
 }
 
 export interface CanvasTools {
@@ -85,13 +89,16 @@ export function confirmSection({ context, layerTool }: CanvasTools, settings: Se
 }
 
 export function listenToCanvas(tools: CanvasTools, canvas: HTMLCanvasElement): () => void {
-  let pressedAt: CanvasPoint | null = null;
+  let press: Press | null = null;
   const onPointerDown = (e: PointerEvent) => {
-    pressedAt = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY } : null;
+    press = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, pointerType: e.pointerType } : null;
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (press && !isWithinClickTolerance(press.pointerType, press, e)) press = null;
   };
   const onClick = (e: MouseEvent) => {
-    const start = pressedAt;
-    pressedAt = null;
+    const start = press;
+    press = null;
     if (start === null || !isSingleClickInPlace(start, e)) return;
     const rect = canvas.getBoundingClientRect();
     clickActiveTool(tools, { x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -108,11 +115,13 @@ export function listenToCanvas(tools: CanvasTools, canvas: HTMLCanvasElement): (
   };
 
   canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("click", onClick);
   canvas.addEventListener("dblclick", onDoubleClick, true);
   window.addEventListener("keydown", onKeyDown);
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
+    canvas.removeEventListener("pointermove", onPointerMove);
     canvas.removeEventListener("click", onClick);
     canvas.removeEventListener("dblclick", onDoubleClick, true);
     window.removeEventListener("keydown", onKeyDown);
@@ -130,8 +139,8 @@ export function sampleCameraEveryFrame({ context, layerTool }: CanvasTools): () 
   return () => cancelAnimationFrame(frame);
 }
 
-function isSingleClickInPlace(start: CanvasPoint, e: MouseEvent): boolean {
-  return e.detail < 2 && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= CLICK_MOVE_TOLERANCE_PX;
+function isSingleClickInPlace(start: Press, e: MouseEvent): boolean {
+  return e.detail < 2 && isWithinClickTolerance(start.pointerType, start, e);
 }
 
 export function isAnyToolActive({ measure, layerTool }: CanvasTools): boolean {
