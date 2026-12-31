@@ -1,6 +1,10 @@
 use std::path::{Path, PathBuf};
 
-const UNCHECKED_WAYS_TO_OPEN: [&str; 2] = ["las::Reader::", "Header::new("];
+const UNCHECKED_WAYS_TO_OPEN: [&str; 3] = [
+    "las::Reader::",
+    "Header::new(",
+    "convert_las_to_copc_streaming",
+];
 
 fn rust_files(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).expect("source folder") {
@@ -47,7 +51,6 @@ fn every_las_file_is_checked_before_the_las_crate_reads_it() {
         "src-tauri/src",
         "vendor/copc-core/src",
         "vendor/copc-reader/src",
-        "vendor/copc-writer/src",
     ] {
         rust_files(&repo.join(source_folder), &mut files);
     }
@@ -79,6 +82,7 @@ fn every_way_around_the_check_is_found() {
         "use las::Reader as LasReader;",
         "use las::*;",
         "let h = las::Header::new(source)?;",
+        "copc_writer::convert_las_to_copc_streaming(input, output);",
         "#[cfg(test)]\nmod fixtures;\nlet r = las::Reader::from_path(p);",
     ] {
         assert!(
