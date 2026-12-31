@@ -26,6 +26,18 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
 ファイルを丸ごとメモリに載せず、いま見ている所に要る点だけを読みます。使うメモリが点の数に比例して増えないので、メモリの少ない端末でも大きな点群を開けます。
 
+<table>
+<tr>
+<td width="73%" valign="top"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、駅の周りに近づいた画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></td>
+<td width="27%" valign="top"><img src="docs/readme/tablet-348m.jpg" alt="Android タブレットで同じ約3.5億点を開いた画面" width="100%"><br><sub>メモリ 4GB のタブレットで開いた同じ点群</sub></td>
+</tr>
+</table>
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-by-points-dark.svg">
+<img src="docs/readme/memory-by-points-light.svg" alt="点の数とメモリの比較。約640万点では約290MB、約3.5億点では約300MB" width="100%">
+</picture>
+
 | 点群 | 開いた端末 | 結果 |
 |---|---|---|
 | 約10.6億点（13.1GB） | Windows PC（RTX 4070）のブラウザ | 約1秒で最初の点が出た。メモリの量は約3.5億点のときと同じくらい |
@@ -49,14 +61,12 @@ COPC は、見る所だけを読めるように点を並べた LAZ です。LAS 
 
 画面の表示に Windows の WebView2 を使うので、アプリに含めるものが少なく済みます。
 
-| Windows 版のダウンロード | 大きさ |
-|---|---|
-| **point-cloud-viewer 0.1.6** | **3.9MB** |
-| MeshLab 2025.07d | 77MB |
-| PotreeDesktop 1.8.2 | 110MB |
-| CloudCompare 2.14.0 | 273MB |
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/readme/installer-size-dark.svg">
+<img src="docs/readme/installer-size-light.svg" alt="Windows 版のダウンロードの大きさ。point-cloud-viewer は 3.9MB、MeshLab は 77MB、PotreeDesktop は 110MB、CloudCompare は 273MB" width="100%">
+</picture>
 
-<sub>2026年12月31日に、各ソフトの公式の配布ファイルで調べました。できることはソフトごとに違います。</sub>
+<sub>2026年12月31日に、各ソフトの公式の配布ファイルで調べました（point-cloud-viewer 0.1.6、MeshLab 2025.07d、PotreeDesktop 1.8.2、CloudCompare 2.14.0）。できることはソフトごとに違います。</sub>
 
 ## すぐに試す
 
@@ -91,12 +101,16 @@ COPC は、見る所だけを読めるように点を並べた LAZ です。LAS 
 
 ### 📏 測る
 
+<img src="docs/readme/measure.jpg" alt="2つの点を線で結び、距離・水平の長さ・高さの差を出した画面" width="100%">
+
 点をクリックして、距離・高さ・面積を測れます。
 
 </td>
 <td width="50%" valign="top">
 
 ### 🗺️ 地図に重ねる
+
+<img src="docs/readme/map-2d.jpg" alt="渋谷の点群を、真上から見た地図に重ねた画面" width="100%">
 
 日本の座標系を持つ点群の下に、国土地理院の地図を敷けます。真上から見る 2D 表示にも切り替わります。
 
@@ -107,12 +121,16 @@ COPC は、見る所だけを読めるように点を並べた LAZ です。LAS 
 
 ### ✂️ 切って整える
 
+<img src="docs/readme/cut.jpg" alt="切り出す範囲を4つの点で囲んだ画面" width="100%">
+
 要る所だけを切り出す「カット」、点を減らす「間引き」、ノイズを除く「フィルタ」、複数の点群をまとめる「合成」があります。
 
 </td>
 <td width="50%" valign="top">
 
 ### ⛰️ 図面や GIS で使う
+
+<img src="docs/releases/images/v0.1.6-raster.jpg" alt="点群を真上から見た画像にして GeoTIFF に書き出す画面" width="100%">
 
 真上から見た画像を GeoTIFF に、建物や木を除いた地面を GeoTIFF と LandXML にできます。
 
