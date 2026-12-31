@@ -148,7 +148,7 @@
 - ADR: [ADR-0018](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0018-layer-centric-operations.md)(レイヤーから新しいレイヤーを作る)、[ADR-0015](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0015-error-handling-incremental.md)(エラー処理)、[ADR-0011](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0011-gpu-error-visibility.md)。
 - タスクシート: `TaskSheets/L2-layer-tools.md` の L2-C(抽出エンジン・合成・CRS 無し)、L2-F(UI)、L2-G(Web で大きな COPC を合成できなかった原因)。
 - 確かめたこと: 実ブラウザ(Edge、NVIDIA の実 GPU)で、autzen から多角形の選択(3,123,595点)、断面(8,897点)、小さなレイヤーの合成(合計と一致)が動いた(L2-F の記録)。
-  autzen を2つ合成する Web の失敗は、`vendor/laz` の seek の修正後に 21,306,672点で動いた(L2-G の記録)。
+  autzen を2つ合成する Web の失敗は、`laz` の seek の修正後に 21,306,672点で動いた(L2-G の記録)。
 - 確かめていないこと: **デスクトップの Tauri コマンドを、動いているアプリから呼んだ確認はない**(Rust の単体テストだけ)。Android(`content://` は未対応)。Chrome と Firefox。タッチ操作。
 - 落とし穴:
   - 多角形はカメラが動くと捨てられます(頂点が点群の同じ場所に載らなくなるため)。仕様です。

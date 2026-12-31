@@ -1,4 +1,4 @@
-# vendor/copc-writer と vendor/laz: ScratchFs・ADR-0019・seek の修正
+# vendor/copc-writer: ScratchFs・ADR-0019
 
 [`vendor/copc-writer`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/copc-writer) は crates.io の `copc-writer` 0.9.0
 （`copc-core`/`copc-reader` と同じ `roteiro-gis/copc-rust` の姉妹クレート、MIT OR Apache-2.0）
@@ -144,20 +144,12 @@ ADR-0019 で run がレコードを運ぶようになったので、レコード
   渋谷4枚(30,043,046点)を旧版と新版で 1 スレッド圧縮して SHA-256 が一致したこと(`TaskSheets/BENCH-conversion-profile.md` の "after L3-C")。
 - なくなったもの: `SpillReader` の `xyz_at`・`record_at`・`record_into`(1レコードの乱数アクセス。本番では使われていませんでした)と `RecordDecoder`。
 
-## vendor/laz: 可変長チャンクの seek の修正
+## vendor/copc-core: `las` の版をそろえる
 
-[`vendor/laz`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/laz) は crates.io の `laz` 0.12.2 の複製に、**1箇所だけ**直しを当てたものです([`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md))。
-
-- 場所: `src/laszip/sequential/decompression.rs` の `LasZipDecompressor::seek`。
-- 問題: 目的の点を含むチャンクを見つけたあと、チャンクの中の位置を `point_idx % チャンクの点数` で求めていました。これは全チャンクの点数が同じときだけ正しい式です。
-  COPC は**可変長チャンク**(laszip VLR の `chunk_size = 0xFFFFFFFF`、1ノード=1チャンクで点数が違う)なので、seek のあとに誤った点から読み始めました。
-- 直し: `delta = point_idx - points_before_chunk`(目的のチャンクより前のチャンクの点数の合計を引く)。固定長のチャンクでは従来と同じ値になります。
-- 症状: Web の結合・変換は、入力を点の範囲に分けて各 Worker が `las::Reader::seek(start)` します。COPC(autzen、10,653,336点)を入力にすると範囲の先頭がずれ、チャンクの末尾を越えて次のチャンクのバイト列を「レイヤーのサイズ」として読み、
-  wasm32 の `Vec::resize` が `capacity overflow` で panic しました(64ビットでは `failed to fill whole buffer` のエラーで済む)。**逐次読みは最初から正しかった**ので、症状が出るのは分担展開だけです。
-- 副作用の疑い(コードとテストからの推測で、内容の比較はしていない): 失敗しなかった範囲も誤った点から始まっていた可能性があり、点数は合っていても点が欠落・重複していたかもしれません。
-- 回帰テスト: `crates/pcv-wasm/src/convert.rs` の `range_of_variable_chunk_copc_matches_the_same_slice_of_a_full_read`(8個の等分の範囲と6個の半端な範囲をバイト比較。パッチ前は落ち、後は通る)。
-- 設定の場所: ルートの `Cargo.toml` と `crates/pcv-wasm/Cargo.toml` の**両方**の `[patch.crates-io]`(`copc-reader`・`copc-writer` と同じ。片方を忘れると、その側だけ直っていない)。
-- 外せる条件: 上流の `laz` が可変長チャンクのオフセットを正しく計算するようになったとき。上のテストが `[patch.crates-io]` の `laz` 行なしで通ることを確かめてから外す。
+[`vendor/copc-core`](https://github.com/dOtOb9/point-cloud-viewer/tree/main/vendor/copc-core) は crates.io の `copc-core` 0.9.0 の複製で、
+変えたのは `Cargo.toml` の `las` の版だけです([`vendor/copc-core/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-core/PATCH.md))。
+`copc-core` は公開する関数で `las` の型を受け渡すので、アプリと `copc-core` の `las` の版が違うと、同じ名前の別の型になってビルドが通りません。
+`copc-core`・`copc-reader`・`copc-writer` の `[patch.crates-io]` は、ルートの `Cargo.toml` と `crates/pcv-wasm/Cargo.toml` の**両方**に要ります。
 
 ## いつ削除するか
 
@@ -170,4 +162,4 @@ ADR-0019 で run がレコードを運ぶようになったので、レコード
 - [`vendor/copc-writer/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/PATCH.md) — 改修の全文と実機不具合の調査記録
 - [`crates/pcv-wasm/src/opfs.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-wasm/src/opfs.rs) — `OpfsScratchFs` の実装
 - [`vendor/copc-writer/src/lod.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/src/lod.rs)・[`node_pipeline.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-writer/src/node_pipeline.rs) — ADR-0019 の LOD とノード圧縮
-- [`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md) — seek の修正
+- [`vendor/copc-core/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/copc-core/PATCH.md) — `las` の版をそろえる理由

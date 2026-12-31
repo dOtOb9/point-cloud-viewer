@@ -136,9 +136,9 @@ M4-1b では、ある環境での計測値（beer.laz: 46.27秒、sofi: 553.81�
 
 ## 変換と抽出で踏んだ3つ(L2・L3)
 
-### 可変長チャンクの `seek` が誤る(`vendor/laz`)
+### 可変長チャンクの `seek` が誤る(`laz` 0.12.2)
 
-COPC のチャンクはノードごとに点数が違う可変長です。上流の `laz` 0.12.2 の `LasZipDecompressor::seek` は、チャンクの中の位置を
+COPC のチャンクはノードごとに点数が違う可変長です。当時使っていた `laz` 0.12.2 の `LasZipDecompressor::seek` は、チャンクの中の位置を
 `point_idx % チャンクの点数` で求めており、**全チャンクの点数が同じ前提**でした。Web の結合は入力を点の範囲に分けて各 Worker が `seek` するので、
 COPC を入力にすると範囲の先頭がずれ、チャンクの末尾を越えて次のチャンクのバイト列を「レイヤーサイズ」として読み、wasm32 の `Vec::resize` が `capacity overflow` で panic しました。
 逐次読みは最初から正しかったので、分担展開でだけ出ました。
@@ -148,7 +148,8 @@ COPC を入力にすると範囲の先頭がずれ、チャンクの末尾を越
 点が欠落・重複しても気付けませんでした。新しいテストは範囲ごとにバイトを比較します。
 
 **教訓**: 「点数が合う」は「点が合う」の証拠ではない。範囲を分けて読む処理は、全体を読んだ結果の同じ範囲とバイトで比べる。
-詳細は [`vendor/laz/PATCH.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/vendor/laz/PATCH.md) と `TaskSheets/L2-layer-tools.md` の L2-G、[vendor/copc-writer と vendor/laz の章](./rust/copc-writer.md)。
+はじめは `laz` の複製を `vendor/` に置いて直し、上流の 0.14.0 で直ったので複製を消しました(LZ-3)。
+詳細は `TaskSheets/L2-layer-tools.md` の L2-G。
 
 ### spill を1点ずつランダムに読んでいた(ADR-0019)
 
