@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type { ConversionPreview, DataSource } from "../../datasource/DataSource";
+import type { ConversionPreview, DataSource } from "../../datasource/api/DataSource";
 import { createCanvasTools } from "../../app/canvas-tools";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { createPreviewProgram } from "../../app/preview-layer-effects";

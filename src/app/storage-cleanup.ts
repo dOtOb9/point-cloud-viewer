@@ -3,7 +3,7 @@ import {
   type CachedConversionEntry,
   type LockManagerLike,
   type OpfsUsageBreakdown,
-} from "../datasource/opfs";
+} from "../datasource/web/opfs";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { createStore, type Store } from "./store";
 

@@ -1,4 +1,4 @@
-import type { ConvertedFile } from "../datasource/converted-files";
+import type { ConvertedFile } from "../datasource/api/converted-files";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { createStore, type Store } from "./store";
 

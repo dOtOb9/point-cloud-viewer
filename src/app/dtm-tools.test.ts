@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DtmInfo, DtmRequest, DtmResult } from "../datasource/dtm";
+import type { DtmInfo, DtmRequest, DtmResult } from "../datasource/api/dtm";
 import type { ColorMode } from "../renderer/colormap";
 import type { ViewerLayer } from "../state/layers";
 import { fakeDataSource } from "./fake-data-source";

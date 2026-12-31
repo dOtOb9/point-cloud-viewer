@@ -1,5 +1,5 @@
 import type { DtmFormat } from "../../../state/dtm-setting";
-import type { TiffKind } from "../../../datasource/raster";
+import type { TiffKind } from "../../../datasource/api/raster";
 import { useDtmOutput } from "../../../state/useDtmOutput";
 import { OptionRow } from "../../dialogs/OptionRow";
 import { SettingsPageDialog, type PageProps } from "../SettingsPageDialog";

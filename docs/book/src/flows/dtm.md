@@ -42,7 +42,7 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
 
 1. `DtmDialog.tsx` — 布の解像度などの CSF の値とセルの大きさを **表示単位（m / ft）** で持つ。`confirm` が `dtmRequestFor` を呼ぶ。
 2. `src/app/dtm.ts` `dtmRequestFor` — 表示単位 → m → **ファイルの単位** に換算する（CSF の換算は `src/app/csf-params.ts` の `csfParamsInFileUnits`。水平は布の間隔、鉛直はしきい値など）。出力形式は設定（`DtmOutputSetting`）から。
-3. `src/app/point-cloud-tools.ts` `makeDtm` — 他のツールと同じ `runTool`（[点群ツールの章](./point-cloud-tools.md)の 3-A）に、`source` が `WebSource` なら `source.dtmCopc`、そうでなければ `src/datasource/tauri.ts` の `dtmCopc` を渡す。
+3. `src/app/point-cloud-tools.ts` `makeDtm` — 他のツールと同じ `runTool`（[点群ツールの章](./point-cloud-tools.md)の 3-A）に、`source` が `WebSource` なら `source.dtmCopc`、そうでなければ `src/datasource/tauri/tauri.ts` の `dtmCopc` を渡す。
    成功したら新しいレイヤーを分類の色で出し、`ctx.setLayerDtm` で格子と TIN の数・ファイルをレイヤーに持たせる（`ViewerLayer.dtm`。`DtmInfoSection.tsx` が表示）。
 
 ### 3-B. Rust の本体（`crates/pcv-core/src/dtm.rs`）
@@ -72,9 +72,9 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
    4. `job.finish()` で TIN、続いて GeoTIFF と LandXML をファイルへ書く（`BufWriter`）。
 4. 失敗・キャンセルでは3つの出力を全部消す（`dtm_path`）。
 
-### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/worker/tools.ts`）
+### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/web/worker/tools.ts`）
 
-1. `src/datasource/web-tools.ts` `webToolsOf` の `dtmCopc` → Worker に `dtmStart`。
+1. `src/datasource/web/web-tools.ts` `webToolsOf` の `dtmCopc` → Worker に `dtmStart`。
 2. Worker の `runDtm` — OPFS の一時ファイルと出力を用意し、`new WasmDtm(...)`（ここで `DtmJob::new`。Web の上限。LandXML を作るときはセルの上限が小さい）。
 3. `job.advance()` を繰り返し、その間にイベントループへ戻ってキャンセルを受ける。分類した点は `SpillWriter`（OPFS）へ。
 4. `job.finish()` — **先に TIN を作り**（地表が無ければ COPC を書く前に失敗させるため）、そのあと COPC の仕上げ（`write_copc_from_spill_with_fs_and_timings`）。つまり **TIN と COPC の仕上げのメモリが重なる**。この間キャンセルは効かない。

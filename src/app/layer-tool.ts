@@ -1,5 +1,5 @@
-import type { SectionLinePreset } from "../datasource/section-line";
-import type { ExtractFilter } from "../datasource/tools";
+import type { SectionLinePreset } from "../datasource/api/section-line";
+import type { ExtractFilter } from "../datasource/api/tools";
 import type { SectionInfo } from "../state/layers";
 import { pixelToNdc, sectionBox, type Vec3 } from "../state/tool-math";
 import type { CanvasPoint, Notice } from "./measure-tool";

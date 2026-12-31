@@ -15,7 +15,7 @@ const APP_WINDOW = { width: 800, height: 600 };
 const USAGE = `usage: node scripts/pr-screenshots/capture.mjs [--base <ref>] [--check]   (npm run pr:screenshots)
 
 Takes a picture of every story of the screen parts (src/ui, src/plugins) added or changed since the merge base with <ref>
-(default: origin/main), including changes that are not committed yet. Each story is taken in the light and the dark theme.
+(default: origin/develop), including changes that are not committed yet. Each story is taken in the light and the dark theme.
 Writes the pictures and ${MANIFEST_NAME} to pr-screenshots/. Fails when a story cannot be shown or logs a console error.
 Needs npm ci and "npx playwright install chromium", but only when there is something to take.
 --check: only print capture=true or capture=false (whether there is something to take).`;
@@ -63,7 +63,7 @@ async function buildAndCapture(targets) {
 }
 
 function parseArguments(args) {
-  const options = { base: "origin/main", check: false };
+  const options = { base: "origin/develop", check: false };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--check") options.check = true;
     else if (args[i] === "--base" && args[i + 1]) options.base = args[++i];

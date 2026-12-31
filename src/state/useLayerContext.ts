@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { createLayerContext, type LayerContext, type LayerRenderer } from "../app/layer-operations";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 
 export type LayerContextInputs = Pick<LayerContext, "lastLayerRemoved" | "reportError"> & {
   rendererRef: RefObject<LayerRenderer | null>;

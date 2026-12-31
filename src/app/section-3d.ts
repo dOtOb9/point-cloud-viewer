@@ -1,4 +1,4 @@
-import type { SectionGroundLine } from "../datasource/section-line";
+import type { SectionGroundLine } from "../datasource/api/section-line";
 import { formatLength, type LengthUnits } from "../state/units";
 import { interpolateZ, type ProfileLine } from "./section-math";
 

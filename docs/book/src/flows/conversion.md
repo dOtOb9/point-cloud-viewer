@@ -19,9 +19,9 @@
 |---|---|
 | デスクトップ・Android の単一ファイル | `src-tauri/src/conversion.rs` の `start_las_conversion`(Tauri コマンド) |
 | デスクトップの複数ファイル(LAS/LAZ を1つにまとめる) | 同 `start_multi_las_conversion` |
-| Web の LAS/LAZ | `src/datasource/web-conversion.ts` の `startConversion`（内容は `planSingleLas`） → `src/datasource/worker/convert-las.ts` の `handleConvertStart` |
-| Web の複数ファイル(LAS/LAZ だけ) | 同 `startConversion`（内容は `planSeveralLas`） → `worker/convert-las.ts` の `handleConvertMultiStart` |
-| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | 同 `startConversion`（内容は `planPointFiles`） → `worker/convert-point-file.ts` の `handlePointFileConvertStart` |
+| Web の LAS/LAZ | `src/datasource/web/web-conversion.ts` の `startConversion`（内容は `planSingleLas`） → `src/datasource/web/worker/convert-las.ts` の `handleConvertStart` |
+| Web の複数ファイル(LAS/LAZ だけ) | 同 `startConversion`（内容は `planSeveralLas`） → `web/worker/convert-las.ts` の `handleConvertMultiStart` |
+| Web の PCD・PLY・E57(1件、または複数件。LAS/LAZ を混ぜてもよい) | 同 `startConversion`（内容は `planPointFiles`） → `web/worker/convert-point-file.ts` の `handlePointFileConvertStart` |
 
 画面側の呼び出し元は `src/app/open-files.ts` の `openFiles` 関数です(`source.prepareToOpen` を呼び、それが中で `startLasConversion`・`startMultiLasConversion`・`startConversion` などを呼ぶ)。
 `prepareToOpen` は**変換が終わってから**結果を返します。進捗・完了・失敗のイベントはその中(`tauri.ts` の `watchConversionEnd`、`web-running-jobs.ts` の `conversions`)で受け、
@@ -95,11 +95,11 @@ CRS は推測せず「不明」のままです(ADR-0008)。
 
 Web は処理用の Worker(`copc.worker.ts`)の中で動き、OPFS に一時ファイルを置きます。
 
-1. `src/datasource/web-conversion.ts` `startConversion` — `findConvertedBefore`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`convertStart` の要求を処理用の Worker に `postMessage`。
-2. `worker/convert-las.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
+1. `src/datasource/web/web-conversion.ts` `startConversion` — `findConvertedBefore`(変換済みなら `cached`)、`opfs.isOpfsAvailable`、`checkInsufficientSpace`(空き容量)を確かめ、`convertStart` の要求を処理用の Worker に `postMessage`。
+2. `web/worker/convert-las.ts` `handleConvertStart` — `opfs.withConversionLock`(Web Locks で他のタブと同時に変換しない)の中で `runConversion` を呼ぶ。
 3. `runConversion` — `opfs.cleanupStaleScratchDirs`(前回の残骸掃除)、`opfs.createScratchPool`(OPFS の一時ファイルを事前に256個開く)、`opfs.createOutputHandle` の後、`new WasmConverter(...)`(`crates/pcv-wasm/src/convert.rs`)。
 4. 読み込み段階。入力が `PARALLEL_MIN_POINTS`(500,000点)以上で、`decompressWorkerCountFor` が2以上を返すとき(モバイルは1)は `runParallelReadPhase`:
-   - `src/datasource/laz-decompress.worker.ts` を最大8本起こし、`pointRangesFor` で点の範囲を分担する。各 Worker は `LazRangeDecompressor`(`convert.rs`)で自分の範囲を seek して展開する。
+   - `src/datasource/web/worker/laz-decompress.worker.ts` を最大8本起こし、`pointRangesFor` で点の範囲を分担する。各 Worker は `LazRangeDecompressor`(`convert.rs`)で自分の範囲を seek して展開する。
    - バッチ(64Ki点)ごとに `requestBatch` で引き取り(pull 型)、`WasmConverter::push_serialized_records` に渡して即座に捨てる。`BoundedBatchFlow` が「要求済みで未消費」のバッチ数に上限を付ける(背圧)。
    - 分担しないとき: `converter.feed(CONVERT_BATCH_SIZE)` のバッチループ。バッチの間に `yieldToEventLoop` してキャンセルを受け取る。
 5. `converter.finish()`(`WasmConverter::finish`) — `copc_writer::write_copc_from_spill_with_fs_and_timings` を `OpfsScratchFs`(`crates/pcv-wasm/src/opfs.rs`)で呼ぶ。以降は 3-B と同じ(1スレッド)。**この間はキャンセルできない。**
@@ -120,14 +120,14 @@ COPC のチャンクは**可変長**(ノードごとに点数が違う)ですが
 
 | 項目 | 値 | 出典 |
 |---|---|---|
-| ノードあたりの最大点数(既定) | 100,000(`CopcWriterParams::default`、Web は `DEFAULT_MAX_POINTS_PER_NODE`) | `vendor/copc-writer/src/writer.rs`、`src/datasource/web-protocol.ts` |
+| ノードあたりの最大点数(既定) | 100,000(`CopcWriterParams::default`、Web は `DEFAULT_MAX_POINTS_PER_NODE`) | `vendor/copc-writer/src/writer.rs`、`src/datasource/web/web-protocol.ts` |
 | spill・run のレコード幅 | L3-C の後は出力の点レコードと同じ形: GPS時刻+RGB あり(出力は点形式7)で 36 B/点、RGB なし(点形式6)で 30 B/点(extra bytes があればその分を足す)。x,y,z は出力と同じ scale/offset の i32(12 B)。E57/PLY/PCD の取り込みだけ f64(24 B)のままで 48 B/点。L3-C の前は 57 B/点 | `vendor/copc-writer/src/record.rs`(`record_widths` テスト)、`TaskSheets/BENCH-multi-billion.md` §3 |
 | 小さな部分木をメモリで仕上げる予算(既定) | デスクトップ 1 GiB、Android 256 MiB、Web 64 MiB。1つの run は `予算 / (2 × スレッド数)` 以下ならメモリで仕上げる | `writer.rs` の `default_memory_budget_bytes`、`write_copc_from_spill`(`in_memory_run_bytes`) |
 | 同時に部分木を作るスレッド | 論理 CPU 数(最大8)。`parallel-compress` が無い Web は1 | `writer.rs` の `default_max_concurrent_subtrees` |
 | ディスクのピーク | 上位の段で親 run と8つの子 run が同時に在るため、レコードのデータ約2コピー(+最後に出力)。渋谷55枚(347,797,138点)の実測: spill 11.66 GiB(36 B/点)に対し、ディスク使用量 23.08 GB(L3-C の前は spill 約 18.5 GiB に対し 37.09 GB) | ADR-0019 の Decision 4、`vendor/copc-writer/tests/lod_runs_bounded.rs`(一時ファイルのバイト数は spill の 2.1 倍を超えない)、`TaskSheets/BENCH-conversion-profile.md` の "After L3-C" |
-| 変換前の空き容量の見積もり | 入力サイズの 11 倍(デスクトップは `TEMP_SIZE_FACTOR`、Web は `SCRATCH_SIZE_FACTOR`) | `crates/pcv-convert/src/disk_space.rs`、`src/datasource/opfs.ts` |
+| 変換前の空き容量の見積もり | 入力サイズの 11 倍(デスクトップは `TEMP_SIZE_FACTOR`、Web は `SCRATCH_SIZE_FACTOR`) | `crates/pcv-convert/src/disk_space.rs`、`src/datasource/web/opfs.ts` |
 | Web の OPFS 一時ファイルのプール | 256 個(`OPFS_SCRATCH_POOL_SIZE`) | `crates/pcv-wasm/src/opfs.rs` |
-| Web の読み込みバッファ | 4 MiB(`READ_BUFFER_BYTES`)。展開 Worker のバッチは 64Ki 点、1 Worker あたり未消費2バッチまで | `crates/pcv-wasm/src/convert.rs`、`src/datasource/decompress-partition.ts` |
+| Web の読み込みバッファ | 4 MiB(`READ_BUFFER_BYTES`)。展開 Worker のバッチは 64Ki 点、1 Worker あたり未消費2バッチまで | `crates/pcv-wasm/src/convert.rs`、`src/datasource/web/worker/decompress-partition.ts` |
 
 メモリが点数に比例しないことを確かめるテスト:
 `vendor/copc-writer/tests/heap_is_bounded.rs`(計数アロケータ。150,000点と400,000点でヒープのピークが 10.5 MB のまま。圧縮レコード・f64 レコードとも、1スレッド・4スレッド。L3-C の後の実行結果)、

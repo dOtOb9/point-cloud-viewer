@@ -12,10 +12,10 @@ COPC（`.copc.laz`）はそのまま開き、生の LAS/LAZ/E57/PLY/PCD は先�
 |---|---|
 | 「開く」（全プラットフォーム共通） | `src/ui/toolbar/buttons/OpenFileButton.tsx` の `ToolbarButton`（`data-testid="open-button"`）を押す → `pickFilesToOpen()`（`src/datasource/file-picker.ts`）→ `openFiles(fileOpenContext, picked)`。キャンセルは `null` で、何もしない |
 | ↳ Web での選択 | `pickFilesToOpen` が、見えない `<input type="file" multiple>` をページに付けて `click()` し、選び終わるか取り消すと外す（`accept` は `source-format.ts` の `OPENABLE_EXTENSIONS` から作る）。`click()` は押した瞬間に同期で呼ぶ（`await` の後だとブラウザに止められる）。結果は `File[]` |
-| ↳ デスクトップ・Android での選択 | `pickFilesToOpen` が `pickLocalFiles()`（`src/datasource/tauri.ts`）を呼ぶ。ダイアログの絞り込みも `OPENABLE_EXTENSIONS` から作る。結果はパス `string[]` |
+| ↳ デスクトップ・Android での選択 | `pickFilesToOpen` が `pickLocalFiles()`（`src/datasource/tauri/tauri.ts`）を呼ぶ。ダイアログの絞り込みも `OPENABLE_EXTENSIONS` から作る。結果はパス `string[]` |
 | ドラッグ&ドロップ | `src/state/useFileDrop.ts` の `useFileDrop` → `onFilesDroppedToOpen()`（`file-picker.ts`。Web は DOM の `drop`、デスクトップは `onFilesDropped`）→ `AppShell.tsx` が渡した `openFiles(viewer.fileOpen.fileOpenContext, items)` |
 
-開ける形式の一覧は `src/datasource/source-format.ts` の `OPENABLE_EXTENSIONS`（`las` `laz` `e57` `ply` `pcd`）の1か所です。
+開ける形式の一覧は `src/datasource/api/source-format.ts` の `OPENABLE_EXTENSIONS`（`las` `laz` `e57` `ply` `pcd`）の1か所です。
 Web もデスクトップも同じ形式を開けます。
 
 どれも `src/app/open-files.ts` の **`openFiles`** に着く。開くボタンとドロップが、この関数を直接 import して呼ぶので、`openFiles` の上で F12（定義へ移動）を押すと実装に着く。`viewer.fileOpen.fileOpenContext` は、この関数が読み書きするものを束ねた `OpenFilesContext`（`useFileOpen.ts` が描画のたびに作る。[src/app](../frontend/state.md#srcapp-react-の外で動く処理)）。
@@ -37,21 +37,21 @@ Web もデスクトップも同じ形式を開けます。
    - `cancelled` — `status = "idle"` にして `reportError("変換をキャンセルしました", "conversion")`。
 
    各ビルドの中身:
-   - **Web の `WebSource.prepareToOpen`**（中身は `src/datasource/web-conversion.ts` の `prepareWebFilesToOpen`）: `File` 1 件は `isCopcFile`（`copc-header.ts`。拡張子ではなくヘッダーで判定）で COPC なら `registerFile` で `"file:<連番>"` にして `ready`。
+   - **Web の `WebSource.prepareToOpen`**（中身は `src/datasource/web/web-conversion.ts` の `prepareWebFilesToOpen`）: `File` 1 件は `isCopcFile`（`copc-header.ts`。拡張子ではなくヘッダーで判定）で COPC なら `registerFile` で `"file:<連番>"` にして `ready`。
      COPC でなければ `startConversion` が、変換済みのファイル、OPFS、空き容量の順に確かめてから Worker に頼む。
      Worker に頼む内容は `conversionPlanFor` が形式と件数で決める。PCD・PLY・E57 と、それが1つでも混じる複数 `File` は `planPointFiles`（1本の経路。`WasmPointFileConverter` が形式ごとの読み元を使い分ける）、
      LAS/LAZ は1件なら `planSingleLas`、複数なら `planSeveralLas`。
      `startConversion` は要求 id ごとの待ち（`web-running-jobs.ts` の `startConversionJob`）を**投函の前に**登録し、同じファイルの `receiveJobAnswer` が
      `convert-progress` を `onProgress` へ、`convert-done` / `convert-failed` を待ちの解決に回す。
      完了したら `opfs.getConvertedFile` で読み戻し → `registerFile` → ダウンロード用の URL を作り、`ready` にする。読み戻せなければ `failed`。
-   - **デスクトップ・Android の `TauriSource.prepareToOpen`**（`src/datasource/tauri.ts`）: まず `watchConversionEnd` で `conversion-progress` / `conversion-done` / `conversion-failed` を
+   - **デスクトップ・Android の `TauriSource.prepareToOpen`**（`src/datasource/tauri/tauri.ts`）: まず `watchConversionEnd` で `conversion-progress` / `conversion-done` / `conversion-failed` を
      **購読してから**コマンドを呼ぶ（速い完了イベントを取りこぼさない）。パス 1 件は `startLasConversion(path, tempDir)`。
      COPC なら Rust がヘッダーだけ読んで `alreadyCopc`（= `ready`）を返す。生の LAS/LAZ/PCD は `cached`（`ready`）／`insufficientSpace`（`failed`）／
      `converting` のどれか。複数パスは `startMultiLasConversion`。`converting` なら完了／失敗イベントを待ち、完了イベントの `output_path` をそのまま `ready.path` にする。購読は `finally` で解除。
-   - 各 `start*` の結果（`ConversionOutcome`）を `PrepareOutcome` にするのは `toPrepareOutcome`、変換の失敗・キャンセルは `toConversionFailureOutcome`（どちらも `src/datasource/prepare-outcome.ts`）。文言もここ
+   - 各 `start*` の結果（`ConversionOutcome`）を `PrepareOutcome` にするのは `toPrepareOutcome`、変換の失敗・キャンセルは `toConversionFailureOutcome`（どちらも `src/datasource/shared/prepare-outcome.ts`）。文言もここ
      （`describeInsufficientSpaceDesktop`）と `opfs.ts`（`describeInsufficientSpaceWeb`）にある。
    - 変換の中身（段階・進捗・キャンセル・内訳）は [変換の中身](./conversion.md)。
-2. `ready` で `conversion` があれば、`openFiles` が `formatConversionBreakdown`（`src/datasource/conversion-breakdown.ts`）で内訳テキストを作り、
+2. `ready` で `conversion` があれば、`openFiles` が `formatConversionBreakdown`（`src/datasource/api/conversion-breakdown.ts`）で内訳テキストを作り、
    `conversion.warnings` を1件ずつ `reportError(..., "conversion")` に流す（CRS が無いファイルを通した、など）。
 3. `addOpenedLayer(ctx, path, name, conversion)` — 実際にレイヤーを足す。`conversion` は `{ breakdownText, download } | null`（点群ツールの結果は `null`）。
    1. `source.open(path)`（`DataSource.open`）で `OpenedCloud`（`cloudId`・`info`・`nodes`）を得る。

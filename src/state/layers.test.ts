@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CloudInfo } from "../datasource/DataSource";
+import type { CloudInfo } from "../datasource/api/DataSource";
 import {
   EMPTY_LAYERS,
   addLayerToState,
