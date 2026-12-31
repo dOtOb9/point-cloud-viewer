@@ -197,6 +197,7 @@ describe("LayerList の分類", () => {
     expect(badge()).toHaveLength(0);
     act(() => building().click());
     expect(building().checked).toBe(false);
+    expect(rows()[0].querySelector<HTMLInputElement>("input")!.checked).toBe(true);
     expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("layer-1", 1n << 6n);
     expect(badge()).toHaveLength(1);
     expect(layers.state.get().selectedLayerId).toBe("layer-2");
