@@ -28,7 +28,7 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
 <p align="center"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、全体を見渡した画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></p>
 
-| 約3.5億点（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 | メモリ |
+| 約3.5億点の COPC（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 | メモリ |
 |---|---|---|---|
 | ノート PC（内蔵 GPU、メモリ 16GB） | 約1秒 | 30〜60fps | 約770MB |
 | Android タブレット（メモリ 4GB） | 約2秒 | 45〜60fps | 約300MB |
@@ -37,7 +37,7 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
 RTX 4070 の PC では、[約10.6億点（13.1GB）も約1秒](TaskSheets/BENCH-1b-points.md)で開きました。
 
-LAS や LAZ は、開くときに COPC という形式へ自動で変換します。数億点なら Windows 版がお勧めです。
+この速さは、COPC という形式のファイルを開いたときのものです。LAS や LAZ などは、開くときに COPC へ自動で変換するので、その時間がかかります。i5-14600K の PC では、[約3.5億点の LAS の変換に約4分](TaskSheets/BENCH-first-open.md)かかりました。数億点の変換には Windows 版がお勧めです。
 
 ## どこでも使える
 
