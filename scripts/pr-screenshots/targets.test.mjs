@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectTargets } from "./targets.mjs";
+import { manifestOf, selectTargets, storyIdsOf } from "./targets.mjs";
 
 const existing = (...paths) => (path) => paths.includes(path);
 
@@ -36,5 +36,39 @@ describe("selecting the parts to take pictures of", () => {
       "src/index.css",
     ];
     expect(selectTargets(files, () => true)).toEqual({ withStory: [], withoutStory: [] });
+  });
+});
+
+describe("the pictures to take, from the index of Storybook", () => {
+  const entry = (id, name, importPath, type = "story") => ({ id, name, importPath, type });
+  const storybookIndex = {
+    entries: {
+      docs: entry("a--docs", "Docs", "./src/ui/a/A.stories.tsx", "docs"),
+      idle: entry("a--idle", "待機", "./src/ui/a/A.stories.tsx"),
+      failed: entry("a--failed", "失敗", "./src/ui/a/A.stories.tsx"),
+      other: entry("b--idle", "待機", "./src/ui/b/B.stories.tsx"),
+    },
+  };
+  const targets = { withStory: ["src/ui/a/A.tsx"], withoutStory: ["src/ui/c/C.tsx"] };
+
+  it("are the stories of the selected parts only, without the documents", () => {
+    expect(storyIdsOf(targets, storybookIndex)).toEqual(["a--idle", "a--failed"]);
+    expect(manifestOf(targets, storybookIndex)).toEqual({
+      parts: [
+        {
+          path: "src/ui/a/A.tsx",
+          stories: [
+            { name: "待機", light: "a--idle-light.png", dark: "a--idle-dark.png" },
+            { name: "失敗", light: "a--failed-light.png", dark: "a--failed-dark.png" },
+          ],
+        },
+      ],
+      withoutStory: ["src/ui/c/C.tsx"],
+    });
+  });
+
+  it("are refused when Storybook does not know the story file of a selected part", () => {
+    const unknown = { withStory: ["src/ui/z/Z.tsx"], withoutStory: [] };
+    expect(() => manifestOf(unknown, storybookIndex)).toThrow("no story in src/ui/z/Z.stories.tsx");
   });
 });

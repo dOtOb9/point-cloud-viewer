@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureEveryStory, captureStory } from "./capture-story.mjs";
 import { checkManifest, imagesOf, MANIFEST_NAME } from "./manifest.mjs";
-import { selectTargets, storyFileOf } from "./targets.mjs";
+import { manifestOf, selectTargets, storyIdsOf } from "./targets.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUTPUT_FOLDER = join(ROOT, "pr-screenshots");
@@ -29,23 +29,6 @@ function filesAddedOrChangedSince(base) {
   const tracked = git("diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", mergeBase);
   const untracked = git("ls-files", "--others", "--exclude-standard", "-z");
   return `${tracked}${untracked}`.split("\0").filter(Boolean);
-}
-
-function storiesOf(partPath, storybookIndex) {
-  const importPath = `./${storyFileOf(partPath)}`;
-  const stories = Object.values(storybookIndex.entries).filter((entry) => entry.type === "story" && entry.importPath === importPath);
-  if (stories.length === 0) throw new Error(`Storybook found no story in ${storyFileOf(partPath)}. See "stories" in .storybook/main.ts`);
-  return stories;
-}
-
-function manifestOf(targets, storybookIndex) {
-  return checkManifest({
-    parts: targets.withStory.map((path) => ({
-      path,
-      stories: storiesOf(path, storybookIndex).map(({ id, name }) => ({ name, light: `${id}-light.png`, dark: `${id}-dark.png` })),
-    })),
-    withoutStory: targets.withoutStory,
-  });
 }
 
 function serveBuiltStorybook(route) {
@@ -74,9 +57,8 @@ async function captureInBrowser(ids) {
 async function buildAndCapture(targets) {
   execSync("npm run build-storybook", { cwd: ROOT, stdio: "inherit" });
   const storybookIndex = JSON.parse(readFileSync(join(STORYBOOK_FOLDER, "index.json"), "utf8"));
-  const manifest = manifestOf(targets, storybookIndex);
-  const ids = targets.withStory.flatMap((path) => storiesOf(path, storybookIndex).map((story) => story.id));
-  await captureInBrowser(ids);
+  const manifest = checkManifest(manifestOf(targets, storybookIndex));
+  await captureInBrowser(storyIdsOf(targets, storybookIndex));
   return manifest;
 }
 

@@ -18,3 +18,22 @@ export function selectTargets(addedOrChangedFiles, fileExists) {
     withoutStory: uniqueParts.filter((path) => !fileExists(storyFileOf(path))),
   };
 }
+
+function storiesOf(partPath, storybookIndex) {
+  const importPath = `./${storyFileOf(partPath)}`;
+  const stories = Object.values(storybookIndex.entries).filter((entry) => entry.type === "story" && entry.importPath === importPath);
+  if (stories.length === 0) throw new Error(`Storybook found no story in ${storyFileOf(partPath)}. See "stories" in .storybook/main.ts`);
+  return stories;
+}
+
+export function storyIdsOf(targets, storybookIndex) {
+  return targets.withStory.flatMap((path) => storiesOf(path, storybookIndex).map((story) => story.id));
+}
+
+export function manifestOf(targets, storybookIndex) {
+  const picturesOf = ({ id, name }) => ({ name, light: `${id}-light.png`, dark: `${id}-dark.png` });
+  return {
+    parts: targets.withStory.map((path) => ({ path, stories: storiesOf(path, storybookIndex).map(picturesOf) })),
+    withoutStory: targets.withoutStory,
+  };
+}
