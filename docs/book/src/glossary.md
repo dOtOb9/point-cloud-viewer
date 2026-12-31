@@ -92,7 +92,7 @@ Web Worker の中では `FileSystemSyncAccessHandle` により同期的な読み
 
 ## DataSource
 
-`src/datasource/DataSource.ts` で定義される TypeScript のインターフェース。
+`src/datasource/api/DataSource.ts` で定義される TypeScript のインターフェース。
 Tauri 版（`TauriSource`）と Web 版（`WebSource`）がこれを実装し、レンダラや
 UI はこのインターフェースだけを見ます。→ [datasource の章](./frontend/datasource.md)
 

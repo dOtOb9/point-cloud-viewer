@@ -39,7 +39,7 @@ pub struct NodeKey {
 
 この文字列に、開いているファイルの番号 `cloudId`（Rust 側の世代番号）を前置きした
 `"<cloudId>/<level>-<x>-<y>-<z>"` が、`pcv://` の URL に乗る唯一のセグメントです
-（組み立ては `src/datasource/tauri-protocol.ts` の `buildNodeRequestPath`）。`convertFileSrc`
+（組み立ては `src/datasource/tauri/tauri-protocol.ts` の `buildNodeRequestPath`）。`convertFileSrc`
 （Tauri のカスタムプロトコル用ヘルパー）がパス全体を1セグメントとして
 `encodeURIComponent` するため、複数セグメントのパス（`/node/<key>` のような形）は
 使えず、`/` は `%2F` になって届きます。Rust 側（`src-tauri/src/lib.rs` の `parse_pcv_path`）が
@@ -87,7 +87,7 @@ GPU に渡すことは一度もありません。
 この形式は `magic` と `version` を持つため、将来メッシュ用の形式
 （`"PCVM"`）を足すことができます（[ROADMAP.md](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ROADMAP.md) の DTM/TIN 構想）。
 
-フロント側のパーサは [`src/datasource/node-format.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/node-format.ts) にあり、
+フロント側のパーサは [`src/datasource/api/node-format.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/api/node-format.ts) にあり、
 `magic`/`version`/バイト長を検証してから読み返します。**形式を変えるときは
 `node_format.rs` と `node-format.ts` を同じコミットで直す必要があります。**
 
@@ -121,7 +121,7 @@ NodeBuffer(上記バイナリ形式) をレスポンスボディとして返す
 ## Web Worker 経路（Web）
 
 Web 版には `pcv://` も `invoke` もありません。[ADR-0012](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0012-web-worker-sync-io.md) の設計により、
-COPC の読み込みはすべて Web Worker（[`src/datasource/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/copc.worker.ts)）の中で行われます。
+COPC の読み込みはすべて Web Worker（[`src/datasource/web/worker/copc.worker.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/datasource/web/worker/copc.worker.ts)）の中で行われます。
 
 ```
 メインスレッド                         表示用の Worker
