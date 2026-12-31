@@ -111,3 +111,37 @@ DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移�
 - 文書: ADR-0023、`CLAUDE.md` の `data-testid` の表、`TaskSheets/ARCHITECTURE.md`、設計書の4章
 
 部品（`DtmDialogBody.tsx`、`DtmDialogFooter.tsx`）の story は書いていない。見た目を変えていないためである。
+
+### 実装の記録 R2
+
+#### したこと
+
+`develop` をマージコミットで取り込んだ。コンフリクトは次の3か所だった。
+
+- ADR-0023: `develop` の改訂と PL-3 の改訂を、この順で両方残した
+- `docs/book/src/flows/dtm.md`: PL-3 の文を残し、`tauri.ts` のパスは `develop` の新しい場所にした
+- `src/app/dtm.ts`: import を `src/datasource/api/` のパスに直した
+
+テスト2本の import も、同じ新しいパスに直した。
+
+そのうえで、`tools` の口を見直した。口の形と、選ばなかった案は [ADR-0023](./ADR-0023-plugins.md) の改訂（PL-3）に書いた。
+
+- `makeDtm(layerId, values)` を `start(request)` にした。`request` は `kind` で分かれる union で、今は DTM だけである
+- `csfPresets()` と `CsfPresetId` を口から消し、プリセットを `src/plugins/dtm/presets.ts` に移した。断面線がコアで同じ値を使うので、`src/rust-constants.test.ts` に一致を見るテストを足した
+- コアの `csfPresetInDisplay` は使う所が無くなったので消した。このテスト2件は `presets.test.ts` に移した
+- `CsfValues` は口に残した。`DtmToolRequest` の `csf` の型である
+- `DtmButton.tsx` を消した。R1 の「残した物」はこれで解消した。`preview-layer-ui.test.tsx` から DTM の分を外し、下見のレイヤーを選ぶと DTM のボタンが押せないことは `dtm-plugin.test.tsx` に足して確かめた
+
+`CLAUDE.md` は R2 では変えていない。`data-testid` の表は R1 で直してあり、`DtmButton.tsx` を消しても古くなる行はない。
+
+#### 確かめたこと
+
+- `npm run check:all`（`CARGO_BUILD_JOBS=4`）は全部の項目が OK。vitest は 204 ファイル、2578 件が通り、40 件は飛ばされた。この回は、下の ADR-0028 のパスを直した状態で走らせた
+- E2E は全部（29 件）通った（ワーカー1つ）
+- DTM のダイアログのスナップショットは変えていない。`dtm.test.ts` の `DtmRequest` の期待値も変えていない
+- スクリーンショット 16 枚を撮り直し、移す前の画像と比べた。15 枚は全画素が同じ。残る1枚の違いは、ステータスバーの fps の数字（0 と 60）だった。ボタンのツールチップ、押せる状態、並びの記録は一致した
+- 変異の検査（`eb4e6d5e` から増えた行）は `5 mutations, 0 survived`。テスト用の `fake-plugin-tools.ts` は渡していない
+
+#### 残っていること
+
+`develop` の `check:docs` が失敗している。DS-1 で `source-format.ts` が移り、ADR-0028 の表のパスが古くなったためである。`develop` の CI（run 53019942648）も同じ所で落ちた。表は記録の節の外にあり、直すと `check-task-sheet.mjs` が落ちるので、このブランチでは直していない。別の PR で直すまで、このブランチの CI も同じ所で落ちる。
