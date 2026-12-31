@@ -1,8 +1,8 @@
 import { useState, type RefObject } from "react";
 import { addLayerToList, nextLayerId, type LayerContext } from "../app/layer-operations";
 import type { OpenFilesContext } from "../app/open-files";
-import type { ConversionProgress } from "../datasource/conversion-dto";
-import type { DataSource } from "../datasource/DataSource";
+import type { ConversionProgress } from "../datasource/api/conversion-dto";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type FileOpenInputs = Pick<

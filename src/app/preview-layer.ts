@@ -1,4 +1,4 @@
-import type { ConversionPreview } from "../datasource/DataSource";
+import type { ConversionPreview } from "../datasource/api/DataSource";
 import type { LayerStats } from "../renderer/render-stats";
 import type { Effect } from "./tea";
 

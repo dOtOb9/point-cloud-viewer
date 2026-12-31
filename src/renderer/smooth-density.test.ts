@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_POINT_STRIDE } from "../datasource/node-format";
+import { NODE_POINT_STRIDE } from "../datasource/api/node-format";
 import { frustumPlanes } from "./frustum";
 import { lookAt, multiply, perspective, transformPoint } from "./mat4";
 import type { CachedNode } from "./node-cache";

@@ -25,15 +25,15 @@
 | `src/state/layers.ts:30` | `ViewerLayer` | レイヤーの名前、表示の設定、計測、断面、DTM の情報を持つ。作った操作と元のレイヤーを記録する共通の欄はない |
 | `src/state/layers.ts:15` | `SectionInfo` | 断面のレイヤーだけが、元のレイヤーの ID を `sourceLayerId` に持つ |
 | `src/state/measure.ts:8` | `Measurement` | 計測は種類、点の座標、上方向だけを持つ。距離や面積は座標から計算し直せる |
-| `src/datasource/DataSource.ts:9` | `CrsInfo` | 画面側が持つ座標系の情報は EPSG、名前、単位などで、WKT の本文は含まない |
-| `src/datasource/opfs.ts:88` | `cacheKeyFor` | 変換のキャッシュのキーは、名前、サイズ、更新日時の 32 ビットのハッシュである。中身から作った値ではないので、端末をまたぐ識別には使えない |
-| `src-tauri/src/tools.rs:46` | `tool_output_path` | デスクトップのツールの結果は、一時フォルダの `pcv-tools` に置かれる |
+| `src/datasource/api/DataSource.ts:9` | `CrsInfo` | 画面側が持つ座標系の情報は EPSG、名前、単位などで、WKT の本文は含まない |
+| `src/datasource/web/opfs.ts:88` | `cacheKeyFor` | 変換のキャッシュのキーは、名前、サイズ、更新日時の 32 ビットのハッシュである。中身から作った値ではないので、端末をまたぐ識別には使えない |
+| `src-tauri/src/tools.rs:73` | `tool_output_path` | デスクトップのツールの結果は、一時フォルダの `pcv-tools` に置かれる |
 | `src-tauri/src/conversion.rs:215` | `start_multi_las_conversion` | Android などの `content://` のファイルは、複数を選ぶとエラーになる |
 | `src-tauri/src/tools.rs:95` | `extract_copc` | 入力をパスで受け取り、`content://` のファイルではエラーを返す |
 | `crates/pcv-core/src/copc.rs:169` | `from_reader` | COPC を、`Read + Seek + Send` を満たす読み手なら何からでも開ける。ファイルのパスは要らない |
 | `src-tauri/src/copc_pool.rs:50` | `build` | 表示用の読み手は、開き方の関数を渡して作る（1本で始め、足りなくなったら増やす）。ZIP の中を読む開き方も同じ形で渡せる |
 | `crates/pcv-wasm/src/file_reader.rs:11` | `FileRangeReader` | Web では、`File` の必要な範囲だけを `slice` で読む |
-| `src/datasource/web-tools.ts:87` | `inputFile` | Web のツールは、登録済みの `File` だけを入力にできる |
+| `src/datasource/web/web-tools.ts:87` | `inputFile` | Web のツールは、登録済みの `File` だけを入力にできる |
 
 ## 数えた物
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { parsePositive, roundedText } from "../../app/number-input";
 import { thinLayer, type PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { THIN_FILTER_PRESETS, presetLengthInDisplay, thinRequestFor, type ThinMethod } from "../../app/thin-filter";
-import type { GridKeep } from "../../datasource/thin-filter";
+import type { GridKeep } from "../../datasource/api/thin-filter";
 import { lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE } from "../../state/units";
 import type { LayerContext } from "../../app/layer-operations";
 import { useLayerSelection } from "../../state/useLayerSelection";

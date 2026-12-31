@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CloudInfo } from "../datasource/DataSource";
+import type { CloudInfo } from "../datasource/api/DataSource";
 import type { LengthUnits } from "../state/units";
 import {
   THIN_FILTER_PRESETS,

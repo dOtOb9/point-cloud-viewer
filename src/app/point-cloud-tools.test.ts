@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SectionInfo, ViewerLayer } from "../state/layers";
-import type { SectionGroundLine } from "../datasource/section-line";
-import type { ExtractFilter, ToolResult } from "../datasource/tools";
+import type { SectionGroundLine } from "../datasource/api/section-line";
+import type { ExtractFilter, ToolResult } from "../datasource/api/tools";
 import type { ViewerStatus } from "../state/viewer-status";
 import type { ToolProgressState } from "./point-cloud-tools";
 import { sectionLineRequestFor, UNKNOWN_UNIT_CSF_WARNING } from "./csf-params";

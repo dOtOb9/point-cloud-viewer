@@ -1,4 +1,4 @@
-import { NODE_POINT_STRIDE } from "../datasource/node-format";
+import { NODE_POINT_STRIDE } from "../datasource/api/node-format";
 import { CACHE_BUDGET_MULTIPLIER, pointBudgetMaxFromMemoryBudget } from "./point-budget";
 
 export type PointShape = "round" | "square";

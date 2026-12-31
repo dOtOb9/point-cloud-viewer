@@ -1,4 +1,4 @@
-import type { OrientedBoxFilter } from "../datasource/tools";
+import type { OrientedBoxFilter } from "../datasource/api/tools";
 import { INTERNATIONAL_FOOT_IN_METERS, type DisplayUnit } from "./units";
 
 export type Vec3 = readonly [number, number, number];

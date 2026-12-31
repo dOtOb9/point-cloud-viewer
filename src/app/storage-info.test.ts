@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OpfsUsageBreakdown } from "../datasource/opfs";
+import type { OpfsUsageBreakdown } from "../datasource/web/opfs";
 import { createStorageInfoContext, refreshStorageInfo, requestPersistentStorage, type StorageInfoDeps } from "./storage-info";
 
 const BREAKDOWN = { cachedConversions: [], scratchDirs: [] } as unknown as OpfsUsageBreakdown;

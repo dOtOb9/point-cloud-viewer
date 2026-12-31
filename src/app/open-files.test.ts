@@ -1,7 +1,7 @@
-import { basenameOfPath } from "../datasource/file-name";
+import { basenameOfPath } from "../datasource/shared/file-name";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversionProgress } from "../datasource/conversion-dto";
-import type { CloudInfo, ConversionResult, DataSource, PrepareOutcome } from "../datasource/DataSource";
+import type { ConversionProgress } from "../datasource/api/conversion-dto";
+import type { CloudInfo, ConversionResult, DataSource, PrepareOutcome } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import type { ViewerLayer } from "../state/layers";
 import type { ViewerStatus } from "../state/viewer-status";
@@ -9,7 +9,7 @@ import { addOpenedLayer, cancelConversion, openFiles, type OpenFilesContext } fr
 import { createPreviewProgram, type PreviewProgram } from "./preview-layer-effects";
 import { INITIAL_PREVIEW_MODEL } from "./preview-layer";
 
-vi.mock("../datasource/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
+vi.mock("../datasource/api/conversion-breakdown", () => ({ formatConversionBreakdown: () => "BREAKDOWN" }));
 
 const INFO: CloudInfo = {
   pointCount: 1000,

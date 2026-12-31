@@ -1,4 +1,4 @@
-import type { SectionPoints } from "../datasource/section-profile";
+import type { SectionPoints } from "../datasource/api/section-profile";
 import { classificationToColor } from "./colormap";
 
 export interface DrawView {
