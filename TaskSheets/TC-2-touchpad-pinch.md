@@ -141,3 +141,5 @@ Firefox は、`deltaMode` より先に `deltaY` を読むと、行単位の値�
 - 型の検査、lint、`check:circular`、`check:docs`、`check:comments` は OK。vitest は関係する範囲（`renderer`・`ui/section`・`ui/toolbar`・`app/section-view`・`state`・`core` など）で 1132 passed、40 skipped
 - `PCV_E2E_PORT=4540` の E2E（`web-page-zoom`・`web-tools`・`web-map-credit`・`web-view-button`・`web-map-mode`）は 15 passed
 - `develop` は、同じ `ADR-0028` の直しを PR #57 で取り込んだ。そのため `node scripts/check-task-sheet.mjs origin/develop` は OK になった（R2 の記録の終了コード 1 は解消した）
+
+監査 R2 は APPROVE だった。次の版のメモが、前の版の断面図も急に拡大していたように書いていたので直した。前の版の断面図は動かした量に比例し、ピンチではわずかしか動かなかった。
