@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { SECTION_START } from "./description.mjs";
 import { publish, pullRequestApi, settingsFrom } from "./publish.mjs";
@@ -108,5 +110,19 @@ describe("the settings of the job", () => {
     ["HEAD_SHA", "main"],
   ])("are refused when %s is %s", (name, value) => {
     expect(() => settingsFrom({ ...good, [name]: value })).toThrow(name);
+  });
+});
+
+describe("the publish command", () => {
+  const run = (...args) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL("./publish.mjs", import.meta.url)), ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
+
+  it("ends with a failure when the folder or a setting is missing", () => {
+    const withoutFolder = run();
+    expect(withoutFolder.status).toBe(1);
+    expect(withoutFolder.stderr).toMatch(/^usage:/);
+    const withoutSettings = run("received-screenshots");
+    expect(withoutSettings.status).toBe(1);
+    expect(withoutSettings.stderr).toContain("GITHUB_TOKEN is missing");
   });
 });
