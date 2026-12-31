@@ -396,7 +396,7 @@ fn a_huge_chunk_count_in_the_chunk_table_is_an_error() {
 }
 
 #[test]
-fn more_chunks_than_bytes_before_the_chunk_table_are_refused() {
+fn a_chunk_table_that_ends_too_early_is_an_error() {
     let _measurement = measuring();
     let mut bytes = copc_bytes(6, 3_000);
     let table = chunk_table_start(&bytes);
