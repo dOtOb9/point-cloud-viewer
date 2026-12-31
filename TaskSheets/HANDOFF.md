@@ -144,7 +144,6 @@ LOD の不具合を疑う前に、ファイルの各レベルの点の分布を�
 
 - 秘密鍵・キーストア・パスワード、点群データ（`*.laz`・`*.copc.laz`・`*.pcd`・`/data`）はコミットしない。
   ThinkBook 用の SSH 秘密鍵は開発機の `~/.ssh/thinkbook_ed25519`（リポジトリの外）
-- コミットの著者は GitHub の noreply アドレス
 - 規約1〜3（CLAUDE.md・ARCHITECTURE.md）は CI の `invariants` ジョブが検査する。コメントに Tauri のパッケージ名を書いても落ちる
 - CI の Rust ジョブは `vendor/copc-writer` の `cargo fmt` も別に検査する
 - 外部リポジトリへの提案・Issue・PR はしない
