@@ -11,6 +11,7 @@ import {
   addLayerToState,
   findLayer,
   isMeasureLayer,
+  pointCloudInUse,
   layerHoldsOpenFile,
   makeMeasureLayer,
   removeLayerFromState,
@@ -163,9 +164,7 @@ export function removeLayer(ctx: LayerContext, id: string): void {
 }
 
 export function addMeasurement(ctx: LayerContext, measurement: Measurement): void {
-  const { layers, selectedLayerId } = ctx.state.get();
-  const selected = findLayer(layers, selectedLayerId);
-  const source = selected && !isMeasureLayer(selected) ? selected : (layers.find((l) => !isMeasureLayer(l)) ?? null);
+  const source = pointCloudInUse(ctx.state.get());
   ctx.numbering.measured[measurement.kind] += 1;
   const name = `${MEASURE_KIND_NAME[measurement.kind]} ${ctx.numbering.measured[measurement.kind]}`;
   addLayerToList(ctx, makeMeasureLayer(nextLayerId(ctx), name, measurement, source));

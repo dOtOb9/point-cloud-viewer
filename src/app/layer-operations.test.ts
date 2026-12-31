@@ -97,6 +97,14 @@ describe("measurements as layers", () => {
     expect(ctx.state.get().layers.slice(1).map((l) => [l.id, l.name])).toEqual([["layer-2", "距離 1"], ["layer-3", "高さ 1"], ["layer-4", "距離 2"]]);
   });
 
+  it("remembers the measured cloud through several measurements in a row", () => {
+    const { ctx } = setUp(cloud("a"), cloud("b"));
+    selectLayer(ctx, "b");
+    addMeasurement(ctx, DISTANCE);
+    addMeasurement(ctx, DISTANCE);
+    expect(ctx.state.get().layers.slice(2).map((l) => l.measuredLayerId)).toEqual(["b", "b"]);
+  });
+
   it("moves the camera to the box of a measurement, and to the points of a cloud", () => {
     const { ctx, renderer } = setUp(cloud("a"));
     addMeasurement(ctx, DISTANCE);

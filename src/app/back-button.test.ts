@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasWorkToLose, pressBackButton, type BackButtonContext } from "./back-button";
 import { createCanvasTools, toggleLayerTool, toggleMeasure, type CanvasTools } from "./canvas-tools";
 import type { PointCloudToolsContext } from "./point-cloud-tools";
+import { EMPTY_LAYERS } from "../state/layers";
 
 let canvasTools: CanvasTools;
 let hasWork: boolean;
@@ -17,7 +18,8 @@ beforeEach(() => {
     getViewSnapshot: () => null,
     pickPoint: async () => null,
     addMeasurement: () => {},
-    getToolContext: () => ({ reportError: () => {} }) as unknown as PointCloudToolsContext,
+    selectLayer: () => {},
+    getToolContext: () => ({ getLayersState: () => EMPTY_LAYERS, reportError: () => {} }) as unknown as PointCloudToolsContext,
   });
 });
 
