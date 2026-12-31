@@ -23,7 +23,7 @@
   - [pcv-core: COPC の読み込み](./rust/pcv-core.md)
   - [vendor/copc-reader: 直した点](./rust/copc-reader.md)
   - [pcv-convert: 変換・取り込み・結合・抽出](./rust/pcv-convert.md)
-  - [vendor/copc-writer と vendor/laz: ScratchFs・ADR-0019・seek の修正](./rust/copc-writer.md)
+  - [vendor/copc-writer: ScratchFs・ADR-0019](./rust/copc-writer.md)
   - [pcv-import: PLY・PCD・E57 の読み込み（共通）](./rust/pcv-import.md)
   - [pcv-wasm: Web 版のための wasm 層](./rust/pcv-wasm.md)
   - [src-tauri: デスクトップ・Android の裏側](./rust/tauri-backend.md)

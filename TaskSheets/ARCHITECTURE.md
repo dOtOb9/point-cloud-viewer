@@ -28,7 +28,7 @@ point-cloud-viewer/
 │   └─ pcv-wasm/          pcv-core を wasm-bindgen で包む層(ADR-0012)
 │                         → wasm固有の依存(wasm-bindgen/web-sys)はここに閉じる。
 │                           ルートのCargoワークスペースには入れていない
-├─ vendor/                パッチ済みの上流クレート（copc-reader・copc-writer・laz。それぞれ PATCH.md）
+├─ vendor/                パッチ済みの上流クレート（copc-core・copc-reader・copc-writer。それぞれ PATCH.md）
 ├─ src-tauri/             Tauri アプリの Rust 側
 │                         → pcv:// の配信と、変換（conversion.rs）・ツール（tools.rs）のコマンド
 ├─ e2e/                   Playwright の E2E（Web 版の変換。ADR-0016）

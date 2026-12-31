@@ -1,7 +1,7 @@
 # なぜこのクレートが vendor/ にあるのか
 
 これは [`copc-reader` 0.9.0](https://crates.io/crates/copc-reader) の複製に、
-**2箇所修正・追加を当てたもの**である。
+**4箇所の修正・追加を当てたもの**である。
 
 - 上流: https://github.com/roteiro-gis/copc-rust
 - ライセンス: MIT OR Apache-2.0（本プロジェクトと同じ。改変して再配布できる）
@@ -123,3 +123,36 @@ COPCのhierarchy `Entry`は、ノード1つぶんの点データが**ファイ�
 - `CopcFile::laszip_vlr` を公開した。写せる圧縮形式かどうかを、書き出し側と比べるため
 
 上流が同等の API を公開したら消せる。
+
+## 4つめの変更: 壊れたファイルの大きさを信用して確保しない（LZ-1）
+
+階層に書かれたノードの点数は、ヘッダーの総点数と合ってさえいれば開ける。どちらもファイルの中の値なので、
+大きな値を書くと、点を読む前に巨大な確保をしてプロセスが終わった。確保の失敗は panic ではなく、`catch_unwind` で受け止められない。
+
+### 何を変えたか
+
+- `CopcFile::decompress_chunk`: 点数の分をまとめて確保せず、1 MiB ずつ伸ばしながら伸長する（先に確保するのは 16 MiB まで）
+- `read_node` と列の読み出し: 先に確保する点数の上限 `MAX_INITIAL_COLUMN_RESERVE_POINTS` を 4 Mi から 64 Ki に下げた。
+  4 Mi 点の `las::Point` の確保は 256 MiB を超える
+- `configure_layered_decompressor`: LASzip VLR の項目の大きさの合計がヘッダーの点レコード長と違えば、
+  伸長器を作る前に `InvalidData` にする。作った後で比べると、余分バイトのモデルを数百 MiB 確保してから断ることになる
+- 同じ関数で、伸長器を作った後にも、実際に伸長される長さをレコード長と比べる。RGB のように大きさが決まっている項目は、
+  VLR に違う大きさを書いても伸長器は決まった大きさで書くので、前の比較だけでは点の位置がずれたまま読めてしまう
+
+### 直さなかった確保
+
+| 箇所 | 上限 |
+|---|---|
+| 階層のページ | 64 MiB と、ファイルの中に収まること |
+| VLR の本体 | 長さの欄が16ビット |
+| 圧縮されたノードの読み込み（`read_chunk_bytes`） | 512 MiB と、ファイルの中に収まること |
+| `CopcRangeReader` の VLR の区画と、まとめ読み | 64 MiB（1ノードがそれより大きければ、そのノードの大きさ） |
+
+### テストと、外せる条件
+
+`crates/pcv-convert/tests/bounded_allocation.rs`。上流の版が、`[patch.crates-io]` 無しでこのテストを通れば外せる。
+
+## 依存の版（LZ-3）
+
+`Cargo.toml` の `las` を 0.10 から 0.11.3 に、`laz` を 0.12 から 0.14 にし、`copc-core` は隣の複製を指すようにした。`src/` はこのために変えていない。
+理由は [`vendor/copc-core/PATCH.md`](../copc-core/PATCH.md) にある。

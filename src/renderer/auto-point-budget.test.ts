@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialAutoPointBudget, stepAutoPointBudget, withManualBudget, type AutoPointBudget, type BudgetFrame } from "./auto-point-budget";
+import { MOBILE_MOVING_FRAME_TARGET_MS } from "./device-profile";
 import { IDLE_BOOST_DELAY_MS } from "./idle-boost";
 
 const START = 1_000_000;
@@ -88,6 +89,60 @@ describe("stepAutoPointBudget", () => {
     const movedAgain = stepAutoPointBudget(resting.state, { time: resting.time + 16, cameraPose: poseAt(5), cameraAnimating: false });
     expect(movedAgain.budget).toBe(moving.state.budget);
     expect(movedAgain.recentFrameDeltasMs).toEqual([]);
+  });
+
+  describe("on a tablet that draws a fixed number of points in one refresh", () => {
+    const TABLET_MAX = 1_677_721;
+
+    interface Tablet {
+      pointsPerRefresh: number;
+      refreshMs: number;
+      movingFrameTargetMs: number | null;
+    }
+
+    function moveAndRest(tablet: Tablet, rounds: number, movingMs: number, restingMs: number): { lowestBudget: number; lastFps: number } {
+      const beforeOpening = run(initialAutoPointBudget(TABLET_MAX, TABLET_MAX, tablet.movingFrameTargetMs), 60, tablet.refreshMs, 0, false);
+      let state = beforeOpening.state;
+      const drawnBudgets = [state.budget, state.budget];
+      let time = beforeOpening.time;
+      let lowestBudget = state.budget;
+      let lastFps = 0;
+      const drawFor = (durationMs: number, moving: boolean): number => {
+        const end = time + durationMs;
+        let frames = 0;
+        for (; time < end; frames++) {
+          time += Math.ceil(drawnBudgets.shift()! / tablet.pointsPerRefresh) * tablet.refreshMs;
+          state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false });
+          drawnBudgets.push(state.budget);
+        }
+        return (frames * 1000) / durationMs;
+      };
+      for (let round = 0; round < rounds; round++) {
+        drawFor(restingMs, false);
+        lastFps = drawFor(movingMs, true);
+        lowestBudget = Math.min(lowestBudget, state.budget);
+      }
+      return { lowestBudget, lastFps };
+    }
+
+    it("keeps more points while moving than a 60fps target does", () => {
+      const tablet = { pointsPerRefresh: 460_000, refreshMs: REFRESH_MS };
+      const at30fps = moveAndRest({ ...tablet, movingFrameTargetMs: MOBILE_MOVING_FRAME_TARGET_MS }, 1, 20_000, 1000);
+      const at60fps = moveAndRest({ ...tablet, movingFrameTargetMs: null }, 1, 20_000, 1000);
+      expect(at30fps.lowestBudget).toBeGreaterThan(at60fps.lowestBudget * 1.4);
+    });
+
+    it.each([
+      { hz: 60, pointsPerRefresh: 460_000 },
+      { hz: 60, pointsPerRefresh: 700_000 },
+      { hz: 90, pointsPerRefresh: 300_000 },
+      { hz: 90, pointsPerRefresh: 460_000 },
+      { hz: 120, pointsPerRefresh: 230_000 },
+    ])("still draws at about 30fps after many moves on a $hz Hz screen ($pointsPerRefresh points per refresh)", ({ hz, pointsPerRefresh }) => {
+      const tablet = { pointsPerRefresh, refreshMs: 1000 / hz, movingFrameTargetMs: MOBILE_MOVING_FRAME_TARGET_MS };
+      expect(moveAndRest(tablet, 12, 8000, 12_000).lastFps).toBeGreaterThan(26);
+      expect(moveAndRest(tablet, 1, 120_000, 1000).lastFps).toBeGreaterThan(26);
+    });
   });
 
   it("leaves a budget set by hand alone", () => {
