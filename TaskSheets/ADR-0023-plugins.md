@@ -316,7 +316,7 @@ Android 版でも点群を書き出せるようにしたので（[EX-2](./EX-2-e
 - **`DialogSpec.footer`**: ダイアログの下に置く部品を `ReactNode` で返す。「作る」は入力が正しい間だけ押せるので、プラグインの部品が Model を購読して描く。`closeButtonLabel` と両方を指定したら、両方を描く。見た目の定数は `src/ui/kit` から import する
 - **`layers.selectionIncludesPreview()`**: 複数選択を含めて、下見のレイヤーが選ばれているか。`layers.onChange` は、この値が変わったときにも呼ぶ
 - **`units`**: `metersToDisplayLength(m)` は m の長さを表示の単位にする。`selectedLayerLabel()` は、選んでいるレイヤーの長さの欄に添える文（`m`・`ft`、座標の単位が分からないときはその説明）を返す
-- **`tools`**: `isRunning()` と `onChange` は点群ツールを実行中かどうか。`start(request)` は点群ツールを始める。`request` の型 `ToolRequest` は、ツールの種類 `kind` で分かれる union で、今は DTM（`DtmToolRequest`: `kind: "dtm"`・`layerId`・`csf`・`cellSize`）だけである。長さは表示の単位で渡す。`cellSize` と `CsfValues` の長さの欄の型は `DisplayLength`（`number` の別名）で、単位が型の名前に出る。ブランド型にしないのは、入力欄の値を渡すたびにキャストが要るためである。ファイルの単位への換算、出力の設定の読み出し、単位が分からないときの警告、DTM の計算はコアの `src/app/dtm.ts` の `requestDtm` が受け持つ。`dtmOutputDescription()` は設定の「DTM の出力」の説明の文を返す
+- **`tools`**: `isRunning()` と `onChange` は点群ツールを実行中かどうか。`start(request)` は点群ツールを始める。`request` の型 `ToolRequest` は、ツールの種類 `kind` で分かれる union で、今は DTM（`DtmToolRequest`: `kind: "dtm"`・`layerId`・`csf`・`cellSize`）だけである。長さは表示の単位で渡す。`cellSize` と `CsfValues` の長さの欄の型は `DisplayLength`（`number` の別名）で、単位が型の名前に出る。ブランド型にすれば、ただの数を渡したときに型の検査で落とせる。それでも採らないのは、入力欄を読む所と定数にキャストが要り、プラグインを書く人が覚えることが増えるためである。ファイルの単位への換算、出力の設定の読み出し、単位が分からないときの警告、DTM の計算はコアの `src/app/dtm.ts` の `requestDtm` が受け持つ。`dtmOutputDescription()` は設定の「DTM の出力」の説明の文を返す
 - **`src/plugin-api` が出す関数**: `parsePositive`・`parseWholeAtLeast`・`roundedText`。数の入力欄の読み方を、コアのダイアログと同じにするためである
 - **`src/ui/kit`**: `NumberField`・`OptionRow`・ダイアログのボタンの見た目を、`src/ui/dialogs` から出し直す。ファイルは動かしていない。設定の画面など、ほかの使い手を変えないためである
 

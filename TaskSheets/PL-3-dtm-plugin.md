@@ -150,7 +150,7 @@ DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移�
 
 監査 R1 は APPROVE で、should は F-1 の1件だった。
 
-F-1 は、`src/plugin-api` に `DisplayLength` を足して直した。付けたのは `cellSize` と、`CsfValues` の `clothResolution`・`classThresholdUpper`・`classThresholdLower`・`hdiff`・`convergenceThreshold` である。どれもコアの `src/app/dtm.ts` が表示の単位から m に換算している欄に合わせた。`units.fromMeters` は `metersToDisplayLength` に改名した。動きとスナップショットは変えていない。根本原因は [RECURRENCE](./RECURRENCE.md) の PL-3 の節に書いた。
+F-1 は、`src/plugin-api` に `DisplayLength` を足して直した。付けたのは `cellSize` と、`CsfValues` の `clothResolution`・`classThresholdUpper`・`classThresholdLower`・`hdiff`・`convergenceThreshold` である。どれもコアの `src/app/dtm.ts` が表示の単位から換算している欄に合わせた。換算先は、`cellSize` がファイルの単位、ほかは m である。`units.fromMeters` は `metersToDisplayLength` に改名した。動きとスナップショットは変えていない。根本原因は [RECURRENCE](./RECURRENCE.md) の PL-3 の節に書いた。
 
 nit は直していない。
 
@@ -160,3 +160,5 @@ nit は直していない。
 - F-5: 型の名前だけの話なので見送る
 - F-6: `DtmDialogBody` と `DtmDialogFooter` の story がない。見た目を変えていないので見送る
 
+
+監査 R2 も APPROVE だった。should は、ブランド型を採らない理由が実際より大きく書かれていることで、[ADR-0023](./ADR-0023-plugins.md) と RECURRENCE の文を直した。`src/plugins/dtm/presets.ts` の m の定数が `DisplayLength` の型を持つこと（nit）は、名前に `METRES` があり、口からは出ていないので見送る。
