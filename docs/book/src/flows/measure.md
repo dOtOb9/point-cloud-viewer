@@ -18,8 +18,10 @@
 1. `toggleMeasure` — カット・断面を止めてから、計測に `toggled` を送る（2つの道具は同時に動かない）。`updateMeasure` は計測を始め（同じ種類をもう一度押すと抜ける）、
    点を空にし、`session` の番号を進める。前の `session` で始まったピックの結果は、届いても捨てる。
 2. `canvas-tools.ts` の `listenToCanvas` — キャンバスの `pointerdown`／`click`／`dblclick`（capture）と `window` の `keydown`（Esc・Enter）を受け、動いている道具に Msg を送る。
-   クリックとカメラのドラッグは「押してから離すまでの移動が `CLICK_MOVE_TOLERANCE_PX`（5px）以下か」で見分ける。
-   ダブルクリックの二回目の `click`（`detail >= 2`）は無視し、`dblclick` では `stopImmediatePropagation()` して**カメラの fly-to を止め**、面積を閉じる。
+   クリック（タップ）とカメラのドラッグは、`src/renderer/orbit-camera.ts` の `isWithinClickTolerance` で見分ける。
+   押した位置からの移動がマウスは 5px、タッチとペンは 10px 以下ならクリックで、そのあいだカメラは動かない。一度でも超えたらドラッグで、超えた位置からカメラが動き、指を戻しても点は打たれない。
+   ダブルクリック（ダブルタップ）の二回目の `click`（`detail >= 2`）は無視し、`dblclick` では `stopImmediatePropagation()` して**カメラの fly-to を止め**、面積を確定する。
+   タッチのダブルタップの fly-to は `dblclick` を通らないので、道具を使っているあいだは `listenToCanvas` がレンダラの `setDoubleTapFlyAllowed(false)` を呼んで止める。
 3. `canvasClicked` — クリックを `waitingInputs` の列に足し、1つずつ順番にピックする（素早い連続クリックも、その後の Enter も、押した順に効く）。
    ピックは効果 `pickPoint` が `viewer.pickPoint(cssX, cssY)` を待ち、`pointPicked` で返す。
 4. `src/state/useCopcViewer.ts` の `pickPoint` — `renderer.pickPoint` への素通し。失敗は `reportError("計測の点を取れませんでした: ...")` に流して `null`。
@@ -31,7 +33,7 @@
       `gpu.renderDepthWindow(...)` で**描き直して**深度を読む。24bit の深度は遠くで粗い（z=3000 で一段約54）ため、near/far を絞って精度を取り戻す。
       成功すれば `{ point, refined: true }`、失敗なら段階1の値を `refined: false` で返す。
    - 逆射影は常に JS の f64（`mat4.ts` の `invert`・`transformPoint`）。600000 台のような大きな座標でも精度が落ちない。
-6. `pointPicked` — 点を `points` に足す。`autoFinishCount(kind)`（距離・高さは 2 点）に達したら効果 `addMeasurement` を出す。面積は `finishRequested`（Enter・ダブルクリック・HUD の「閉じる」）で、3 点以上のときに出す。
+6. `pointPicked` — 点を `points` に足す。`autoFinishCount(kind)`（距離・高さは 2 点）に達したら効果 `addMeasurement` を出す。面積は `finishRequested`（Enter・ダブルクリック・HUD の「確定」）で、3 点以上のときに出す。
    背景だったら「点がありません」と案内する。
 7. 効果 `addMeasurement(kind, points)`（`canvas-tools.ts`） — `getViewSnapshot()` から上方向 `up` を取り、`addMeasurement({ kind, points, up })`（`useCanvasTools.ts` が `addMeasurement(viewer.layers, ...)` として渡す）。
 8. `src/app/layer-operations.ts` の `addMeasurement(ctx, measurement)` — 元になる点群レイヤー（選択中が点群ならそれ、無ければ最初の点群レイヤー）を探し、

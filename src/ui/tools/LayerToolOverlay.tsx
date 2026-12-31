@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { finishPolygon, type CanvasTools } from "../../app/canvas-tools";
-import { MIN_POLYGON_VERTICES } from "../../app/layer-tool";
+import { layerToolGuide, MIN_POLYGON_VERTICES } from "../../app/layer-tool";
 import { useProgramModel } from "../../state/useProgramModel";
 import { projectPoint } from "../../renderer/screen-project";
 import { glassSurfaceClass } from "../common/glass";
@@ -81,22 +81,13 @@ function LayerToolHud({ tools, glassEnabled }: { tools: CanvasTools; glassEnable
   const tool = useProgramModel(tools.layerTool);
   const vertexCount = tool.polygon?.vertices.length ?? 0;
   const name = tool.mode === "select" ? "カット" : "断面";
-  let guide: string;
-  if (tool.mode === "select") {
-    guide =
-      vertexCount < MIN_POLYGON_VERTICES
-        ? `頂点をクリック（${vertexCount}点。ドラッグでカメラを動かすと描き直し）`
-        : `頂点をクリック（${vertexCount}点）。ダブルクリックか Enter で閉じる`;
-  } else {
-    guide = tool.sectionPoints.length === 0 ? "線の1点目をクリック" : "線の2点目をクリック";
-  }
   return (
     <div
       data-testid="layer-tool-hud"
       className={`pointer-events-auto absolute bottom-14 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl ${glassSurfaceClass(glassEnabled)} px-3 py-2 text-sm shadow-xl`}
     >
       <span className="font-semibold">{name}</span>
-      <span>{tool.notice?.text ?? guide}</span>
+      <span>{tool.notice?.text ?? layerToolGuide(tool)}</span>
       {tool.mode === "select" && (
         <button
           type="button"
@@ -104,7 +95,7 @@ function LayerToolHud({ tools, glassEnabled }: { tools: CanvasTools; glassEnable
           disabled={vertexCount < MIN_POLYGON_VERTICES}
           className="min-h-9 rounded-md bg-primary px-3 text-on-primary disabled:opacity-40"
         >
-          閉じる
+          切り出す
         </button>
       )}
       <button

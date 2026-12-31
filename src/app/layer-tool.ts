@@ -69,6 +69,13 @@ export function isSectionLineDrawn(model: LayerToolModel): boolean {
   return model.mode === "section" && model.sectionPoints.length >= 2;
 }
 
+export function layerToolGuide({ mode, polygon, sectionPoints }: LayerToolModel): string {
+  if (mode === "section") return sectionPoints.length === 0 ? "線の1点目を選ぶ" : "線の2点目を選ぶ";
+  const count = polygon?.vertices.length ?? 0;
+  if (count < MIN_POLYGON_VERTICES) return `残したい範囲の角を選ぶ（${count}点。視点を動かすと描き直し）`;
+  return `角を選ぶ（${count}点）。「切り出す」で確定`;
+}
+
 export function updateLayerTool(model: LayerToolModel, msg: LayerToolMsg, effects: LayerToolEffects): Step {
   switch (msg.type) {
     case "toggled":
@@ -116,7 +123,7 @@ function finishPolygon(model: LayerToolModel, msg: Extract<LayerToolMsg, { type:
   if (model.mode !== "select") return [model, []];
   const { polygon } = model;
   if (polygon === null || polygon.vertices.length < MIN_POLYGON_VERTICES) {
-    return showNotice(model, `多角形は${MIN_POLYGON_VERTICES}点以上クリックしてから閉じてください`, effects);
+    return showNotice(model, `角を${MIN_POLYGON_VERTICES}点以上選んでから切り出してください`, effects);
   }
   if (msg.viewProj === null || !sameMatrix(polygon.viewProj, msg.viewProj)) {
     return showNotice({ ...model, polygon: null }, "視点が動いたので、多角形を描き直してください", effects);
