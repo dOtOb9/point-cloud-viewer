@@ -65,6 +65,7 @@ function idleCanvasTools() {
     getViewSnapshot: () => null,
     pickPoint: async () => null,
     addMeasurement: () => {},
+    selectLayer: () => {},
     getToolContext: () => ({ reportError: () => {} }) as unknown as PointCloudToolsContext,
   });
 }

@@ -66,7 +66,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-black">
+    <div className="inside-system-bars fixed overflow-hidden bg-black">
       <ViewerPanel canvasRef={canvasRef} />
       <MeasureOverlay layers={viewer.layers} tools={canvasTools} canvasRef={canvasRef} />
       <SectionLineOverlay layers={viewer.layers} section={viewer.section} getViewSnapshot={viewer.getViewSnapshot} canvasRef={canvasRef} />

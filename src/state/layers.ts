@@ -41,6 +41,7 @@ export interface ViewerLayer {
   conversionBreakdownText: string | null;
   download: LayerDownload | null;
   measurement?: Measurement;
+  measuredLayerId?: string;
   section?: SectionInfo;
   dtm?: DtmInfo;
   provisional?: true;
@@ -132,6 +133,12 @@ export function layerHoldsOpenFile(layer: ViewerLayer): boolean {
   return !isMeasureLayer(layer) && !isProvisionalLayer(layer);
 }
 
+export function pointCloudInUse({ layers, selectedLayerId }: LayersState): ViewerLayer | null {
+  const selected = findLayer(layers, selectedLayerId);
+  if (selected && !isMeasureLayer(selected)) return selected;
+  return findLayer(layers, selected?.measuredLayerId ?? null) ?? layers.find(layerHoldsOpenFile) ?? null;
+}
+
 export function makeMeasureLayer(id: string, name: string, measurement: Measurement, source: ViewerLayer | null): ViewerLayer {
   const { min, max } = pointsBounds(measurement.points);
   const info: CloudInfo = {
@@ -156,5 +163,6 @@ export function makeMeasureLayer(id: string, name: string, measurement: Measurem
     conversionBreakdownText: null,
     download: null,
     measurement,
+    measuredLayerId: source?.id,
   };
 }
