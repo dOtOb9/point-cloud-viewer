@@ -456,8 +456,8 @@ export function attachOrbitControls(
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (e.deltaY === 0) return;
     const factor = 1 / wheelZoomFactor(e);
+    if (factor === 1) return;
 
     const rect = canvas.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
