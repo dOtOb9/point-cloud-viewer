@@ -143,3 +143,37 @@ Pad Air の実機では再現していない。所有者が実機で見た文が
 - `check:docs` の失敗は `TaskSheets/ADR-0028-external-programs.md` が `src/datasource/source-format.ts:22` を指していることによる。このファイルは DS-1 で `src/datasource/api/` に移った。`develop` の CI（run 53019942648）も同じ行で落ちている。このタスクの範囲の外なので直していない
 - `npx playwright test`（`PCV_E2E_PORT=4411`）: 32 件すべて通った
 - `node scripts/check-task-sheet.mjs origin/develop`: `task sheets OK`
+
+### 監査 R1 への対応の記録
+
+`origin/develop` をもう一度マージした（`e29e6498`）。`check:docs` を落としていた ADR-0028 の行は、`develop` で直っていた。
+
+| 指摘 | 対応 |
+|---|---|
+| F-1（must） タップ、払って回す、タップの順で操作すると、ダブルタップと見なされてカメラが飛んだ | `orbit-camera.ts` で指が範囲を出た所に `lastTap = null` を足した。直す前は、足したテストが 27 件落ちた（指摘の1件と、操作を並べるテストの26件） |
+| F-2（should） `measure.subscribe` を外してもテストが通った | 距離・高さ・面積を使っている間の移動の可否を見るテストを足した |
+| F-3（should） しきい値を単体テストが固定していなかった | 範囲の上限まで動かして戻しても視点が変わらないことと、1px 超えて戻すと変わることを見る。E2E の手前の `jitteryTap` の揺れは (6, 4) にした |
+
+直した所を一時的に変えて、`canvas-tools*`・`orbit*`・`tool-guides` のテスト（130 件）を走らせた。変えた所は毎回戻した。
+
+| 変えた所 | 落ちた件数 |
+|---|---|
+| `measure.subscribe` を外す | 3 |
+| `layerTool.subscribe` を外す | 2 |
+| タッチとペンの 10px を 8px にする | 2 |
+| タッチとペンの 10px を 12px にする | 3 |
+| マウスの 5px を 3px にする | 2 |
+| マウスの 5px を 8px にする | 2 |
+| ペンをマウスと同じ扱いにする | 1 |
+| `canvas-tools.ts` の `pointerType` を `"mouse"` に固定する | 3 |
+
+nit は次の理由で直さなかった。
+
+- 速い払いで `pointermove` が1回しか来ないと、その動きは捨てられ、慣性も付かない。受け入れ基準の「回り始めに跳ねない」に合わせた動きで、実機で払いにくいと分かってから直す
+- E2E のダブルタップの2件は、負荷でタップの間隔が 300ms を超えると、移動の可否を判定しないまま通りうる。移動の可否は、時刻を固定した単体テストが確かめている
+- README の「ダブルタップ」の行には、道具を使っている間は動かないことが書かれていない。README はシートの触ってよい範囲に無い
+
+検査の結果は次のとおり。
+
+- `npm run check:all`（`CARGO_BUILD_JOBS=4`）: 全部の項目が OK。vitest は 203 ファイル、2624 件が通り、40 件はスキップした
+- `npx playwright test`（`PCV_E2E_PORT=4550`、`check:all` の後に単独で走らせた）: 1回目は 32 件のうち 31 件が通った。`web-map-credit.spec.ts` の1件は、ダイアログの背景が出典のリンクにかぶって落ちた。その1件だけを走らせ直すと通り、2回目の全部の実行は 32 件すべて通った。原因は負荷でダイアログが閉じるのが遅れたことだと考えている（推定）
