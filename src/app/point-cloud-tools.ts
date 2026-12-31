@@ -7,7 +7,7 @@ import type { ColorMode } from "../renderer/colormap";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { horizontalBasis } from "../renderer/up-axis";
 import type { SectionGroundLine } from "../datasource/api/section-line";
-import { findLayer, isMeasureLayer, type LayersState, type SectionInfo } from "../state/layers";
+import { findLayer, hiddenFoundClasses, isMeasureLayer, type LayersState, type SectionInfo } from "../state/layers";
 import { effectiveSelectedIds, toolSourceLayers } from "../state/layer-selection";
 import { sectionYaw } from "../state/tool-math";
 import { lengthUnitsFor } from "../state/units";
@@ -51,8 +51,9 @@ function reportToolMessage(ctx: PointCloudToolsContext, message: string): void {
 export function tellThatHiddenClassesAreIncluded(ctx: PointCloudToolsContext, sourceLayerIds: readonly string[]): void {
   for (const id of sourceLayerIds) {
     const layer = findLayer(ctx.getLayersState().layers, id);
-    if (!layer?.hiddenClasses || layer.hiddenClasses === NO_CLASSES) continue;
-    reportToolMessage(ctx, hiddenClassesAreIncludedMessage(layer.name, layer.hiddenClasses));
+    const hidden = layer ? hiddenFoundClasses(layer) : NO_CLASSES;
+    if (!layer || hidden === NO_CLASSES) continue;
+    reportToolMessage(ctx, hiddenClassesAreIncludedMessage(layer.name, hidden));
   }
 }
 

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer, toggleLayerSelection } from "../../app/layer-operations";
+import { layerSelection, selectLayer, setLayerFoundClasses, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -180,7 +180,7 @@ describe("LayerList の分類", () => {
     act(() => toggle()?.click());
     expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
     expect(document.getElementById(toggle()?.getAttribute("aria-controls") ?? "")?.getAttribute("aria-label")).toBe("layer-1.copc.lazの分類");
-    expect(rows().map((row) => row.textContent)).toEqual(["2地表", "6建物"]);
+    expect(rows().map((row) => row.querySelector("label")?.textContent)).toEqual(["2地表", "6建物"]);
     expect(rows()[0].querySelector<HTMLElement>("label > span")?.style.backgroundColor).toBe("rgb(140, 102, 56)");
     expect(document.querySelectorAll('[data-testid="layer-row"]')).toHaveLength(2);
     expect(layers.state.get().selectedLayerId).toBe("layer-2");
@@ -204,6 +204,27 @@ describe("LayerList の分類", () => {
     act(() => building().click());
     expect(building().checked).toBe(true);
     expect(badge()).toHaveLength(0);
+    cleanup();
+  });
+
+  it("「これだけ」で他の分類を隠し、「全部表示」で戻す。後から見つかった分類は隠れたまま出る", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    const showAll = () => document.querySelector<HTMLButtonElement>('[data-testid="layer-classes-show-all"]')!;
+    const only = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="layer-class-only"]')];
+    const checks = () => rows().map((row) => row.querySelector<HTMLInputElement>("input")!.checked);
+    expect(showAll().disabled).toBe(true);
+    expect(only()[0].getAttribute("aria-label")).toBe("2 地表 これだけ表示");
+    act(() => only()[0].click());
+    expect(checks()).toEqual([true, false]);
+    expect(showAll().disabled).toBe(false);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => setLayerFoundClasses(layers, "layer-1", GROUND_AND_BUILDING | (1n << 9n)));
+    expect(checks()).toEqual([true, false, false]);
+    act(() => showAll().click());
+    expect(checks()).toEqual([true, true, true]);
+    expect(showAll().disabled).toBe(true);
+    expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
     cleanup();
   });
 

@@ -27,6 +27,8 @@ import {
   setLayerSectionLineHistoryInList,
   setLayerSectionLineInList,
   setLayerVisibleInList,
+  showAllLayerClassesInList,
+  showOnlyLayerClassInList,
   toggleLayerClassListInList,
   type LayersState,
   type ViewerLayer,
@@ -139,10 +141,22 @@ export function setLayerFoundClasses(ctx: LayerContext, id: string, found: Class
   changeLayerList(ctx, (layers) => setLayerFoundClassesInList(layers, id, found));
 }
 
-export function setLayerClassVisible(ctx: LayerContext, id: string, code: number, visible: boolean): void {
+function changeHiddenClasses(ctx: LayerContext, id: string, change: (layers: ViewerLayer[]) => ViewerLayer[]): void {
   if (!findLayer(ctx.state.get().layers, id)) return;
-  changeLayerList(ctx, (layers) => setLayerClassVisibleInList(layers, id, code, visible));
+  changeLayerList(ctx, change);
   ctx.getRenderer()?.setLayerHiddenClasses(id, findLayer(ctx.state.get().layers, id)?.hiddenClasses ?? NO_CLASSES);
+}
+
+export function setLayerClassVisible(ctx: LayerContext, id: string, code: number, visible: boolean): void {
+  changeHiddenClasses(ctx, id, (layers) => setLayerClassVisibleInList(layers, id, code, visible));
+}
+
+export function showOnlyLayerClass(ctx: LayerContext, id: string, code: number): void {
+  changeHiddenClasses(ctx, id, (layers) => showOnlyLayerClassInList(layers, id, code));
+}
+
+export function showAllLayerClasses(ctx: LayerContext, id: string): void {
+  changeHiddenClasses(ctx, id, (layers) => showAllLayerClassesInList(layers, id));
 }
 
 export function toggleLayerClassList(ctx: LayerContext, id: string): void {

@@ -2,7 +2,7 @@ import type { CloudInfo } from "../datasource/api/DataSource";
 import { newHistory, type History } from "../app/section-math";
 import type { SectionGroundLine, SectionLinePreset } from "../datasource/api/section-line";
 import type { DtmInfo } from "../datasource/api/dtm";
-import { NO_CLASSES, withClass, type ClassSet } from "../renderer/class-set";
+import { ALL_CLASSES, NO_CLASSES, withClass, type ClassSet } from "../renderer/class-set";
 import { resolveColorMode, type ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";
 import { DEFAULT_POINT_SIZE_PX, sanitizePointSize } from "../renderer/layer-focus";
@@ -124,8 +124,26 @@ export function setLayerFoundClassesInList(layers: ViewerLayer[], id: string, fo
   return layers.map((l) => (l.id === id ? { ...l, foundClasses } : l));
 }
 
+export function hiddenFoundClasses({ foundClasses, hiddenClasses = NO_CLASSES }: ViewerLayer): ClassSet {
+  return foundClasses === undefined ? hiddenClasses : hiddenClasses & foundClasses;
+}
+
+function withClassVisible(layer: ViewerLayer, code: number, visible: boolean): ViewerLayer {
+  const changed = { ...layer, hiddenClasses: withClass(layer.hiddenClasses ?? NO_CLASSES, code, !visible) };
+  const everyFoundClassIsShownAgain = visible && layer.foundClasses !== undefined && hiddenFoundClasses(changed) === NO_CLASSES;
+  return everyFoundClassIsShownAgain ? { ...changed, hiddenClasses: NO_CLASSES } : changed;
+}
+
 export function setLayerClassVisibleInList(layers: ViewerLayer[], id: string, code: number, visible: boolean): ViewerLayer[] {
-  return layers.map((l) => (l.id === id ? { ...l, hiddenClasses: withClass(l.hiddenClasses ?? NO_CLASSES, code, !visible) } : l));
+  return layers.map((l) => (l.id === id ? withClassVisible(l, code, visible) : l));
+}
+
+export function showOnlyLayerClassInList(layers: ViewerLayer[], id: string, code: number): ViewerLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, hiddenClasses: withClass(ALL_CLASSES, code, false) } : l));
+}
+
+export function showAllLayerClassesInList(layers: ViewerLayer[], id: string): ViewerLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, hiddenClasses: NO_CLASSES } : l));
 }
 
 export function toggleLayerClassListInList(layers: ViewerLayer[], id: string): ViewerLayer[] {

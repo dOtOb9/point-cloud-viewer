@@ -57,6 +57,17 @@ async function pixelsAround(page: Page, at: [number, number]): Promise<string> {
   return shot.toString("base64");
 }
 
+async function stillPixelsAround(page: Page, at: [number, number]): Promise<string> {
+  let still = "";
+  await expect(async () => {
+    const before = await pixelsAround(page, at);
+    await page.waitForTimeout(500);
+    still = await pixelsAround(page, at);
+    expect(still).toBe(before);
+  }).toPass({ timeout: DRAW_TIMEOUT_MS });
+  return still;
+}
+
 async function clickToMeasure(page: Page, at: [number, number]): Promise<void> {
   const { x, y } = await canvasPoint(page, at);
   await page.mouse.click(x, y);
@@ -67,13 +78,7 @@ test("分類のチェックを外すと、その分類の点が画面から消�
   await expect(page.getByTestId("layer-class-row")).toHaveCount(2);
   await expect(page.getByTestId("layer-row")).toHaveCount(1);
 
-  let building = "";
-  await expect(async () => {
-    const before = await pixelsAround(page, RIGHT_OF_CENTRE);
-    await page.waitForTimeout(500);
-    building = await pixelsAround(page, RIGHT_OF_CENTRE);
-    expect(building).toBe(before);
-  }).toPass({ timeout: DRAW_TIMEOUT_MS });
+  const building = await stillPixelsAround(page, RIGHT_OF_CENTRE);
   const ground = await pixelsAround(page, LEFT_OF_CENTRE);
 
   await classCheckbox(page, "建物").uncheck();
@@ -90,5 +95,25 @@ test("分類のチェックを外すと、その分類の点が画面から消�
 
   await classCheckbox(page, "建物").check();
   await expect(page.getByTestId("layer-hidden-classes-badge")).toHaveCount(0);
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
+});
+
+test("「これだけ」を押すとほかの分類の点が消え、「全部表示」で戻る", async ({ page }) => {
+  await page.getByTestId("layer-classes-toggle").click();
+  const showAll = page.getByTestId("layer-classes-show-all");
+  await expect(showAll).toBeDisabled();
+  const building = await stillPixelsAround(page, RIGHT_OF_CENTRE);
+  const ground = await stillPixelsAround(page, LEFT_OF_CENTRE);
+
+  await page.getByRole("button", { name: "2 地表 これだけ表示" }).click();
+
+  await expect(classCheckbox(page, "地表")).toBeChecked();
+  await expect(classCheckbox(page, "建物")).not.toBeChecked();
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
+  expect(await pixelsAround(page, LEFT_OF_CENTRE)).toBe(ground);
+
+  await showAll.click();
+
+  await expect(classCheckbox(page, "建物")).toBeChecked();
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });

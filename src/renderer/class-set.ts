@@ -5,6 +5,7 @@ export type ClassSet = bigint;
 export const NO_CLASSES: ClassSet = 0n;
 export const CLASS_CODE_COUNT = 256;
 export const CLASS_SET_WORDS = CLASS_CODE_COUNT / 32;
+export const ALL_CLASSES: ClassSet = (1n << BigInt(CLASS_CODE_COUNT)) - 1n;
 
 const CLASSIFICATION_BYTE = 18;
 const NEVER_CLASSIFIED_OR_UNCLASSIFIED: ClassSet = 0b11n;

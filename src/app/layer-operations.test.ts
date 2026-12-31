@@ -12,6 +12,8 @@ import {
   setLayerColorMode,
   setLayerClassVisible,
   setLayerFoundClasses,
+  showAllLayerClasses,
+  showOnlyLayerClass,
   setLayerPointShape,
   setLayerPointSize,
   setLayerVisible,
@@ -182,5 +184,49 @@ describe("classes of a layer", () => {
     setLayerFoundClasses(layers, "gone", 4n);
     expect(layers.state.get()).toBe(before);
     expect(renderer.setLayerHiddenClasses).not.toHaveBeenCalled();
+  });
+});
+
+describe("showing only one class", () => {
+  const GROUND = 1n << 2n;
+  const BUILDING = 1n << 6n;
+  const WATER = 1n << 9n;
+  const hiddenOf = (ctx: LayerContext) => ctx.state.get().layers[0].hiddenClasses!;
+
+  function onlyGround() {
+    const { ctx, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING);
+    showOnlyLayerClass(ctx, "a", 2);
+    return { ctx, renderer };
+  }
+
+  it("hides every other class, the ones not found yet included, and leaves the other layer", () => {
+    const { ctx, renderer } = onlyGround();
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING | WATER);
+    expect(hiddenOf(ctx) & (GROUND | BUILDING | WATER)).toBe(BUILDING | WATER);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", hiddenOf(ctx));
+    expect(ctx.state.get().layers[1].hiddenClasses).toBeUndefined();
+  });
+
+  it("keeps hiding the classes not found yet while one found class is still hidden", () => {
+    const { ctx } = onlyGround();
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING | WATER);
+    setLayerClassVisible(ctx, "a", 6, true);
+    expect(hiddenOf(ctx) & (GROUND | BUILDING | WATER)).toBe(WATER);
+    expect(hiddenOf(ctx) & (1n << 64n)).not.toBe(0n);
+  });
+
+  it("forgets it once every found class is checked again", () => {
+    const { ctx, renderer } = onlyGround();
+    setLayerClassVisible(ctx, "a", 6, true);
+    expect(hiddenOf(ctx)).toBe(0n);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", 0n);
+  });
+
+  it("shows every class again, the ones not found yet included", () => {
+    const { ctx, renderer } = onlyGround();
+    showAllLayerClasses(ctx, "a");
+    expect(hiddenOf(ctx)).toBe(0n);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", 0n);
   });
 });

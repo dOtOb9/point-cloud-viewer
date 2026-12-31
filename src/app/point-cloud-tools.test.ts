@@ -324,6 +324,14 @@ describe("tools on a layer with hidden classes", () => {
     expect(h.errors).toEqual([told("地形")]);
   });
 
+  it("names only the found classes when only one class is shown", async () => {
+    tools.extractToCopc.mockResolvedValueOnce(result());
+    const onlyGround = { ...pointCloudLayer("a", "地形"), foundClasses: (1n << 2n) | (1n << 6n), hiddenClasses: ~(1n << 2n) & ((1n << 256n) - 1n) };
+    const h = makeHarness([onlyGround], "a");
+    await extractFromLayer(h.ctx, "a", FILTER, "カット");
+    expect(h.errors).toEqual([["「地形」で隠している分類（6 建物）の点も、ツールの対象に含まれます", "tool"]]);
+  });
+
   it("says it for each merged layer that hides classes, and not for the others", async () => {
     tools.mergeCopcs.mockResolvedValueOnce(result());
     const h = makeHarness([hiding("a", "地形"), pointCloudLayer("b", "建物")], "a", ["a", "b"]);
