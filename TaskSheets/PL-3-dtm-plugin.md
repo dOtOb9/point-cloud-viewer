@@ -110,7 +110,7 @@ DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移�
 - 消した: `src/ui/tools/DtmDialog.tsx`
 - 文書: ADR-0023、`CLAUDE.md` の `data-testid` の表、`TaskSheets/ARCHITECTURE.md`、設計書の4章
 
-部品（`DtmDialogBody.tsx`、`DtmDialogFooter.tsx`）の story は書いていない。見た目を変えていないためである。
+R1 では部品の story を書かなかった。この判断は誤りで、後で足した（下の「実装の記録 R4」）。
 
 ### 実装の記録 R2
 
@@ -158,7 +158,24 @@ nit は直していない。
 - F-3: 下見中のツールチップの文が `src/plugins/dtm/labels.ts` と `toolbar-state.ts` の2か所にある。今はずれると `dtm-plugin.test.tsx` が落ちるので見送り、次のツールを移すときに口へまとめるか決める
 - F-4: 存在しない `layerId` を渡すと、座標の単位が分からないという警告が先に出る。DTM のプラグインからは起きないので見送る
 - F-5: 型の名前だけの話なので見送る
-- F-6: `DtmDialogBody` と `DtmDialogFooter` の story がない。見た目を変えていないので見送る
+- F-6: `DtmDialogBody` と `DtmDialogFooter` の story がない。R3 では見送ったが、R4 で足した
 
 
 監査 R2 も APPROVE だった。should は、ブランド型を採らない理由が実際より大きく書かれていることで、[ADR-0023](./ADR-0023-plugins.md) と RECURRENCE の文を直した。`src/plugins/dtm/presets.ts` の m の定数が `DisplayLength` の型を持つこと（nit）は、名前に `METRES` があり、口からは出ていないので見送る。
+
+### 実装の記録 R4（story を足した）
+
+PR #59 で、触った部品に story が無いことを所有者が指摘した。CI が挙げた6つの部品に story を足した。本体のコードは変えていない。
+
+| story | 写る所 |
+|---|---|
+| `DtmDialogBody.stories.tsx` | 標準の設定、詳細設定、入力の誤り、ft の表示 |
+| `DtmDialogFooter.stories.tsx` | 「作る」が押せる所と押せない所 |
+| `PluginDialogs.stories.tsx` | DTM のダイアログの全体。標準の設定、詳細設定（下まで送った所）、入力の誤り、ft の表示 |
+| `Toolbar.stories.tsx` | レイヤーが無い所、点群を選んでいる所。全部のボタンが入るように 0.7 倍にしている |
+| `ToolWindows.stories.tsx` | 間引きとフィルタのダイアログ、DTM の進捗 |
+| `AppShell.stories.tsx` | 画面の枠。`navigator.gpu` を応答しない偽物にし、更新の確認を切って撮る |
+
+共有する作り物は `src/plugins/dtm/view/story-program.ts` と `src/ui/shell/story-viewer.ts` に置いた。プラグインの story は `@storybook/react-vite` を import できない決まりなので、型を付けずに書いた。
+
+`npm run pr:screenshots` は 6 部品の 32 枚を撮り、エラーは出なかった。明るい画像と暗い画像を目で見た。ft の表示では、移す前からの動きのとおり「カスタム」が選ばれる。画面の高さが足りないので、`PluginDialogs` の画像には本文の一部だけが写る。本文の全体は `DtmDialogBody` の画像で見る。移す前の DTM のダイアログの画像と並べて比べ、題名、文、項目の並び、ボタンが同じことを確かめた。画素の比較はしていない。
