@@ -115,9 +115,9 @@ export async function downloadLatestUpdate(ctx: UpdateCheckContext): Promise<voi
       const percent = downloadPercent(progress);
       if (install.phase === "downloading" && install.percent !== percent) patch(ctx, { install: { phase: "downloading", percent } });
     });
-    patch(ctx, { install: { phase: "downloaded" } });
+    patch(ctx, { install: { phase: "downloaded" }, dismissed: false });
   } catch (e) {
-    patch(ctx, { install: { phase: "failed", message: String(e) } });
+    patch(ctx, { install: { phase: "failed", message: String(e) }, dismissed: false });
   }
 }
 

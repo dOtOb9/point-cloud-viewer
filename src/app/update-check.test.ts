@@ -127,6 +127,20 @@ describe("installing the update", () => {
     expect(downloadUpdate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["downloaded", async () => {}],
+    ["failed", () => Promise.reject("offline")],
+  ])("shows the notice again when a download put off by the user ends as %s", async (phase, downloadUpdate) => {
+    const ctx = createUpdateCheckContext(deps({ downloadUpdate }), true);
+    await checkForUpdateIfEnabled(ctx);
+    const download = downloadLatestUpdate(ctx);
+    dismissUpdate(ctx);
+    expect(statusOf(ctx)).toBe("dismissed");
+    await download;
+    expect(ctx.state.get().install.phase).toBe(phase);
+    expect(statusOf(ctx)).toBe("available");
+  });
+
   it("does not install before the download has finished", async () => {
     const d = deps();
     const ctx = createUpdateCheckContext(d, true);

@@ -22,7 +22,7 @@ export function UpdateNotice({ update, glassEnabled }: { update: UpdateCheckStat
         )}
         {install.phase === "downloaded" && (
           <p role="status" className="text-xs opacity-70">
-            ダウンロードしました。更新するとアプリがいったん閉じ、変換なども途中で止まります。先に作業を保存してください。
+            ダウンロードしました。更新すると、開いている point-cloud-viewer がすべて閉じ、変換なども途中で止まります。先に作業を保存してください。
           </p>
         )}
         {install.phase === "installing" && (
