@@ -32,6 +32,8 @@ const KEY = String.raw`(?:[\w$]+\.)*key`;
 
 const PINCH_WHEEL_FILES = [
   "src/renderer/wheel-zoom.ts",
+  "src/state/page-zoom.ts",
+  "src/ui/toolbar/useToolbarDragScroll.ts",
 ];
 
 function handlesKeyboard(path: string, text: string): boolean {
