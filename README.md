@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/releases/images/v0.1.6-map.jpg" alt="渋谷駅前の点群を、地図の上に立体で表示した point-cloud-viewer の画面" width="100%">
+<img src="docs/readme/shibuya-348m.jpg" alt="約3.5億点の渋谷の街を、内蔵 GPU のノート PC のブラウザで見渡した画面" width="100%">
 
 <br><br>
 
@@ -18,7 +18,7 @@
 
 ## 点群とは
 
-レーザー測量やドローンの写真から作る、位置を持った点の集まりです。建物や地形を、色の付いた無数の点で立体に表します。上の画像は、約640万個の点で表した渋谷駅前です。
+レーザー測量やドローンの写真から作る、位置を持った点の集まりです。建物や地形を、色の付いた無数の点で立体に表します。上の画像は、約3.5億点の渋谷を内蔵 GPU のノート PC で開いた画面です。
 
 LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
@@ -28,7 +28,7 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、駅の周りに近づいた画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></td>
+<td width="73%" valign="top"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、全体を見渡した画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></td>
 <td width="27%" valign="top"><img src="docs/readme/tablet-348m.jpg" alt="Android タブレットで同じ約3.5億点を開いた画面" width="100%"><br><sub>メモリ 4GB のタブレットで開いた同じ点群</sub></td>
 </tr>
 </table>
@@ -105,7 +105,7 @@ LAS や LAZ は、開くときに COPC という形式へ自動で変換しま�
 
 ### 🗺️ 地図に重ねる
 
-<img src="docs/readme/map-2d.jpg" alt="渋谷の点群を、真上から見た地図に重ねた画面" width="100%">
+<img src="docs/releases/images/v0.1.6-map.jpg" alt="渋谷駅前の点群を、地図の上に立体で表示した画面" width="100%">
 
 日本の座標系を持つ点群の下に、国土地理院の地図を敷けます。真上から見る 2D 表示にも切り替わります。
 

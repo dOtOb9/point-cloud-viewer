@@ -71,6 +71,15 @@ Playwright で画面ありの Chromium を開き、「開く」からファイ�
 - ファイルが OS のキャッシュに載っていないときの、最初の点までの時間。2回とも条件をそろえていない
 - iPhone・iPad と、OPPO Pad Air 以外の Android 端末
 
+## README の画像
+
+`docs/readme/shibuya-348m.jpg` と `docs/readme/laptop-348m.jpg` は、ThinkBook で同じファイルを Web 版（`index-Cy1ao53n.js`、#51 が入った後）で開き、1600×900 で撮った。止まって細かい点を読み込んだ状態なので、動かしているときより fps が低い。
+
+| 画像 | 描いた点 | 画面の fps | 読み込み |
+|---|---|---|---|
+| `shibuya-348m.jpg` | 約1,202万 | 15 | 途中（待機 74） |
+| `laptop-348m.jpg` | 9,085,567 | 26 | 済み |
+
 ## 配布ファイルの大きさ
 
 README の「インストーラーは約5MB」で比べたファイル。2026-12-31 に調べた。
