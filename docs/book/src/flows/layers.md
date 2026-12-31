@@ -54,6 +54,9 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 3. チェックを外すと `setLayerClassVisible` が一覧を更新し、`renderer.setLayerHiddenClasses` に隠す分類を渡す。次のフレームで着色の uniform に書き、`points.wgsl` の頂点シェーダがその分類の点を捨てる。
    ノードの読み直しも、頂点バッファの作り直しもしない。計測と断面の点を選ぶ描き直しも同じシェーダを通るので、隠した点は選ばれない。
 4. カット、間引き、書き出しなどのツールは、隠した分類の点も対象にする。ツールが始まるときに、その旨をエラーログに出す（`tellThatHiddenClassesAreIncluded`）。
+5. 子の行の「これだけ」は `showOnlyLayerClass` が、選んだ分類を除く 256 ビット全部を隠す分類にする。後から読んだノードで見つかった分類も、隠れたまま出る。
+6. 先頭の「全部表示」は `showAllLayerClasses` が、隠す分類を空にする。チェックを戻して、見つかった分類がどれも隠れていない状態になったときも空にする（`withClassVisible`）。
+   ツールの知らせを出すのは、見つかった分類に隠したものがあるときだけ（`hiddenFoundClasses`）。
 
 ### 移動（focusLayer）
 
