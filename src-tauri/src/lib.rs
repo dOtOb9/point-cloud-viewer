@@ -9,6 +9,7 @@ mod copc_state;
 mod emit_sites_test;
 mod export;
 mod map_tiles;
+mod pinch_zoom;
 mod tools;
 
 use conversion::ConversionState;
@@ -260,6 +261,7 @@ pub fn run() {
         .manage(tools::RasterPreviewState::default())
         .setup(|app| {
             setup_android_temp_dir(app);
+            pinch_zoom::enable(app);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("pcv", handle_pcv_protocol)
