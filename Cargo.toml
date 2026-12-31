@@ -9,9 +9,9 @@ authors = ["dOtOb9"]
 repository = "https://github.com/dOtOb9/point-cloud-viewer"
 
 [patch.crates-io]
+copc-core = { path = "vendor/copc-core" }
 copc-reader = { path = "vendor/copc-reader" }
 copc-writer = { path = "vendor/copc-writer" }
-laz = { path = "vendor/laz" }
 
 [profile.release]
 panic = "unwind"

@@ -10,8 +10,8 @@ description = "デスクトップ版の本番の変換器(copc-writerを使っ�
 [dependencies]
 copc-core = "0.9.0"
 copc-reader = "0.9.0"
-las = { version = "0.10", features = ["laz", "laz-parallel"] }
-laz = "0.12"
+las = { version = "0.11.3", features = ["laz", "laz-parallel"] }
+laz = "0.14"
 thiserror = "2"
 copc-writer = { version = "0.9.0", features = ["parallel-lod", "parallel-compress"] }
 

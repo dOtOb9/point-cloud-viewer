@@ -9,9 +9,8 @@
 は独立した1クレートのワークスペースで、ルートの `Cargo.toml` が `exclude` しています）。
 ビルドは `--manifest-path crates/pcv-wasm/Cargo.toml` を明示して行います
 （`.github/workflows/pages.yml` 参照）。[`vendor/copc-reader`](./copc-reader.md) への
-`[patch.crates-io]`(`copc-reader`・`copc-writer`・`laz` の3つ)もルートとは別にこちらの `Cargo.toml` に持たせており、
-どれかを忘れると「Web 版だけ大きい COPC が開けない」(ADR-0003)や、分担展開の seek のずれ(`vendor/laz`)といった不具合に
-再び落ちます。
+`[patch.crates-io]`(`copc-core`・`copc-reader`・`copc-writer` の3つ)もルートとは別にこちらの `Cargo.toml` に持たせており、
+`copc-reader` を忘れると「Web 版だけ大きい COPC が開けない」(ADR-0003)不具合に再び落ちます。
 
 ## `WasmCopcFile`: COPC の読み込み
 
@@ -66,7 +65,7 @@ impl WasmCopcFile {
 デスクトップは `rayon` で LAZ の展開を並列にしていますが、Web 版では `rayon` が使えません(`SharedArrayBuffer` に必要な `crossOriginIsolated` が GitHub Pages では得られない)。
 代わりに `convert.rs` の `LazRangeDecompressor` を、独立した Web Worker(`src/datasource/laz-decompress.worker.ts`)で複数動かします。
 
-- `new(file, start_index, count)` — 自分専用の `las::Reader` を開き、担当範囲の先頭まで `seek` する。**この `seek` は `vendor/laz` のパッチに依存します**([vendor/copc-writer と vendor/laz の章](./copc-writer.md))。
+- `new(file, start_index, count)` — 自分専用の `las::Reader` を開き、担当範囲の先頭まで `seek` する。**この `seek` が可変長チャンクで正しいのは `laz` 0.14.0 からです**([変換の流れ](../flows/conversion.md))。
 - `feed(batch_size)` — そのバッチ分だけを `copc_core::serialize_le` でシリアライズして返す。呼び出し側(`worker/parallel-read.ts` の `runParallelReadPhase`)が、届いたバッチを変換用の `WasmConverter::push_serialized_records` に渡して**すぐ捨てる**。
   未消費のバッチ数は `BoundedBatchFlow`(`src/datasource/decompress-partition.ts`)で数えて上限を付ける(pull 型・背圧)。同時に抱える量は点数に比例しません。
 - Worker 間の点の順序は到着順になります。`SpillWriter::push` の順序が変わっても、検証と統計が1点ごとに閉じているため、点の集合は変わりません(`crates/pcv-wasm/tests/parallel_push_order_point_set.rs`)。
