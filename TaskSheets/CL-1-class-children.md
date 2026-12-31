@@ -44,4 +44,67 @@
 
 ## 記録
 
-まだない。
+### 実装の記録 R1（2027-01-01）
+
+#### 何をしたか
+
+| 受け入れ基準 | 実装 | 確かめ方 |
+|---|---|---|
+| AC-1 | `src/renderer/class-set.ts` の `listableClasses`、`src/ui/layers/LayerClassList.tsx` | `class-set.test.ts`、`LayerList.test.tsx` の「LayerList の分類」、`e2e/web-classes.spec.ts` |
+| AC-2 | `points.wgsl` の `isOfHiddenClass` | `e2e/web-classes.spec.ts` と、下の実 GPU の画素数 |
+| AC-3 | 同じ頂点シェーダ。計測の描き直し（`renderDepthWindow`）も通る | `e2e/web-classes.spec.ts`（隠した側をクリックすると「点がありません」） |
+| AC-4 | 隠す分類は `RendererLayer` と `ViewerLayer` がレイヤーごとに持つ | `point-cloud-renderer-layers.test.ts` の "hides a class in one layer …"、`layer-operations.test.ts` |
+| AC-5 | 着色の uniform を毎フレーム `RendererLayer` から書く | 同じファイルの "writes the hidden classes into the new buffer …" と、下の実 GPU の確認 |
+| AC-6 | uniform を書き換えるだけ | 同じファイルの "hides a class in one layer without reading or building any node again, …" |
+| AC-7 | 子の行は `label` とチェックボックス、開くボタンは `aria-expanded` を持つ。高さは `min-h-11` | `LayerList.test.tsx`。実ブラウザで測った子の行の高さは 44px |
+| AC-8 | | 下の「見た画面」 |
+
+隠した分類があるときの知らせは、`point-cloud-tools.ts` の `tellThatHiddenClassesAreIncluded` に置いた。カット、断面、間引き、フィルタ、合成、DTM は `runTool` から呼び、書き出しは保存先を選んだ後、ラスタ化はウィンドウを開くときに呼ぶ。知らせはツールの警告と同じエラーログに出るので、消えるのは利用者がログを閉じたときである。
+
+#### その方法を選んだ理由
+
+- 分類の集合は `bigint` にした。ノードがいくつ増えても 256 ビットで、値の比較だけで「増えたか」が分かるので、React の状態を変えるのは増えたときだけになる。`Uint32Array` にすると、比較と複製を自分で書くことになる
+- 子の行は親の `li` の中でなく、隣の `li` に置いた。`layer-row` の中に入れると、行の文字で絞る E2E に子の文字が混ざり、子のクリックが親の選択にも届く
+- 知らせのために、シートの「触ってよい」にない `src/app/point-cloud-tools.ts`、`export-point-cloud.ts`、`raster-window.ts` と、renderer の通知をつなぐ `src/state/useCopcViewer.ts`、`useRendererLifecycle.ts` を変えた。ツールが始まる所がここにしかない
+- テスト用の LAS に分類を指定できるように、`scripts/make-test-las.ts` に `classificationOf` を足した
+
+#### 実 GPU で確かめたこと
+
+`data/autzen-classified.copc.laz` を開発サーバーで開いた。`adapter.info` は vendor `nvidia`、architecture `lovelace`、`isFallbackAdapter: false` で、SwiftShader ではない。
+
+- 着色4種類、点の形2種類、EDL の有無の16通りで、点のある画素を数えた。どれも全部隠すと 0、戻すと隠す前と同じ数になった
+- 地表以外を隠した状態でデバイスを `destroy()` し、`handleDeviceLost` を `reason: "unknown"` で呼んで回復させた。回復の前後のスクリーンショットは同じ絵で、隠したビットも残った。回復の途中で WebGPU のエラーがログに252件出て、回復した後は増えなかった。変更前のコードで同じ件数が出るかは確かめていない
+
+#### 実行した検査
+
+- `npm run check:all`: すべて OK
+- E2E（`PCV_E2E_PORT=4414`）: 全体を流して 29 件成功、1件失敗。失敗は `web-point-file-conversion.spec.ts` の E57 が 60 秒で時間切れになったもので、そのファイルだけを流し直すと成功した。時間切れの原因は調べていない
+- 頂点シェーダから `isOfHiddenClass` の呼び出しを外すと、`web-classes.spec.ts` が失敗することを確かめた
+- `node scripts/wiring-mutations.mjs 68c34d6 …`（範囲は `src/renderer`、`src/app`、`src/state`、`src/ui`）: 73 個の変異のうち 15 個が残った。内訳は次の表のとおり。`scripts/make-test-las.ts` と `src/app/fake-layers.ts` はテスト用なので渡していない
+
+| 残った変異 | 扱い |
+|---|---|
+| `gpu-resources.ts` の `writeColorSettings` の行（2個） | 単体テストは `GpuResources` を差し替える。隠すビットを 0 に変えると `web-classes.spec.ts` が失敗することを確かめた |
+| `useRendererLifecycle.ts` の `onLayerClassesReported` の行、`useCopcViewer.ts` の `onLayerClasses`（2個） | React のフックの配線で、vitest は通らない。前者の行を消すと `web-classes.spec.ts` が失敗することを確かめた。後者の変異は流していない |
+| `useRendererLifecycle.ts` の型の宣言と、effect の依存配列（2個） | 型の行は動きを持たない。依存配列の `onLayerClasses` は値が変わらないので、消しても動きは同じ |
+| `LayerClassList.tsx` の `checked`（1個） | テストを足した（「隠していない分類のチェックが残る」の行） |
+| `LayerList.tsx` の右クリックと長押しの行（8個） | 子の行を足すときに字下げが変わって、増えた行として数えられた。処理は変えていない。変更前からテストがない |
+
+#### 残っていること
+
+- 変換中の下見のレイヤーで隠した分類は、変換後の COPC のレイヤーに引き継がない
+- 隠した点も点の予算と「表示点数」に数える
+- 幅 375px では、パネルを開くボタン（◀）が子の行のチェックボックスに重なることがある。スクロールすれば避けられる。ボタンの位置は変えていない
+- `CLAUDE.md` の `data-testid` の表は変えていない
+- ADR-0026 に改訂を足した。`hiddenClasses` を案件に保存するかは決めていない
+
+#### 見た画面
+
+幅 375px と 1280px、明るいテーマと暗いテーマの4通りで、子の行を閉じた状態、開いた状態、地表だけにした状態を撮って見た。画像は作業用の一時フォルダにあり、リポジトリには入れていない。
+
+- どの組み合わせでも、色、番号、名前が読めた。行に「一部非表示」が出ると、長いファイル名は末尾が省かれる
+- 幅 375px ではパネルが画面の大部分を覆うので、切り替えた結果を見るにはパネルを閉じる
+
+#### 所有者が確かめる手順
+
+シートの「所有者の確認手順」のとおり。実機のタブレットとスマートフォン、読み上げソフトでの操作は確かめていない。
