@@ -55,6 +55,7 @@
 |---|---|---|
 | `pcv://` のノード読み出し | `copc_state.rs` の `catch_unwind` → HTTP 500 | 2. の経路で `reportError(..., "node-read")` |
 | 点群ツール（カット・断面・合成）のコマンド | `src-tauri/src/tools.rs` の `run_tool` の `catch_unwind`（`spawn_blocking` の中）。`"内部エラー(panic): ..."` の `Err` にする | `src/app/point-cloud-tools.ts` の `runTool` の `catch` → `reportError(message, "tool")` |
+| `open_copc` と、変換を始めるコマンド（始める前の確認） | `src-tauri/src/blocking.rs` の `run_blocking` の `catch_unwind`。`"内部エラー(panic): ..."` の `Err` にする | `invoke` が失敗し、`openFiles` の `catch` がエラーを出す |
 | Web の Worker（wasm） | `init_panic_hook`（`crates/pcv-wasm/src/lib.rs`。`console.error` に出す）。トラップは Worker の `try/catch` が拾い `error`／`convert-failed` のメッセージに | 3. の経路 |
 | Web の Worker そのもの（スクリプトの読み込みの失敗など） | `RecoveringWorker`（`src/datasource/recovering-worker.ts`）の `onerror` | その Worker で待っている処理を全部失敗で終わらせ、それぞれの経路で画面に出す。次の操作で Worker を作り直す |
 | 変換本体（変換スレッド） | `src-tauri/src/conversion.rs` の `spawn_guarded_conversion` → `run_guarded`（`catch_unwind`）。panic は `"内部エラー(panic): ..."` として `emit_failed` へ（F1） | 失敗と同じく `conversion-failed` → `watchConversionEnd` → `prepareToOpen` が `failed` → エラーダイアログ（アプリでの実行は未確認、単体テストのみ） |
@@ -72,10 +73,10 @@
 
 1. `src/app/error-log.ts` の `createErrorLog` が作る `reportError` — `GpuErrorLog.report(message, undefined, source)`（`src/renderer/gpu-error-log.ts`。**直前と同じメッセージは件数を増やすだけ**にして、毎フレームの連投を抑える）。
    `gpuErrors` に現在の一覧を、`errorHistory` に `mergeErrorHistory`（`src/state/error-history.ts`）で履歴を入れる。
-2. `src/ui/shell/AppShell.tsx` — 前回の `gpuErrors.length`・`error` と比べ、増えたら `setErrorDialogMode("current")`（描画中に前回値と比べる書き方で、effect の中の `setState` を避けている）。
+2. `src/app/shell-dialogs.ts` の `openDialogsForChanges` — 前回の `errorCount`・`error` と比べ、エラーが増えたか、文が変わったら、今のエラーのダイアログを開く。`src/state/useShellDialogs.ts` が描画のたびに呼ぶ。
 3. `src/ui/dialogs/ErrorDialog.tsx` — `source`（`gpu`／`node-read`／`conversion`／`crs`／`tool`）で見出しを出し分け、本文はそのまま、同じエラーが続いたら「N 回発生」。
    「閉じる」は `dismissGpuError` で現在の一覧から消す（履歴には残る）。
-4. `src/ui/status/StatusBar.tsx` の「ログ」ボタン — `onOpenErrorLog` で履歴モードの同じダイアログを開く。履歴があると赤くなる。
+4. `src/ui/status/StatusBar.tsx` の「ログ」ボタン — `showErrorHistory` で履歴モードの同じダイアログを開く。履歴があると赤くなる。
 5. デスクトップでは `reportToBackendConsole`（`src/datasource/tauri.ts`）でバックエンドのコンソールにも同じ文を送る（GUI なしで追うため）。
 
 ## 状態の持ち場所
@@ -84,7 +85,7 @@
 |---|---|
 | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError` | `src/app/error-log.ts` の `createErrorLog`（`GpuErrorLog` を1つ持ち、変わるたびに今の一覧と履歴をストアに入れる。RF-13）。`useErrorLog` は一度だけ作って `useStore` で読む |
 | `status`（エラー文は `kind: "error"` の `message`） | `useCopcViewer` |
-| ダイアログの開閉・モード（`current`／`history`） | `AppShell` |
+| ダイアログの開閉・モード（`current`／`history`） | `src/app/shell-dialogs.ts` のストアの `errors` |
 | 連投の抑制・件数の集計 | `GpuErrorLog`（`src/renderer/gpu-error-log.ts`。WebGPU にも React にも依存しない純粋なクラス） |
 
 ## 関連と落とし穴

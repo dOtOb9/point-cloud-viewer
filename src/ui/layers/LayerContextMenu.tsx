@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { portalOutsideLayerPanel } from "../common/portal-target";
 import { OPAQUE_GLASS_SURFACE } from "../common/glass";
 
+const THREE_ITEMS_HEIGHT = "9.25rem";
+
 export interface MenuState {
   layerId: string;
   x: number;
@@ -11,11 +13,15 @@ export interface MenuState {
 
 export function LayerContextMenu({
   menu,
+  toggleSelectionLabel,
+  onToggleSelection,
   onFocus,
   onDelete,
   onClose,
 }: {
   menu: MenuState;
+  toggleSelectionLabel: string;
+  onToggleSelection: () => void;
   onFocus: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -28,7 +34,9 @@ export function LayerContextMenu({
       onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown);
@@ -47,7 +55,7 @@ export function LayerContextMenu({
       ref={ref}
       role="menu"
       data-testid="layer-context-menu"
-      style={{ left: menu.x, top: menu.y }}
+      style={{ left: menu.x, top: `max(0px, min(${menu.y}px, calc(100dvh - ${THREE_ITEMS_HEIGHT})))` }}
       className={`fixed z-50 min-w-28 rounded-lg p-1 text-sm shadow-xl ${OPAQUE_GLASS_SURFACE}`}
     >
       <button
@@ -58,6 +66,14 @@ export function LayerContextMenu({
         className="flex min-h-11 w-full items-center rounded px-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
       >
         移動
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onToggleSelection}
+        className="flex min-h-11 w-full items-center rounded px-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        {toggleSelectionLabel}
       </button>
       <button
         type="button"

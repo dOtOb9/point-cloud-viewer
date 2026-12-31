@@ -50,7 +50,8 @@ function typeLine(text: string, name: string): string | undefined {
 }
 
 describe("ADR-0025 and src/datasource/DataSource.ts declare the same tool backend", () => {
-  const adrBlock = tsBlocksOf(ADR_0025).find((block) => block.includes("interface PointCloudToolBackend")) ?? "";
+  const declarations = tsBlocksOf(ADR_0025).filter((block) => block.includes("interface PointCloudToolBackend"));
+  const adrBlock = declarations[declarations.length - 1] ?? "";
 
   it("the ADR has the declaration", () => {
     expect(interfaceMembers(adrBlock, "PointCloudToolBackend").length).toBeGreaterThan(0);

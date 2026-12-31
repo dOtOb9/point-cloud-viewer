@@ -35,13 +35,14 @@
 
 ### 3-A. デスクトップ・Android
 
-1. `src-tauri/src/conversion.rs` `start_las_conversion` — パスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
+1. `src-tauri/src/conversion.rs` `start_las_conversion` — ブロッキングスレッドに移り(`run_blocking`)、`check_and_start_one` がパスか `content://` URI かを振り分けて `decide_and_start` を呼ぶ。
 2. 同 `decide_and_start` — 次を順に確かめ、変換が要るときだけ別スレッドを起こす。
    - `pcv_convert::cache::fingerprint_of_file` と `source_kind::identify`: ファイルの先頭の印で COPC・LAS/LAZ・E57/PLY/PCD を見分ける(印で決まらず LAS としても読めないときだけ拡張子を使う。Android の URI には拡張子が無いものがあるため)。既に COPC なら `AlreadyCopc` を返して終わり。
-   - `output_path::resolve_output_path`: 出力先(元ファイルの隣、書けなければアプリのキャッシュ)。
-   - `cache::needs_reconversion`: 変換済みなら `Cached` を返して終わり。
+   - `output_path::resolve_output_path`: 出力先はアプリのキャッシュの `converted/<元のパスのハッシュ>/<元の名前>.copc.laz` です。元のファイルのフォルダには何も書きません。残した変換結果は設定の「保存領域」で消せます([設定と単位](./settings.md))。
+   - `cache::can_reuse`: 出力のファイルがあり、目印(`.meta`)が元のファイルと合えば `Cached` を返して終わり。
    - `resolve_spill_dir` と `redirect_os_temp_dir`: 一時ファイルの置き場所を決め、`std::env::temp_dir()` も同じ場所に向ける(copc-writer が OS の一時領域を使うため)。
    - `disk_space::free_bytes_at` / `has_enough_free_space`: 入力の約11倍の空きが無ければ `InsufficientSpace`。
+   - `require_room_for_the_output`: 出力先のドライブに、入力の2倍の空きが無ければエラー。一時フォルダを別のドライブにしているときのための確認です。
 3. 同 `run_conversion_thread` — 見分けた形式で経路を選ぶ。LAS/LAZ は `pcv_convert::streaming::convert_and_timings`、E57/PLY/PCD は `pcv_convert::import::convert_to_copc_and_timings`。
    進捗は `conversion-progress` イベント、完了は `conversion-done`、失敗は `conversion-failed`。
    フロントでは `tauri.ts` の `TauriSource.prepareToOpen` が、コマンドを呼ぶ**前に** `watchConversionEnd` でこの3つを購読し、完了／失敗を待つ。
@@ -74,7 +75,7 @@
 
 ### 3-C. 複数ファイルの結合(デスクトップ)
 
-1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — パスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
+1. `src-tauri/src/conversion.rs` `start_multi_las_conversion` — 同じくブロッキングスレッドに移り、`check_and_start_merge` がパスを `sort()` し(選んだ順に関わらず出力を同じにする)、`cache::multi_fingerprint_of_paths`・`output_path::resolve_multi_output_path`・空き容量の確認を経て `run_merge_conversion_thread` を別スレッドで起動。1ファイルだけなら `start_las_conversion` に委譲。`content://` が混じると未対応のエラー。
 2. `crates/pcv-convert/src/merge.rs` `merge_paths_and_timings` — `summarize_headers_lenient` で全ファイルのヘッダーだけ読み、レイアウト(点形式・色・extra bytes)の一致を確認する。
 3. 同 `MultiFileLasPoints::with_progress` — ファイルを順に開いて1本のイテレータにする。以降は 3-A の step 5 以降と同じ(`write_streaming_with_cancel_and_timings`)。
 4. CRS の扱い(寛容モード、L2-C):

@@ -49,7 +49,7 @@ point-cloud-viewer/
 │   ├─ plugins/           builtin.ts: 組み込みプラグインの一覧（PL-0 では空）。1プラグイン = 1フォルダ（PL-1 から）
 │   ├─ state/             React のフック（use*.ts）と、フックから出された純粋なモジュール。移行の途中（A-2）
 │   └─ ui/                React コンポーネント。役割ごとのフォルダに分かれる(R2。一覧は R2-ui-components.md)
-│       ├─ shell/         AppShell(全体の組み立て)・ViewerPanel(canvas)・UnsupportedDeviceScreen
+│       ├─ shell/         AppShell(全体の組み立て)・ToolWindows・ViewerErrorDialog・DropHint・ViewerPanel(canvas)・UnsupportedDeviceScreen
 │       ├─ toolbar/       上部のツールバー（Toolbar.tsx、buttons/ に 1 ボタン 1 ファイル、ショートカット）
 │       ├─ layers/        左のレイヤー欄(一覧・操作ボタン・情報・変換の内訳)
 │       ├─ dialogs/       共通Dialogと、着色・見た目・変換・エラーのダイアログ
@@ -170,7 +170,7 @@ point-cloud-viewer/
   `effectFailed` で Msg に変えて `update` に戻す。その失敗の Msg の処理中にまた効果が失敗したら、`update` に戻さず `report` に流す（同期の無限ループを作らない。ADR-0022 の改訂）。ライブラリは入れていない。テストは `src/app/tea.test.ts`。
 - **プラグインの API**（[ADR-0023](./ADR-0023-plugins.md)）: `src/plugin-api/index.ts` に `PcvPlugin`・`PluginHost` の型。口は
   `ribbon`・`dialogs`・`status`・`shortcuts`・`errors`・`layers`・`view`・`program`（`layers`・`view` は PL-1 で足した読む側と視点の操作だけ。ADR-0023 の改訂（PL-1））。描く物は `ReactNode` で受け取る。React から import するのは型だけ。
-- **ホスト**: `src/core/plugin-host.ts` の `createPluginHost` が、プラグインを順に `activate` し、登録された物を React に依存しないストアとして持つ。
+- **ホスト**: `src/core/plugin-host.ts` の `createPluginHost` は、登録された物を React に依存しないストアとして持つ。その `activateAll` がプラグインを順に `activate` する。
   `activate` の例外・知らない `apiVersion`・同じ id・同じキーのショートカット・アプリが使っているキー（`APP_SHORTCUT_KEYS`。PL-1 から Delete・Enter・Escape・Tab）・プラグインのプログラムの効果の失敗は、既存の `reportError`（`ErrorDialog` とログ）に流す。
   ショートカットの「入力欄では効かない」判定は、登録の種類（`harmless` → `isTypingTarget`、`irreversible` → `isFormControl`）でホストが行う。テストは `src/core/plugin-host.test.ts`。
 - **描画**: `src/ui/plugins/` が `useSyncExternalStore` でホストを読み、リボンの項目を `Toolbar.tsx` の「開く」の次の区切りの後（グループ `view`）に、

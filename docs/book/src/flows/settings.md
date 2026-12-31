@@ -7,13 +7,13 @@
 
 ## 入口
 
-`src/ui/toolbar/buttons/SettingsButton.tsx` の「設定」ボタン → `AppShell` の `setSettingsOpen(true)` → `src/ui/settings/SettingsModal.tsx` の `SettingsModal`。
+`src/ui/toolbar/buttons/SettingsButton.tsx` の「設定」ボタン → `setSettingsOpen(dialogs, true)`（`src/app/shell-dialogs.ts`） → `src/ui/settings/SettingsModal.tsx` の `SettingsModal`。
 
 ## 流れ
 
 1. `SettingsModal` — 一覧は「アイコン＋名前のボタン」だけ。ボタンを押すと一覧を閉じて、その項目専用のダイアログ（`settings/pages/*.tsx`）を開く。
    一覧と専用ダイアログは同時に開かない。どちらを開いているかは `settings-nav.ts` の `settingsNavReducer` が持ち、出す項目は `visibleSettingsPages` が決める
-   （一時フォルダはデスクトップだけ、保存領域は Web だけ）。設定を開くたびに一覧から始める（`useLayoutEffect` で `reset`）。
+   （一時フォルダはデスクトップだけ）。設定を開くたびに一覧から始める（`useLayoutEffect` で `reset`）。
 2. 各ページ（`settings/pages/*.tsx`）— 共通の枠 `SettingsPageDialog.tsx`（タイトルと「戻る」）に、入力を載せるだけ。描画の設定のページは `display`（`viewer.display`）だけを受け取り、`useStore(display.settings)` で値を読み、`setXxx(display, 値)` を呼ぶ。
 3. `setXxx` は `src/app/display-settings.ts` の普通の関数（`setGridEnabled(display, enabled)` など）。
    どれも「`display.settings` のストアを変える」と「`display.getRenderer()?.setXxx(...)` で renderer に伝える」を対で行う。
@@ -34,6 +34,7 @@
 | 更新の確認 | `UpdateDialog` | `update.setEnabled`（`useUpdateCheck.ts`） | 起動時の更新チェック（開発中は走らない） | localStorage `pcv-update-check-enabled` |
 | 一時ファイル（デスクトップのみ） | `TempDirDialog` | `viewer.tempDirSetting.pickAndSetTempDir`／`clearTempDir`（`useTempDir.ts`。フォルダ選択は `pickTempDirectory`、`src/datasource/tauri.ts`） | `openFiles`（`ctx.tempDir`）／`src/app/point-cloud-tools.ts`（`ctx.tempDir`）が Rust に `tempDir` として渡す | localStorage `pcv-conversion-temp-dir` |
 | 保存領域（Web のみ） | `StorageDialog` | `viewer.opfs.refreshOpfsStorageInfo`（`useOpfsStorage.ts`）、消すのは `removeStorageUnlessConverting`（`src/app/storage-cleanup.ts`。変換のロックを取れたときだけ消す） | OPFS の変換キャッシュ・作業フォルダ | OPFS 自体 |
+| 保存領域（デスクトップ・Android） | `ConvertedFilesDialog` | `refreshConvertedFiles`・`removeConvertedFilesAndRefresh`（`src/app/converted-files.ts`） | Rust の `list_converted_files`・`remove_converted_files`（`src-tauri/src/converted_files.rs`）。開いているレイヤーのファイルと、変換やツールの実行中は消さない | アプリのキャッシュの `converted` フォルダ |
 
 点の形・大きさ・着色は設定画面ではなく**レイヤーごと**（[レイヤー操作](./layers.md)）。全体の点の形を変える設定は無い（形を省いて足したレイヤーの初期値は、端末プロファイルの既定値）。
 
@@ -62,6 +63,7 @@
 | 表示単位 | `useDisplayUnit`（hook ではなくモジュールのストア） |
 | 一時フォルダ | `useTempDir` |
 | OPFS の保存領域 | `useOpfsStorage` |
+| 変換結果の一覧（デスクトップ・Android） | `viewer.convertedFiles`（`useConvertedFiles`） |
 | 設定の一覧／専用ページのどちらを開いているか | `SettingsModal` 内の `useReducer`（`settings-nav.ts`） |
 
 ## 関連と落とし穴
@@ -75,4 +77,4 @@
   自動調整が変えた値は `stats` 経由で UI に写る（`receiveStats`）。
 - レンダースケールに `devicePixelRatio` を掛けない（掛けるとモバイルの既定 0.5 が実質 1.0 になる。`render-scale.ts` 冒頭）。
 - localStorage は読み書きとも `try/catch`。プライベートウィンドウやサイトデータのブロックで例外になる。
-- 中央優先度の下限を 0 にすると、点予算が厳しいとき画面端のノードが選ばれなくなる（飢餓防止が効かない）。設定画面の説明文に書いてある。
+- 中央優先度が変えるのは読み込む順だけで、描く点の密度は変えない。下限を 0 にすると、画面の端のノードが最後に回る。

@@ -3,6 +3,7 @@ import { DEFAULT_UP_AXIS, horizontalBasis, northOf, type Vec3 } from "./up-axis"
 import { orthoHalfHeight } from "./projection";
 import { computeTwoPointerGesture, type TouchPoint } from "./touch-gesture";
 import {
+  INERTIA_MAX_STEP_MS,
   INERTIA_STOP_PAN_PX_PER_SEC,
   INERTIA_STOP_ROTATE_RAD_PER_SEC,
   DOUBLE_TAP_MAX_DISTANCE_PX,
@@ -236,7 +237,7 @@ export class OrbitCamera {
       this.updateTransition(dtMs);
       return;
     }
-    if (this.hasInertia()) this.updateInertia(dtMs);
+    if (this.hasInertia()) this.updateInertia(Math.min(dtMs, INERTIA_MAX_STEP_MS));
     if (this.pendingZoomLog !== 0) this.updateSmoothZoom(dtMs);
   }
 

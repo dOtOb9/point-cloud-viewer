@@ -27,12 +27,14 @@ tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
 log = "0.4.34"
 percent-encoding = "2.3"
+same-file = "1"
 
 [dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.15.1"
+libc = "0.2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 env_logger = "0.11.11"

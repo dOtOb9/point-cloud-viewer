@@ -1,121 +1,82 @@
 use std::collections::HashMap;
-use std::io::BufReader;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use pcv_core::{CloudInfo, CopcFile, HierarchyNode, NodeKey};
-use tauri::{AppHandle, Runtime, State};
-use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+use pcv_core::{CloudInfo, HierarchyNode, NodeKey};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_fs::FilePath;
 
-fn default_pool_size() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-}
-
-pub(crate) struct CopcPool {
-    idle: Mutex<Vec<CopcFile>>,
-    available: Condvar,
-    pool_size: usize,
-    open_one: Box<dyn Fn() -> Result<CopcFile, String> + Send + Sync>,
-}
-
-impl CopcPool {
-    fn open_path(path: &Path, pool_size: usize) -> Result<Self, String> {
-        let path = path.to_path_buf();
-        Self::build(pool_size, move || {
-            CopcFile::open(&path).map_err(|e| e.to_string())
-        })
-    }
-
-    fn open_uri<R: Runtime>(
-        app: &AppHandle<R>,
-        uri: &str,
-        pool_size: usize,
-    ) -> Result<Self, String> {
-        let app = app.clone();
-        let uri = uri.to_string();
-        Self::build(pool_size, move || open_uri_reader(&app, &uri))
-    }
-
-    fn build<F>(pool_size: usize, open_one: F) -> Result<Self, String>
-    where
-        F: Fn() -> Result<CopcFile, String> + Send + Sync + 'static,
-    {
-        let pool_size = pool_size.max(1);
-        let mut idle = Vec::with_capacity(pool_size);
-        for _ in 0..pool_size {
-            idle.push(open_one()?);
-        }
-        Ok(Self {
-            idle: Mutex::new(idle),
-            available: Condvar::new(),
-            pool_size,
-            open_one: Box::new(open_one),
-        })
-    }
-
-    fn checkout(&self) -> CopcFile {
-        let mut idle = self.idle.lock().expect("CopcPool mutex poisoned");
-        loop {
-            if let Some(file) = idle.pop() {
-                return file;
-            }
-            idle = self
-                .available
-                .wait(idle)
-                .expect("CopcPool condvar poisoned");
-        }
-    }
-
-    fn checkin(&self, file: CopcFile) {
-        self.idle
-            .lock()
-            .expect("CopcPool mutex poisoned")
-            .push(file);
-        self.available.notify_one();
-    }
-
-    fn replenish_after_panic(&self) {
-        match (self.open_one)() {
-            Ok(file) => self.checkin(file),
-            Err(err) => {
-                log::error!(
-                    "[pcv] panic後のリーダー再生成に失敗した。プールが1本減った状態のまま続行する: {err}"
-                );
-            }
-        }
-    }
-}
-
-fn open_uri_reader<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<CopcFile, String> {
-    let file_path = FilePath::from_str(uri)
-        .unwrap_or_else(|infallible: std::convert::Infallible| match infallible {});
-    let mut open_options = OpenOptions::new();
-    open_options.read(true);
-    let file = app
-        .fs()
-        .open(file_path, open_options)
-        .map_err(|e| format!("URIを開けなかった ({uri}): {e}"))?;
-    CopcFile::from_reader(BufReader::new(file)).map_err(|e| e.to_string())
-}
+use crate::blocking::run_blocking;
+use crate::copc_pool::{default_pool_size, CopcPool};
+use crate::export::ProtectedFiles;
 
 type OpenedFiles = HashMap<u64, Arc<CopcPool>>;
 
 #[derive(Default)]
 pub struct CopcState {
+    opening: Mutex<Vec<PathBuf>>,
     opened: Mutex<OpenedFiles>,
     next_generation: AtomicU64,
+    converted_from: Mutex<HashMap<PathBuf, Vec<PathBuf>>>,
+}
+
+struct OpeningFile<'a> {
+    state: &'a CopcState,
+    path: PathBuf,
+}
+
+impl Drop for OpeningFile<'_> {
+    fn drop(&mut self) {
+        let mut opening = self.state.lock_opening();
+        if let Some(index) = opening.iter().position(|path| *path == self.path) {
+            opening.swap_remove(index);
+        }
+    }
 }
 
 impl CopcState {
+    fn lock_opening(&self) -> MutexGuard<'_, Vec<PathBuf>> {
+        self.opening.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn mark_as_opening(&self, path: &Path) -> OpeningFile<'_> {
+        self.lock_opening().push(path.to_path_buf());
+        OpeningFile {
+            state: self,
+            path: path.to_path_buf(),
+        }
+    }
+
     fn lock_opened(&self) -> Result<MutexGuard<'_, OpenedFiles>, String> {
         self.opened
             .lock()
             .map_err(|_| "CopcState mutex poisoned".to_string())
+    }
+
+    fn lock_converted_from(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<PathBuf, Vec<PathBuf>>>, String> {
+        self.converted_from
+            .lock()
+            .map_err(|_| "CopcState mutex poisoned".to_string())
+    }
+
+    pub(crate) fn remember_conversion(
+        &self,
+        output: &Path,
+        sources: &[PathBuf],
+    ) -> Result<(), String> {
+        let mut converted_from = self.lock_converted_from()?;
+        let known = converted_from.entry(output.to_path_buf()).or_default();
+        for source in sources {
+            if !known.contains(source) {
+                known.push(source.clone());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -194,26 +155,37 @@ pub struct OpenCopcResponse {
 }
 
 #[tauri::command]
-pub fn open_copc(
-    app: AppHandle,
-    path: String,
-    state: State<CopcState>,
-) -> Result<OpenCopcResponse, String> {
-    let pool_size = default_pool_size();
-    let pool =
+pub async fn open_copc(app: AppHandle, path: String) -> Result<OpenCopcResponse, String> {
+    run_blocking(move || {
+        let state = app.state::<CopcState>();
+        let max_readers = default_pool_size();
         match FilePath::from_str(&path).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
-            FilePath::Path(p) => CopcPool::open_path(&p, pool_size)?,
-            FilePath::Url(_) => CopcPool::open_uri(&app, &path, pool_size)?,
-        };
-    open_copc_impl(pool, &path, &state)
+            FilePath::Path(file) => {
+                open_file_in_use(&file, || CopcPool::open_path(&file, max_readers), &state)
+            }
+            FilePath::Url(_) => {
+                open_copc_impl(CopcPool::open_uri(&app, &path, max_readers)?, &path, &state)
+            }
+        }
+    })
+    .await
 }
 
-fn open_copc_impl(
+pub(crate) fn open_file_in_use(
+    file: &Path,
+    open_pool: impl FnOnce() -> Result<CopcPool, String>,
+    state: &CopcState,
+) -> Result<OpenCopcResponse, String> {
+    let _in_use_while_opening = state.mark_as_opening(file);
+    open_copc_impl(open_pool()?, &file.to_string_lossy(), state)
+}
+
+pub(crate) fn open_copc_impl(
     pool: CopcPool,
     path: &str,
     state: &CopcState,
 ) -> Result<OpenCopcResponse, String> {
-    let file = pool.checkout();
+    let file = pool.checkout()?;
     let info = CloudInfoDto::from(file.info());
     let nodes: Vec<HierarchyNodeDto> = file
         .hierarchy()
@@ -225,10 +197,10 @@ fn open_copc_impl(
     let generation = state.next_generation.fetch_add(1, Ordering::SeqCst);
 
     println!(
-        "[pcv] opened {path}: {} points, {} nodes (reader pool size {}, generation {generation})",
+        "[pcv] opened {path}: {} points, {} nodes (up to {} readers, generation {generation})",
         info.point_count,
         nodes.len(),
-        pool.pool_size
+        pool.max_readers
     );
 
     state.lock_opened()?.insert(generation, Arc::new(pool));
@@ -271,7 +243,7 @@ pub async fn read_section_profile(
         .ok_or_else(|| "断面のレイヤーが閉じられています".to_string())?;
     let cap = cap.map_or(0, |c| c as usize);
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        let mut file = pool.checkout();
+        let mut file = pool.checkout()?;
         let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
             pcv_core::profile::read_section_profile(&mut file, &line, cap)
         }));
@@ -298,33 +270,63 @@ pub async fn read_section_profile(
 }
 
 impl CopcState {
+    pub(crate) fn export_source(&self, generation: u64) -> Result<FilePath, String> {
+        let opened = self.lock_opened()?;
+        let pool = opened
+            .get(&generation)
+            .ok_or_else(|| "書き出すレイヤーが閉じられています".to_string())?;
+        pool.source
+            .clone()
+            .ok_or_else(|| "書き出す元のファイルの場所が分かりません".to_string())
+    }
+
+    pub(crate) fn open_files(&self) -> Result<Vec<PathBuf>, String> {
+        self.while_no_file_starts_opening(|open_files| Ok(open_files.to_vec()))
+    }
+
+    pub(crate) fn while_no_file_starts_opening<T>(
+        &self,
+        work: impl FnOnce(&[PathBuf]) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let opening = self.lock_opening();
+        let mut open_files = opening.clone();
+        open_files.extend(
+            self.lock_opened()?
+                .values()
+                .filter_map(|pool| pool.source_path()),
+        );
+        work(&open_files)
+    }
+
+    pub(crate) fn files_to_protect_from(&self, generation: u64) -> Result<ProtectedFiles, String> {
+        let opening = self.lock_opening();
+        let opened = self.lock_opened()?;
+        let other_open_files = opened
+            .iter()
+            .filter(|(other, _)| **other != generation)
+            .filter_map(|(_, pool)| pool.source_path())
+            .chain(opening.iter().cloned())
+            .collect();
+        let converted_from = self.lock_converted_from()?;
+        let conversion_sources = opened
+            .values()
+            .filter_map(|pool| pool.source_path())
+            .chain(opening.iter().cloned())
+            .filter_map(|file| converted_from.get(&file))
+            .flatten()
+            .cloned()
+            .collect();
+        Ok(ProtectedFiles {
+            other_open_files,
+            conversion_sources,
+        })
+    }
+
     pub(crate) fn pool_of(&self, generation: u64) -> Result<Arc<CopcPool>, String> {
         self.lock_opened()?
             .get(&generation)
             .cloned()
             .ok_or_else(|| "断面線の元になるレイヤーが閉じられています".to_string())
-    }
-}
-
-impl CopcPool {
-    pub(crate) fn run_with_file<T>(
-        &self,
-        work: impl FnOnce(&mut CopcFile) -> T,
-    ) -> Result<T, String> {
-        let mut file = self.checkout();
-        match std::panic::catch_unwind(AssertUnwindSafe(|| work(&mut file))) {
-            Ok(value) => {
-                self.checkin(file);
-                Ok(value)
-            }
-            Err(payload) => {
-                self.replenish_after_panic();
-                Err(format!(
-                    "処理中にpanicが発生した: {}",
-                    panic_payload_message(payload)
-                ))
-            }
-        }
     }
 }
 
@@ -359,7 +361,7 @@ pub fn read_node_bytes(
             .ok_or(ReadNodeError::Stale)?
     };
 
-    let mut file = pool.checkout();
+    let mut file = pool.checkout().map_err(ReadNodeError::Normal)?;
     let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
         #[cfg(test)]
         if PANIC_ON_NEXT_READ.with(|flag| flag.replace(false)) {
@@ -391,7 +393,7 @@ pub fn read_node_bytes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use copc_writer::{
         write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
@@ -418,9 +420,15 @@ mod tests {
         }
     }
 
-    fn synthetic_copc_file() -> (tempfile::TempDir, std::path::PathBuf) {
+    pub(crate) fn synthetic_copc_file() -> (tempfile::TempDir, std::path::PathBuf) {
+        synthetic_copc_file_with_points(500)
+    }
+
+    pub(crate) fn synthetic_copc_file_with_points(
+        count: u32,
+    ) -> (tempfile::TempDir, std::path::PathBuf) {
         let mut points = Vec::new();
-        for i in 0..500 {
+        for i in 0..count {
             points.push(CopcPointFields {
                 x: 500_000.0 + i as f64 * 0.01,
                 y: 4_000_000.0,
@@ -490,21 +498,6 @@ mod tests {
     }
 
     #[test]
-    fn copc_pool_open_path_builds_pool_with_requested_size() {
-        let (_dir, path) = synthetic_copc_file();
-        let pool_size = 3;
-
-        let pool = CopcPool::open_path(&path, pool_size).unwrap();
-
-        assert_eq!(pool.pool_size, pool_size);
-        let mut file = pool.checkout();
-        assert_eq!(file.info().point_count, 500);
-        let root = *file.hierarchy().nodes().next().unwrap();
-        assert!(file.read_node(root.key).is_ok());
-        pool.checkin(file);
-    }
-
-    #[test]
     fn independently_opened_file_handles_have_independent_seek_positions() {
         use std::fs::File;
         use std::io::{Read, Seek, SeekFrom};
@@ -533,6 +526,418 @@ mod tests {
         assert_eq!(
             &b_buf, b"0123",
             "独立にopenしたハンドルは互いのシークに影響されない"
+        );
+    }
+
+    #[test]
+    fn export_copies_the_open_cloud_byte_for_byte_and_refuses_its_own_file() {
+        let (dir, path) = synthetic_copc_file();
+        let state = CopcState::default();
+        let pool = CopcPool::open_path(&path, 1).unwrap();
+        let opened = open_copc_impl(pool, path.to_str().unwrap(), &state).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let destination = dir.path().join("exported.copc.laz");
+        let export_to = |destination: &Path| {
+            crate::export::export_file(
+                state.export_source(opened.generation)?.as_path().unwrap(),
+                || state.files_to_protect_from(opened.generation),
+                destination,
+                &std::sync::atomic::AtomicBool::new(false),
+                |_, _| {},
+            )
+        };
+
+        export_to(&destination).unwrap();
+
+        assert_eq!(std::fs::read(&destination).unwrap(), original);
+        assert!(export_to(&path).unwrap_err().contains("元のファイルと同じ"));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        close_copc_impl(opened.generation, &state).unwrap();
+        assert!(export_to(&destination)
+            .unwrap_err()
+            .contains("閉じられています"));
+    }
+
+    #[test]
+    fn export_refuses_the_file_of_another_open_cloud_until_it_is_closed() {
+        let (dir, path_of_a) = synthetic_copc_file();
+        let path_of_b = dir.path().join("b.copc.laz");
+        std::fs::copy(&path_of_a, &path_of_b).unwrap();
+        let state = CopcState::default();
+        let open = |pool: CopcPool, path: &Path| {
+            open_copc_impl(pool, path.to_str().unwrap(), &state)
+                .unwrap()
+                .generation
+        };
+        let a = open(CopcPool::open_path(&path_of_a, 1).unwrap(), &path_of_a);
+        let b = open(CopcPool::open_path(&path_of_b, 1).unwrap(), &path_of_b);
+        let export_b_to = |destination: &Path| export_to(&state, b, destination);
+
+        let error = export_b_to(&path_of_a).unwrap_err();
+        assert!(error.contains("開いている別のレイヤー"), "{error}");
+
+        close_copc_impl(a, &state).unwrap();
+        export_b_to(&path_of_a).unwrap();
+    }
+
+    fn open_converted(state: &CopcState, template: &Path, output: &Path) -> u64 {
+        std::fs::copy(template, output).unwrap();
+        let pool = CopcPool::open_path(output, 1).unwrap();
+        open_copc_impl(pool, output.to_str().unwrap(), state)
+            .unwrap()
+            .generation
+    }
+
+    fn export_to(state: &CopcState, generation: u64, destination: &Path) -> Result<(), String> {
+        export_while(state, generation, destination, |_, _| {})
+    }
+
+    fn export_while(
+        state: &CopcState,
+        generation: u64,
+        destination: &Path,
+        on_progress: impl FnMut(u64, u64),
+    ) -> Result<(), String> {
+        crate::export::export_file(
+            state.export_source(generation)?.as_path().unwrap(),
+            || state.files_to_protect_from(generation),
+            destination,
+            &std::sync::atomic::AtomicBool::new(false),
+            on_progress,
+        )
+    }
+
+    #[test]
+    fn a_destination_opened_while_the_export_runs_is_left_as_it_was() {
+        let (dir, template) = synthetic_copc_file();
+        let destination = dir.path().join("old.copc.laz");
+        std::fs::write(&destination, std::fs::read(&template).unwrap()).unwrap();
+        let fingerprint = pcv_convert::cache::fingerprint_of(&destination).unwrap();
+        pcv_convert::cache::write_sidecar(&destination, fingerprint).unwrap();
+        let before = std::fs::read(&destination).unwrap();
+        let state = CopcState::default();
+        let exported = open_converted(&state, &template, &dir.path().join("b.copc.laz"));
+        let mut opened_meanwhile = false;
+
+        let error = export_while(&state, exported, &destination, |_, _| {
+            if !opened_meanwhile {
+                opened_meanwhile = true;
+                let pool = CopcPool::open_path(&destination, 1).unwrap();
+                open_copc_impl(pool, "old", &state).unwrap();
+            }
+        })
+        .unwrap_err();
+
+        assert!(error.contains("開いている別のレイヤー"), "{error}");
+        assert_eq!(std::fs::read(&destination).unwrap(), before);
+        assert_eq!(
+            pcv_convert::cache::read_sidecar(&destination),
+            Some(fingerprint)
+        );
+        assert!(std::fs::read_dir(dir.path()).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".part")));
+    }
+
+    #[test]
+    fn export_refuses_a_file_that_is_being_opened_and_what_it_was_converted_from() {
+        let (dir, template) = synthetic_copc_file();
+        let state = CopcState::default();
+        let exported = open_converted(&state, &template, &dir.path().join("b.copc.laz"));
+        let original = dir.path().join("site.laz");
+        std::fs::write(&original, b"the survey").unwrap();
+        let output = dir.path().join("site.copc.laz");
+        std::fs::copy(&template, &output).unwrap();
+        state
+            .remember_conversion(&output, std::slice::from_ref(&original))
+            .unwrap();
+
+        open_file_in_use(
+            &output,
+            || {
+                let pool = CopcPool::open_path(&output, 1);
+                let error = export_to(&state, exported, &output).unwrap_err();
+                assert!(error.contains("開いている別のレイヤー"), "{error}");
+                assert_refused_as_a_conversion_source(&state, exported, &original);
+                pool
+            },
+            &state,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_file_is_in_use_from_the_start_of_opening_until_it_is_closed_or_fails_to_open() {
+        let (_dir, path) = synthetic_copc_file();
+        let state = CopcState::default();
+
+        let opened = open_file_in_use(&path, || CopcPool::open_path(&path, 1), &state).unwrap();
+        assert_eq!(state.open_files().unwrap(), std::slice::from_ref(&path));
+        close_copc_impl(opened.generation, &state).unwrap();
+        assert!(state.open_files().unwrap().is_empty());
+
+        let fail = || {
+            assert_eq!(state.open_files().unwrap(), std::slice::from_ref(&path));
+            Err("cannot open".to_string())
+        };
+        assert!(open_file_in_use(&path, fail, &state).is_err());
+        assert!(state.open_files().unwrap().is_empty());
+    }
+
+    #[test]
+    fn closing_the_exported_layer_while_the_export_runs_does_not_stop_it() {
+        let (dir, template) = synthetic_copc_file();
+        let destination = dir.path().join("out.copc.laz");
+        let state = CopcState::default();
+        let exported = open_converted(&state, &template, &dir.path().join("b.copc.laz"));
+
+        export_while(&state, exported, &destination, |_, _| {
+            close_copc_impl(exported, &state).unwrap();
+        })
+        .unwrap();
+
+        assert_eq!(
+            std::fs::read(&destination).unwrap(),
+            std::fs::read(&template).unwrap()
+        );
+    }
+
+    fn assert_refused_as_a_conversion_source(state: &CopcState, generation: u64, original: &Path) {
+        let before = std::fs::read(original).unwrap();
+
+        let error = export_to(state, generation, original).unwrap_err();
+
+        assert!(error.contains("変換元のファイル"), "{error}");
+        assert!(!error.contains("削除"), "{error}");
+        assert_eq!(std::fs::read(original).unwrap(), before);
+    }
+
+    #[test]
+    fn export_refuses_the_file_an_open_cloud_was_converted_from_until_it_is_closed() {
+        let (dir, template) = synthetic_copc_file();
+        let original = dir.path().join("site.laz");
+        std::fs::write(&original, b"the survey").unwrap();
+        let state = CopcState::default();
+        let output =
+            crate::conversion::output_path_of_conversion(&state, &original, dir.path()).unwrap();
+        let converted = open_converted(&state, &template, &output);
+        let other = open_converted(&state, &template, &dir.path().join("other.copc.laz"));
+
+        assert_refused_as_a_conversion_source(&state, converted, &original);
+        assert_refused_as_a_conversion_source(&state, other, &original);
+
+        close_copc_impl(converted, &state).unwrap();
+        export_to(&state, other, &original).unwrap();
+    }
+
+    #[test]
+    fn export_refuses_every_file_that_was_merged_into_an_open_cloud() {
+        let (dir, template) = synthetic_copc_file();
+        let originals = [dir.path().join("x.laz"), dir.path().join("y.laz")];
+        for original in &originals {
+            std::fs::write(original, b"a survey").unwrap();
+        }
+        let state = CopcState::default();
+        let names = ["x.laz".to_string(), "y.laz".to_string()];
+        let output = crate::conversion::output_path_of_merge(
+            &state,
+            &originals,
+            &names,
+            &dir.path().join("converted"),
+        )
+        .unwrap();
+        let merged = open_converted(&state, &template, &output);
+
+        for original in &originals {
+            assert_refused_as_a_conversion_source(&state, merged, original);
+        }
+    }
+
+    #[test]
+    fn export_keeps_refusing_the_originals_after_files_of_the_same_names_are_merged() {
+        let (dir, template) = synthetic_copc_file();
+        let names = ["a.laz".to_string(), "b.laz".to_string()];
+        let originals_in = |folder: &str| {
+            let folder = dir.path().join(folder);
+            std::fs::create_dir(&folder).unwrap();
+            names.clone().map(|name| {
+                let original = folder.join(name);
+                std::fs::write(&original, b"a survey").unwrap();
+                original
+            })
+        };
+        let state = CopcState::default();
+        let merge = |originals: &[PathBuf]| {
+            crate::conversion::output_path_of_merge(
+                &state,
+                originals,
+                &names,
+                &dir.path().join("converted"),
+            )
+            .unwrap()
+        };
+        let first_originals = originals_in("one");
+        let second_originals = originals_in("two");
+        let output = merge(&first_originals);
+        let first = open_converted(&state, &template, &output);
+        assert_eq!(merge(&second_originals), output);
+
+        for original in first_originals.iter().chain(&second_originals) {
+            assert_refused_as_a_conversion_source(&state, first, original);
+        }
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Step {
+        OpenOriginal,
+        CloseItsLayers,
+        ExportOverConverted,
+    }
+
+    const STEPS: [Step; 3] = [
+        Step::OpenOriginal,
+        Step::CloseItsLayers,
+        Step::ExportOverConverted,
+    ];
+
+    const STEPS_PER_SEQUENCE: u32 = 4;
+
+    struct Session {
+        dir: tempfile::TempDir,
+        conversion_of_a: Vec<u8>,
+        state: CopcState,
+        layers_of_a: Vec<u64>,
+        layer_of_b: u64,
+        saved_by_the_user: Option<PathBuf>,
+    }
+
+    impl Session {
+        fn new(template: &[u8]) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("a.laz"), b"points of a").unwrap();
+            let b = dir.path().join("b.copc.laz");
+            std::fs::write(&b, [template, b"points of b"].concat()).unwrap();
+            let state = CopcState::default();
+            let layer_of_b = open_path_as_layer(&state, &b);
+            Self {
+                conversion_of_a: [template, b"points of a"].concat(),
+                state,
+                layers_of_a: Vec::new(),
+                layer_of_b,
+                saved_by_the_user: None,
+                dir,
+            }
+        }
+
+        fn open_original(&mut self) {
+            use pcv_convert::cache;
+            let original = self.dir.path().join("a.laz");
+            let output = crate::conversion::output_path_of_conversion(
+                &self.state,
+                &original,
+                &self.dir.path().join("cache"),
+            )
+            .unwrap();
+            let fingerprint = cache::fingerprint_of(&original).unwrap();
+            if !cache::can_reuse(&output, fingerprint) {
+                std::fs::write(&output, &self.conversion_of_a).unwrap();
+                cache::write_sidecar(&output, fingerprint).unwrap();
+            }
+            assert!(
+                std::fs::read(&output).unwrap() == self.conversion_of_a,
+                "opening a.laz shows another point cloud"
+            );
+            self.layers_of_a
+                .push(open_path_as_layer(&self.state, &output));
+        }
+
+        fn take(&mut self, step: Step) {
+            match step {
+                Step::OpenOriginal => self.open_original(),
+                Step::CloseItsLayers => {
+                    for layer in self.layers_of_a.drain(..) {
+                        close_copc_impl(layer, &self.state).unwrap();
+                    }
+                }
+                Step::ExportOverConverted => {
+                    let destination = self.dir.path().join("a.copc.laz");
+                    if export_to(&self.state, self.layer_of_b, &destination).is_ok() {
+                        self.saved_by_the_user = Some(destination);
+                    }
+                }
+            }
+        }
+
+        fn assert_nothing_saved_is_lost(&self) {
+            let of_b = std::fs::read(self.dir.path().join("b.copc.laz")).unwrap();
+            if let Some(saved) = &self.saved_by_the_user {
+                assert!(
+                    std::fs::read(saved).unwrap() == of_b,
+                    "what the user saved is lost"
+                );
+            }
+        }
+    }
+
+    fn open_path_as_layer(state: &CopcState, path: &Path) -> u64 {
+        let pool = CopcPool::open_path(path, 1).unwrap();
+        open_copc_impl(pool, "layer", state).unwrap().generation
+    }
+
+    #[test]
+    fn no_order_of_opening_closing_and_exporting_loses_saved_points_or_shows_other_points() {
+        let (_dir, template) = synthetic_copc_file();
+        let template = std::fs::read(template).unwrap();
+
+        for number in 0..STEPS.len().pow(STEPS_PER_SEQUENCE) {
+            let steps: Vec<Step> = (0..STEPS_PER_SEQUENCE)
+                .map(|place| STEPS[number / STEPS.len().pow(place) % STEPS.len()])
+                .collect();
+            let taken = std::panic::catch_unwind(|| {
+                let mut session = Session::new(&template);
+                for step in &steps {
+                    session.take(*step);
+                    session.assert_nothing_saved_is_lost();
+                }
+            });
+            assert!(taken.is_ok(), "failed after {steps:?}");
+        }
+    }
+
+    #[test]
+    fn open_clouds_without_a_file_to_compare_do_not_stop_an_export() {
+        let (dir, path) = synthetic_copc_file();
+        let removed = dir.path().join("removed.copc.laz");
+        std::fs::copy(&path, &removed).unwrap();
+        let state = CopcState::default();
+        let open = |pool: CopcPool| open_copc_impl(pool, "any", &state).unwrap().generation;
+        let exported = open(CopcPool::open_path(&path, 1).unwrap());
+        open(CopcPool::open_path(&removed, 1).unwrap());
+        let without_path = path.clone();
+        open(
+            CopcPool::build(1, move || {
+                pcv_core::CopcFile::open(&without_path).map_err(|e| e.to_string())
+            })
+            .unwrap(),
+        );
+        std::fs::remove_file(&removed).unwrap();
+        let destination = dir.path().join("exported.copc.laz");
+        std::fs::write(&destination, b"old").unwrap();
+
+        export_to(&state, exported, &destination).unwrap();
+
+        assert_eq!(
+            state
+                .files_to_protect_from(exported)
+                .unwrap()
+                .other_open_files,
+            [removed]
+        );
+        assert_eq!(
+            std::fs::read(&destination).unwrap(),
+            std::fs::read(&path).unwrap()
         );
     }
 

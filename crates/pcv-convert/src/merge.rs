@@ -151,20 +151,16 @@ enum MissingCrs {
     Allow,
 }
 
-pub fn summarize_headers<I: Clone + Into<PointCloudInput>>(
-    paths: &[I],
-) -> Result<HeaderSummary, MergeError> {
+pub fn summarize_headers(paths: &[PointCloudInput]) -> Result<HeaderSummary, MergeError> {
     summarize_headers_with_options(paths, false)
 }
 
-pub fn summarize_headers_lenient<I: Clone + Into<PointCloudInput>>(
-    paths: &[I],
-) -> Result<HeaderSummary, MergeError> {
-    summarize_headers_inner(&to_inputs(paths.to_vec()), MissingCrs::Allow)
+pub fn summarize_headers_lenient(paths: &[PointCloudInput]) -> Result<HeaderSummary, MergeError> {
+    summarize_headers_inner(paths, MissingCrs::Allow)
 }
 
-pub fn summarize_headers_with_options<I: Clone + Into<PointCloudInput>>(
-    paths: &[I],
+pub fn summarize_headers_with_options(
+    paths: &[PointCloudInput],
     assume_missing_crs_is_first: bool,
 ) -> Result<HeaderSummary, MergeError> {
     let mode = if assume_missing_crs_is_first {
@@ -172,7 +168,7 @@ pub fn summarize_headers_with_options<I: Clone + Into<PointCloudInput>>(
     } else {
         MissingCrs::Reject
     };
-    summarize_headers_inner(&to_inputs(paths.to_vec()), mode)
+    summarize_headers_inner(paths, mode)
 }
 
 fn summarize_headers_inner(
@@ -257,10 +253,15 @@ fn summarize_headers_inner(
 }
 
 struct CurrentFile {
+    input: PointCloudInput,
     reader: las::Reader,
     point_data: las::PointData,
     batch: VecDeque<las::Result<las::Point>>,
     exhausted: bool,
+}
+
+fn read_failure(input: &PointCloudInput, error: las::Error) -> copc_core::Error {
+    copc_core::Error::Las(format!("{input}: {error}"))
 }
 
 fn no_op_progress(_: ReadProgress) {}
@@ -311,6 +312,7 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
                     .for_header(reader.header())
                     .build();
                 self.current = Some(CurrentFile {
+                    input: path,
                     reader,
                     point_data,
                     batch: VecDeque::new(),
@@ -318,7 +320,7 @@ impl<F: FnMut(ReadProgress)> MultiFileLasPoints<F> {
                 });
                 Some(Ok(()))
             }
-            Err(e) => Some(Err(copc_core::Error::Las(format!("{path}: {e}")))),
+            Err(e) => Some(Err(read_failure(&path, e))),
         }
     }
 
@@ -357,7 +359,7 @@ impl<F: FnMut(ReadProgress)> Iterator for MultiFileLasPoints<F> {
                 return Some(
                     result
                         .map(|point| LasPointRecord::from_las_point(&point))
-                        .map_err(|e| copc_core::Error::Las(e.to_string())),
+                        .map_err(|e| read_failure(&current.input, e)),
                 );
             }
             if current.exhausted {
@@ -372,7 +374,7 @@ impl<F: FnMut(ReadProgress)> Iterator for MultiFileLasPoints<F> {
                 Ok(_) => current.batch = current.point_data.points().collect(),
                 Err(e) => {
                     current.exhausted = true;
-                    return Some(Err(copc_core::Error::Las(e.to_string())));
+                    return Some(Err(read_failure(&current.input, e)));
                 }
             }
         }
@@ -530,7 +532,7 @@ mod tests {
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
         assert_eq!(paths.len(), 3);
 
-        let summary = summarize_headers(&paths).expect("summarize");
+        let summary = summarize_headers(&to_inputs(paths.clone())).expect("summarize");
         assert_eq!(summary.declared_points_total, 3);
 
         let output = dir.path().join("merged.copc.laz");
@@ -596,7 +598,7 @@ mod tests {
         writer.close().expect("close");
 
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
-        let err = summarize_headers(&paths);
+        let err = summarize_headers(&to_inputs(paths.clone()));
         assert!(matches!(err, Err(MergeError::LayoutMismatch { .. })));
     }
 
@@ -680,7 +682,8 @@ mod tests {
         for p in &paths {
             write_single_point_las_with_geotiff_crs(p, 2992);
         }
-        let summary = summarize_headers_lenient(&paths).expect("same CRS merges");
+        let summary =
+            summarize_headers_lenient(&to_inputs(paths.clone())).expect("same CRS merges");
         assert_eq!(summary.crs, CrsId::Epsg(2992));
         assert!(
             summary.crs_warnings().is_empty(),
@@ -690,7 +693,7 @@ mod tests {
 
         write_single_point_las_with_geotiff_crs(&paths[1], 6677);
         assert!(matches!(
-            summarize_headers_lenient(&paths),
+            summarize_headers_lenient(&to_inputs(paths.clone())),
             Err(MergeError::CrsMismatch { .. })
         ));
     }
@@ -702,7 +705,7 @@ mod tests {
         write_single_point_las_with_geotiff_crs(&dir.path().join("b.las"), 32654);
 
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
-        match summarize_headers(&paths) {
+        match summarize_headers(&to_inputs(paths.clone())) {
             Err(MergeError::CrsMismatch { path, .. }) => {
                 assert_eq!(path.file_name().unwrap(), "b.las");
             }
@@ -718,7 +721,8 @@ mod tests {
         write_single_point_las(&dir.path().join("b.las"), 1.0, 1.0, 1.0, [2, 2, 2]);
 
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
-        let summary = summarize_headers(&paths).expect("CRSが無い入力どうしは一致するはず");
+        let summary = summarize_headers(&to_inputs(paths.clone()))
+            .expect("CRSが無い入力どうしは一致するはず");
         assert!(summary.crs.is_missing());
     }
 
@@ -730,10 +734,11 @@ mod tests {
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
 
         assert!(matches!(
-            summarize_headers(&paths),
+            summarize_headers(&to_inputs(paths.clone())),
             Err(MergeError::CrsMismatch { .. })
         ));
-        let summary = summarize_headers_with_options(&paths, true).expect("フラグ有りなら通る");
+        let summary = summarize_headers_with_options(&to_inputs(paths.clone()), true)
+            .expect("フラグ有りなら通る");
         assert!(!summary.crs.is_missing());
         let names: Vec<_> = summary
             .assumed_crs_paths
@@ -750,7 +755,7 @@ mod tests {
         write_single_point_las_with_geotiff_crs(&dir.path().join("b.las"), 32654);
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
         assert!(matches!(
-            summarize_headers_with_options(&paths, true),
+            summarize_headers_with_options(&to_inputs(paths.clone()), true),
             Err(MergeError::CrsMismatch { .. })
         ));
     }
@@ -764,11 +769,12 @@ mod tests {
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
 
         assert!(matches!(
-            summarize_headers(&paths),
+            summarize_headers(&to_inputs(paths.clone())),
             Err(MergeError::CrsMismatch { .. })
         ));
 
-        let summary = summarize_headers_lenient(&paths).expect("寛容モードは通る");
+        let summary =
+            summarize_headers_lenient(&to_inputs(paths.clone())).expect("寛容モードは通る");
         assert!(
             !summary.crs.is_missing(),
             "結果のCRSはCRSのあるファイルのもの"
@@ -790,7 +796,7 @@ mod tests {
         write_single_point_las(&dir.path().join("b.las"), 1.0, 1.0, 1.0, [2, 2, 2]);
         write_single_point_las_with_geotiff_crs(&dir.path().join("c.las"), 32654);
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
-        match summarize_headers_lenient(&paths) {
+        match summarize_headers_lenient(&to_inputs(paths.clone())) {
             Err(MergeError::CrsMismatch { path, first, .. }) => {
                 assert_eq!(path.file_name().unwrap(), "c.las");
                 assert_eq!(first.file_name().unwrap(), "a.las");
@@ -860,7 +866,7 @@ mod tests {
         );
 
         let paths = collect_input_paths(dir.path().to_str().expect("utf8 path")).expect("collect");
-        let summary = summarize_headers(&paths).expect("summarize");
+        let summary = summarize_headers(&to_inputs(paths.clone())).expect("summarize");
 
         let output = dir.path().join("merged.copc.laz");
         let spill_dir = tempfile::tempdir().expect("spill tempdir");

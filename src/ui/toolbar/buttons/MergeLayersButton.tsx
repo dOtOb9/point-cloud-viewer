@@ -23,7 +23,7 @@ export function MergeLayersButton({ selection, toolRunning, toolContext }: Props
           ? PREVIEW_BLOCKS_TOOL_TITLE
           : count >= 2
           ? `選んだ${count}つの点群レイヤーを1つに合成した新しいレイヤーを作る`
-          : "レイヤー欄で Ctrl か Shift を押しながら2つ以上の点群レイヤーを選ぶと、合成できる"
+          : "レイヤー欄で2つ以上の点群レイヤーを選ぶと、合成できる（Ctrl か Shift を押しながらクリック。タッチでは長押しして「一緒に選ぶ」）"
       }
       disabled={count < 2 || previewSelected || toolRunning}
       onClick={() => void mergeSelectedLayers(toolContext)}

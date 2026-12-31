@@ -15,7 +15,7 @@ import { ndcPointToWorldRay, screenPointToWorldRay } from "./raycast";
 import { OrbitCamera } from "./orbit-camera";
 import { cameraBasis } from "./mat4";
 import { orthoCursorZoomDirection } from "./projection";
-import { projectedBoundsDiagonalPixels, screenSpaceError, surfaceSpacingPixels } from "./screen-space-error";
+import { pixelsPerUnitAtUnitDepth } from "./point-density";
 import { projectPoint, projectSegment } from "./screen-project";
 import { unprojectWindowSample, windowViewProj } from "./pick-math";
 
@@ -191,45 +191,9 @@ describe("orthographic with the consumers that read the view-projection matrix",
     expect(invert(vp)).not.toBeNull();
   });
 
-  it("screen size of a box does not depend on its depth (LOD selection: same pixels per world unit everywhere)", () => {
-    const box = (offset: number): [number[], number[]] => [
-      [target[0] - 5, target[1] - 5 + offset, target[2] - 5],
-      [target[0] + 5, target[1] + 5 + offset, target[2] + 5],
-    ];
-    const nearBox = box(0);
-    const farViewDir = [0, 0.6, -0.8];
-    const shifted: [number[], number[]] = [
-      nearBox[0].map((v, i) => v + farViewDir[i] * 200),
-      nearBox[1].map((v, i) => v + farViewDir[i] * 200),
-    ];
-    const a = projectedBoundsDiagonalPixels(vp, nearBox[0] as [number, number, number], nearBox[1] as [number, number, number], W, H);
-    const b = projectedBoundsDiagonalPixels(vp, shifted[0] as [number, number, number], shifted[1] as [number, number, number], W, H);
-    expect(a).toBeGreaterThan(1);
-    expect(b).toBeCloseTo(a, 6);
-  });
-
-  it("the pixel size matches the half height: a 10 m wide box on the target plane is 10 * H / (2 * halfHeight) px wide", () => {
-    const min: [number, number, number] = [target[0] - 5, target[1] - 5, target[2] - 5];
-    const max: [number, number, number] = [target[0] + 5, target[1] + 5, target[2] + 5];
-    const px = projectedBoundsDiagonalPixels(vp, min, max, W, H);
-    const pxPerUnit = H / (2 * proj.halfHeight);
-    expect(px).toBeGreaterThan(10 * pxPerUnit);
-    expect(px).toBeLessThan(10 * Math.sqrt(3) * pxPerUnit * 1.01);
-  });
-
-  it("screenSpaceError and surfaceSpacingPixels are finite and positive (no division by w)", () => {
-    const min: [number, number, number] = [target[0] - 20, target[1] - 20, target[2] - 20];
-    const max: [number, number, number] = [target[0] + 20, target[1] + 20, target[2] + 20];
-    expect(screenSpaceError(vp, min, max, 1000, W, H)).toBeGreaterThan(0);
-    expect(surfaceSpacingPixels(vp, min, max, 1000, W, H)).toBeGreaterThan(0);
-  });
-
-  it("a deeper level (half the spacing) halves the error, like in perspective", () => {
-    const min: [number, number, number] = [target[0] - 20, target[1] - 20, target[2] - 20];
-    const max: [number, number, number] = [target[0] + 20, target[1] + 20, target[2] + 20];
-    const coarse = screenSpaceError(vp, min, max, 1000, W, H);
-    const fine = screenSpaceError(vp, min, max, 8000, W, H);
-    expect(fine).toBeCloseTo(coarse / 2, 6);
+  it("one world unit covers the same pixels at every depth (the scale the point density is based on)", () => {
+    expect(pixelsPerUnitAtUnitDepth(vp, H)).toBeCloseTo(H / (2 * proj.halfHeight), 6);
+    expect(transformPoint(vp, [target[0], target[1] + 100, target[2]])[3]).toBeCloseTo(1, 6);
   });
 
   it("frustum culling: a box near the target is kept, a box far to the side is dropped, a box behind the eye plane is kept", () => {

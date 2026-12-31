@@ -118,6 +118,11 @@ export function LayerList({ layers, preview, status }: Props) {
       {menu && (
         <LayerContextMenu
           menu={menu}
+          toggleSelectionLabel={selection.selectedLayerIds.includes(menu.layerId) ? "選択から外す" : "一緒に選ぶ"}
+          onToggleSelection={() => {
+            toggleLayerSelection(layers, menu.layerId);
+            setMenu(null);
+          }}
           onClose={() => setMenu(null)}
           onFocus={() => {
             focusLayer(layers, menu.layerId);

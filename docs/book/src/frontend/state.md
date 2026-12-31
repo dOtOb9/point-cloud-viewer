@@ -71,6 +71,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `useSectionView.ts` | 2D の断面図パネルの `SectionViewContext` を `createSectionViewContext` で一度だけ作り、そのストア（開いているレイヤー・点・表示・パネルの大きさ・なぞっている線 `trace`）を `useStore` で読む（手順は `src/app/section-view.ts`。[カット・断面・合成](../flows/point-cloud-tools.md)の 3-D） | `useSectionView(inputs)` |
 | `usePointCloudTools.ts` | ツールの進捗の state と `PointCloudToolsContext`（手順は `src/app/point-cloud-tools.ts`。カット・断面・合成を「新しいレイヤーを作る」形で実行。ADR-0018） | `usePointCloudTools(inputs)` |
 | `useOpfsStorage.ts` | Web の保存領域の使用量と掃除（設定ページ用）。使用量の読み取りは `src/app/storage-info.ts` のストアと関数、掃除は `src/app/storage-cleanup.ts`。どちらの文脈も一度だけ作る（RF-13） | `useOpfsStorage()` |
+| `useConvertedFiles.ts` | デスクトップと Android の変換結果の一覧と掃除（設定ページ用）。手順とストアは `src/app/converted-files.ts` | `useConvertedFiles(reportError)` |
 | `useTempDir.ts` | デスクトップの一時フォルダ設定（ストアに持ち、localStorage に保存。文脈には `getTempDir` を渡す）と `supportsCustomTempDir` | `useTempDir()` |
 | `error-history.ts` | 純粋: 現在のエラー一覧を履歴に統合 | `mergeErrorHistory` |
 | `device-meta.ts` | 純粋: 内訳テキストに付ける端末情報（ファイル名の取り出しは `src/datasource/file-name.ts`、容量不足の文は `prepare-outcome.ts`） | `currentDeviceMeta` |
@@ -96,6 +97,7 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 
 - `useCanvasTools.ts` — 計測・カット・断面の道具（`src/app/canvas-tools.ts` の `CanvasTools`）を1組作り、キャンバスの出来事につなぐだけ。
   状態と決まりは `src/app/measure-tool.ts`（[計測](../flows/measure.md)）と `src/app/layer-tool.ts`（カットと断面。[点群のツール](../flows/point-cloud-tools.md)）の `update` にある。
+- `useShellDialogs.ts` — ダイアログの開閉のストア（`src/app/shell-dialogs.ts`）を一度だけ作り、描画のたびに今の状態を渡す。
 - `useProgramModel.ts` — TEA のプログラム（`src/app/tea.ts`）の Model を読む1行の hook。
 - `useDisplayUnit.ts` — 表示単位（m／ft）。hook というよりモジュール単位の小さなストア（[設定と単位](../flows/settings.md)）。
 - `useFileDrop.ts` — ドラッグ&ドロップで開く（受け取り方の違いは `datasource/file-picker.ts`）（[ファイルを開く](../flows/open-file.md)）。

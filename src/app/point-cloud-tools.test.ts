@@ -6,7 +6,7 @@ import type { ViewerStatus } from "../state/viewer-status";
 import type { ToolProgressState } from "./point-cloud-tools";
 import { sectionLineRequestFor, UNKNOWN_UNIT_CSF_WARNING } from "./csf-params";
 import { fakeDataSource } from "./fake-data-source";
-import { cancelTool, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
+import { cancelTool, computeSectionLine, extractFromLayer, hideSourceLayers, mergeSelectedLayers, type PointCloudToolsContext } from "./point-cloud-tools";
 
 const tools = {
   extractToCopc: vi.fn(),
@@ -241,6 +241,14 @@ describe("the section line after a cross section", () => {
     await extractFromLayer(h.ctx, "a", FILTER, "断面", [0, 1, 0], SECTION);
     expect(h.errors).toEqual([["断面線の計算（地形）をキャンセルしました", "tool"]]);
     expect(h.sectionLines).toEqual([]);
+  });
+
+  it("is refused with the same words while another tool runs", async () => {
+    const h = makeHarness([pointCloudLayer("a", "地形", 7)], "a");
+    h.ctx.toolLock.running = true;
+    await computeSectionLine(h.ctx, "new-layer", SECTION);
+    expect(h.errors).toEqual([["別の点群ツールを実行中です。終わってからやり直してください", "tool"]]);
+    expect(tools.computeSectionLine).not.toHaveBeenCalled();
   });
 
   it("is not computed for a cut", async () => {

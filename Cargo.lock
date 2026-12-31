@@ -2753,7 +2753,6 @@ dependencies = [
 name = "pcv-convert"
 version = "0.1.0"
 dependencies = [
- "byteorder",
  "chrono",
  "copc-core",
  "copc-reader",
@@ -2767,6 +2766,7 @@ dependencies = [
  "pcv-core",
  "pcv-import",
  "pcv-project",
+ "roxmltree",
  "tempfile",
  "thiserror 2.0.20",
  "tiff",
@@ -2781,6 +2781,7 @@ dependencies = [
  "copc-reader",
  "copc-writer",
  "las",
+ "laz",
  "serde",
  "serde_json",
  "spade",
@@ -2825,10 +2826,12 @@ dependencies = [
  "copc-core",
  "copc-writer",
  "env_logger",
+ "libc",
  "log",
  "pcv-convert",
  "pcv-core",
  "percent-encoding",
+ "same-file",
  "serde",
  "serde_json",
  "tauri",

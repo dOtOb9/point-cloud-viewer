@@ -8,6 +8,7 @@ use crate::csf::{Cloth, CsfParams, XyExtent};
 use crate::raster::color::ramp_color;
 use crate::raster::{geotiff, GridSpec, RasterError, TiffKind, NODATA};
 use crate::section_line::CsfParamsInput;
+use crate::selected_points::{read_selected_points, PointFields};
 
 mod landxml;
 
@@ -446,7 +447,7 @@ impl DtmJob {
     ) -> Result<DtmProgress, DtmError> {
         match self.phase {
             Phase::Ihv => {
-                if self.read_nodes(reader, false)? {
+                if self.read_nodes_for_cloth(reader)? {
                     self.cloth.finish_ihv().map_err(DtmError::Cloth)?;
                     self.phase = Phase::Simulate;
                     self.next_node = 0;
@@ -464,7 +465,7 @@ impl DtmJob {
                 }
             }
             Phase::Classify => {
-                if self.read_nodes(reader, true)? {
+                if self.read_nodes_and_classify(reader)? {
                     self.phase = Phase::Done;
                 }
             }
@@ -489,10 +490,28 @@ impl DtmJob {
         }
     }
 
-    fn read_nodes<R: Read + Seek + Send>(
+    fn read_nodes_for_cloth<R: Read + Seek + Send>(
         &mut self,
         reader: &mut CopcReader<R>,
-        classify: bool,
+    ) -> Result<bool, DtmError> {
+        let mut scanned = 0u64;
+        while self.next_node < self.nodes.len() && scanned < self.points_per_advance {
+            let key = self.nodes[self.next_node];
+            self.next_node += 1;
+            let points = read_selected_points(reader, key, PointFields::POSITION)?;
+            scanned += points.len() as u64;
+            self.points_read += points.len() as u64;
+            self.max_buffered_points = self.max_buffered_points.max(points.len());
+            for p in &points {
+                self.cloth.add_point_for_ihv(p.x, p.y, p.z - self.z_base);
+            }
+        }
+        Ok(self.next_node >= self.nodes.len())
+    }
+
+    fn read_nodes_and_classify<R: Read + Seek + Send>(
+        &mut self,
+        reader: &mut CopcReader<R>,
     ) -> Result<bool, DtmError> {
         let mut scanned = 0u64;
         while self.next_node < self.nodes.len() && scanned < self.points_per_advance {
@@ -504,10 +523,6 @@ impl DtmJob {
             self.max_buffered_points = self.max_buffered_points.max(points.len());
             for p in &points {
                 let z = p.z - self.z_base;
-                if !classify {
-                    self.cloth.add_point_for_ihv(p.x, p.y, z);
-                    continue;
-                }
                 let mut record = LasPointRecord::from_las_point(p);
                 let ground = self.cloth.is_ground(p.x, p.y, z);
                 self.agreement

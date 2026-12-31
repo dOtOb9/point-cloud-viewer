@@ -1,11 +1,11 @@
 use std::io::{Read, Seek};
 
-use copc_core::LasPointRecord;
 use copc_reader::CopcReader;
 
-use crate::extract::ExtractPoints;
 use crate::raster::color::CellColorizer;
+use crate::raster::points::RasterPoints;
 use crate::raster::{CellAccumulator, ClassFilter, GridSpec, RasterError, RasterValue};
+use crate::selected_points::{FieldNotRead, PointFields, SelectedPoint};
 
 pub const PREVIEW_MAX_SIDE: u32 = 1024;
 
@@ -68,20 +68,20 @@ impl CoarsePoints {
         }
     }
 
-    pub fn push(&mut self, p: &LasPointRecord) -> bool {
+    pub fn push(&mut self, p: &SelectedPoint) -> Result<bool, FieldNotRead> {
         if self.points.len() >= self.cap {
             self.truncated = true;
-            return false;
+            return Ok(false);
         }
         self.points.push(CoarsePoint {
             x: p.x,
             y: p.y,
             z: p.z as f32,
-            intensity: p.intensity,
-            class: p.classification,
-            rgb: [p.red, p.green, p.blue],
+            intensity: p.intensity()?,
+            class: p.classification()?,
+            rgb: if self.has_color { p.rgb()? } else { [0; 3] },
         });
-        true
+        Ok(true)
     }
 
     pub fn len(&self) -> usize {
@@ -258,16 +258,22 @@ impl PreviewImage {
 }
 
 pub struct CoarseReader<R: Read + Seek + Send> {
-    points: ExtractPoints<'static, R>,
+    points: RasterPoints<'static, R>,
     store: CoarsePoints,
 }
 
 impl<R: Read + Seek + Send> CoarseReader<R> {
     pub fn new(reader: CopcReader<R>, bounds: XyBounds, has_color: bool, cap: usize) -> Self {
-        let points = ExtractPoints::coarse(reader, cap as u64);
+        let every_field_the_preview_can_show = PointFields {
+            classification: true,
+            intensity: true,
+            rgb: has_color,
+        };
+        let (points, depth) =
+            RasterPoints::coarse(reader, every_field_the_preview_can_show, cap as u64);
         let expected = usize::try_from(points.stats().candidate_points).unwrap_or(usize::MAX);
         let mut store = CoarsePoints::new(bounds, has_color, cap, expected);
-        store.depth = points.depth_limit().unwrap_or(0);
+        store.depth = depth;
         Self { points, store }
     }
 
@@ -275,7 +281,7 @@ impl<R: Read + Seek + Send> CoarseReader<R> {
         for _ in 0..batch {
             match self.points.next() {
                 Some(record) => {
-                    if !self.store.push(&record?) {
+                    if !self.store.push(&record?)? {
                         return Ok(true);
                     }
                 }
@@ -298,6 +304,7 @@ impl<R: Read + Seek + Send> CoarseReader<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::selected_points::tests::{node_keys, open_varied_copc};
     use copc_writer::{
         write_source, CopcPointFields, CopcPointSource, CopcWriteMetadata, CopcWriterParams,
     };
@@ -386,10 +393,11 @@ mod tests {
         assert!(deepest >= 2, "the test needs a deep file: {deepest}");
 
         let reader = CopcReader::from_path(&path).expect("open");
-        let all_nodes = ExtractPoints::all(reader).stats().nodes_total;
+        let all_nodes = RasterPoints::all(reader, PointFields::POSITION)
+            .stats()
+            .nodes_total;
         let reader = CopcReader::from_path(&path).expect("open");
-        let mut it = ExtractPoints::coarse(reader, 1000);
-        let depth = it.depth_limit().expect("depth");
+        let (mut it, depth) = RasterPoints::coarse(reader, PointFields::POSITION, 1000);
         assert!(depth < deepest, "depth {depth} of {deepest}");
         let mut n = 0u64;
         for record in it.by_ref() {
@@ -411,9 +419,13 @@ mod tests {
     fn a_larger_budget_reads_more_levels() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = make_copc(dir.path(), 60, 200);
-        let small = ExtractPoints::coarse(CopcReader::from_path(&path).expect("open"), 300);
-        let large = ExtractPoints::coarse(CopcReader::from_path(&path).expect("open"), 1_000_000);
-        assert!(small.depth_limit() < large.depth_limit());
+        let coarse = |max_points| {
+            let reader = CopcReader::from_path(&path).expect("open");
+            RasterPoints::coarse(reader, PointFields::POSITION, max_points)
+        };
+        let (_, small_depth) = coarse(300);
+        let (large, large_depth) = coarse(1_000_000);
+        assert!(small_depth < large_depth);
         assert_eq!(large.stats().candidate_points, 3600);
     }
 
@@ -435,11 +447,36 @@ mod tests {
     }
 
     #[test]
+    fn held_points_keep_the_color_intensity_and_class_of_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut reader = open_varied_copc(dir.path(), true);
+        let mut expected = Vec::new();
+        for key in node_keys(&reader) {
+            for p in reader.read_node(key).expect("full") {
+                let c = p.color.expect("color");
+                let class = u8::from(p.classification);
+                expected.push((p.x, p.y, class, p.intensity, [c.red, c.green, c.blue]));
+            }
+        }
+        let mut coarse = CoarseReader::new(reader, bounds(10), true, expected.len());
+        while !coarse.feed(100).expect("feed") {}
+        let held: Vec<_> = coarse
+            .finish()
+            .points
+            .iter()
+            .map(|p| (p.x, p.y, p.class, p.intensity, p.rgb))
+            .collect();
+        assert_eq!(held, expected);
+    }
+
+    #[test]
     fn push_refuses_past_the_cap_and_keeps_memory_flat() {
         let mut store = CoarsePoints::new(bounds(10), false, 100, 0);
-        let p = LasPointRecord::default();
+        let p = SelectedPoint::at(0.0, 0.0, 0.0)
+            .with_classification(0)
+            .with_intensity(0);
         for _ in 0..10_000 {
-            store.push(&p);
+            store.push(&p).expect("every field is there");
         }
         assert_eq!(store.len(), 100);
         assert!(store.is_truncated());
@@ -512,11 +549,10 @@ mod tests {
             .to_string()
             .contains("色"));
         let mut none = CoarsePoints::new(bounds(20), false, 10, 0);
-        let p = LasPointRecord {
-            classification: 1,
-            ..Default::default()
-        };
-        none.push(&p);
+        let p = SelectedPoint::at(0.0, 0.0, 0.0)
+            .with_classification(1)
+            .with_intensity(0);
+        none.push(&p).expect("every field is there");
         let ground = PreviewOptions {
             cell_size: 1.0,
             value: RasterValue::Count,

@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -5,13 +6,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use copc_writer::CopcWriterParams;
+use pcv_convert::input::PointCloudInput;
 use pcv_convert::merge;
 use pcv_convert::stage_timings::ConversionStageTimings;
 use pcv_convert::streaming::{AtomicCancel, ReadProgress};
-use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_fs::FilePath;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
-use crate::conversion::{panic_message, redirect_os_temp_dir, resolve_spill_dir, ConversionState};
+use crate::blocking::run_blocking;
+use crate::conversion::{
+    open_uri_file, panic_message, redirect_os_temp_dir, resolve_spill_dir, ConversionState,
+};
 
 pub const EVENT_TOOL_PROGRESS: &str = "tool-progress";
 
@@ -39,6 +44,28 @@ pub struct ToolOutput {
     pub output_path: String,
     pub point_count: u64,
     pub warnings: Vec<String>,
+}
+
+pub(crate) fn file_path_of(raw: &str) -> FilePath {
+    FilePath::from_str(raw).unwrap_or_else(|e: std::convert::Infallible| match e {})
+}
+
+fn is_uri(raw: &str) -> bool {
+    matches!(file_path_of(raw), FilePath::Url(_))
+}
+
+fn tool_input(app: &AppHandle, raw: &str) -> PointCloudInput {
+    match file_path_of(raw) {
+        FilePath::Path(path) => PointCloudInput::from(path),
+        FilePath::Url(_) => {
+            let app = app.clone();
+            let uri = raw.to_string();
+            let name = shown_name(&app, raw);
+            PointCloudInput::opened_by(name, move || {
+                open_uri_file(&app, &uri).map_err(std::io::Error::other)
+            })
+        }
+    }
 }
 
 static TOOL_OUTPUT_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -76,19 +103,9 @@ async fn run_tool<T: Send + 'static>(
 ) -> Result<T, String> {
     let job = state.begin()?;
     let cancel = AtomicCancel(job.cancel_flag());
-    let joined = tauri::async_runtime::spawn_blocking(move || {
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(cancel)))
-    })
-    .await;
+    let result = run_blocking(move || work(cancel)).await;
     drop(job);
-    match joined {
-        Ok(Ok(result)) => result,
-        Ok(Err(panic)) => {
-            let message = panic_message(panic.as_ref());
-            Err(format!("内部エラー(panic): {message}"))
-        }
-        Err(e) => Err(format!("処理を実行できなかった: {e}")),
-    }
+    result
 }
 
 #[tauri::command]
@@ -99,23 +116,13 @@ pub async fn extract_copc(
     temp_dir: Option<String>,
     state: State<'_, ConversionState>,
 ) -> Result<ToolOutput, String> {
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
-    let stem = Path::new(&path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| {
-            n.trim_end_matches(".laz")
-                .trim_end_matches(".copc")
-                .to_string()
-        })
-        .unwrap_or_else(|| "extract".to_string());
+    let input = tool_input(&app, &path);
+    let stem = tool_stem(&path, "extract");
     let output = tool_output_path(&app, temp_dir.as_deref(), &format!("{stem}-extract"))?;
     let on_progress = tool_progress(&app);
     run_tool(&state, move |cancel| {
         let summary = pcv_convert::extract::extract_path(
-            Path::new(&path),
+            input,
             &filter,
             &output,
             pcv_convert::extract::ExtractLimits::default(),
@@ -148,15 +155,7 @@ pub async fn merge_copcs(
     if paths.len() < 2 {
         return Err("合成するレイヤーが2つ未満です".to_string());
     }
-    let mut fs_paths: Vec<PathBuf> = Vec::with_capacity(paths.len());
-    for raw in &paths {
-        match FilePath::from_str(raw).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
-            FilePath::Path(p) => fs_paths.push(p),
-            FilePath::Url(_) => {
-                return Err(format!("この環境(content:// URI)では未対応です: {raw}"));
-            }
-        }
-    }
+    let inputs: Vec<PointCloudInput> = paths.iter().map(|path| tool_input(&app, path)).collect();
     let output = tool_output_path(&app, temp_dir.as_deref(), "merged")?;
     let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
     redirect_os_temp_dir(&spill_dir);
@@ -164,7 +163,7 @@ pub async fn merge_copcs(
     run_tool(&state, move |cancel| {
         let mut timings = ConversionStageTimings::default();
         let summary = merge::merge_paths_and_timings(
-            fs_paths,
+            inputs,
             &output,
             &spill_dir,
             &CopcWriterParams::default(),
@@ -203,16 +202,15 @@ pub struct RasterPreviewOpened {
 
 #[tauri::command]
 pub async fn raster_preview_open(
+    app: AppHandle,
     path: String,
     state: State<'_, ConversionState>,
     previews: State<'_, RasterPreviewState>,
 ) -> Result<RasterPreviewOpened, String> {
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
+    let input = tool_input(&app, &path);
     let store = run_tool(&state, move |cancel| {
         pcv_convert::raster::read_coarse_path(
-            Path::new(&path),
+            input,
             pcv_core::raster::preview::PREVIEW_POINT_BUDGET as usize,
             &cancel,
             |_| {},
@@ -295,18 +293,8 @@ pub async fn rasterize_copc(
     temp_dir: Option<String>,
     state: State<'_, ConversionState>,
 ) -> Result<RasterOutput, String> {
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
-    let stem = Path::new(&path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| {
-            n.trim_end_matches(".laz")
-                .trim_end_matches(".copc")
-                .to_string()
-        })
-        .unwrap_or_else(|| "raster".to_string());
+    let input = tool_input(&app, &path);
+    let stem = tool_stem(&path, "raster");
     let output = tool_output_path(&app, temp_dir.as_deref(), &format!("{stem}-raster"))?;
     let geotiff_output = output.with_file_name(
         output
@@ -318,7 +306,7 @@ pub async fn rasterize_copc(
     let on_progress = tool_progress(&app);
     run_tool(&state, move |cancel| {
         let summary = pcv_convert::raster::rasterize_path(
-            Path::new(&path),
+            input,
             options,
             RASTER_MAX_CELLS_DESKTOP,
             &geotiff_output,
@@ -343,7 +331,11 @@ pub async fn rasterize_copc(
 }
 
 #[tauri::command]
-pub async fn save_tool_file(source: String, destination: String) -> Result<(), String> {
+pub async fn save_tool_file(
+    app: AppHandle,
+    source: String,
+    destination: String,
+) -> Result<(), String> {
     let source = PathBuf::from(source);
     let in_tools_folder = source
         .parent()
@@ -352,19 +344,139 @@ pub async fn save_tool_file(source: String, destination: String) -> Result<(), S
     if !in_tools_folder {
         return Err("ツールが作ったファイル以外は保存できません".to_string());
     }
-    std::fs::copy(&source, &destination)
-        .map(|_| ())
-        .map_err(|e| format!("ファイルを保存できませんでした ({destination}): {e}"))
+    run_blocking(move || {
+        copy_to_destination(&app, &source, &destination).map_err(|e| save_error(&destination, e))
+    })
+    .await
+}
+
+fn save_error(destination: &str, error: std::io::Error) -> String {
+    format!("ファイルを保存できませんでした ({destination}): {error}")
+}
+
+fn copy_to_destination(app: &AppHandle, source: &Path, destination: &str) -> std::io::Result<()> {
+    match file_path_of(destination) {
+        FilePath::Path(path) => std::fs::copy(source, path).map(|_| ()),
+        FilePath::Url(_) => {
+            let mut reader = std::fs::File::open(source)?;
+            let mut writer = open_uri_for_writing(app, destination)?;
+            std::io::copy(&mut reader, &mut writer).map(|_| ())
+        }
+    }
+}
+
+fn open_uri_for_writing(app: &AppHandle, uri: &str) -> std::io::Result<std::fs::File> {
+    let mut options = OpenOptions::new();
+    options.write(true).truncate(true);
+    app.fs().open(file_path_of(uri), options)
 }
 
 #[tauri::command]
-pub async fn save_text_file(destination: String, text: String) -> Result<(), String> {
-    write_text_file(&destination, &text)
+pub async fn export_point_cloud(
+    app: AppHandle,
+    generation: u64,
+    destination: String,
+    state: State<'_, ConversionState>,
+    copc: State<'_, crate::copc_state::CopcState>,
+) -> Result<(), String> {
+    let source = copc.export_source(generation)?;
+    match file_path_of(&destination) {
+        FilePath::Path(path) => export_to_file(app, generation, source, path, &state).await,
+        FilePath::Url(_) => export_to_android_document(app, source, destination, &state).await,
+    }
+}
+
+async fn export_to_file(
+    app: AppHandle,
+    generation: u64,
+    source: FilePath,
+    destination: PathBuf,
+    state: &ConversionState,
+) -> Result<(), String> {
+    let source = source.into_path().map_err(|e| e.to_string())?;
+    crate::export::refuse_to_save_among_conversions(
+        &crate::converted_files::converted_dir(&app)?,
+        &destination,
+    )?;
+    let report = export_progress(&app);
+    run_tool(state, move |cancel| {
+        let protected_files = || {
+            app.state::<crate::copc_state::CopcState>()
+                .files_to_protect_from(generation)
+        };
+        crate::export::export_file(&source, protected_files, &destination, &cancel.0, report)
+    })
+    .await
+}
+
+async fn export_to_android_document(
+    app: AppHandle,
+    source: FilePath,
+    destination: String,
+    state: &ConversionState,
+) -> Result<(), String> {
+    let report = export_progress(&app);
+    run_tool(state, move |cancel| {
+        let source_name = shown_name(&app, &source.to_string());
+        let reader = open_for_reading(&app, source).map_err(|e| {
+            format!(
+                "書き出す元のファイルを読めませんでした ({}): {e}",
+                source_name.display()
+            )
+        })?;
+        crate::export::export_to_new_document(
+            &source_name,
+            reader,
+            &shown_name(&app, &destination),
+            || open_for_reading(&app, file_path_of(&destination)),
+            || open_uri_for_writing(&app, &destination),
+            &cancel.0,
+            report,
+        )
+    })
+    .await
+}
+
+fn export_progress(app: &AppHandle) -> impl FnMut(u64, u64) + Send + 'static {
+    let mut report = tool_progress(app);
+    move |copied_bytes, total_bytes| {
+        report(ReadProgress {
+            points_read: copied_bytes,
+            total_points: total_bytes,
+        });
+    }
+}
+
+fn shown_name(app: &AppHandle, location: &str) -> PathBuf {
+    let name = app.path().file_name(location);
+    PathBuf::from(name.unwrap_or_else(|| location.to_string()))
+}
+
+fn open_for_reading(app: &AppHandle, location: FilePath) -> std::io::Result<std::fs::File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    app.fs().open(location, options)
+}
+
+#[tauri::command]
+pub async fn save_text_file(
+    app: AppHandle,
+    destination: String,
+    text: String,
+) -> Result<(), String> {
+    run_blocking(move || {
+        if !is_uri(&destination) {
+            return write_text_file(&destination, &text);
+        }
+        open_uri_for_writing(&app, &destination)
+            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .map_err(|e| save_error(&destination, e))
+    })
+    .await
 }
 
 fn write_text_file(destination: &str, text: &str) -> Result<(), String> {
-    std::fs::write(destination, text.as_bytes())
-        .map_err(|e| format!("ファイルを保存できませんでした ({destination}): {e}"))
+    std::fs::write(destination, text.as_bytes()).map_err(|e| save_error(destination, e))
 }
 
 #[tauri::command]
@@ -396,6 +508,9 @@ pub async fn compute_section_line(
 }
 
 fn tool_stem(path: &str, fallback: &str) -> String {
+    if is_uri(path) {
+        return fallback.to_string();
+    }
     Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -423,9 +538,7 @@ pub async fn thin_copc(
     temp_dir: Option<String>,
     state: State<'_, ConversionState>,
 ) -> Result<ToolOutput, String> {
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
+    let input = tool_input(&app, &path);
     let stem = tool_stem(&path, "thin");
     let output = tool_output_path(&app, temp_dir.as_deref(), &format!("{stem}-thin"))?;
     let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
@@ -434,7 +547,7 @@ pub async fn thin_copc(
     run_tool(&state, move |cancel| {
         let mut timings = ConversionStageTimings::default();
         let summary = pcv_convert::thin_filter::thin_path(
-            Path::new(&path),
+            input,
             &request.settings(),
             &pcv_convert::thin_filter::TilingParams::default(),
             &output,
@@ -464,9 +577,7 @@ pub async fn filter_copc(
 ) -> Result<ToolOutput, String> {
     use pcv_convert::thin_filter::OutlierFilter;
     use pcv_core::thin_filter_job::JobMode;
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
+    let input = tool_input(&app, &path);
     let filter = match JobMode::from(request) {
         JobMode::Ror(s) => OutlierFilter::Ror(s),
         JobMode::Sor(s) => OutlierFilter::Sor(s),
@@ -480,7 +591,7 @@ pub async fn filter_copc(
     run_tool(&state, move |cancel| {
         let mut timings = ConversionStageTimings::default();
         let summary = pcv_convert::thin_filter::filter_path(
-            Path::new(&path),
+            input,
             &filter,
             &pcv_convert::thin_filter::TilingParams::default(),
             &output,
@@ -523,9 +634,7 @@ pub async fn dtm_copc(
     temp_dir: Option<String>,
     state: State<'_, ConversionState>,
 ) -> Result<DtmOutput, String> {
-    if FilePath::from_str(&path).is_ok_and(|p| matches!(p, FilePath::Url(_))) {
-        return Err("この環境(content:// URI)では未対応です".to_string());
-    }
+    let input = tool_input(&app, &path);
     let stem = tool_stem(&path, "dtm");
     let copc = tool_output_path(&app, temp_dir.as_deref(), &format!("{stem}-dtm"))?;
     let beside = |extension: &str| {
@@ -550,7 +659,7 @@ pub async fn dtm_copc(
         .unwrap_or(0);
     run_tool(&state, move |cancel| {
         let summary = pcv_convert::dtm::dtm_path_desktop(
-            Path::new(&path),
+            input,
             request,
             &outputs,
             &spill_dir,
@@ -586,6 +695,13 @@ pub async fn dtm_copc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_while_saving_becomes_an_error() {
+        let result: Result<(), String> =
+            tauri::async_runtime::block_on(run_blocking(|| panic!("no file descriptor")));
+        assert!(result.unwrap_err().contains("no file descriptor"));
+    }
     use crate::conversion::{ConversionProgressEvent, EVENT_PROGRESS};
 
     #[test]
@@ -636,6 +752,22 @@ mod tests {
             serde_json::to_value(tool_progress_emission(progress, 0.25).1).unwrap(),
             serde_json::json!({ "points_read": 7, "total_points": 10, "elapsed_secs": 0.25 })
         );
+    }
+
+    #[test]
+    fn a_content_uri_is_told_apart_from_a_windows_or_unix_path() {
+        assert!(is_uri(
+            "content://com.android.providers.media.documents/document/msf%3A37"
+        ));
+        assert!(!is_uri("C:\\survey\\town.copc.laz"));
+        assert!(!is_uri("/data/user/0/app/cache/pcv-tools/town.copc.laz"));
+    }
+
+    #[test]
+    fn the_output_of_a_content_uri_is_not_named_after_the_encoded_uri() {
+        let uri = "content://provider/document/primary%3ADownload%2F%E6%B8%8B%E8%B0%B7.copc.laz";
+        assert_eq!(tool_stem(uri, "thin"), "thin");
+        assert_eq!(tool_stem("/survey/town.copc.laz", "thin"), "town");
     }
 
     #[test]

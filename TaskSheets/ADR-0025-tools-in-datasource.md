@@ -21,20 +21,20 @@ Web では `WebSource` のメソッド、デスクトップでは `src/datasourc
 
 | 場所 | 識別子 | この ADR の前提（読んで確かめたこと） |
 |---|---|---|
-| `src/datasource/DataSource.ts:114` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（下の「決定」の宣言と同じ） |
-| `src/datasource/DataSource.ts:133` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
-| `src/datasource/tauri.ts:576` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）だけが、ダイアログと書き出しを並べた小さな関数 |
-| `src/datasource/tauri.ts:284` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
-| `src/datasource/tauri.ts:557` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
-| `src/datasource/tauri.ts:140` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
-| `src/datasource/tauri.ts:361` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
-| `src/datasource/web-tools.ts:20` | `webToolsOf` | Web の口は、処理用の Worker に頼む関数を並べたオブジェクト（CP-9 で変わった。末尾の「改訂（CP-9）」）。書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` もここにある |
+| `src/datasource/DataSource.ts:120` | `PointCloudToolBackend` | ツールと保存の口はこのインターフェース 1 つにまとまり、`DataSource` は `tools` としてそれを持つ（今の宣言は末尾の「改訂（EX-1）」） |
+| `src/datasource/DataSource.ts:141` | `tools` | `DataSource` の `readonly tools: PointCloudToolBackend`。`src/app/` はツールをここからしか呼ばない |
+| `src/datasource/tauri.ts:633` | `TAURI_TOOLS` | デスクトップの口は、今までの自由関数（`extractToCopc`・`thinCopc` など）をそのまま並べたオブジェクト。保存の 3 つ（`saveDtmFile`・`exportRasterGeoTiffTo`・`saveText`）と、EX-1 で足した 2 つ（`choosePointCloudDestination`・`exportPointCloud`）は、ダイアログや書き出しを呼ぶ小さな関数 |
+| `src/datasource/tauri.ts:308` | `TauriSource` | `TauriSource` は `tools` に `TAURI_TOOLS` を入れるだけで、ツールの状態を持たない |
+| `src/datasource/tauri.ts:599` | `exportRasterGeoTiffTo` | `rasterize_copc` で書き出した**後に**、保存先が `file` のときだけ `save_tool_file` で写す。書き出しが失敗したら写さない |
+| `src/datasource/tauri.ts:164` | `cancelLasConversionAndLogFailure` | ツールのキャンセルは、変換と共用の `cancel_las_conversion` を呼び、失敗はログに出して投げない（`TauriSource.cancelConversion` と同じ関数） |
+| `src/datasource/tauri.ts:393` | `withToolProgress` | デスクトップのツールの進捗は、ツール専用の `tool-progress` のイベントだけを `onProgress` に渡す（RF-3 で変わった。RF-2 の時点は、変換と同じ `conversion-progress` のうち `phase === "reading"` だけを渡していた。末尾の「改訂（RF-3）」） |
+| `src/datasource/web-tools.ts:20` | `webToolsOf` | Web の口は、処理用の Worker に頼む関数を並べたオブジェクト（CP-9 で変わった。末尾の「改訂（CP-9）」）。書き出した後のダウンロード（GeoTIFF・DTM・テキスト）と、ダイアログを出さない `chooseGeoTiffDestination` もここにある。EX-1 で、同じくダイアログを出さない `choosePointCloudDestination` と、開いた `File` が読めることを確かめてダウンロードする `exportPointCloud` を足した |
 | `src/datasource/web-processing.ts:43` | `cancelActiveJob` | Web のキャンセルは、Worker に実行中の処理の id（`web-running-jobs.ts` の `activeId`）の `convertCancel` を送る。`activeId` は変換とツールで 1 つの枠を共有する |
 | `src/datasource/web-tools.ts:34` | `mergeCopcs` | `isMobile` を読むのは Web の結合だけ（`options?.isMobile ?? false` を Worker に渡す）。デスクトップの自由関数は `tempDir` だけを `invoke` に渡す |
-| `src/app/point-cloud-tools.ts:46` | `toolOptionsFor` | `src/app/` は `tempDir`・`isMobile`・`onProgress` を、どのツールにも同じ `ToolOptions` で渡す。どちらを読むかはプラットフォームの側が決める |
-| `src/app/raster-window.ts:106` | `exportRaster` | 保存先を先に選ばせ、`null`（取り消し）なら、ツールのロックも進捗も触らずに戻る。選ばれたら、ロック → 進捗 → `exportRasterGeoTiff` の順 |
+| `src/app/point-cloud-tools.ts:49` | `toolOptionsFor` | `src/app/` は `tempDir`・`isMobile`・`onProgress` を、どのツールにも同じ `ToolOptions` で渡す。どちらを読むかはプラットフォームの側が決める |
+| `src/app/raster-window.ts:107` | `exportRaster` | 保存先を先に選ばせ、`null`（取り消し）なら、ツールのロックも進捗も触らずに戻る。選ばれたら、ロック → 進捗 → `exportRasterGeoTiff` の順 |
 | `src/state/useRendererLifecycle.ts:26` | `useRendererLifecycle` | `TauriSource` と `WebSource` のどちらを作るかは、ここで 1 回だけ決める（35 行目の `isTauriEnvironment()`）。`src/state/` はこの ADR の後も 2 つのクラスを import してよい |
-| `src/app/open-files.ts:82` | `setConversionProgress` | 開く処理は、`prepareToOpen` の進捗をそのまま `setConversionProgress` に渡し、ツールのロックを読まない（RF-3 で変わった。RF-2 の時点は `isToolRunning` でツール中の進捗を捨てていた（A-12）。末尾の「改訂（RF-3）」） |
+| `src/app/open-files.ts:100` | `setConversionProgress` | 開く処理は、`prepareToOpen` の進捗をそのまま `setConversionProgress` に渡し、ツールのロックを読まない（RF-3 で変わった。RF-2 の時点は `isToolRunning` でツール中の進捗を捨てていた（A-12）。末尾の「改訂（RF-3）」） |
 
 ## 数えた物
 
@@ -153,9 +153,52 @@ PF-1b で `DataSource.ts` に下見の型と `onPreview` を、`tauri.ts` に下
   これに合わせて「依存するコードの確認」の表の 3 行（`webToolsOf` の場所、`cancelConversion` と `mergeCopcs` の行番号）だけを直した。前提の文は変えていない
 - 決定の 2（「片方のプラットフォームだけが使う引数は、使う側だけが読む」）と同じ形で、`PrepareOptions` に `previewPointCap?: number` を足した。読むのは `WebSource` だけで（`webPreviewRequestOf`）、デスクトップの下見の cap は Rust の固定値（`DESKTOP_PREVIEW_POINT_CAP`）のまま。読む側で値が効くことは `src/datasource/web-prepare.test.ts` の "asks the worker for a preview with the cap, and hands each preview to onPreview with the conversion's id" が確かめる
 
+## 改訂（EX-1、2026-12-29）: 点群を書き出す口を 2 つ足した
+
+[EX-1](./EX-1-export-point-cloud.md) の「書き出す」ボタンのために、`PointCloudToolBackend` に `choosePointCloudDestination` と `exportPointCloud` を足した。口の数は 15 から 17 になる。
+
+「依存するコードの確認」の表は、今のコードと全部の行を突き合わせて直した。
+
+- 行番号を直した行: `PointCloudToolBackend` 120、`tools` 141、`TAURI_TOOLS` 598、`TauriSource` 287、`exportRasterGeoTiffTo` 564、`cancelLasConversionAndLogFailure` 143、`withToolProgress` 368、`webToolsOf` 41、`toolOptionsFor` 49、`exportRaster` 107、`setConversionProgress` 90。`cancelConversion`（656）、`mergeCopcs`（639）、`useRendererLifecycle`（26）は変わっていない
+- 口を2つ足したことで正しくなくなった文を直した行: `PointCloudToolBackend`（宣言の場所）、`TAURI_TOOLS`（小さな関数の数）、`webToolsOf`（足したもの）
+
+今の宣言は次のとおりで、`src/datasource/adr-0025-shape.test.ts` は最後の宣言の節と「口の一覧:」の行をコードと突き合わせる。
+
+```ts
+export type SaveDestination = { kind: "download" } | { kind: "file"; path: string };
+
+export type TextFileFormat = "csv" | "dxf";
+
+export interface PointCloudToolBackend {
+  extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
+  computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
+  mergeCopcs(paths: string[], options: ToolOptions): Promise<ToolResult>;
+  thinCopc(path: string, request: ThinRequest, options: ToolOptions): Promise<ToolResult>;
+  filterCopc(path: string, request: FilterRequest, options: ToolOptions): Promise<ToolResult>;
+  dtmCopc(path: string, request: DtmRequest, options: ToolOptions): Promise<DtmResult>;
+  saveDtmFile(file: DtmFile, kind: DtmFileKind): Promise<void>;
+  readSectionProfile(cloudId: number, line: SectionLineInput, cap: number): Promise<SectionPoints>;
+  openRasterPreview(path: string): Promise<RasterPreviewSession>;
+  renderRasterPreview(sessionId: number, request: RasterRequest): Promise<RasterPreviewImage>;
+  closeRasterPreview(sessionId: number): Promise<void>;
+  chooseGeoTiffDestination(suggestedName: string): Promise<SaveDestination | null>;
+  exportRasterGeoTiff(path: string, request: RasterExportRequest, destination: SaveDestination, options: ToolOptions): Promise<RasterExportResult>;
+  saveText(fileName: string, text: string, format: TextFileFormat): Promise<void>;
+  choosePointCloudDestination(suggestedName: string): Promise<SaveDestination | null>;
+  exportPointCloud(cloud: ExportedCloud, destination: SaveDestination, options: ToolOptions): Promise<void>;
+  cancel(): void;
+}
+```
+
+口の一覧: `extractToCopc`・`computeSectionLine`・`mergeCopcs`・`thinCopc`・`filterCopc`・`dtmCopc`・`saveDtmFile`・`readSectionProfile`・`openRasterPreview`・`renderRasterPreview`・`closeRasterPreview`・`chooseGeoTiffDestination`・`exportRasterGeoTiff`・`saveText`・`choosePointCloudDestination`・`exportPointCloud`・`cancel`
+
+- `ExportedCloud` は `{ path, cloudId, fileName }`。Web は `path` の `File` をそのままダウンロードし、デスクトップは `cloudId`（開いている点群の番号）だけを Rust に渡す。画面から来たパスを写せないようにするためである
+- GeoTIFF と同じく、保存先を選ぶ口と写す口を分けた。`src/app/export-point-cloud.ts` は、保存先が `null` なら何もせず、ファイルに書くときだけ進捗のダイアログを出す
+
 ## 改訂（CP-9、2026-12-30）: Web のツールの本体を `web-tools.ts` に移した
 
 - `webToolsOf` は `WebSource` のメソッドを呼び直すだけだったが、本体をここに移した。`WebToolRunner` と `WebSource` のツールのメソッドは消した。ツールの関数は状態を持たない
 - ツールは `WebSource` ではなく、`Processing`（`web-processing.ts`）と `WebFiles`（`web-files.ts`）のうち使う物だけを受け取る。`web.ts` との循環は作らない
 - 口（`PointCloudToolBackend`）は変えていない。キャンセルも、変換とツールで 1 つの枠を共有するまま
 - 上の「依存するコードの確認」の `webToolsOf`・`cancelConversion`・`mergeCopcs` の行を、今の場所に直した
+- EX-1 の `choosePointCloudDestination` と `exportPointCloud` も、main を取り込むときに同じ形にした。`exportPointCloud` は `WebFiles` に登録された `File` を読む。上の EX-1 の改訂にある `webToolsOf`・`cancelConversion`・`mergeCopcs` の行番号は、移す前のもので、`tauri.ts` の行番号も、その後の変更でずれている。今の行番号は表にある

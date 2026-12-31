@@ -18,7 +18,10 @@ export interface ToolProgressState {
   pointsRead: number;
   totalPoints: number;
   showAsPercent?: boolean;
+  isExport?: boolean;
 }
+
+export const ANOTHER_TOOL_IS_RUNNING_MESSAGE = "別の点群ツールを実行中です。終わってからやり直してください";
 
 export interface PointCloudToolsContext {
   getSource: () => DataSource | null;
@@ -64,7 +67,7 @@ async function runTool(
   const source = ctx.getSource();
   if (!source) return null;
   if (ctx.toolLock.running) {
-    reportToolMessage(ctx, "別の点群ツールを実行中です。終わってからやり直してください");
+    reportToolMessage(ctx, ANOTHER_TOOL_IS_RUNNING_MESSAGE);
     return null;
   }
   ctx.toolLock.running = true;
@@ -130,7 +133,7 @@ export async function computeSectionLine(ctx: PointCloudToolsContext, sectionLay
     return;
   }
   if (ctx.toolLock.running) {
-    reportToolMessage(ctx, "別の点群ツールを実行中です。終わってからやり直してください");
+    reportToolMessage(ctx, ANOTHER_TOOL_IS_RUNNING_MESSAGE);
     return;
   }
   const title = `断面線の計算（${sourceLayer.name}）`;
@@ -161,7 +164,7 @@ export async function mergeSelectedLayers(ctx: PointCloudToolsContext): Promise<
     effectiveSelectedIds(current.layers, current.selectedLayerId, ctx.getExtraSelectedIds()),
   );
   if (sources.length < 2) {
-    reportToolMessage(ctx, "合成するには点群のレイヤーを2つ以上選んでください（Ctrl か Shift を押しながらクリック）");
+    reportToolMessage(ctx, "合成するには点群のレイヤーを2つ以上選んでください（Ctrl か Shift を押しながらクリック。タッチでは長押しして「一緒に選ぶ」）");
     return;
   }
   const paths = sources.map((l) => l.sourcePath as string);

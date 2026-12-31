@@ -111,6 +111,12 @@ export type SaveDestination = { kind: "download" } | { kind: "file"; path: strin
 
 export type TextFileFormat = "csv" | "dxf";
 
+export interface ExportedCloud {
+  path: string;
+  cloudId: number;
+  fileName: string;
+}
+
 export interface PointCloudToolBackend {
   extractToCopc(path: string, filter: ExtractFilter, options: ToolOptions): Promise<ToolResult>;
   computeSectionLine(cloudId: number, line: SectionLineInput, request: SectionLineRequest, options: ToolOptions): Promise<SectionGroundLine>;
@@ -126,6 +132,8 @@ export interface PointCloudToolBackend {
   chooseGeoTiffDestination(suggestedName: string): Promise<SaveDestination | null>;
   exportRasterGeoTiff(path: string, request: RasterExportRequest, destination: SaveDestination, options: ToolOptions): Promise<RasterExportResult>;
   saveText(fileName: string, text: string, format: TextFileFormat): Promise<void>;
+  choosePointCloudDestination(suggestedName: string): Promise<SaveDestination | null>;
+  exportPointCloud(cloud: ExportedCloud, destination: SaveDestination, options: ToolOptions): Promise<void>;
   cancel(): void;
 }
 
@@ -135,6 +143,8 @@ export interface DataSource {
   open(path: string): Promise<OpenedCloud>;
 
   prepareToOpen(items: string[] | File[], options: PrepareOptions): Promise<PrepareOutcome>;
+
+  fileNameOf(path: string): Promise<string>;
 
   cancelConversion(): void;
 
