@@ -21,7 +21,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
      止まったら点予算を上限（`AutoPointBudget.max`）まで上げ、動いたらその**描く前に**元の値へ戻す。
      止まっている間は AIMD を呼ばない（戻すときに `recentFrameDeltasMs` を捨てて AIMD をやり直す）。
    - フレーム時間に合わせた増減（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
-     vsync に間に合っているかで予算を増減する（AIMD）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
+     vsync に間に合っているかで予算を増減する（AIMD）。モバイルでは60fpsでなく30fpsを目標にし、動かしている間も点を多く残す（`device-profile.ts` の `MOBILE_MOVING_FRAME_TARGET_MS`）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
    キャッシュの上限は `useBudget` が決める（点予算の上限 × `CACHE_BUDGET_MULTIPLIER`）。動かしている間に点予算が下がっても、読み込んだノードは捨てない。
 4. **行列を作る** — `perspective`・`camera.viewMatrix()`・`multiply`（`src/renderer/mat4.ts`）で `viewProj` を作り、`frustumPlanes`（`frustum.ts`）で視錐台の面を得る。
    描くときに `lastFrame`（`last-frame.ts` の `LastFrame`。行列・投影・描画の設定）へまとめて保存する（ホイール・ダブルクリック・ピックが使う）。

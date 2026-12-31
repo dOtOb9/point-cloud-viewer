@@ -25,7 +25,7 @@ function displayWithFakeRenderer() {
     setAnimationEnabled: vi.fn(),
     setRenderScale: vi.fn(),
   } satisfies DisplayRenderer;
-  const defaults = { isMobile: false, renderScale: 1, pointShape: "round", edlEnabled: true, glassEnabled: true, pointBudgetMax: 1_000_000, pointBudgetStart: 1_000_000 } as const;
+  const defaults = { isMobile: false, renderScale: 1, pointShape: "round", edlEnabled: true, glassEnabled: true, pointBudgetMax: 1_000_000, pointBudgetStart: 1_000_000, movingFrameTargetMs: 0 } as const;
   return { display: createDisplayContext(defaults, true, () => setters), setters };
 }
 

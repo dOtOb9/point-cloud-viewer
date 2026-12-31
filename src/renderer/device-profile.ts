@@ -21,6 +21,9 @@ export function isMobileDevice(input: DeviceProfileInput): boolean {
 export const DESKTOP_RENDER_SCALE = 1.0;
 export const MOBILE_RENDER_SCALE = 0.5;
 
+export const DESKTOP_MOVING_FRAME_TARGET_MS = 0;
+export const MOBILE_MOVING_FRAME_TARGET_MS = 25;
+
 export const DESKTOP_POINT_CACHE_MEMORY_BUDGET_BYTES = 1024 * 1024 * 1024;
 
 export const MOBILE_POINT_CACHE_MEMORY_FRACTION = 1 / 64;
@@ -35,6 +38,7 @@ export interface RenderDefaults {
   glassEnabled: boolean;
   pointBudgetMax: number;
   pointBudgetStart: number;
+  movingFrameTargetMs: number;
 }
 
 export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults {
@@ -54,6 +58,7 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
       glassEnabled: true,
       pointBudgetMax,
       pointBudgetStart: pointBudgetMax,
+      movingFrameTargetMs: DESKTOP_MOVING_FRAME_TARGET_MS,
     };
   }
 
@@ -68,6 +73,7 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
     glassEnabled: false,
     pointBudgetMax,
     pointBudgetStart: pointBudgetMax,
+    movingFrameTargetMs: MOBILE_MOVING_FRAME_TARGET_MS,
   };
 }
 

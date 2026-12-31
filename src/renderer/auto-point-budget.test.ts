@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialAutoPointBudget, stepAutoPointBudget, withManualBudget, type AutoPointBudget, type BudgetFrame } from "./auto-point-budget";
+import { MOBILE_MOVING_FRAME_TARGET_MS } from "./device-profile";
 import { IDLE_BOOST_DELAY_MS } from "./idle-boost";
 
 const START = 1_000_000;
@@ -88,6 +89,33 @@ describe("stepAutoPointBudget", () => {
     const movedAgain = stepAutoPointBudget(resting.state, { time: resting.time + 16, cameraPose: poseAt(5), cameraAnimating: false });
     expect(movedAgain.budget).toBe(moving.state.budget);
     expect(movedAgain.recentFrameDeltasMs).toEqual([]);
+  });
+
+  describe("on a tablet that draws 460,000 points in one refresh of a 60Hz screen", () => {
+    const POINTS_PER_REFRESH = 460_000;
+    const TABLET_MAX = 1_677_721;
+
+    function budgetsWhileMoving(movingFrameTargetMs: number, seconds: number): number[] {
+      let state = initialAutoPointBudget(TABLET_MAX, TABLET_MAX, movingFrameTargetMs);
+      const rested = run(state, 60, REFRESH_MS, 0, false);
+      state = rested.state;
+      let time = rested.time;
+      const drawnBudgets = [state.budget, state.budget];
+      const budgets: number[] = [];
+      while (time < rested.time + seconds * 1000) {
+        time += Math.ceil(drawnBudgets.shift()! / POINTS_PER_REFRESH) * REFRESH_MS;
+        state = stepAutoPointBudget(state, { time, cameraPose: poseAt(time), cameraAnimating: false });
+        drawnBudgets.push(state.budget);
+        budgets.push(state.budget);
+      }
+      return budgets;
+    }
+
+    it("keeps the points that fit in 30fps while the camera moves", () => {
+      const budgets = budgetsWhileMoving(MOBILE_MOVING_FRAME_TARGET_MS, 20);
+      expect(Math.min(...budgets)).toBeGreaterThan(POINTS_PER_REFRESH * 1.25);
+      expect(budgets[budgets.length - 1]).toBeLessThan(POINTS_PER_REFRESH * 2.5);
+    });
   });
 
   it("leaves a budget set by hand alone", () => {

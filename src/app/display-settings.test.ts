@@ -28,6 +28,7 @@ const DEFAULTS: DeviceDefaults = {
   glassEnabled: true,
   pointBudgetMax: 5_000_000,
   pointBudgetStart: 5_000_000,
+  movingFrameTargetMs: 0,
 };
 
 function fakeRenderer() {
@@ -72,7 +73,7 @@ describe("display settings", () => {
   });
 
   it("starts from the defaults of the device and the stored animation setting", () => {
-    const display = createDisplayContext({ ...DEFAULTS, renderScale: 0.5, edlEnabled: false, pointBudgetStart: 7 }, false, () => null);
+    const display = createDisplayContext({ ...DEFAULTS, renderScale: 0.5, edlEnabled: false, pointBudgetStart: 7, movingFrameTargetMs: 0 }, false, () => null);
     expect(display.settings.get()).toMatchObject({ renderScale: 0.5, edlEnabled: false, pointBudget: 7, autoPointBudgetEnabled: true, animationEnabled: false });
   });
 
