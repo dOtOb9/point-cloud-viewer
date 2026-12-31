@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DtmRequest } from "../datasource/dtm";
+import type { DtmRequest } from "../datasource/api/dtm";
 import type { LayersState, ViewerLayer } from "../state/layers";
 import { UNKNOWN_UNIT_NOTE, type DisplayUnit } from "../state/units";
 import { pluginToolsOf, pluginUnitsOf } from "./plugin-tools";

@@ -3,7 +3,7 @@ import { setLayerColorMode, setLayerDtm, setLayerSectionLine, setLayerVisible, t
 import type { PointCloudToolsContext, ToolProgressState } from "../app/point-cloud-tools";
 import { createStore, type Store } from "../app/store";
 import { focusLayerFacing, type ViewContext } from "../app/view";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 import { useStore } from "./useStore";
 

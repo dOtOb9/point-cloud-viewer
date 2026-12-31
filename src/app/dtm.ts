@@ -1,5 +1,5 @@
-import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/dtm";
-import type { SectionLinePreset } from "../datasource/section-line";
+import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/api/dtm";
+import type { SectionLinePreset } from "../datasource/api/section-line";
 import type { DtmValues } from "../plugin-api";
 import { findLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";

@@ -4,7 +4,7 @@ const USAGE = `usage: node scripts/check-all.mjs   (npm run check:all)
 
 Runs the checks of the frontend and rust jobs of .github/workflows/ci.yml that need no extra setup, every step even
 when one fails, then lists OK / FAILED for each (the first failure alone would hide the rest).
-Needs the wasm32-unknown-unknown target of rustup, and origin/main fetched (the ADRs changed since then are checked strictly).
+Needs the wasm32-unknown-unknown target of rustup, and origin/develop fetched (the ADRs changed since then are checked strictly).
 cargo test of the workspace, and the wasm, e2e and tauri builds are left to CI.`;
 
 if (process.argv.includes("--help")) {
@@ -22,7 +22,7 @@ const STEPS = [
   ["typecheck", "npm run typecheck"],
   ["lint", "npm run lint"],
   ["check:circular", "npm run check:circular"],
-  ["check:docs", "npm run check:docs -- --base origin/main"],
+  ["check:docs", "npm run check:docs -- --base origin/develop"],
   ["check:comments", "npm run check:comments"],
   ["check:wasm-paths", "npm run check:wasm-paths"],
   ["vitest", "npx vitest run"],

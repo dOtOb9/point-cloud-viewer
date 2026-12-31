@@ -8,8 +8,8 @@ import {
   isPersisted,
   removeCachedConversionEntry,
   removeScratchDirByName,
-} from "../datasource/opfs";
-import { isTauriEnvironment } from "../datasource/environment";
+} from "../datasource/web/opfs";
+import { isTauriEnvironment } from "../datasource/api/environment";
 import { createBlockedCleanupStore, type StorageCleanupContext } from "../app/storage-cleanup";
 import { createStorageInfoContext, refreshStorageInfo, requestPersistentStorage, type OpfsStorageInfo } from "../app/storage-info";
 import { useStore } from "./useStore";

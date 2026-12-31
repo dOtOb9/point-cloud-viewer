@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createStore, type Store } from "../app/store";
-import { pickTempDirectory, supportsCustomTempDir as fetchSupportsCustomTempDir } from "../datasource/tauri";
-import { isTauriEnvironment } from "../datasource/environment";
+import { pickTempDirectory, supportsCustomTempDir as fetchSupportsCustomTempDir } from "../datasource/tauri/tauri";
+import { isTauriEnvironment } from "../datasource/api/environment";
 import { saveSettingIfStorageAllows } from "./setting-storage";
 import { useStore } from "./useStore";
 

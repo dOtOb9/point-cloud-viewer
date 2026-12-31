@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FilterRequest, ThinRequest } from "../datasource/thin-filter";
-import type { ToolResult } from "../datasource/tools";
+import type { FilterRequest, ThinRequest } from "../datasource/api/thin-filter";
+import type { ToolResult } from "../datasource/api/tools";
 import type { ViewerLayer } from "../state/layers";
 import { fakeDataSource } from "./fake-data-source";
 import { filterLayer, thinLayer, type PointCloudToolsContext } from "./point-cloud-tools";

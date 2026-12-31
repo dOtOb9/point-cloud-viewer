@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { adrStatus, checkAdr, hasWord } from "./check-adr.mjs";
 
@@ -86,5 +87,13 @@ describe("check-adr", () => {
 
   it("requires the fit section to name ADR-0022 and ADR-0023", () => {
     expect(checkAdr(adr(GOOD).replace("ADR-0022 ADR-0023 ok", "fine"), fs).some((p) => /ADR-0022/.test(p))).toBe(true);
+  });
+});
+
+describe("check-adr --base", () => {
+  it("fails when the base cannot be found, instead of checking loosely", () => {
+    const run = spawnSync(process.execPath, ["scripts/check-adr.mjs", "--base", "no-such-branch"], { encoding: "utf8" });
+    expect(run.status).not.toBe(0);
+    expect(run.stdout).not.toContain("ADRs OK");
   });
 });

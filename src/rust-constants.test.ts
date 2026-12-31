@@ -4,8 +4,8 @@ import csfRs from "../crates/pcv-core/src/csf.rs?raw";
 import conversionPreviewRs from "../src-tauri/src/conversion_preview.rs?raw";
 import { CSF_PRESETS_METRES } from "./app/csf-params";
 import { MAX_ENDED_PREVIEWS_KEPT } from "./app/preview-layer";
-import { SCRATCH_SIZE_FACTOR } from "./datasource/opfs";
-import { MAX_ENDED_PREVIEWS_HELD } from "./datasource/worker-preview";
+import { SCRATCH_SIZE_FACTOR } from "./datasource/web/opfs";
+import { MAX_ENDED_PREVIEWS_HELD } from "./datasource/web/worker/worker-preview";
 
 function rustNumber(source: string, name: string): number {
   const value = new RegExp(`const ${name}: \\w+ = ([\\d._]+);`).exec(source)?.[1];

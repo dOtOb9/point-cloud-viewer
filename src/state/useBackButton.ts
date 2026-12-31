@@ -3,7 +3,7 @@ import { hasWorkToLose, pressBackButton } from "../app/back-button";
 import type { CanvasTools } from "../app/canvas-tools";
 import type { LayerContext } from "../app/layer-operations";
 import { createStore, type Store } from "../app/store";
-import { exitApp, onAndroidBackButton } from "../datasource/tauri";
+import { exitApp, onAndroidBackButton } from "../datasource/tauri/tauri";
 import type { ViewerStatus } from "./viewer-status";
 
 export interface BackButtonInputs {

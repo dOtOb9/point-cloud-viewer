@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CONVERSION_LOCK_NAME, type LockManagerLike, type OpfsUsageBreakdown } from "../datasource/opfs";
+import { CONVERSION_LOCK_NAME, type LockManagerLike, type OpfsUsageBreakdown } from "../datasource/web/opfs";
 import {
   createBlockedCleanupStore,
   refreshStorageAndForgetBlockedCleanup,

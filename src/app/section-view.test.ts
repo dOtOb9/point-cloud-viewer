@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DataSource } from "../datasource/DataSource";
-import { NO_SECTION_POINTS, type SectionPoints } from "../datasource/section-profile";
+import type { DataSource } from "../datasource/api/DataSource";
+import { NO_SECTION_POINTS, type SectionPoints } from "../datasource/api/section-profile";
 import { setLayerSectionLineHistoryInList, type ViewerLayer } from "../state/layers";
 import { fakeDataSource } from "./fake-data-source";
 import { canRedo, canUndo, fitView, newHistory, type SectionView } from "./section-math";

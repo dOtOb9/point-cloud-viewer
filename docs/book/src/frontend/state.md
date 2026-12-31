@@ -74,7 +74,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `useConvertedFiles.ts` | デスクトップと Android の変換結果の一覧と掃除（設定ページ用）。手順とストアは `src/app/converted-files.ts` | `useConvertedFiles(reportError)` |
 | `useTempDir.ts` | デスクトップの一時フォルダ設定（ストアに持ち、localStorage に保存。文脈には `getTempDir` を渡す）と `supportsCustomTempDir` | `useTempDir()` |
 | `error-history.ts` | 純粋: 現在のエラー一覧を履歴に統合 | `mergeErrorHistory` |
-| `device-meta.ts` | 純粋: 内訳テキストに付ける端末情報（ファイル名の取り出しは `src/datasource/file-name.ts`、容量不足の文は `prepare-outcome.ts`） | `currentDeviceMeta` |
+| `device-meta.ts` | 純粋: 内訳テキストに付ける端末情報（ファイル名の取り出しは `src/datasource/shared/file-name.ts`、容量不足の文は `prepare-outcome.ts`） | `currentDeviceMeta` |
 | `stats-summary.ts` | 純粋: バックエンドのコンソールへ送る統計1行 | `formatStatsSummary` |
 
 hook は **依存を引数で受け取り**、お互いを import しません（例: `usePointCloudTools` は `addOpenedLayer` を引数で受ける）。

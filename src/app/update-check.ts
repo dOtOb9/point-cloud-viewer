@@ -1,5 +1,5 @@
-import type { LatestRelease, UpdateDownloadProgress } from "../datasource/update-check";
-import { isNewerVersion } from "../datasource/version-compare";
+import type { LatestRelease, UpdateDownloadProgress } from "../datasource/api/update-check";
+import { isNewerVersion } from "../datasource/api/version-compare";
 import { createStore, type Store } from "./store";
 
 export type UpdateStatus = "disabled" | "checking" | "none" | "available" | "dismissed";

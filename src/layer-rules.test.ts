@@ -18,13 +18,13 @@ async function layerMessages(filePath: string, code: string): Promise<string[]> 
     .map((m) => m.message);
 }
 
-describe("rule 2: Tauri packages only in src/datasource/tauri.ts", () => {
+describe("rule 2: Tauri packages only in src/datasource/tauri/tauri.ts", () => {
   it("allows them in tauri.ts", async () => {
-    expect(await layerMessages("src/datasource/tauri.ts", 'import { invoke } from "@tauri-apps/api/core";')).toEqual([]);
+    expect(await layerMessages("src/datasource/tauri/tauri.ts", 'import { invoke } from "@tauri-apps/api/core";')).toEqual([]);
   });
 
   it.each([
-    ["src/datasource/update-check.ts", 'import { openUrl } from "@tauri-apps/plugin-opener";'],
+    ["src/datasource/api/update-check.ts", 'import { openUrl } from "@tauri-apps/plugin-opener";'],
     ["src/ui/shell/X.tsx", 'import { open } from "@tauri-apps/plugin-dialog";'],
     ["src/state/useX.ts", 'import { invoke } from "@tauri-apps/api/core";'],
     ["src/app/x.ts", 'import { invoke } from "@tauri-apps/api/core";'],
@@ -212,7 +212,7 @@ describe("everything the old CI greps caught is still caught", () => {
     'export type A = import("@tauri-apps/api/event").UnlistenFn;',
   ];
   const tauriFiles = [
-    "src/datasource/update-check.ts",
+    "src/datasource/api/update-check.ts",
     "src/state/useX.ts",
     "src/ui/shell/X.tsx",
     "src/app/x.ts",
@@ -356,19 +356,19 @@ describe("PL-0: src/plugin-api and src/core", () => {
 
 describe("RF-2: src/app reaches the platforms only through DataSource", () => {
   const forbidden = [
-    'import { WebSource } from "../datasource/web";',
-    'import { thinCopc } from "../datasource/tauri";',
-    'import type { WebSource } from "../datasource/web";',
-    'import type { TauriSource } from "../datasource/tauri";',
-    'import { type WebSource } from "../datasource/web";',
-    'import * as tauri from "../datasource/tauri";',
-    'import { WebSource } from "../datasource/web.ts";',
-    'export { WebSource } from "../datasource/web";',
-    'export * from "../datasource/tauri";',
-    'export const f = () => import("../datasource/tauri");',
-    'export const f = () => import("../datasource/web.ts");',
-    'export type A = import("../datasource/web").WebSource;',
-    'const t = require("../datasource/tauri");',
+    'import { WebSource } from "../datasource/web/web";',
+    'import { thinCopc } from "../datasource/tauri/tauri";',
+    'import type { WebSource } from "../datasource/web/web";',
+    'import type { TauriSource } from "../datasource/tauri/tauri";',
+    'import { type WebSource } from "../datasource/web/web";',
+    'import * as tauri from "../datasource/tauri/tauri";',
+    'import { WebSource } from "../datasource/web/web.ts";',
+    'export { WebSource } from "../datasource/web/web";',
+    'export * from "../datasource/tauri/tauri";',
+    'export const f = () => import("../datasource/tauri/tauri");',
+    'export const f = () => import("../datasource/web/web.ts");',
+    'export type A = import("../datasource/web/web").WebSource;',
+    'const t = require("../datasource/tauri/tauri");',
   ];
 
   it.each(forbidden)("rejects in src/app: %s", async (code) => {
@@ -384,58 +384,58 @@ describe("RF-2: src/app reaches the platforms only through DataSource", () => {
   });
 
   it.each([
-    'vi.mock("../datasource/tauri", () => ({}));',
-    'vi.mock("../datasource/web");',
-    'vi.doMock("../datasource/tauri.ts", () => ({}));',
+    'vi.mock("../datasource/tauri/tauri", () => ({}));',
+    'vi.mock("../datasource/web/web");',
+    'vi.doMock("../datasource/tauri/tauri.ts", () => ({}));',
   ])("rejects replacing a platform module in a test of src/app: %s", async (call) => {
     const code = `import { vi } from "vitest";\n${call}`;
     expect(await layerMessages("src/app/x.test.ts", code)).not.toEqual([]);
   });
 
   it.each([
-    'import type { DataSource } from "../datasource/DataSource";',
-    'import { DEFAULT_MAX_POINTS_PER_NODE } from "../datasource/web-protocol";',
-    'import { buildNodeRequestPath } from "../datasource/tauri-protocol";',
-    'import { startDownload } from "../datasource/download";',
+    'import type { DataSource } from "../datasource/api/DataSource";',
+    'import { DEFAULT_MAX_POINTS_PER_NODE } from "../datasource/web/web-protocol";',
+    'import { buildNodeRequestPath } from "../datasource/tauri/tauri-protocol";',
+    'import { startDownload } from "../datasource/web/download";',
     'import { fakeDataSource } from "./fake-data-source";',
-    'import { webSourceLike } from "../datasource/webby";',
+    'import { webSourceLike } from "../datasource/web/webby";',
   ])("allows in src/app: %s", async (code) => {
     expect(await layerMessages("src/app/x.ts", code)).toEqual([]);
   });
 
   it("allows replacing other modules in a test of src/app", async () => {
-    const code = 'import { vi } from "vitest";\nvi.mock("../datasource/conversion-breakdown", () => ({}));';
+    const code = 'import { vi } from "vitest";\nvi.mock("../datasource/api/conversion-breakdown", () => ({}));';
     expect(await layerMessages("src/app/x.test.ts", code)).toEqual([]);
   });
 
   it("still allows src/state to make the sources and src/datasource to use them", async () => {
-    expect(await layerMessages("src/state/useX.ts", 'import { TauriSource } from "../datasource/tauri";')).toEqual([]);
-    expect(await layerMessages("src/state/useX.ts", 'import { WebSource } from "../datasource/web";')).toEqual([]);
-    expect(await layerMessages("src/datasource/x.test.ts", 'import { vi } from "vitest";\nvi.mock("./web");')).toEqual([]);
+    expect(await layerMessages("src/state/useX.ts", 'import { TauriSource } from "../datasource/tauri/tauri";')).toEqual([]);
+    expect(await layerMessages("src/state/useX.ts", 'import { WebSource } from "../datasource/web/web";')).toEqual([]);
+    expect(await layerMessages("src/datasource/web/x.test.ts", 'import { vi } from "vitest";\nvi.mock("./web");')).toEqual([]);
   });
 });
 
 describe("audit RF-2 R1 F-3: forms the first RF-2 rule let through", () => {
   it.each([
-    "vi.mock(`../datasource/tauri`);",
-    "vi.doMock(`../datasource/web`, () => ({}));",
-    'vi.importActual("../datasource/tauri");',
-    'vi.importMock("../datasource/web");',
-    "vi.importActual(`../datasource/web`);",
-    'vi.mock("../datasource/./tauri");',
-    'vi.mock("../datasource/../datasource/web");',
-    'vi.mock("../datasource/Tauri");',
-    'vi.mock("../DataSource/WEB.ts");',
-    'vi["mock"]("../datasource/tauri");',
+    "vi.mock(`../datasource/tauri/tauri`);",
+    "vi.doMock(`../datasource/web/web`, () => ({}));",
+    'vi.importActual("../datasource/tauri/tauri");',
+    'vi.importMock("../datasource/web/web");',
+    "vi.importActual(`../datasource/web/web`);",
+    'vi.mock("../datasource/./tauri/tauri");',
+    'vi.mock("../datasource/../datasource/web/web");',
+    'vi.mock("../datasource/tauri/Tauri");',
+    'vi.mock("../DataSource/Web/WEB.ts");',
+    'vi["mock"]("../datasource/tauri/tauri");',
   ])("rejects in a test of src/app: %s", async (call) => {
     expect(await layerMessages("src/app/x.test.ts", `import { vi } from "vitest";\n${call}`)).not.toEqual([]);
   });
 
   it.each([
-    "export const f = () => import(`../datasource/tauri`);",
-    "const t = require(`../datasource/web`);",
-    'import { x } from "../datasource/Tauri";',
-    'export const f = () => import("../datasource/Web");',
+    "export const f = () => import(`../datasource/tauri/tauri`);",
+    "const t = require(`../datasource/web/web`);",
+    'import { x } from "../datasource/tauri/Tauri";',
+    'export const f = () => import("../datasource/web/Web");',
   ])("rejects in src/app: %s", async (code) => {
     expect(await layerMessages("src/app/x.ts", code)).not.toEqual([]);
   });
@@ -450,9 +450,9 @@ describe("audit RF-2 R1 F-3: forms the first RF-2 rule let through", () => {
   });
 
   it.each([
-    'vi.mock("../datasource/conversion-breakdown", () => ({}));',
-    "vi.mock(`../datasource/conversion-breakdown`, () => ({}));",
-    'vi.importActual("../datasource/web-protocol");',
+    'vi.mock("../datasource/api/conversion-breakdown", () => ({}));',
+    "vi.mock(`../datasource/api/conversion-breakdown`, () => ({}));",
+    'vi.importActual("../datasource/web/web-protocol");',
     'vi.mock("./download");',
   ])("still allows in a test of src/app: %s", async (call) => {
     expect(await layerMessages("src/app/x.test.ts", `import { vi } from "vitest";\n${call}`)).toEqual([]);
