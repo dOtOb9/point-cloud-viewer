@@ -127,3 +127,25 @@ describe("a drag that comes back to where it started", () => {
     expect(tools.layerTool.getModel().polygon).toBeNull();
   });
 });
+
+describe("listening to the canvas and the tools", () => {
+  it("does not reuse a press for a second click", () => {
+    toggleLayerTool(tools, "select");
+    jitteryTap(100, 100);
+    pointer("click", 100, 100);
+    expect(tools.layerTool.getModel().polygon?.vertices).toHaveLength(1);
+  });
+
+  it("stops the flight at once when a tool is already active", () => {
+    stopListening();
+    toggleLayerTool(tools, "select");
+    stopListening = listenToCanvas(tools, canvas);
+    expect(flyAllowed).toBe(false);
+  });
+
+  it("no longer follows the tools after it stops listening", () => {
+    stopListening();
+    toggleLayerTool(tools, "select");
+    expect(flyAllowed).toBe(true);
+  });
+});

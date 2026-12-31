@@ -129,3 +129,42 @@ describe("double tap", () => {
     expect(flyTo).not.toHaveBeenCalled();
   });
 });
+
+describe("coasting after leaving the click tolerance", () => {
+  function moveAfter(ms: number, x: number) {
+    now += ms;
+    pointer("pointermove", x, 100);
+  }
+
+  function coastedAfterRelease(x: number) {
+    pointer("pointerup", x, 100);
+    const released = camera.yaw;
+    camera.update(16);
+    return camera.yaw - released;
+  }
+
+  it("does not count the movement inside the tolerance as speed", () => {
+    pointer("pointerdown", 100, 100);
+    moveAfter(16, 130);
+    moveAfter(16, 130);
+    expect(coastedAfterRelease(130)).toBe(0);
+  });
+
+  it("measures the speed from where the finger left the tolerance", () => {
+    pointer("pointerdown", 100, 100);
+    moveAfter(16, 130);
+    moveAfter(16, 150);
+    expect(coastedAfterRelease(150)).toBeLessThan(0);
+  });
+});
+
+describe("a release far from the press without a movement in between", () => {
+  it("is not a tap", () => {
+    pointer("pointerdown", 50, 60);
+    pointer("pointerup", 75, 60);
+    now += 100;
+    pointer("pointerdown", 75, 60);
+    pointer("pointerup", 75, 60);
+    expect(flyTo).not.toHaveBeenCalled();
+  });
+});
