@@ -1,14 +1,14 @@
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import {
   DEFAULT_SECTION_POINT_CAP,
   NO_SECTION_POINTS,
   type SectionLineInput,
   type SectionPoints,
-} from "../datasource/section-profile";
+} from "../datasource/api/section-profile";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import { createStore, type Store } from "./store";
 import { findLayer, type LayersState } from "../state/layers";
-import type { SectionGroundLine } from "../datasource/section-line";
+import type { SectionGroundLine } from "../datasource/api/section-line";
 import {
   groundLevelAt,
   groundLineToProfile,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_POINT_STRIDE } from "../datasource/node-format";
+import { NODE_POINT_STRIDE } from "../datasource/api/node-format";
 import { arrangePointsInCells, CELLS_PER_AXIS, pointsShownAtShare, RANK_LEVELS } from "./point-cells";
 import pointsWgsl from "./shaders/points.wgsl?raw";
 

@@ -1,6 +1,6 @@
-import type { DataSource } from "../datasource/DataSource";
-import type { DtmInfo } from "../datasource/dtm";
-import type { SectionGroundLine } from "../datasource/section-line";
+import type { DataSource } from "../datasource/api/DataSource";
+import type { DtmInfo } from "../datasource/api/dtm";
+import type { SectionGroundLine } from "../datasource/api/section-line";
 import { NO_CLASSES, type ClassSet } from "../renderer/class-set";
 import type { ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";

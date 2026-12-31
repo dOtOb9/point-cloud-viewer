@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { SectionInfo, ViewerLayer } from "../state/layers";
 import { fakeDataSource } from "./fake-data-source";
 import { newHistory } from "./section-math";

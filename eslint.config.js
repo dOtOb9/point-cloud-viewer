@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 
 const TAURI = {
   regex: "^@tauri-apps/",
-  message: "Tauri の npm パッケージを import してよいのは src/datasource/tauri.ts だけ（規約2、ADR-0001）。",
+  message: "Tauri の npm パッケージを import してよいのは src/datasource/tauri/tauri.ts だけ（規約2、ADR-0001）。",
 };
 const REACT = {
   regex: "^react(-dom)?($|/)",
@@ -46,10 +46,10 @@ const MODULE_STATE_SYNTAX = [
   },
 ];
 const PLATFORM_SOURCES = {
-  regex: String.raw`(^|/)datasource/(tauri|web)(\.[cm]?[jt]sx?)?$`,
+  regex: String.raw`(^|/)datasource/(tauri/tauri|web/web)(\.[cm]?[jt]sx?)?$`,
   caseInsensitive: true,
   message:
-    "src/app は src/datasource/tauri.ts・web.ts を import しない（型も不可）。ツール・保存・キャンセルは DataSource の tools から呼ぶ（RF-2、ADR-0025）。",
+    "src/app は src/datasource/tauri/tauri.ts・web/web.ts を import しない（型も不可）。ツール・保存・キャンセルは DataSource の tools から呼ぶ（RF-2、ADR-0025）。",
 };
 const VI_MODULE_FUNCTIONS = "/^(mock|doMock|importActual|importMock)$/";
 const VI_MODULE_CALL = `CallExpression[callee.object.name="vi"]:matches([callee.property.name=${VI_MODULE_FUNCTIONS}], [callee.property.value=${VI_MODULE_FUNCTIONS}])`;
@@ -57,7 +57,7 @@ const PLATFORM_SOURCE_MOCKS = [
   ...staticStringIs("arguments.0", selectorLiteral(PLATFORM_SOURCES)).map((condition) => ({
     selector: VI_MODULE_CALL + condition,
     message:
-      "src/app のテストは src/datasource/tauri・web を vi.mock・vi.doMock・vi.importActual・vi.importMock で扱わない。偽の DataSource（src/app/fake-data-source.ts）を渡す（RF-2）。",
+      "src/app のテストは src/datasource/tauri/tauri・web/web を vi.mock・vi.doMock・vi.importActual・vi.importMock で扱わない。偽の DataSource（src/app/fake-data-source.ts）を渡す（RF-2）。",
   })),
   ...staticStringIs("arguments.0", selectorLiteral(UNNORMALIZED)).map((condition) => ({
     selector: VI_MODULE_CALL + condition,
@@ -203,7 +203,7 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
-  { files: SRC_FILES, ignores: ["src/datasource/tauri.ts", GENERATED_WASM], rules: layerRules([TAURI]) },
+  { files: SRC_FILES, ignores: ["src/datasource/tauri/tauri.ts", GENERATED_WASM], rules: layerRules([TAURI]) },
   { files: ["src/renderer/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"], rules: layerRules([TAURI, REACT], JSX_SYNTAX) },
   { files: APP_FILES, ignores: APP_TEST_FILES, rules: layerRules(APP_LAYER, [...JSX_SYNTAX, ...MODULE_STATE_SYNTAX]) },
   { files: APP_TEST_FILES, rules: layerRules(APP_LAYER, [...JSX_SYNTAX, ...PLATFORM_SOURCE_MOCKS]) },

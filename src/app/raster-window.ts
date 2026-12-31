@@ -1,5 +1,5 @@
-import type { DataSource } from "../datasource/DataSource";
-import { exportRangeOf, type RasterPreviewSession, type RasterRequest } from "../datasource/raster";
+import type { DataSource } from "../datasource/api/DataSource";
+import { exportRangeOf, type RasterPreviewSession, type RasterRequest } from "../datasource/api/raster";
 import { findLayer, isMeasureLayer, type ViewerLayer } from "../state/layers";
 import { displayLengthToFile } from "../state/tool-math";
 import { lengthUnitsFor, type DisplayUnit } from "../state/units";

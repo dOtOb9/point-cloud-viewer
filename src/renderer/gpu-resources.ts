@@ -1,4 +1,4 @@
-import type { ParsedNode } from "../datasource/node-format";
+import type { ParsedNode } from "../datasource/api/node-format";
 import { drawBackground } from "./background-pass";
 import type { ClassSet } from "./class-set";
 import type { ColorMode, ValueRange } from "./colormap";

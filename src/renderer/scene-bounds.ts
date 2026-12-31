@@ -1,4 +1,4 @@
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import type { ValueRange } from "./colormap";
 
 export interface SceneBounds {

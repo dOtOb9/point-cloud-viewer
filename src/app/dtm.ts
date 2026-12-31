@@ -1,5 +1,5 @@
-import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/dtm";
-import type { SectionLinePreset } from "../datasource/section-line";
+import type { DtmOutputOptions, DtmRequest, LandXmlUnit } from "../datasource/api/dtm";
+import type { SectionLinePreset } from "../datasource/api/section-line";
 import { displayLengthToFile } from "../state/tool-math";
 import { INTERNATIONAL_FOOT_IN_METERS, metersToDisplay, type DisplayUnit, type LengthUnits } from "../state/units";
 import type { DtmOutputSetting } from "../state/dtm-setting";

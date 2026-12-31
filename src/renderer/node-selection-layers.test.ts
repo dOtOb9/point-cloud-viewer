@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HierarchyNodeInfo } from "../datasource/DataSource";
+import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import { frustumPlanes } from "./frustum";
 import { layerKeyPrefix, layerNodeKey, parseLayerNodeKey } from "./layer-key";
 import { lookAt, multiply, perspective, type Mat4 } from "./mat4";

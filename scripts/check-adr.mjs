@@ -133,16 +133,12 @@ function adrNumber(file) {
 }
 
 function changedSince(baseRef) {
-  try {
-    return new Set(
-      execFileSync("git", ["diff", "--name-only", `${baseRef}...HEAD`], { encoding: "utf8" })
-        .split("\n")
-        .map((f) => f.trim().replace(/\\/g, "/"))
-        .filter(Boolean),
-    );
-  } catch {
-    return new Set();
-  }
+  return new Set(
+    execFileSync("git", ["diff", "--name-only", `${baseRef}...HEAD`], { encoding: "utf8" })
+      .split("\n")
+      .map((f) => f.trim().replace(/\\/g, "/"))
+      .filter(Boolean),
+  );
 }
 
 const USAGE = `usage: node scripts/check-adr.mjs [--base <ref>] [ADR files...]

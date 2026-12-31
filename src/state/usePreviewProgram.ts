@@ -1,7 +1,7 @@
 import { useState, type RefObject } from "react";
 import { addLayerToList, removeLayer, type LayerContext } from "../app/layer-operations";
 import { createPreviewProgram, type PreviewLayerContext, type PreviewProgram } from "../app/preview-layer-effects";
-import type { DataSource } from "../datasource/DataSource";
+import type { DataSource } from "../datasource/api/DataSource";
 import type { PointCloudRenderer } from "../renderer/point-cloud-renderer";
 
 export type PreviewProgramInputs = Omit<PreviewLayerContext, "getRenderer" | "getSource" | "addLayerToList" | "removeLayer"> & {

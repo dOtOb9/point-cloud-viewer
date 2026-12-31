@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConvertedFilesContext, refreshConvertedFiles } from "../../app/converted-files";
-import type { ConvertedFile } from "../../datasource/converted-files";
+import type { ConvertedFile } from "../../datasource/api/converted-files";
 import { ConvertedFilesDialog } from "./pages/ConvertedFilesDialog";
 
 declare global {

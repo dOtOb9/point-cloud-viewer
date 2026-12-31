@@ -28,11 +28,11 @@ const PATTERNS: Record<string, PatternCase> = {
     forbidden: "../renderer/point-cloud-renderer",
   },
   [UNNORMALIZED_REGEX]: { conventions: [], docsPhrase: "", file: "src/app/x.ts", forbidden: "../state/./layers" },
-  [String.raw`(^|/)datasource/(tauri|web)(\.[cm]?[jt]sx?)?$`]: {
+  [String.raw`(^|/)datasource/(tauri/tauri|web/web)(\.[cm]?[jt]sx?)?$`]: {
     conventions: [5],
     docsPhrase: "src/datasource/tauri",
     file: "src/app/x.ts",
-    forbidden: "../datasource/tauri",
+    forbidden: "../datasource/tauri/tauri",
     mocksForbiddenInAppTests: true,
   },
 };

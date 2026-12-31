@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LatestRelease } from "../datasource/update-check";
+import type { LatestRelease } from "../datasource/api/update-check";
 import {
   checkForUpdateIfEnabled,
   createUpdateCheckContext,

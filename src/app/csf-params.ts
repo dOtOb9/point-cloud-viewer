@@ -1,4 +1,4 @@
-import type { CsfParamsInFileUnits, SectionLinePreset, SectionLineRequest } from "../datasource/section-line";
+import type { CsfParamsInFileUnits, SectionLinePreset, SectionLineRequest } from "../datasource/api/section-line";
 
 export type CsfParamsInMetres = CsfParamsInFileUnits;
 

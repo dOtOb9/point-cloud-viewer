@@ -1,4 +1,4 @@
-import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
+import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 
 export type ClassSet = bigint;
 

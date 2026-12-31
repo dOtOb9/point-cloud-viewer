@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
+import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 import { classesIn, classSetOf, classSetWords, hasClass, listableClasses, NO_CLASSES, withClass, type ClassSet } from "./class-set";
 
 function nodeOfClasses(classes: readonly number[]): ParsedNode {
