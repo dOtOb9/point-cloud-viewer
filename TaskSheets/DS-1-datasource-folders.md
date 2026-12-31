@@ -152,4 +152,5 @@
 - ビルドの出力は `index.html`、`icon-BP7o8Gzt.svg`、`laz-decompress.worker-B4qclcu1.js`、`copc.worker-C2sMmjA5.js`、`pcv_wasm_bg-Dm5xpnWq.wasm`、`index-iai4U9h5.css`、`index-obTEwd7M.js`
 - E2E はビルドした Web 版に対して走り、LAS の変換と COPC の表示を含む。ポート 4416 は別の worktree（`cl-1`）の preview サーバーが使っていたので、そのサーバーは止めず、4516 で走らせた
 - `npm run check:all` は `check:docs` と vitest が FAILED、ほかの 11 項目は OK。失敗は 2 つとも同じ原因で、`CLAUDE.md` に古いパス `src/datasource/tauri.ts` が残っていることである。上の 3 行の変更を当てれば通る見込みで、当てた写しに `check-doc-paths` の検査をかけると、リンクを除いて指摘は 0 件だった。当てた状態での `check:all` は未実施
+- `node scripts/check-task-sheet.mjs 3d7b1b40` は終了コード 1 になる。指摘は `ADR-0026-project-file.md` の「依存するコードの確認」の 4 行（パス 3 行と行番号 1 行）だけで、このシートへの指摘は無い。ADR のパスを直すのはこのタスクの範囲なので、直したままにした
 - デスクトップ版（`npm run tauri dev`）と Android 版の画面は未確認
