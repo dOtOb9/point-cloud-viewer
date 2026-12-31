@@ -12,7 +12,7 @@
 
 ## 流れ
 
-1. `src/main.tsx` — `AppShell` を描画する。
+1. `src/main.tsx` — `src/state/system-bars.ts` で、上下の帯の色を起動時の端末の明るさに決めてから、`AppShell` を描画する。
 2. `src/ui/shell/AppShell.tsx` の `AppShell` — state の hook をここで**一度だけ**呼ぶ。
    `useCopcViewer()`・`useTheme()`・`useWebGpuSupport()`・`useUpdateCheck()`・`useCanvasTools()`・`useFileDrop()`。
 3. `src/state/useWebGpuSupport.ts` の `useWebGpuSupport` — effect の中で `src/renderer/webgpu-probe.ts` の
