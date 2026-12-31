@@ -68,6 +68,7 @@ renderer は `cloudId` を知りません。`src/app/open-files.ts` の `addOpen
   - `chooseGeoTiffDestination(suggestedName)` → `exportRasterGeoTiff(path, request, destination, options)` — 先に保存先を選び（デスクトップは保存のダイアログ。取り消したら `null` で、何も走らない。Web はダイアログを出さずに `{ kind: "download" }`）、全点を読んで GeoTIFF を書く。`request` に `tiff`（`colored` / `values`）と `range`（プレビューの色の範囲）が付く。
     デスクトップは Tauri コマンド `rasterize_copc`（結果はテンポラリのファイル）を、書いた後に `save_tool_file` で選んだ場所へコピーする。Web は Worker の `rasterStart`（結果は `raster-done` で転送した GeoTIFF のバイト列）を、書いた後にダウンロードする。
 - `saveDtmFile(file, kind)`・`saveText(fileName, text, format)` — DTM の GeoTIFF・LandXML と、断面線の CSV・DXF の保存。デスクトップは保存のダイアログ（取り消したら何もしない）、Web はダウンロード。
+- `choosePointCloudDestination(suggestedName)` → `exportPointCloud(cloud, destination, options)` — 開いている点群の COPC を書き出す。デスクトップは保存のダイアログの後、開いている点群の番号を Tauri コマンド `export_point_cloud` に渡してファイルを写す。Web は開いた `File` をそのままダウンロードする。呼ぶのは `src/app/export-point-cloud.ts`。
 - `cancel()` — ツールのキャンセル。Web は変換と共用の `cancelActiveJob`（`web-processing.ts`）、デスクトップは変換と共用の `cancel_las_conversion`。
 - `ToolResult` — `outputPath`（そのまま `DataSource.open()` に渡せる）・`pointCount`・`warnings`（エラーログへ）。`ToolOptions` — 進捗コールバック・一時フォルダ（デスクトップだけが読む）・`isMobile`（Web の結合だけが読む）。
 

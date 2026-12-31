@@ -15,7 +15,7 @@ import { releaseJob, startRasterExportJob, startSectionLineJob, startToolJob } f
 import { expectAnswer } from "./worker-connection";
 
 const TEXT_FILE_MIME_TYPES: Record<TextFileFormat, string> = { csv: "text/csv;charset=utf-8", dxf: "application/dxf" };
-const TEXT_DOWNLOAD_URL_LIFETIME_MS = 10_000;
+const DOWNLOAD_URL_LIFETIME_MS = 10_000;
 
 export function webToolsOf(processing: Processing, webFiles: WebFiles): PointCloudToolBackend {
   return {
@@ -76,12 +76,31 @@ export function webToolsOf(processing: Processing, webFiles: WebFiles): PointClo
       if (file.downloadUrl !== null) startDownload(file.downloadUrl, file.fileName);
     },
     saveText: async (fileName, text, format) => {
-      const url = URL.createObjectURL(new Blob([text], { type: TEXT_FILE_MIME_TYPES[format] }));
-      startDownload(url, fileName);
-      setTimeout(() => URL.revokeObjectURL(url), TEXT_DOWNLOAD_URL_LIFETIME_MS);
+      downloadThenForgetUrl(new Blob([text], { type: TEXT_FILE_MIME_TYPES[format] }), fileName);
+    },
+    choosePointCloudDestination: async () => ({ kind: "download" }),
+    exportPointCloud: async ({ path, fileName }) => {
+      const file = inputFile(webFiles, path);
+      await ensureStillReadable(file);
+      downloadThenForgetUrl(file, fileName);
     },
     cancel: () => cancelActiveJob(processing),
   };
+}
+
+function downloadThenForgetUrl(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  startDownload(url, fileName);
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+}
+
+async function ensureStillReadable(file: File): Promise<void> {
+  await file
+    .slice(0, 1)
+    .arrayBuffer()
+    .catch((error: unknown) => {
+      throw new Error(`書き出す点群を読めませんでした: ${error instanceof Error ? error.message : String(error)}`);
+    });
 }
 
 function inputFile(webFiles: WebFiles, path: string): File {

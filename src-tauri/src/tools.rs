@@ -388,6 +388,47 @@ fn open_uri_for_writing(app: &AppHandle, uri: &str) -> std::io::Result<std::fs::
 }
 
 #[tauri::command]
+pub async fn export_point_cloud(
+    app: AppHandle,
+    generation: u64,
+    destination: String,
+    state: State<'_, ConversionState>,
+    copc: State<'_, crate::copc_state::CopcState>,
+) -> Result<(), String> {
+    let destination = match file_path_of(&destination) {
+        FilePath::Path(path) => path,
+        FilePath::Url(_) => return Err("この環境(content:// URI)では未対応です".to_string()),
+    };
+    crate::export::refuse_to_save_among_conversions(
+        &crate::converted_files::converted_dir(&app)?,
+        &destination,
+    )?;
+    let source = copc.export_source(generation)?;
+    let mut report = tool_progress(&app);
+    let app_for_check = app.clone();
+    run_tool(&state, move |cancel| {
+        let protected_files = || {
+            app_for_check
+                .state::<crate::copc_state::CopcState>()
+                .files_to_protect_from(generation)
+        };
+        crate::export::export_file(
+            &source,
+            protected_files,
+            &destination,
+            &cancel.0,
+            |copied, total| {
+                report(ReadProgress {
+                    points_read: copied,
+                    total_points: total,
+                });
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn save_text_file(
     app: AppHandle,
     destination: String,

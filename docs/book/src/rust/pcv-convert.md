@@ -81,8 +81,8 @@ Web Worker に範囲を分担させます（[pcv-wasm の章](./pcv-wasm.md)）�
 - [`copc_detect.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/copc_detect.rs) — 拡張子ではなく、COPC info VLR の有無でヘッダーから判定します
 - [`cache.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/cache.rs) — 変換結果の隣に指紋（サイズ・更新日時）のサイドカーを置き、同じファイルを
   二度変換しないようにします。複数ファイル用の指紋（`multi_fingerprint_of_paths`）もあります
-- [`output_path.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/output_path.rs) — `<元ファイル名>.copc.laz` を元ファイルの隣に、書けなければ
-  アプリのキャッシュディレクトリに置きます
+- [`output_path.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/output_path.rs) — 変換結果のパスを決めます。渡されたフォルダの
+  `<元のパスのハッシュ>/<元ファイル名>.copc.laz` です。複数ファイルをまとめたものは、フォルダの直下に置きます
 - [`disk_space.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-convert/src/disk_space.rs) — ADR-0006 の実測（入力の約11倍の一時ディスクを使う）を根拠に、
   変換前に空き容量を確認します（Windows は `GetDiskFreeSpaceExW`、Unix 系/Android は `statvfs`）。
   この係数は ADR-0019 の前の方式での実測で、新方式では再計測していません（安全側の見積もりとして残っています）

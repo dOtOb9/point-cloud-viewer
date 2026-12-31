@@ -2831,6 +2831,7 @@ dependencies = [
  "pcv-convert",
  "pcv-core",
  "percent-encoding",
+ "same-file",
  "serde",
  "serde_json",
  "tauri",

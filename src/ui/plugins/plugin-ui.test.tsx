@@ -12,6 +12,7 @@ import { PluginDialogs } from "./PluginDialogs";
 import { PluginRibbonItems } from "./PluginRibbonItems";
 import { PluginStatusItems } from "./PluginStatusItems";
 import { usePluginHost } from "./usePluginHost";
+import { fakePluginLayers } from "../../app/fake-plugin-layers";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -23,7 +24,7 @@ function fakePlugin(id: string, activate: (host: PluginHost) => Cleanup | void):
 }
 
 function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; reportError: (message: string) => void }) {
-  const host: PluginHostCore = usePluginHost(plugins, { reportError, view: createViewContext() });
+  const host: PluginHostCore = usePluginHost(plugins, { reportError, view: createViewContext(), layers: fakePluginLayers() });
   return (
     <div>
       <div data-testid="ribbon-slot">
@@ -296,7 +297,7 @@ const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, 
 
 describe("a plugin UI that throws leaves nothing behind, in every place the host draws", () => {
   it("covers every drawn list of the host state (a new place must be added here)", () => {
-    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext() }).getState()).filter((k) => k !== "shortcuts");
+    const drawn = Object.keys(createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).getState()).filter((k) => k !== "shortcuts");
     expect(drawn.sort()).toEqual(Object.keys(THROWING_UI_BY_PLACE).sort());
   });
 

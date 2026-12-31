@@ -1,6 +1,6 @@
 use std::io::BufReader;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
@@ -27,13 +27,19 @@ pub(crate) struct CopcPool {
     pub(crate) max_readers: usize,
     info_at_open: CloudInfo,
     open_one: Box<dyn Fn() -> Result<CopcFile, String> + Send + Sync>,
+    pub(crate) source_path: Option<PathBuf>,
 }
 
 impl CopcPool {
     pub(crate) fn open_path(path: &Path, max_readers: usize) -> Result<Self, String> {
         let path = path.to_path_buf();
-        Self::build(max_readers, move || {
+        let source_path = Some(path.clone());
+        let pool = Self::build(max_readers, move || {
             CopcFile::open(&path).map_err(|e| e.to_string())
+        })?;
+        Ok(Self {
+            source_path,
+            ..pool
         })
     }
 
@@ -47,7 +53,7 @@ impl CopcPool {
         Self::build(max_readers, move || open_uri_reader(&app, &uri))
     }
 
-    fn build<F>(max_readers: usize, open_one: F) -> Result<Self, String>
+    pub(crate) fn build<F>(max_readers: usize, open_one: F) -> Result<Self, String>
     where
         F: Fn() -> Result<CopcFile, String> + Send + Sync + 'static,
     {
@@ -61,6 +67,7 @@ impl CopcPool {
             available: Condvar::new(),
             max_readers: max_readers.max(1),
             open_one: Box::new(open_one),
+            source_path: None,
         })
     }
 

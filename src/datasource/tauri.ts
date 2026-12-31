@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   ConversionPreview,
   DataSource,
+  ExportedCloud,
   MapTileCover,
   MapView,
   OpenedCloud,
@@ -36,6 +37,7 @@ import {
   type ConversionStageBreakdown,
   type ConversionStageBreakdownDto,
 } from "./conversion-dto";
+import { toConvertedFile, type ConvertedFile, type ConvertedFileDto } from "./converted-files";
 import { isAndroidApp, isTauriEnvironment } from "./environment";
 import type { ExtractFilter, ToolOptions, ToolProgress, ToolResult } from "./tools";
 import type { FilterRequest, ThinRequest } from "./thin-filter";
@@ -122,6 +124,15 @@ export async function pickTempDirectory(): Promise<string | null> {
 
 export async function supportsCustomTempDir(): Promise<boolean> {
   return await invoke<boolean>("supports_custom_temp_dir");
+}
+
+export async function listConvertedFiles(): Promise<ConvertedFile[]> {
+  const files = await invoke<ConvertedFileDto[]>("list_converted_files");
+  return files.map(toConvertedFile);
+}
+
+export async function removeConvertedFiles(ids: string[]): Promise<void> {
+  await invoke("remove_converted_files", { ids });
 }
 
 export async function startLasConversion(
@@ -604,6 +615,21 @@ async function saveText(fileName: string, text: string, format: TextFileFormat):
   await saveTextFile(destination, text);
 }
 
+async function choosePointCloudDestination(suggestedName: string): Promise<SaveDestination | null> {
+  const path = await saveFileDialog({
+    defaultPath: suggestedName,
+    filters: [{ name: "COPC", extensions: ["laz"] }],
+  });
+  return path === null ? null : { kind: "file", path };
+}
+
+async function exportPointCloud(cloud: ExportedCloud, destination: SaveDestination, options: ToolOptions): Promise<void> {
+  if (destination.kind !== "file") throw new Error("保存先が選ばれていません");
+  await withToolProgress(options, async () => {
+    await invoke("export_point_cloud", { generation: cloud.cloudId, destination: destination.path });
+  });
+}
+
 const TAURI_TOOLS: PointCloudToolBackend = {
   extractToCopc,
   computeSectionLine,
@@ -619,5 +645,7 @@ const TAURI_TOOLS: PointCloudToolBackend = {
   chooseGeoTiffDestination: chooseGeoTiffFileDestination,
   exportRasterGeoTiff: exportRasterGeoTiffTo,
   saveText,
+  choosePointCloudDestination,
+  exportPointCloud,
   cancel: cancelLasConversionAndLogFailure,
 };

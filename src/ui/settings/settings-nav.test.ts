@@ -26,15 +26,15 @@ describe("visibleSettingsPages", () => {
     expect(p).toContain("loadPriority");
     expect(p).toContain("edl");
   });
-  it("デスクトップ: 一時フォルダが出て、保存領域は出ない", () => {
+  it("デスクトップ: 一時フォルダと保存領域が出る", () => {
     const p = visibleSettingsPages({ isBrowser: false, supportsCustomTempDir: true });
     expect(p).toContain("tempDir");
-    expect(p).not.toContain("storage");
+    expect(p).toContain("storage");
   });
-  it("Android: どちらも出ない", () => {
+  it("Android: 保存領域が出て、一時フォルダは出ない", () => {
     const p = visibleSettingsPages({ isBrowser: false, supportsCustomTempDir: false });
     expect(p).not.toContain("tempDir");
-    expect(p).not.toContain("storage");
+    expect(p).toContain("storage");
   });
   it("Web: 保存領域が出て、一時フォルダは出ない", () => {
     const p = visibleSettingsPages({ isBrowser: true, supportsCustomTempDir: true });

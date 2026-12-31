@@ -122,6 +122,15 @@
 - `Iterator::next` → `load_next_node` — ノードを1つ `CopcReader::read_node` で読み、`contains` を通った点だけ `current` に入れる。読んだ点は次のノードを読む前に捨てる。
 - `set_node_callback` — ノードを読むたびに進捗とキャンセルの確認を行う。一致する点が少ないとき、書き出し側は長く何も受け取らず、書き出し側のキャンセル確認だけでは遅いため。
 
+### 3-F. 点群を書き出す(新しいレイヤーを作らない)
+
+リボンの「書き出す」は、選んでいる点群のレイヤーの COPC を保存します。点の中身は変えず、ファイルをそのまま写します。
+
+1. プラグイン `pcv.export`（`src/plugins/export/`）が、選んでいるレイヤーが点群のときだけボタンを押せるようにします。押すと `host.layers.exportPointCloud(layerId)` を呼びます。
+2. `exportPointCloudLayer`（`src/app/export-point-cloud.ts`）が、ほかのツールと同じ錠（`toolLock`）を取り、レイヤーの名前からファイル名を作ります（`export-file-name.ts`）。
+3. デスクトップは保存先を選び、`export_point_cloud`（`src-tauri/src/export.rs`）が写します。写し先と同じフォルダの `pcv-export-*.part` に 8 MiB ずつ書き、終わったら名前を変えます。中止と失敗では `.part` を消し、前からあったファイルは変えません。保存先が次のどれかと同じなら、書かずにエラーにします。書き出す元のファイル、開いている別のレイヤーのファイル、開いている点群の変換元のファイル（`CopcState` が変換のときに覚えます）。開いているファイルと変換元は、写し始める前と、名前を変える直前の2回確かめます。変換結果のファイルに上書きするときは、名前を変える直前に変換の目印（`.meta`）を消します。この目印は、前のバージョンが元のファイルの隣に作った変換結果に付いています。アプリが変換結果を置くフォルダは、後の変換や「保存領域」の操作で中のファイルが消えるので、保存先に選ぶと断ります（[変換の流れ](./conversion.md)）。
+4. Web は開いた `File` をそのままダウンロードします。進捗はブラウザが出します。
+
 ## 4. データの形・メモリとディスクの上限
 
 - 条件の形(`ExtractFilter`): 画面の多角形は `{ kind: "screenPolygon", viewProj(16要素・列優先), polygonNdc }`、板は `{ kind: "orientedBox", center, axes(単位ベクトル3本), halfExtents }`。座標はファイルの実座標(f64)。TS の型は `src/datasource/tools.ts`、Rust の型は `crates/pcv-core/src/extract.rs`(camelCase の JSON から読む)。

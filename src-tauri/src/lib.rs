@@ -1,10 +1,12 @@
 mod blocking;
 mod conversion;
 mod conversion_preview;
+mod converted_files;
 mod copc_pool;
 mod copc_state;
 #[cfg(test)]
 mod emit_sites_test;
+mod export;
 mod map_tiles;
 mod tools;
 
@@ -263,6 +265,8 @@ pub fn run() {
             conversion::start_las_conversion,
             conversion::start_multi_las_conversion,
             conversion::cancel_las_conversion,
+            converted_files::list_converted_files,
+            converted_files::remove_converted_files,
             conversion_preview::discard_preview,
             tools::extract_copc,
             tools::merge_copcs,
@@ -271,6 +275,7 @@ pub fn run() {
             tools::raster_preview_render,
             tools::raster_preview_close,
             tools::save_tool_file,
+            tools::export_point_cloud,
             tools::save_text_file,
             conversion::supports_custom_temp_dir,
             copc_state::read_section_profile,

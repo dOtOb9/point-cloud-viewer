@@ -73,10 +73,10 @@
 
 1. `src/app/error-log.ts` の `createErrorLog` が作る `reportError` — `GpuErrorLog.report(message, undefined, source)`（`src/renderer/gpu-error-log.ts`。**直前と同じメッセージは件数を増やすだけ**にして、毎フレームの連投を抑える）。
    `gpuErrors` に現在の一覧を、`errorHistory` に `mergeErrorHistory`（`src/state/error-history.ts`）で履歴を入れる。
-2. `src/ui/shell/AppShell.tsx` — 前回の `gpuErrors.length`・`error` と比べ、増えたら `setErrorDialogMode("current")`（描画中に前回値と比べる書き方で、effect の中の `setState` を避けている）。
+2. `src/app/shell-dialogs.ts` の `openDialogsForChanges` — 前回の `errorCount`・`error` と比べ、エラーが増えたか、文が変わったら、今のエラーのダイアログを開く。`src/state/useShellDialogs.ts` が描画のたびに呼ぶ。
 3. `src/ui/dialogs/ErrorDialog.tsx` — `source`（`gpu`／`node-read`／`conversion`／`crs`／`tool`）で見出しを出し分け、本文はそのまま、同じエラーが続いたら「N 回発生」。
    「閉じる」は `dismissGpuError` で現在の一覧から消す（履歴には残る）。
-4. `src/ui/status/StatusBar.tsx` の「ログ」ボタン — `onOpenErrorLog` で履歴モードの同じダイアログを開く。履歴があると赤くなる。
+4. `src/ui/status/StatusBar.tsx` の「ログ」ボタン — `showErrorHistory` で履歴モードの同じダイアログを開く。履歴があると赤くなる。
 5. デスクトップでは `reportToBackendConsole`（`src/datasource/tauri.ts`）でバックエンドのコンソールにも同じ文を送る（GUI なしで追うため）。
 
 ## 状態の持ち場所
@@ -85,7 +85,7 @@
 |---|---|
 | `gpuErrors`・`errorHistory`・`reportError`・`dismissGpuError` | `src/app/error-log.ts` の `createErrorLog`（`GpuErrorLog` を1つ持ち、変わるたびに今の一覧と履歴をストアに入れる。RF-13）。`useErrorLog` は一度だけ作って `useStore` で読む |
 | `status`（エラー文は `kind: "error"` の `message`） | `useCopcViewer` |
-| ダイアログの開閉・モード（`current`／`history`） | `AppShell` |
+| ダイアログの開閉・モード（`current`／`history`） | `src/app/shell-dialogs.ts` のストアの `errors` |
 | 連投の抑制・件数の集計 | `GpuErrorLog`（`src/renderer/gpu-error-log.ts`。WebGPU にも React にも依存しない純粋なクラス） |
 
 ## 関連と落とし穴

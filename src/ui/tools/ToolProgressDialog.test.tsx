@@ -20,11 +20,11 @@ const tools: PointCloudTools = {
   toolContext: {} as PointCloudToolsContext,
 };
 
-function mount(onCollapse: () => void) {
+function mount(onCollapse: () => void, shown: PointCloudTools = tools) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(<ToolProgressDialog tools={tools} open onCollapse={onCollapse} />));
+  act(() => root.render(<ToolProgressDialog tools={shown} open onCollapse={onCollapse} />));
   return () => {
     act(() => root.unmount());
     container.remove();
@@ -44,6 +44,20 @@ describe("ToolProgressDialog", () => {
     });
     expect(onCollapse).toHaveBeenCalledTimes(1);
     expect(cancelTool).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("shows an export as a percentage, without point counts or a note about cancelling", () => {
+    const progress = { title: "書き出し（site.laz）", pointsRead: 1, totalPoints: 4, isExport: true };
+    const cleanup = mount(() => {}, { ...tools, toolProgress: progress });
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("点群を書き出しています");
+    expect(text).toContain("書き出し（site.laz）");
+    expect(text).toContain("書き出し中: 25.0%");
+    expect(text).not.toContain("点（");
+    expect(text).not.toContain("読み込み");
+    expect(text).not.toContain("キャンセルは");
+    expect(document.querySelector('[data-testid="tool-cancel"]')).not.toBeNull();
     cleanup();
   });
 
