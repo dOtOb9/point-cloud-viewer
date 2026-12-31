@@ -39,5 +39,12 @@
         "languages": ["English", "Japanese"]
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlCMjYwRjkyMzU1QjU4NTgKUldSWVdGczFrZzhtbS9WeUR3THQyYk5GM2ZYS1p4dHd5U0F4cVpSZnVrbTlXcjBuVFVjcFJ0UDEK",
+      "endpoints": ["https://github.com/dOtOb9/point-cloud-viewer/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
   }
 }

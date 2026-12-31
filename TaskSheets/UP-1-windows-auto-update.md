@@ -32,11 +32,11 @@
 ### 実装の記録（2026-12-31）
 
 - 更新は Rust のコマンド（`src-tauri/src/app_update.rs`）にした。決めた理由と追記4 の手順との違いは ADR-0004 の追記5 に書いた
-- `src-tauri/tauri.conf.json` の `plugins.updater`（公開鍵と `latest.json` の場所）は、所有者が鍵を作ってから入れる。**入れるまで、このブランチのアプリは起動しない見込み**（更新プラグインが設定を必須にしているため。未検証）
+- `src-tauri/tauri.conf.json` の `plugins.updater` に、所有者が作った鍵の公開鍵と `latest.json` の場所を入れた。秘密鍵とパスワードは GitHub の secrets に登録済み
 
 - 監査で、ダウンロードが終わったとたんにアプリが閉じて変換などの作業が消えると分かった。ダウンロードと更新を別のボタンに分け、AC-1 の文もそれに合わせて変えた
 - 通信が30秒つながらないか60秒途切れたら、エラーにする。全体の時間には上限を置かない。遅い回線で必ず失敗するため
-- 公開鍵と `latest.json` の場所を `scripts/make-latest-json.test.mjs` で確かめる。設定が無いとこのテストが落ちるので、鍵が入るまで CI は通らない
+- 公開鍵と `latest.json` の場所を `scripts/make-latest-json.test.mjs` で確かめる。設定が無いとデスクトップ版が起動しない見込みなので、このテストで止める
 - `release.yml` は、公開鍵とインストーラーの署名の鍵が違うと止まる。Windows のビルドが失敗したときは、APK だけの Release を作らない
 
 #### ThinkBook で動かした結果
