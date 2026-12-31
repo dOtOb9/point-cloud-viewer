@@ -21,31 +21,45 @@
 ## `release.yml`: インストーラと APK
 
 タグ（`v*`）を push すると、`check-version`（タグと `tauri.conf.json` の
-バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、下書きの Release に添付）→
-`android`（debug 署名の APK をビルドし、ワークフローの成果物として残す）の順で走ります。
+バージョン一致と、説明文の有無を検査）→ `windows`（MSI/NSIS をビルドし、アプリの更新が読む `latest.json` と一緒に下書きの Release に添付）→
+`android`（APK をビルドして署名し、同じ下書きの Release に添付）の順で走ります。
 
 - Release は下書きで作られます。インストーラーを入れて確かめてから、GitHub の画面で公開します
 - 説明文は `docs/releases/<タグ>.md`（日本語と英語）、画像は `docs/releases/images/` に置きます。タグを付ける前に用意します。画像の URL には、タグでなく画像を入れたコミットの番号を使います。タグを付ける前から表示を確かめられます
 - インストーラーは英語と日本語です。MSI は言語ごとに1つ、NSIS は1つのファイルに両方が入り、Windows の言語に合わせて選ばれます。アプリの画面は日本語だけです
-- Android の APK は、保存などの不具合を直すまで Release に載せません
+- Release を公開すると、入っているアプリに更新の通知が出ます。下書きの間は出ません
 
-**署名はしていません。** 当初は Tauri の updater プラグインによる署名付き自動
-更新を計画していましたが、所有者が「当面、署名鍵を作らない」と判断したため、
-更新マニフェスト（`latest.json`）の生成自体をやめています。デスクトップも
-Android と同じ「GitHub API で最新版を確認し、同意したらリリースページを開く」
-という自前の通知方式に統一されました（[ADR-0004 の追記4](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md#追記42026-09-23-当面は署名鍵を作らない)）。
+### アプリの更新
 
-この決定の帰結:
+起動時に GitHub の API で最新の Release を調べ、新しければ画面の下に知らせます。黙って更新はしません。
 
-- Windows の MSI/NSIS は無署名なので、SmartScreen が「発行元不明」の警告を出します
+- **Windows**: 「更新する」を押すと、Rust のコマンド `install_update`（`src-tauri/src/app_update.rs`）が Release の `latest.json` を読み、
+  インストーラーをダウンロードし、署名を確かめて実行します。アプリは閉じて、新しい版で開き直します
+- **Android**: Tauri の updater プラグインが対応していないので、リリースページを開きます。APK は手で入れます
+
+`latest.json` は `scripts/make-latest-json.mjs` が作ります。NSIS で入れた人には exe、MSI で入れた人には msi を渡します。
+決めた理由は [ADR-0004 の追記5](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) にあります。
+
+### 更新の署名の鍵
+
+更新のファイルが本物かを確かめる鍵です。公開鍵は `src-tauri/tauri.conf.json` の `plugins.updater.pubkey`、秘密鍵は GitHub の secrets
+（`TAURI_SIGNING_PRIVATE_KEY`・`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）にあります。未登録だと `windows` ジョブが失敗します。
+
+**この鍵を失うと、すでに入っているアプリに更新を届けられません。** 鍵は所有者が作って保管します。作り方は次のとおりです。
+
+```powershell
+npx tauri signer generate -w <保存する場所>\pcv-updater.key
+```
+
+### インストーラーと APK の署名
+
+- Windows の MSI/NSIS には Windows のコード署名が無いので、SmartScreen が「発行元不明」の警告を出します
   （リリース本文に明記されています）
 - Android の APK は、GitHub の secrets に登録した決まった鍵で署名します
   （`ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`、鍵の別名は `pcv`、
   鍵のパスワードはキーストアのパスワードと同じ）。鍵が同じ間は、新しい APK を上書きで入れられます。
   鍵が未登録のとき、手動の実行ではその実行だけの鍵で署名し（配布には使えません）、タグの実行では失敗します。
   2026-12-31 より前に作った APK とは鍵が違うので、入れ替えるときは一度アンインストールが要ります
-- デスクトップの更新適用は手作業です（チェックは自動、ダウンロード・インストールは
-  利用者が行います）
 
 `workflow_dispatch`（手動実行）では Release を作らず、ビルドの成否だけを確認でき、
 Android の APK は `actions/upload-artifact` でワークフロー実行の成果物として

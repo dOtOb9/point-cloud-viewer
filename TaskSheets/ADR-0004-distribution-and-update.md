@@ -173,3 +173,29 @@ GitHub Secretsに登録する」という前提を、所有者の判断で**当�
    署名ステップを追加する（Secretsがあれば署名、無ければ現状どおりdebug署名）
 3. debug.keystoreのキャッシュ(`actions/cache`)は、リリース署名に切り替わっても
    デバッグビルド用としては残してよい
+
+---
+
+## 追記5（2026-12-31）: Windows 版はアプリの中から更新する
+
+所有者が、更新の署名の鍵を作って Windows 版を自動更新できるようにすると決めた。追記4 の「当面は署名鍵を作らない」を、デスクトップについて取り下げる。0.2.0 から入れる。
+
+| 項目 | 追記4 | 今 |
+|---|---|---|
+| 新しい版の確認 | GitHub の API（起動時） | 変えない（Android と同じ） |
+| Windows 版の更新 | リリースページを開き、手で入れる | 「更新する」を押すと、ダウンロード、インストール、再起動まで進む。黙って更新はしない |
+| Android 版の更新 | リリースページを開き、手で入れる | 変えない（updater プラグインが対応していない） |
+| 通知に出すもの | バージョンと、Release の説明文 | バージョンだけ。説明文は Markdown の記号のまま出ていたので消した |
+| `latest.json` | 作らない | `scripts/make-latest-json.mjs` が作り、Release に添付する |
+| SmartScreen の警告 | 出る | 変わらない。更新の署名は、Windows のコード署名とは別のもの |
+
+### 追記4 の手順と変えたところ
+
+- `@tauri-apps/plugin-updater` は入れず、確認からインストールまでを Rust のコマンド1つ（`install_update`、`src-tauri/src/app_update.rs`）にした。画面は進み具合を受け取って出すだけになる。画面から updater を直接呼ばないので、`updater:default` の権限も要らない
+- 署名付きのビルドの設定は `src-tauri/tauri.release.conf.json` に分け、`release.yml` だけが読む。`tauri.conf.json` に書くと、鍵を持たない手元の `npm run tauri build` が失敗する
+- NSIS で入れた人には exe を、MSI で入れた人には msi を渡すよう、`latest.json` に2つの項目（`windows-x86_64-nsis` と `windows-x86_64-msi`）を書く。分けないと、MSI で入れた PC に NSIS 版がもう1つ入る。MSI は、アプリの画面が日本語だけなので `ja-JP` を渡す
+
+### 引き受けること
+
+- 更新の署名の鍵を失うと、すでに入っているアプリに更新を届けられない。鍵とパスワードは所有者が保管する
+- 0.1.6 までのアプリにはこの仕組みが無いので、0.2.0 は手で入れてもらう
