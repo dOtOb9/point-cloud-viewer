@@ -23,7 +23,6 @@ import {
   showGroundLevelAt,
   toggleSectionEnlarged,
   undoSectionLine,
-  wheelZoomFactor,
   zoomSectionWheel,
   type SectionPointer,
   type SectionViewContext,
@@ -155,18 +154,23 @@ describe("view", () => {
     ctx.state.set({ ...ctx.state.get(), view: { scale: 2, offsetX: 10, offsetY: 100 } });
     const cursor = { x: 50, y: 60 };
     const before = { s: (cursor.x - 10) / 2, z: (100 - cursor.y) / 2 };
-    zoomSectionWheel(ctx, cursor, -100, 0);
+    zoomSectionWheel(ctx, cursor, { deltaY: -100, deltaMode: 0, ctrlKey: false });
     const view = ctx.state.get().view as SectionView;
     expect(view.scale).toBeGreaterThan(2);
     expect((cursor.x - view.offsetX) / view.scale).toBeCloseTo(before.s);
     expect((view.offsetY - cursor.y) / view.scale).toBeCloseTo(before.z);
   });
 
-  it("makes a wheel notch about 10 percent, in lines and pages too", () => {
-    expect(wheelZoomFactor(-100, 0)).toBeCloseTo(1.105, 3);
-    expect(wheelZoomFactor(100, 0)).toBeLessThan(1);
-    expect(wheelZoomFactor(-3, 1)).toBeCloseTo(wheelZoomFactor(-48, 0));
-    expect(wheelZoomFactor(-1, 2)).toBeCloseTo(wheelZoomFactor(-400, 0));
+  it("zooms in and out with a pinch over the section, a little per event", () => {
+    const { ctx } = makeHarness();
+    ctx.state.set({ ...ctx.state.get(), view: { scale: 2, offsetX: 10, offsetY: 100 } });
+    const pinch = (deltaY: number) => zoomSectionWheel(ctx, { x: 50, y: 60 }, { deltaY, deltaMode: 0, ctrlKey: true });
+    const scale = () => (ctx.state.get().view as SectionView).scale;
+    for (let i = 0; i < 10; i += 1) pinch(-4);
+    expect(scale()).toBeGreaterThan(2);
+    expect(scale()).toBeLessThan(4);
+    for (let i = 0; i < 20; i += 1) pinch(4);
+    expect(scale()).toBeLessThan(2);
   });
 });
 

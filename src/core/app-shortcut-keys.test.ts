@@ -30,8 +30,13 @@ const VIEW_KEYS = ["F", "1", "2", "3", "4", "5", "6", "7"];
 
 const KEY = String.raw`(?:[\w$]+\.)*key`;
 
-function handlesKeyboard(text: string): boolean {
-  return /keydown|onKeyDown|KeyboardEvent|ctrlKey/.test(text);
+const PINCH_WHEEL_FILES = [
+  "src/renderer/wheel-zoom.ts",
+];
+
+function handlesKeyboard(path: string, text: string): boolean {
+  if (/keydown|onKeyDown|KeyboardEvent/.test(text)) return true;
+  return !PINCH_WHEEL_FILES.includes(path) && text.includes("ctrlKey");
 }
 
 function stringsIn(text: string): string[] {
@@ -92,7 +97,7 @@ describe("the scanner finds every way a key handler names a key", () => {
 
 describe("keys the app already uses are not given to plugins", () => {
   it("knows which files handle the keyboard (a new one needs a look: add its keys to APP_SHORTCUT_KEYS)", () => {
-    expect(SOURCES.filter(([, text]) => handlesKeyboard(text)).map(([path]) => path).sort()).toEqual(KEYBOARD_FILES);
+    expect(SOURCES.filter(([path, text]) => handlesKeyboard(path, text)).map(([path]) => path).sort()).toEqual(KEYBOARD_FILES);
   });
 
   it("leaves the view keys to the pcv.view plugin instead of keeping them for the app", () => {
