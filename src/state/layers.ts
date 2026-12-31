@@ -136,7 +136,7 @@ export function layerHoldsOpenFile(layer: ViewerLayer): boolean {
 export function pointCloudInUse({ layers, selectedLayerId }: LayersState): ViewerLayer | null {
   const selected = findLayer(layers, selectedLayerId);
   if (selected && !isMeasureLayer(selected)) return selected;
-  return findLayer(layers, selected?.measuredLayerId ?? null) ?? layers.find((l) => !isMeasureLayer(l)) ?? null;
+  return findLayer(layers, selected?.measuredLayerId ?? null) ?? layers.find(layerHoldsOpenFile) ?? null;
 }
 
 export function makeMeasureLayer(id: string, name: string, measurement: Measurement, source: ViewerLayer | null): ViewerLayer {

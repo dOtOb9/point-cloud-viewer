@@ -57,14 +57,16 @@ export function toggleMeasure(tools: CanvasTools, kind: MeasureKind): void {
 
 export function toggleLayerTool(tools: CanvasTools, mode: LayerToolMode): void {
   tools.measure.dispatch({ type: "stopped" });
-  selectPointCloudInsteadOfMeasurement(tools.context);
+  if (tools.layerTool.getModel().mode === null) selectPointCloudInsteadOfMeasurement(tools.context);
   tools.layerTool.dispatch({ type: "toggled", mode });
 }
 
 function selectPointCloudInsteadOfMeasurement(context: CanvasToolsContext): void {
   const state = context.getToolContext().getLayersState();
-  const pointCloud = pointCloudInUse(state);
-  if (pointCloud && pointCloud.id !== state.selectedLayerId) context.selectLayer(pointCloud.id);
+  const selected = findLayer(state.layers, state.selectedLayerId);
+  if (!selected || !isMeasureLayer(selected)) return;
+  const measured = pointCloudInUse(state);
+  if (measured) context.selectLayer(measured.id);
 }
 
 export function finishPolygon({ context, layerTool }: CanvasTools): void {

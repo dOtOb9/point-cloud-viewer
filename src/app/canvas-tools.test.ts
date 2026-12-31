@@ -251,6 +251,25 @@ describe("starting a cut or a section while a measurement is selected", () => {
     expect(selectedLayerId).toBe("layer-1");
   });
 
+  it("does not pick a file still being converted when the measured cloud is gone", () => {
+    layers = [{ ...OTHER_CLOUD, id: "layer-4", provisional: true }, CLOUD, MEASUREMENT];
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-1");
+  });
+
+  it("keeps the measurement selected when the tool is turned off", () => {
+    toggleLayerTool(tools, "select");
+    selectedLayerId = "layer-3";
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-3");
+  });
+
+  it("does not choose a point cloud when nothing is selected", () => {
+    selectedLayerId = "";
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("");
+  });
+
   it("keeps a selected point cloud", () => {
     selectedLayerId = "layer-1";
     toggleLayerTool(tools, "select");
