@@ -128,7 +128,7 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 
 ## エージェントとしての作業の手順
 
-- 作業は作業ブランチ（または worktree）で行い、`main` と `develop` に直接 push しない。作業ブランチは `develop` から切り、PR も `develop` に出す（`main` は公開した版。所有者の決定 2027-01-01。`AGENTS.md` の「ブランチとリリース」）。始める前にベースのブランチを `git fetch origin` で最新にする。
+- 作業は作業ブランチ（または worktree）で行い、`main` と `develop` に直接 push しない。作業ブランチは `develop` から切り、PR も `develop` に出す（`main` は公開した版。リリースと公開した版の急ぎの直しは別で、`AGENTS.md` の「ブランチとリリース」に従う。所有者の決定 2027-01-01）。始める前にベースのブランチを `git fetch origin` で最新にする。
   push する前に `git diff origin/develop --stat` で自分の差分だけか確かめる（push はメイン＝所有者と話しているセッションがする）
 - **`git stash` は使わない**（他のセッションと共有されている）。退避は一時コミットで
 - 10分以上かかりうるコマンド（大きなビルド、数億点の変換、CI の完了待ち）は `run_in_background` で走らせる。返らないと中断される

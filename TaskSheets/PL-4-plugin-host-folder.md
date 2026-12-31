@@ -1,6 +1,6 @@
 # PL-4 プラグインを動かす側を `src/plugin-host/` に改名して分ける
 
-- 状態: 未着手。PL-3（DTM の移行）が main に入ってから始める
+- 状態: 未着手。PL-3（DTM の移行）が `develop` に入ってから始める
 - 決定: 2027-01-01、所有者。名前は `src/plugin-host/`
 - 関係: [ADR-0023](./ADR-0023-plugins.md)
 

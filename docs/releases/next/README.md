@@ -48,10 +48,27 @@ docs/releases/next/
 
 ## リリースする人
 
-1. `develop` から `release/v<版>` を切ります
-2. このフォルダのメモを全部読みます。メモの無い変更を、`git log --merges main..develop` で探して補います
-3. `docs/releases/v<版>.md` を日本語と英語で書きます。形は前の版の説明文に合わせます。種類ごとの羅列にせず、利用者にいちばん効く変更から書きます
-4. 使う画像を `docs/releases/images/v<版>-<中身>.jpg` に移してコミットします。URL には、そのコミットの番号を使います
-5. 使い終わったメモと残りの画像を消します。この `README.md` は残します。消したものは git の履歴で見られます
+タグと公開は、所有者に頼まれたときだけ行います。前の版の進め方は [REL-2](../../../TaskSheets/REL-2-release-0-2-0.md)、`release.yml` の動きは [設計書](../../book/src/distribution.md) にあります。
+
+### 準備する
+
+1. `git fetch origin` の後、`origin/develop` から `release/v<版>` を切り、タスクシート `TaskSheets/REL-<番号>-release-<版>.md` を作ります
+2. 版の番号を上げます。変えるファイルは `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`Cargo.lock` の5つです
+3. このフォルダのメモを全部読みます。メモの無い変更は `git log --first-parent origin/main..origin/develop` で探して補います
+4. 使う画像を `docs/releases/images/v<版>-<中身>.<拡張子>` に移してコミットします
+5. `docs/releases/v<版>.md` を日本語と英語で書きます。形は前の版の説明文に合わせ、利用者にいちばん効く変更から書きます。画像の URL には、4 のコミットの番号を使います
 6. 「知っておいてほしいこと」の「未確認」を集め、公開の前に確かめるものをタスクシートに書きます
-7. 所有者が説明文を見てから公開します
+7. 使い終わったメモと残りの画像を消します。この `README.md` は残します。消したものは git の履歴で見られます
+8. `npm run check:all` と `node scripts/check-adr.mjs --base origin/main` を実行します。後のほうは、前の版から変わった ADR の全部を見ます。ずれた行番号があれば直します
+
+### 試して `main` に入れる
+
+1. ブランチを push し、`gh workflow run release.yml --ref release/v<版>` で、インストーラーと APK のビルドを試します。手で実行したときは Release を作りません
+2. `main` に向けた PR を出します。所有者がマージコミットでマージします。squash と rebase は、画像の URL のコミットが履歴に残らないので使いません
+
+### 公開する
+
+1. `main` のマージコミットにタグ `v<版>` を付けて push します。`release.yml` が下書きの Release を作ります
+2. 下書きのファイルを Windows と Android の実機に入れ、「準備する」の 6 で挙げたものを確かめます
+3. 所有者が説明文と結果を見てから公開します
+4. `main` を `develop` に取り込む PR を出します。コンフリクトしたら、`develop` から切ったブランチに `main` を取り込んで直します
