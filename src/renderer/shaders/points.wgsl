@@ -5,6 +5,8 @@ struct Uniforms {
   viewportHeight: f32,
   originZ: f32,
   fade: f32,
+  shareAtUnitDepth: f32,
+  shareCoveredByAncestors: f32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -24,6 +26,7 @@ struct ColorSettings {
 
 const WORDS_PER_POINT = 5u;
 const CORNERS_PER_POINT = 4u;
+const RANK_LEVELS = 256.0;
 
 struct Point {
   position: vec3<f32>,
@@ -84,6 +87,12 @@ fn colorForPoint(in: Point) -> vec4<f32> {
   return in.color;
 }
 
+fn isShownAtDepth(point: Point, depth: f32) -> bool {
+  let share = u.shareAtUnitDepth / (depth * depth) - u.shareCoveredByAncestors;
+  let rank = point.packed >> 24u;
+  return f32(rank + 1u) <= share * RANK_LEVELS;
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOut {
   let point = readPoint(vertexIndex / CORNERS_PER_POINT);
@@ -94,6 +103,10 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOut {
   let ndcHalf = vec2<f32>(u.pointSizePx / u.viewportWidth, u.pointSizePx / u.viewportHeight);
 
   var out: VertexOut;
+  if (!isShownAtDepth(point, clip.w)) {
+    out.clipPosition = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+    return out;
+  }
   out.clipPosition = vec4<f32>(clip.xy + corner * ndcHalf * clip.w, clip.z, clip.w);
   out.color = colorForPoint(point);
   out.uv = corner;

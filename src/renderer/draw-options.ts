@@ -10,6 +10,18 @@ export interface NodePointStyle {
   sizePx: number;
 }
 
+export interface PointRun {
+  firstPoint: number;
+  pointCount: number;
+}
+
+export interface NodePortion {
+  drawnPoints: number;
+  runs: readonly PointRun[];
+  shareAtUnitDepth: number;
+  shareCoveredByAncestors: number;
+}
+
 export interface DrawFrameOptions {
   backgroundMode: BackgroundMode;
   gridEnabled: boolean;
@@ -21,6 +33,7 @@ export interface DrawFrameOptions {
   edlStrength: number;
   edlRadiusPx: number;
   renderScale: number;
+  nodePortion: (node: CachedNode) => NodePortion;
   nodeStyle: (node: CachedNode) => NodePointStyle;
   cameraEye: readonly [number, number, number];
   cameraTarget: readonly [number, number, number];

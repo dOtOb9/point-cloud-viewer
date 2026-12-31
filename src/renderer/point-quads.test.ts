@@ -6,7 +6,7 @@ import pointsWgsl from "./shaders/points.wgsl?raw";
 function cornersDrawnPerPoint(pointCount: number): Map<number, number[]> {
   const indices = buildPointQuadIndices();
   const drawn = new Map<number, number[]>();
-  for (const { indexCount, baseVertex } of pointBlocksOf(pointCount)) {
+  for (const { indexCount, baseVertex } of pointBlocksOf({ firstPoint: 0, pointCount })) {
     for (let i = 0; i < indexCount; i++) {
       const vertex = baseVertex + indices[i];
       const point = Math.floor(vertex / CORNERS_PER_POINT);
@@ -28,6 +28,11 @@ describe("point quads", () => {
       expect(wrong).toEqual([]);
     },
   );
+
+  it("starts at the first point of a run in the middle of a node", () => {
+    const [block] = pointBlocksOf({ firstPoint: 70_000, pointCount: 5 });
+    expect(block).toEqual({ indexCount: 5 * 6, baseVertex: 70_000 * CORNERS_PER_POINT });
+  });
 
   it("points.wgsl reads as many words per point as the node format holds", () => {
     const words = Number(pointsWgsl.match(/const WORDS_PER_POINT = (\d+)u;/)?.[1]);

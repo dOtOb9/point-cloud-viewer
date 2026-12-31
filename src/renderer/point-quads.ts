@@ -1,3 +1,5 @@
+import type { PointRun } from "./draw-options";
+
 export const CORNERS_PER_POINT = 4;
 export const INDICES_PER_POINT = 6;
 export const POINTS_PER_BLOCK = 65536 / CORNERS_PER_POINT;
@@ -16,11 +18,11 @@ export function buildPointQuadIndices(): Uint16Array<ArrayBuffer> {
   return indices;
 }
 
-export function pointBlocksOf(pointCount: number): PointBlock[] {
+export function pointBlocksOf({ firstPoint, pointCount }: PointRun): PointBlock[] {
   const blocks: PointBlock[] = [];
-  for (let first = 0; first < pointCount; first += POINTS_PER_BLOCK) {
-    const points = Math.min(POINTS_PER_BLOCK, pointCount - first);
-    blocks.push({ indexCount: points * INDICES_PER_POINT, baseVertex: first * CORNERS_PER_POINT });
+  for (let done = 0; done < pointCount; done += POINTS_PER_BLOCK) {
+    const points = Math.min(POINTS_PER_BLOCK, pointCount - done);
+    blocks.push({ indexCount: points * INDICES_PER_POINT, baseVertex: (firstPoint + done) * CORNERS_PER_POINT });
   }
   return blocks;
 }
