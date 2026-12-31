@@ -160,3 +160,58 @@ describe("LayerList", () => {
     cleanup();
   });
 });
+
+describe("LayerList の分類", () => {
+  const GROUND_AND_BUILDING = (1n << 2n) | (1n << 6n);
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="layer-class-row"]')];
+  const toggle = () => document.querySelector<HTMLButtonElement>('[data-testid="layer-classes-toggle"]');
+
+  function mounted(foundClasses: bigint) {
+    const { layers, renderer } = layersWithFakeRenderer(fakeCloudLayer("layer-1", { foundClasses }), fakeCloudLayer("layer-2"));
+    selectLayer(layers, "layer-2");
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
+    return { layers, renderer, cleanup };
+  }
+
+  it("最初は閉じていて、開くと色・番号・名前の子の行が出る。親の行の数は増えない", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    expect(rows()).toHaveLength(0);
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle()?.click());
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle()?.getAttribute("aria-controls") ?? "")?.getAttribute("aria-label")).toBe("layer-1.copc.lazの分類");
+    expect(rows().map((row) => row.textContent)).toEqual(["2地表", "6建物"]);
+    expect(rows()[0].querySelector<HTMLElement>("label > span")?.style.backgroundColor).toBe("rgb(140, 102, 56)");
+    expect(document.querySelectorAll('[data-testid="layer-row"]')).toHaveLength(2);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => toggle()?.click());
+    expect(rows()).toHaveLength(0);
+    cleanup();
+  });
+
+  it("子の行のチェックを外すと分類が隠れ、親の行に印が出る。戻すと消える", () => {
+    const { layers, renderer, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    const building = () => rows()[1].querySelector<HTMLInputElement>("input")!;
+    const badge = () => document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]');
+    expect(badge()).toHaveLength(0);
+    act(() => building().click());
+    expect(building().checked).toBe(false);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("layer-1", 1n << 6n);
+    expect(badge()).toHaveLength(1);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => building().click());
+    expect(building().checked).toBe(true);
+    expect(badge()).toHaveLength(0);
+    cleanup();
+  });
+
+  it.each([
+    ["分類が1種類", 1n << 6n],
+    ["分類なしと未分類だけ", 0b11n],
+  ])("%sのときは開くボタンを出さない", (_name, foundClasses) => {
+    const { cleanup } = mounted(foundClasses);
+    expect(toggle()).toBeNull();
+    cleanup();
+  });
+});

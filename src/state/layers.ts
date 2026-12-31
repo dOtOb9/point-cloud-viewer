@@ -2,6 +2,7 @@ import type { CloudInfo } from "../datasource/DataSource";
 import { newHistory, type History } from "../app/section-math";
 import type { SectionGroundLine, SectionLinePreset } from "../datasource/section-line";
 import type { DtmInfo } from "../datasource/dtm";
+import { NO_CLASSES, withClass, type ClassSet } from "../renderer/class-set";
 import { resolveColorMode, type ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";
 import { DEFAULT_POINT_SIZE_PX, sanitizePointSize } from "../renderer/layer-focus";
@@ -45,6 +46,9 @@ export interface ViewerLayer {
   section?: SectionInfo;
   dtm?: DtmInfo;
   provisional?: true;
+  foundClasses?: ClassSet;
+  hiddenClasses?: ClassSet;
+  classListOpen?: boolean;
 }
 
 export interface LayersState {
@@ -114,6 +118,18 @@ export function setLayerPointShapeInList(layers: ViewerLayer[], id: string, shap
 
 export function setLayerPointSizeInList(layers: ViewerLayer[], id: string, px: number): ViewerLayer[] {
   return layers.map((l) => (l.id === id ? { ...l, pointSize: sanitizePointSize(px) } : l));
+}
+
+export function setLayerFoundClassesInList(layers: ViewerLayer[], id: string, foundClasses: ClassSet): ViewerLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, foundClasses } : l));
+}
+
+export function setLayerClassVisibleInList(layers: ViewerLayer[], id: string, code: number, visible: boolean): ViewerLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, hiddenClasses: withClass(l.hiddenClasses ?? NO_CLASSES, code, !visible) } : l));
+}
+
+export function toggleLayerClassListInList(layers: ViewerLayer[], id: string): ViewerLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, classListOpen: !l.classListOpen } : l));
 }
 
 export function findLayer(layers: ViewerLayer[], id: string | null): ViewerLayer | null {

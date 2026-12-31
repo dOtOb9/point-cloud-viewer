@@ -10,9 +10,12 @@ import {
   selectLayer,
   selectLayerRange,
   setLayerColorMode,
+  setLayerClassVisible,
+  setLayerFoundClasses,
   setLayerPointShape,
   setLayerPointSize,
   setLayerVisible,
+  toggleLayerClassList,
   toggleLayerSelection,
   type LayerContext,
 } from "./layer-operations";
@@ -141,5 +144,43 @@ describe("removing a layer", () => {
     close.mockRejectedValueOnce(new Error("busy"));
     removeLayer(ctx, "a");
     await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith("ファイルを閉じられませんでした: Error: busy", "node-read"));
+  });
+});
+
+describe("classes of a layer", () => {
+  it("keeps the hidden classes of each layer apart and hands them to the renderer", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerClassVisible(layers, "a", 6, false);
+    setLayerClassVisible(layers, "a", 2, false);
+    setLayerClassVisible(layers, "a", 6, true);
+
+    expect(renderer.setLayerHiddenClasses.mock.calls).toEqual([
+      ["a", 1n << 6n],
+      ["a", (1n << 2n) | (1n << 6n)],
+      ["a", 1n << 2n],
+    ]);
+    expect(layers.state.get().layers.map((l) => l.hiddenClasses)).toEqual([1n << 2n, undefined]);
+  });
+
+  it("stores the found classes and opens and closes the list of one layer", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerFoundClasses(layers, "a", 0b1100n);
+    toggleLayerClassList(layers, "a");
+    expect(layers.state.get().layers.map((l) => [l.foundClasses, l.classListOpen])).toEqual([
+      [0b1100n, true],
+      [undefined, undefined],
+    ]);
+    toggleLayerClassList(layers, "a");
+    expect(layers.state.get().layers[0].classListOpen).toBe(false);
+    expect(renderer.setLayerHiddenClasses).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a layer that is gone", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"));
+    const before = layers.state.get();
+    setLayerClassVisible(layers, "gone", 2, false);
+    setLayerFoundClasses(layers, "gone", 4n);
+    expect(layers.state.get()).toBe(before);
+    expect(renderer.setLayerHiddenClasses).not.toHaveBeenCalled();
   });
 });

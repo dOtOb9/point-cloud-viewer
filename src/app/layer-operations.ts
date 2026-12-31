@@ -1,6 +1,7 @@
 import type { DataSource } from "../datasource/DataSource";
 import type { DtmInfo } from "../datasource/dtm";
 import type { SectionGroundLine } from "../datasource/section-line";
+import { NO_CLASSES, type ClassSet } from "../renderer/class-set";
 import type { ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
@@ -17,13 +18,16 @@ import {
   removeLayerFromState,
   resolveLayerColorMode,
   selectLayerInState,
+  setLayerClassVisibleInList,
   setLayerColorModeInList,
   setLayerDtmInList,
+  setLayerFoundClassesInList,
   setLayerPointShapeInList,
   setLayerPointSizeInList,
   setLayerSectionLineHistoryInList,
   setLayerSectionLineInList,
   setLayerVisibleInList,
+  toggleLayerClassListInList,
   type LayersState,
   type ViewerLayer,
 } from "../state/layers";
@@ -33,7 +37,7 @@ import { createStore, type Store } from "./store";
 
 export type LayerRenderer = Pick<
   PointCloudRenderer,
-  "setLayerVisible" | "setLayerColorMode" | "setLayerPointShape" | "setLayerPointSize" | "focusLayer" | "focusBox" | "removeLayer"
+  "setLayerVisible" | "setLayerColorMode" | "setLayerPointShape" | "setLayerPointSize" | "setLayerHiddenClasses" | "focusLayer" | "focusBox" | "removeLayer"
 >;
 
 export interface LayerContext {
@@ -128,6 +132,21 @@ export function setLayerPointSize(ctx: LayerContext, id: string, px: number): vo
   if (!findLayer(ctx.state.get().layers, id)) return;
   ctx.getRenderer()?.setLayerPointSize(id, px);
   changeLayerList(ctx, (layers) => setLayerPointSizeInList(layers, id, px));
+}
+
+export function setLayerFoundClasses(ctx: LayerContext, id: string, found: ClassSet): void {
+  if (!findLayer(ctx.state.get().layers, id)) return;
+  changeLayerList(ctx, (layers) => setLayerFoundClassesInList(layers, id, found));
+}
+
+export function setLayerClassVisible(ctx: LayerContext, id: string, code: number, visible: boolean): void {
+  if (!findLayer(ctx.state.get().layers, id)) return;
+  changeLayerList(ctx, (layers) => setLayerClassVisibleInList(layers, id, code, visible));
+  ctx.getRenderer()?.setLayerHiddenClasses(id, findLayer(ctx.state.get().layers, id)?.hiddenClasses ?? NO_CLASSES);
+}
+
+export function toggleLayerClassList(ctx: LayerContext, id: string): void {
+  changeLayerList(ctx, (layers) => toggleLayerClassListInList(layers, id));
 }
 
 export function setLayerDtm(ctx: LayerContext, id: string, dtm: DtmInfo): void {

@@ -9,11 +9,13 @@ import { readStoredAnimationEnabled } from "./motion-setting";
 import { getLocalStorage } from "./setting-storage";
 import { formatStatsSummary } from "./stats-summary";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
+import type { ClassSet } from "../renderer/class-set";
 
 export interface RendererLifecycleCallbacks {
   onStats: (stats: RenderStats) => void;
   reportError: (message: string, source?: GpuErrorSource) => void;
   setError: (message: string) => void;
+  onLayerClasses: (layerId: string, found: ClassSet) => void;
 }
 
 export interface RendererLifecycleRefs {
@@ -25,7 +27,7 @@ export interface RendererLifecycleRefs {
 
 export function useRendererLifecycle(
   { canvasRef, rendererRef, sourceRef, viewContext }: RendererLifecycleRefs,
-  { onStats, reportError, setError }: RendererLifecycleCallbacks,
+  { onStats, reportError, setError, onLayerClasses }: RendererLifecycleCallbacks,
 ): void {
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -46,6 +48,8 @@ export function useRendererLifecycle(
       onStats(s);
       reportToBackendConsole(formatStatsSummary(s)).catch((e) => console.error("reportToBackendConsole failed", e));
     });
+
+    renderer.onLayerClassesReported(onLayerClasses);
 
     renderer.onGpuErrorReported((message) => {
       reportError(message);
@@ -90,5 +94,5 @@ export function useRendererLifecycle(
       viewContext.mapTileSource.set(null);
       renderer.dispose();
     };
-  }, [canvasRef, rendererRef, sourceRef, viewContext, onStats, reportError, setError]);
+  }, [canvasRef, rendererRef, sourceRef, viewContext, onStats, reportError, setError, onLayerClasses]);
 }
