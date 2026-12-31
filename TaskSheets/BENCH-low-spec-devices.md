@@ -70,3 +70,17 @@ Playwright で画面ありの Chromium を開き、「開く」からファイ�
 - 0.2.0 の公開版での値
 - ファイルが OS のキャッシュに載っていないときの、最初の点までの時間。2回とも条件をそろえていない
 - iPhone・iPad と、OPPO Pad Air 以外の Android 端末
+
+## 配布ファイルの大きさ
+
+README の「インストーラーは約5MB」で比べたファイル。2026-12-31 に調べた。
+
+| ソフト | ファイル | バイト数 | 調べ方 |
+|---|---|---|---|
+| point-cloud-viewer（更新の機能が入ったテスト用のビルド） | `pcv-update-test_0.1.7_x64-setup.exe` | 5,078,535 | 手元のビルド |
+| MeshLab 2025.07d | `MeshLab2025.07d-windows_x86_64.exe` | 77,059,856 | GitHub の Release |
+| PotreeDesktop 1.8.2 | `PotreeDesktop_1.8.2_x64_windows.zip` | 110,163,168 | GitHub の Release |
+| CloudCompare 2.14.0 | `CloudCompare_v2.14.0_setup_x64.exe` | 272,870,472 | 公式サイト（`www.cloudcompare.org/release/`）の応答の `Content-Length` |
+
+- PotreeDesktop はインストーラーを配っていないので、zip の大きさで比べた
+- 比べたのはダウンロードするファイルで、入れた後の大きさは調べていない
