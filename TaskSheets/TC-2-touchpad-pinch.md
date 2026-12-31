@@ -135,3 +135,9 @@ Firefox は、`deltaMode` より先に `deltaY` を読むと、行単位の値�
 - 滑らかなズームの途中の横スクロールで、ズームの向きが変わらないテストを足した（`orbit-camera-wheel.test.ts`）
 - `src/main.tsx` の `blockPageZoom` の呼び出しと import を一時的に消すと、`e2e/web-page-zoom.spec.ts` の「ピンチの wheel は打ち消し」が落ちた
 - `node scripts/wiring-mutations.mjs origin/develop`（対象は `section-view.ts`・`main.tsx`・`orbit-camera.ts`・`wheel-zoom.ts`・`page-zoom.ts`・`SectionPanel.tsx`・`useToolbarDragScroll.ts`、テストは関係する vitest）の結果は `14 mutations, 1 survived`。残った1件は `main.tsx` の呼び出しで、vitest は `main.tsx` を読まないためである。上の E2E が落ちることで代える。`fake-firefox-wheel.ts` はテストの代役なので対象から外した
+
+#### 検査
+
+- 型の検査、lint、`check:circular`、`check:docs`、`check:comments` は OK。vitest は関係する範囲（`renderer`・`ui/section`・`ui/toolbar`・`app/section-view`・`state`・`core` など）で 1132 passed、40 skipped
+- `PCV_E2E_PORT=4540` の E2E（`web-page-zoom`・`web-tools`・`web-map-credit`・`web-view-button`・`web-map-mode`）は 15 passed
+- `develop` は、同じ `ADR-0028` の直しを PR #57 で取り込んだ。そのため `node scripts/check-task-sheet.mjs origin/develop` は OK になった（R2 の記録の終了コード 1 は解消した）
