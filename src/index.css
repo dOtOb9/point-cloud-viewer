@@ -122,10 +122,8 @@ body,
 body {
   background-color: #f1f5f9;
 }
-@media (prefers-color-scheme: dark) {
-  body {
-    background-color: #000000;
-  }
+:root[data-system-bars="dark"] body {
+  background-color: #000000;
 }
 .inside-system-bars {
   inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
