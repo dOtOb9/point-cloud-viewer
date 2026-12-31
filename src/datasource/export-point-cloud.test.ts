@@ -44,6 +44,17 @@ describe("the desktop export", () => {
     expect(filters.flatMap((filter) => filter.extensions).filter((extension) => extension.includes("."))).toEqual([]);
   });
 
+  it("passes the document chosen on Android to the backend as it is", async () => {
+    save.mockResolvedValue("content://documents/document/37");
+    invoke.mockResolvedValue(undefined);
+    const { tools } = new TauriSource();
+
+    const destination = await tools.choosePointCloudDestination("site.copc.laz");
+    await tools.exportPointCloud(cloud, destination!, {});
+
+    expect(invoke).toHaveBeenCalledWith("export_point_cloud", { generation: 4, destination: "content://documents/document/37" });
+  });
+
   it("refuses to write without a chosen file", async () => {
     await expect(new TauriSource().tools.exportPointCloud(cloud, { kind: "download" }, {})).rejects.toThrow("保存先が選ばれていません");
     expect(invoke).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::conversion::panic_message;
+use crate::tools::file_path_of;
 
 pub(crate) fn default_pool_size() -> usize {
     std::thread::available_parallelism()
@@ -27,20 +28,17 @@ pub(crate) struct CopcPool {
     pub(crate) max_readers: usize,
     info_at_open: CloudInfo,
     open_one: Box<dyn Fn() -> Result<CopcFile, String> + Send + Sync>,
-    pub(crate) source_path: Option<PathBuf>,
+    pub(crate) source: Option<FilePath>,
 }
 
 impl CopcPool {
     pub(crate) fn open_path(path: &Path, max_readers: usize) -> Result<Self, String> {
         let path = path.to_path_buf();
-        let source_path = Some(path.clone());
+        let source = Some(FilePath::Path(path.clone()));
         let pool = Self::build(max_readers, move || {
             CopcFile::open(&path).map_err(|e| e.to_string())
         })?;
-        Ok(Self {
-            source_path,
-            ..pool
-        })
+        Ok(Self { source, ..pool })
     }
 
     pub(crate) fn open_uri<R: Runtime>(
@@ -49,8 +47,14 @@ impl CopcPool {
         max_readers: usize,
     ) -> Result<Self, String> {
         let app = app.clone();
+        let source = Some(file_path_of(uri));
         let uri = uri.to_string();
-        Self::build(max_readers, move || open_uri_reader(&app, &uri))
+        let pool = Self::build(max_readers, move || open_uri_reader(&app, &uri))?;
+        Ok(Self { source, ..pool })
+    }
+
+    pub(crate) fn source_path(&self) -> Option<PathBuf> {
+        self.source.as_ref()?.as_path().map(Path::to_path_buf)
     }
 
     pub(crate) fn build<F>(max_readers: usize, open_one: F) -> Result<Self, String>
@@ -67,7 +71,7 @@ impl CopcPool {
             available: Condvar::new(),
             max_readers: max_readers.max(1),
             open_one: Box::new(open_one),
-            source_path: None,
+            source: None,
         })
     }
 

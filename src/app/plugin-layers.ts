@@ -8,12 +8,11 @@ type LayersStore = Pick<Store<LayersState>, "get" | "subscribe">;
 
 export interface PluginLayers {
   state: LayersStore;
-  exportSupported: boolean;
   exportPointCloud(layerId: string): void;
 }
 
-export function pluginLayersOf(tools: PointCloudToolsContext, state: LayersStore, exportSupported: boolean): PluginLayers {
-  return { state, exportSupported, exportPointCloud: (layerId) => void exportPointCloudLayer(tools, layerId) };
+export function pluginLayersOf(tools: PointCloudToolsContext, state: LayersStore): PluginLayers {
+  return { state, exportPointCloud: (layerId) => void exportPointCloudLayer(tools, layerId) };
 }
 
 function kindOf(layer: ViewerLayer): SelectedLayer["kind"] {

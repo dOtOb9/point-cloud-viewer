@@ -5,7 +5,3 @@ export function isTauriEnvironment(): boolean {
 export function isAndroidApp(): boolean {
   return isTauriEnvironment() && /Android/i.test(navigator.userAgent);
 }
-
-export function canExportPointClouds(): boolean {
-  return !isAndroidApp();
-}

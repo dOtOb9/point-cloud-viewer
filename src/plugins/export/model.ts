@@ -1,7 +1,6 @@
 import type { Effect, SelectedLayer } from "../../plugin-api";
 
 export interface ExportModel {
-  readonly supported: boolean;
   readonly selected: SelectedLayer | null;
 }
 
@@ -14,12 +13,12 @@ export interface ExportEffects {
   exportPointCloud(layerId: string): Effect<ExportMsg>;
 }
 
-export function initialExportModel(supported: boolean, selected: SelectedLayer | null): ExportModel {
-  return { supported, selected };
+export function initialExportModel(selected: SelectedLayer | null): ExportModel {
+  return { selected };
 }
 
-export function exportableLayer({ supported, selected }: ExportModel): SelectedLayer | null {
-  return supported && selected?.kind === "pointCloud" ? selected : null;
+export function exportableLayer({ selected }: ExportModel): SelectedLayer | null {
+  return selected?.kind === "pointCloud" ? selected : null;
 }
 
 export function updateExport(model: ExportModel, msg: ExportMsg, effects: ExportEffects): [ExportModel, Effect<ExportMsg>[]] {

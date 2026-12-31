@@ -86,7 +86,6 @@ export interface SelectedLayer {
 export interface LayersApi {
   hasPointCloud(): boolean;
   selected(): SelectedLayer | null;
-  exportSupported(): boolean;
   exportPointCloud(layerId: string): void;
   onChange(listener: () => void): () => void;
 }

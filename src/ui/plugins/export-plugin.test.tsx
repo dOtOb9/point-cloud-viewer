@@ -28,9 +28,9 @@ const cloud: ViewerLayer = { ...measure, id: "layer-1", name: "site.laz", measur
 const preview: ViewerLayer = { ...cloud, id: "preview-1", provisional: true };
 const EXPORT_ONLY = [exportPlugin];
 
-function shownRibbon(exportSupported = true) {
+function shownRibbon() {
   const exportPointCloud = vi.fn();
-  const layers = fakePluginLayers({ exportSupported, exportPointCloud });
+  const layers = fakePluginLayers({ exportPointCloud });
   const view = createViewContext();
   function Ribbon() {
     const host = usePluginHost(EXPORT_ONLY, { reportError: () => {}, view, layers });
@@ -67,14 +67,5 @@ describe("the export button on the ribbon", () => {
       select(refused);
       expect(button().disabled).toBe(true);
     }
-  });
-
-  it("stays disabled and says why where exporting is not supported", () => {
-    const { select, button } = shownRibbon(false);
-
-    select("layer-1");
-
-    expect(button().disabled).toBe(true);
-    expect(button().title).toBe("Android 版は、点群の書き出しに対応していません");
   });
 });
