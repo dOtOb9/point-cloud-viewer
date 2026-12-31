@@ -744,6 +744,7 @@ fn read_damaged_copc_files(cases_per_format: u64) {
     for tally in tallies {
         println!("{tally:?}");
         assert!(tally.error > 0);
+        assert_eq!(tally.panic, 0);
     }
 }
 

@@ -1,11 +1,6 @@
 use std::path::{Path, PathBuf};
 
-const UNCHECKED_WAYS_TO_OPEN: [&str; 4] = [
-    "las::Reader::new(",
-    "las::Reader::from_path(",
-    "las::Reader::with_options(",
-    "use las::Reader",
-];
+const UNCHECKED_WAYS_TO_OPEN: [&str; 2] = ["las::Reader::", "Header::new("];
 
 fn rust_files(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).expect("source folder") {
@@ -18,8 +13,25 @@ fn rust_files(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn code_without_tests(source: &str) -> &str {
-    source.split("#[cfg(test)]").next().unwrap_or(source)
+fn code_without_tests(source: &str) -> String {
+    let source = source.replace("\r\n", "\n");
+    match source.find("#[cfg(test)]\nmod tests {") {
+        Some(start) => source[..start].to_owned(),
+        None => source,
+    }
+}
+
+fn unchecked_opens(source: &str) -> Vec<String> {
+    let calls = source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .filter(|line| UNCHECKED_WAYS_TO_OPEN.iter().any(|way| line.contains(way)));
+    let imports = source
+        .split("use las::")
+        .skip(1)
+        .filter_map(|rest| rest.split(';').next())
+        .filter(|imported| imported.contains("Reader") || imported.contains('*'));
+    calls.chain(imports).map(|s| s.trim().to_owned()).collect()
 }
 
 #[test]
@@ -33,6 +45,9 @@ fn every_las_file_is_checked_before_the_las_crate_reads_it() {
         "crates/pcv-project/src",
         "crates/pcv-wasm/src",
         "src-tauri/src",
+        "vendor/copc-core/src",
+        "vendor/copc-reader/src",
+        "vendor/copc-writer/src",
     ] {
         rust_files(&repo.join(source_folder), &mut files);
     }
@@ -41,11 +56,9 @@ fn every_las_file_is_checked_before_the_las_crate_reads_it() {
         .filter(|path| !path.ends_with("las_open.rs"))
         .flat_map(|path| {
             let source = std::fs::read_to_string(path).expect("source");
-            code_without_tests(&source)
-                .lines()
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .filter(|line| UNCHECKED_WAYS_TO_OPEN.iter().any(|way| line.contains(way)))
-                .map(|line| format!("{}: {}", path.display(), line.trim()))
+            unchecked_opens(&code_without_tests(&source))
+                .into_iter()
+                .map(|found| format!("{}: {found}", path.display()))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -54,4 +67,24 @@ fn every_las_file_is_checked_before_the_las_crate_reads_it() {
         unchecked.is_empty(),
         "use pcv_core::las_open instead: {unchecked:#?}"
     );
+}
+
+#[test]
+fn every_way_around_the_check_is_found() {
+    for source in [
+        "let r = las::Reader::from_path(p);",
+        "let r = las::Reader::new(source)?;",
+        "use las::{Header, Reader};",
+        "use las::{\n    Header,\n    Reader,\n};",
+        "use las::Reader as LasReader;",
+        "use las::*;",
+        "let h = las::Header::new(source)?;",
+        "#[cfg(test)]\nmod fixtures;\nlet r = las::Reader::from_path(p);",
+    ] {
+        assert!(
+            !unchecked_opens(&code_without_tests(source)).is_empty(),
+            "{source}"
+        );
+    }
+    assert!(unchecked_opens("use las::{Header, Vlr};").is_empty());
 }
