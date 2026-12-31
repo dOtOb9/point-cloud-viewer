@@ -166,6 +166,14 @@ pub enum Crs {
 - JGD2000 と JGD2011 の間の座標補正（型としては区別するが、変換パラメータは持たない）
 - PLY/PCD のように CRS を持たない形式への対応（「不明」のまま扱う）
 
+## `las_open.rs`: LAS/LAZ を開く前の検査
+
+LAS/LAZ は、必ず `open_las`（読み手から）か `open_las_file`（パスから）で開きます。`las` クレートは、ファイルに書かれた長さをそのまま信じてメモリを確保するため、
+壊れたファイルを直接渡すとアプリが終了することがあります。ここで先に、位置と長さがファイルの大きさに収まるかを調べ、合わなければ「LAS/LAZ が壊れています: …」のエラーを返します。
+
+調べるのは、点データの前の情報（VLR）、最初の追加情報（EVLR）、点1つの長さと圧縮の情報の一致、圧縮の区切り（チャンク）の数です。
+`las::Reader::new` などを直接使うと、`crates/pcv-convert/tests/las_open_sites.rs` が落ちます。
+
 ## まず読むファイル
 
 - [`crates/pcv-core/src/copc.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/copc.rs)

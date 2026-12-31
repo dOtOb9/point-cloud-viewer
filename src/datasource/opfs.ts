@@ -487,11 +487,12 @@ export async function cleanupStaleScratchDirsWithoutStoppingTheJob(): Promise<vo
 }
 
 export const CONVERSION_LOCK_NAME = "pcv-web-conversion";
+export const WAIT_FOR_PREVIOUS_CLEANUP_MS = 3000;
 
 export interface LockManagerLike {
   request<T>(
     name: string,
-    options: { ifAvailable: boolean },
+    options: { signal: AbortSignal },
     callback: (lock: unknown) => Promise<T>,
   ): Promise<T>;
 }
@@ -502,13 +503,17 @@ export async function withConversionLock<T>(
   lockManager: LockManagerLike,
   callback: () => Promise<T>,
 ): Promise<LockOutcome<T>> {
-  return lockManager.request(CONVERSION_LOCK_NAME, { ifAvailable: true }, async (lock) => {
-    if (lock === null || lock === undefined) {
-      return { kind: "busy" };
-    }
-    const result = await callback();
-    return { kind: "acquired", result };
-  });
+  const signal = AbortSignal.timeout(WAIT_FOR_PREVIOUS_CLEANUP_MS);
+  let acquired = false;
+  try {
+    return await lockManager.request(CONVERSION_LOCK_NAME, { signal }, async () => {
+      acquired = true;
+      return { kind: "acquired", result: await callback() };
+    });
+  } catch (error) {
+    if (!acquired && signal.aborted) return { kind: "busy" };
+    throw error;
+  }
 }
 
 export function toolOutputName(): string {

@@ -1,18 +1,20 @@
 use std::io::{self, Read, Seek};
 use std::path::Path;
 
+use pcv_core::las_open::{open_las, open_las_file};
+
 const COPC_INFO_USER_ID: &str = "copc";
 const COPC_INFO_RECORD_ID: u16 = 1;
 
 pub fn is_copc_file(path: &Path) -> io::Result<bool> {
-    let reader = las::Reader::from_path(path)
+    let reader = open_las_file(path)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     Ok(is_copc_header(reader.header()))
 }
 
 pub fn is_copc_reader<R: Read + Seek + Send + Sync + 'static>(reader: R) -> io::Result<bool> {
-    let reader = las::Reader::new(reader)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    let reader =
+        open_las(reader).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     Ok(is_copc_header(reader.header()))
 }
 

@@ -160,7 +160,8 @@ where
     F: FnMut(ReadProgress),
     P: PreviewSink,
 {
-    let las_reader = las::Reader::new(source).map_err(|e| copc_core::Error::Las(e.to_string()))?;
+    let las_reader =
+        pcv_core::las_open::open_las(source).map_err(|e| copc_core::Error::Las(e.to_string()))?;
     let layout = StreamingLayout::from_las_header(las_reader.header());
     let metadata = copc_write_metadata_from_source_header(las_reader.header());
     let total_points = las_reader.header().number_of_points();

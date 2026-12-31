@@ -7,6 +7,7 @@ use copc_writer::{write_copc_from_spill_with_fs_and_timings, CopcWriterParams, S
 use js_sys::Array;
 use pcv_core::conversion_preview::preview_source_of_las_header;
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
+use pcv_core::las_open::open_las;
 use wasm_bindgen::prelude::*;
 use web_sys::{File, FileSystemSyncAccessHandle};
 use web_time::Instant;
@@ -91,7 +92,7 @@ pub fn inspect_las_header_summary(file: File) -> Result<JsValue, JsValue> {
     let stats = BytesReadCounter::new();
     let source = FileRangeReader::new(file, stats);
     let buffered = BufReader::with_capacity(READ_BUFFER_BYTES, source);
-    let reader = las::Reader::new(buffered).map_err(to_js_error)?;
+    let reader = open_las(buffered).map_err(to_js_error)?;
 
     let layout = StreamingLayout::from_las_header(reader.header());
     let crs = crs_id_from_las_header(reader.header());
@@ -139,7 +140,7 @@ impl WasmConverter {
         let stats = BytesReadCounter::new();
         let source = FileRangeReader::new(file, stats);
         let buffered = BufReader::with_capacity(READ_BUFFER_BYTES, source);
-        let reader = las::Reader::new(buffered).map_err(to_js_error)?;
+        let reader = open_las(buffered).map_err(to_js_error)?;
 
         let layout = StreamingLayout::from_las_header(reader.header());
         let crs = crs_id_from_las_header(reader.header());
@@ -193,7 +194,7 @@ impl WasmConverter {
         let stats = BytesReadCounter::new();
         let source = FileRangeReader::new(file, stats);
         let buffered = BufReader::with_capacity(READ_BUFFER_BYTES, source);
-        let reader = las::Reader::new(buffered).map_err(to_js_error)?;
+        let reader = open_las(buffered).map_err(to_js_error)?;
 
         let layout = StreamingLayout::from_las_header(reader.header());
         let crs = crs_id_from_las_header(reader.header());
@@ -369,7 +370,7 @@ impl RangeDecompressorCore {
     where
         R: std::io::Read + std::io::Seek + Send + Sync + 'static,
     {
-        let mut reader = las::Reader::new(source).map_err(|e| e.to_string())?;
+        let mut reader = open_las(source).map_err(|e| e.to_string())?;
 
         let layout = StreamingLayout::from_las_header(reader.header());
         let total_points = reader.header().number_of_points();
