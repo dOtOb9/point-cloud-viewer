@@ -26,12 +26,7 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 
 ファイルを丸ごとメモリに載せず、いま見ている所に要る点だけを読みます。使うメモリが点の数に比例して増えないので、メモリの少ない端末でも大きな点群を開けます。
 
-<table>
-<tr>
-<td width="73%" valign="top"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、全体を見渡した画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></td>
-<td width="27%" valign="top"><img src="docs/readme/tablet-348m.jpg" alt="Android タブレットで同じ約3.5億点を開き、渋谷駅の周りに近づいた画面" width="100%"><br><sub>メモリ 4GB のタブレットで開いた同じ点群</sub></td>
-</tr>
-</table>
+<p align="center"><img src="docs/readme/laptop-348m.jpg" alt="ノート PC のブラウザで約3.5億点の渋谷を開き、全体を見渡した画面" width="100%"><br><sub>内蔵 GPU のノート PC で開いた約3.5億点</sub></p>
 
 | 約3.5億点（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 | メモリ |
 |---|---|---|---|
