@@ -21,7 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 copc-core = "0.9.0"
 copc-reader = "0.9.0"
-las = { version = "0.10", features = ["laz"] }
+las = { version = "0.11.3", features = ["laz"] }
 copc-writer = { version = "0.9.0", default-features = false }
 pcd-rs = "0.13.0"
 byteorder = "1"
@@ -40,9 +40,9 @@ features = [
 ]
 
 [patch.crates-io]
+copc-core = { path = "../../vendor/copc-core" }
 copc-reader = { path = "../../vendor/copc-reader" }
 copc-writer = { path = "../../vendor/copc-writer" }
-laz = { path = "../../vendor/laz" }
 
 [dev-dependencies]
 tempfile = "3"

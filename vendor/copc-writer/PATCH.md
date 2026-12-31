@@ -672,3 +672,8 @@ spill file and without building the octree again. The cut (`crates/pcv-convert/s
 - Ancestors that lost all their points get a hierarchy entry with 0 points, so every node has a parent entry.
 - `write_copc_from_spill` was split: `write_copc_file` holds the part both writers share (header, VLRs, hierarchy, COPC info).
   The header is written once as a placeholder and again at the end, because the bounds and counts are known only then.
+
+## 依存の版（LZ-3、2026-12-31）
+
+`Cargo.toml` の `las` を 0.10 から 0.11.3 に、`laz` を 0.12 から 0.14 にし、`copc-core` は隣の複製を指すようにした。`src/` はこのために変えていない。
+理由は [`vendor/copc-core/PATCH.md`](../copc-core/PATCH.md) にある。
