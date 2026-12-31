@@ -139,7 +139,7 @@ RTX 4070 の PC では、[約10.6億点（13.1GB）も約1秒](TaskSheets/BENCH-
 
 ## Android で使う
 
-試験版です。Android 12 以上が目安で、ファイルは1つずつ開きます。
+Android 12 以上が目安で、ファイルは1つずつ開きます。
 
 1. [Releases](https://github.com/dOtOb9/point-cloud-viewer/releases/latest) の Assets から `point-cloud-viewer_<バージョン>_android-arm64.apk` をダウンロードして開きます。
 2. 提供元が不明なアプリのインストールを許可するか聞かれたら、許可して進めます。Google Play を通さずに配っているためです。
