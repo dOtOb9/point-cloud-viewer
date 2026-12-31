@@ -46,4 +46,68 @@ DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移�
 
 ## 記録
 
-まだない。
+### 実装の記録 R1
+
+#### したこと
+
+DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移し、プラグイン `pcv.dtm` にした。`src/ui/tools/DtmDialog.tsx` は消した。足した口は [ADR-0023](./ADR-0023-plugins.md) の改訂（PL-3）に書いた。
+
+- プラグインが持つもの: ボタンを押せる条件とツールチップ、入力欄の値、プリセットの判定、入力の検査。状態は Model に置いた
+- コアが持つもの: 表示の単位からファイルの単位への換算、出力の設定の読み出し、単位が分からないときの警告、DTM の計算（`src/app/dtm.ts` の `requestDtm`、`src/app/plugin-tools.ts`）
+- ツールの進捗は `useState` から `createStore` のストアに移した。ホストが React の外から「実行中か」を購読するためである
+
+採らなかった案は2つある。
+
+- プラグインで `DtmRequest` まで組み立てる案: ファイルの単位、出力の設定、CSF の換算をプラグインに渡すことになる。換算は断面線と共有しているので、口が増える
+- `NumberField` と `OptionRow` を `src/ui/kit/` に移す案: 設定の画面も使っていて、この作業で触らない `src/ui/settings/` を書き換えることになる。`src/ui/kit/index.ts` から出し直すだけにした
+
+#### 残した物: `DtmButton.tsx`
+
+`src/ui/toolbar/buttons/DtmButton.tsx` は消していない。`Toolbar.tsx` からは使わなくなったが、`src/ui/layers/preview-layer-ui.test.tsx` が import している。`src/ui/layers/` は別の作業役が並行で触るので、変えなかった。消すにはこのテストから `DtmButton` の import と描画の2行、`TOOL_LABELS` の `"DTM"` を外す。下見を選んでいるときに DTM のボタンが押せないことは、`src/ui/plugins/dtm-plugin.test.tsx` の "follows the selection, the preview and the running tool" が確かめる。
+
+#### 検査を変えた所
+
+`scripts/check-doc-paths.mjs` の `NOT_BUILT_YET` には `src/ui/kit` だけがあった。作ったので空にした。`check-doc-paths.test.ts` の、一覧が空でないことを確かめる1行も消した。一覧の扱いそのものは同じファイルのほかのテストが確かめている。
+
+#### 移す前からの動き（直していない）
+
+表示の単位が ft のとき、ダイアログを開くと「標準」でなく「カスタム」が選ばれる。入力欄には小数3桁に丸めた値が入り、丸めていないプリセットの値と一致しないためである。前と後のスクリーンショットと値が同じであることを確かめた。直すなら別のタスクにする。
+
+#### 確かめたこと
+
+- **AC-1**: `dtm-plugin.test.tsx` の "follows the selection, the preview and the running tool"、`app-shell-dialogs.test.tsx` の "keeps the order of the buttons on the ribbon"
+- **AC-2**: 移す前のコミットで `DtmDialog` の表示と `DtmRequest` をスナップショットに残した。移した後のプラグインでも、そのスナップショットを1文字も変えずに一致した（m と ft、ft のファイル、US survey foot のファイル、単位が分からないファイル）
+- **AC-3**: `e2e/web-tools.spec.ts` は変えていない。ワーカー1つで走らせると、E2E は全部（29 件）通った。変異の検査と同時に、ワーカー数を指定せずに走らせた回は、`web-tools.spec.ts` と `web-view-button.spec.ts` の 10 件中 7 件が 60 秒の時間切れになった
+- **AC-4**: `Toolbar.tsx`、`ToolWindows.tsx`、`shell-dialogs.ts` から DTM の配線を消した
+- **AC-5**: "takes its button, dialog and subscriptions away when the plugin stops"、`plugin-host-lifecycle.test.ts` の `tools` の行
+- **AC-6**: 幅 375px と 1280px、m と ft で、前と後を各 16 枚撮った（`autzen-classified.copc.laz`、ヘッドレスの Chromium）。15 枚は全画素が同じ。残る1枚は 37 画素が違い、ステータスバーの fps の数字（59 と 55）だった。ボタンのツールチップ、押せる状態、並び、ダイアログの文と入力値は前後で同じ
+
+#### 変異の検査
+
+`node scripts/wiring-mutations.mjs 40d9479 <足した・変えたソース 21 本> --tests src/app src/core src/plugins src/ui src/state` の結果は `74 mutations, 10 survived` だった。4 件はテストを足し、その行を消すと落ちることを手で確かめた（検査の全体は走らせ直していない）。
+
+| 残った行 | 扱い |
+|---|---|
+| `effects.ts` の `makeDtm` の中の `close` | "closes the dialog when the DTM is asked for" を足した |
+| `model.ts` の `changeForm` の `!dialog` | "ignores typing that arrives after the dialog closed" を足した |
+| `DtmDialogBody.tsx` の `!model.dialog` | "draws nothing for a dialog that has already closed" を足した |
+| `PluginDialogs.tsx` の `footerOf` の早い `return` | "is not there for a dialog without a footer or a close button" を足した |
+| `plugin-tools.ts:11`、`plugin-api/index.ts:123`、`model.ts:37` | 型の宣言なので、実行時の動きはない |
+| `plugins/dtm/index.ts` の後片付けの3行 | 消しても動きは変わらない。購読はホストが外し、止めた後の Model を読む部品はない |
+
+検査に渡さなかったのは、`scripts/check-doc-paths.mjs`、テスト用の `fake-plugin-layers.ts` と `fake-plugin-tools.ts`、行を消しただけの `ToolWindows.tsx` である。
+
+#### 確かめていないこと
+
+- デスクトップ版と Android 版での動き。画面とテストは Web 版で確かめた
+- 実機のスマホでの操作
+- GitHub の CI
+
+#### 触ったファイル
+
+- 新しく作った: `src/plugins/dtm/`、`src/ui/kit/index.ts`、`src/app/plugin-tools.ts`、`src/app/fake-plugin-tools.ts`、テスト（`src/ui/plugins/dtm-plugin.test.tsx` とそのスナップショット、`src/app/plugin-tools.test.ts`）
+- 変えた: `src/plugin-api/index.ts`、`src/core/plugin-host.ts`、`src/app/`（`dtm.ts`、`plugin-layers.ts`、`shell-dialogs.ts`）、`src/state/`（`usePointCloudTools.ts`、`useDtmOutput.ts`）、`src/ui/`（`Toolbar.tsx`、`ToolWindows.tsx`、`AppShell.tsx`、`PluginDialogs.tsx`）、`src/plugins/builtin.ts`、`scripts/check-doc-paths.mjs`、関係するテスト
+- 消した: `src/ui/tools/DtmDialog.tsx`
+- 文書: ADR-0023、`CLAUDE.md` の `data-testid` の表、`TaskSheets/ARCHITECTURE.md`、設計書の4章
+
+部品（`DtmDialogBody.tsx`、`DtmDialogFooter.tsx`）の story は書いていない。見た目を変えていないためである。
