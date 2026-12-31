@@ -143,3 +143,4 @@ Firefox は、`deltaMode` より先に `deltaY` を読むと、行単位の値�
 - `develop` は、同じ `ADR-0028` の直しを PR #57 で取り込んだ。そのため `node scripts/check-task-sheet.mjs origin/develop` は OK になった（R2 の記録の終了コード 1 は解消した）
 
 監査 R2 は APPROVE だった。次の版のメモが、前の版の断面図も急に拡大していたように書いていたので直した。前の版の断面図は動かした量に比例し、ピンチではわずかしか動かなかった。
+- 触った部品 `SectionPanel.tsx` に story が無かったので、`SectionPanel.stories.tsx` を足した（断面線があるときと無いとき。点は作り物）。`npm run pr:screenshots` で撮った明暗 4 枚を見た。断面線があるときは CSV のボタンが出て、レイヤー名は「作り物の…」に省かれる
