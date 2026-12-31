@@ -13,6 +13,7 @@ let canvas: HTMLCanvasElement;
 let tools: CanvasTools;
 let viewProj: number[];
 let layers: ViewerLayer[];
+let selectedLayerId: string;
 let stopListening: () => void;
 const pickPoint = vi.fn(async (x: number, y: number) => ({ point: [x, y, 0] as const }));
 const addMeasurement = vi.fn();
@@ -28,12 +29,14 @@ beforeEach(() => {
   document.body.appendChild(canvas);
   viewProj = VIEW;
   layers = [CLOUD];
-  const toolContext = { getLayersState: () => ({ layers, selectedLayerId: "layer-1" }), reportError } as unknown as PointCloudToolsContext;
+  selectedLayerId = "layer-1";
+  const toolContext = { getLayersState: () => ({ layers, selectedLayerId }), reportError } as unknown as PointCloudToolsContext;
   tools = createCanvasTools({
     getCanvas: () => canvas,
     getViewSnapshot: () => ({ viewProj: [...viewProj], up: [0, 0, 2] }),
     pickPoint,
     addMeasurement,
+    selectLayer: (id) => (selectedLayerId = id),
     getToolContext: () => toolContext,
   });
   stopListening = listenToCanvas(tools, canvas);
@@ -216,5 +219,67 @@ describe("over time", () => {
     expect(tools.measure.getModel().notice).not.toBeNull();
     vi.advanceTimersByTime(1);
     expect(tools.measure.getModel().notice).toBeNull();
+  });
+});
+
+describe("starting a cut or a section while a measurement is selected", () => {
+  const OTHER_CLOUD = { id: "layer-2", sourcePath: "C:/b.copc.laz" } as unknown as ViewerLayer;
+  const MEASUREMENT = { id: "layer-3", measurement: {}, measuredLayerId: "layer-2" } as unknown as ViewerLayer;
+
+  beforeEach(() => {
+    layers = [CLOUD, OTHER_CLOUD, MEASUREMENT];
+    selectedLayerId = "layer-3";
+  });
+
+  it.each(["select", "section"] as const)("selects the point cloud that was measured (%s)", (mode) => {
+    toggleLayerTool(tools, mode);
+    expect(selectedLayerId).toBe("layer-2");
+  });
+
+  it("cuts the point cloud that was measured", () => {
+    toggleLayerTool(tools, "select");
+    click(20, 30);
+    click(60, 30);
+    click(60, 60);
+    finishPolygon(tools);
+    expect(vi.mocked(extractFromLayer).mock.calls.map(([, layerId]) => layerId)).toEqual(["layer-2"]);
+  });
+
+  it("selects a remaining point cloud when the measured one is gone", () => {
+    layers = [CLOUD, MEASUREMENT];
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-1");
+  });
+
+  it("does not pick a file still being converted when the measured cloud is gone", () => {
+    layers = [{ ...OTHER_CLOUD, id: "layer-4", provisional: true }, CLOUD, MEASUREMENT];
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-1");
+  });
+
+  it("selects the measured point cloud again when switching from one tool to the other", () => {
+    toggleLayerTool(tools, "select");
+    selectedLayerId = "layer-3";
+    toggleLayerTool(tools, "section");
+    expect(selectedLayerId).toBe("layer-2");
+  });
+
+  it("keeps the measurement selected when the tool is turned off", () => {
+    toggleLayerTool(tools, "select");
+    selectedLayerId = "layer-3";
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-3");
+  });
+
+  it("does not choose a point cloud when nothing is selected", () => {
+    selectedLayerId = "";
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("");
+  });
+
+  it("keeps a selected point cloud", () => {
+    selectedLayerId = "layer-1";
+    toggleLayerTool(tools, "select");
+    expect(selectedLayerId).toBe("layer-1");
   });
 });

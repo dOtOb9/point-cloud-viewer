@@ -1,4 +1,4 @@
-import { findLayer, isMeasureLayer } from "../state/layers";
+import { findLayer, isMeasureLayer, pointCloudInUse } from "../state/layers";
 import type { Measurement, MeasureKind, Vec3 } from "../state/measure";
 import {
   INITIAL_LAYER_TOOL_MODEL,
@@ -23,6 +23,7 @@ export interface CanvasToolsContext {
   getViewSnapshot: () => { viewProj: number[]; up: Vec3 } | null;
   pickPoint: (cssX: number, cssY: number) => Promise<{ point: Vec3 } | null>;
   addMeasurement: (measurement: Measurement) => void;
+  selectLayer: (id: string) => void;
   getToolContext: () => PointCloudToolsContext;
 }
 
@@ -56,7 +57,16 @@ export function toggleMeasure(tools: CanvasTools, kind: MeasureKind): void {
 
 export function toggleLayerTool(tools: CanvasTools, mode: LayerToolMode): void {
   tools.measure.dispatch({ type: "stopped" });
+  if (tools.layerTool.getModel().mode !== mode) selectPointCloudInsteadOfMeasurement(tools.context);
   tools.layerTool.dispatch({ type: "toggled", mode });
+}
+
+function selectPointCloudInsteadOfMeasurement(context: CanvasToolsContext): void {
+  const state = context.getToolContext().getLayersState();
+  const selected = findLayer(state.layers, state.selectedLayerId);
+  if (!selected || !isMeasureLayer(selected)) return;
+  const measured = pointCloudInUse(state);
+  if (measured) context.selectLayer(measured.id);
 }
 
 export function finishPolygon({ context, layerTool }: CanvasTools): void {
