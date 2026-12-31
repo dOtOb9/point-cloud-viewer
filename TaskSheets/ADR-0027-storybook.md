@@ -78,6 +78,7 @@ SB-1 のシートでは、しばらく UI の変更に使ってから残すか�
 ### 引き受けること
 
 - `pr-screenshots` ブランチは増え続ける。各 PR の最新の画像だけをフォルダに残すが、前の画像も履歴に残る。ブランチを消すと、過去の PR の画像が全部見えなくなる
+- 普通の `git clone` と `git fetch`、全部の履歴を取得する CI（`ci.yml` の `frontend` と `pr-screenshots.yml` の `capture`）は、このブランチの過去の画像も取得する。今の16枚は合計で約 280 KB なので、全部の画像が変わる push が 1000 回あると約 280 MB になる（推定）。取得する範囲は今は狭めない。取得が遅いと感じたら見直す
 - 部品の外（`src/index.css` など）を変えて見た目が変わっても、画像は載らない
 
 Storybook を外すときは、「決定」に挙げたものに加えて、`pr-screenshots.yml`、`scripts/pr-screenshots/`、`npm run pr:screenshots`、`pr-screenshots` ブランチも消す。
