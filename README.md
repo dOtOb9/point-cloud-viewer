@@ -9,10 +9,10 @@
 開いて、測って、切って、図面や地形データにできる無料の点群ビューアです。
 
 [![ブラウザで試す](https://img.shields.io/badge/%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E3%81%A7%E8%A9%A6%E3%81%99-Web%20%E7%89%88-15803d?style=for-the-badge&labelColor=0f172a)](https://dotob9.github.io/point-cloud-viewer/)
-[![Windows 版をダウンロード](https://img.shields.io/github/v/release/dOtOb9/point-cloud-viewer?label=Windows%20%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&style=for-the-badge&color=15803d&labelColor=0f172a)](https://github.com/dOtOb9/point-cloud-viewer/releases/latest)
+[![Windows・Android 版をダウンロード](https://img.shields.io/github/v/release/dOtOb9/point-cloud-viewer?label=Windows%E3%83%BBAndroid%20%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&style=for-the-badge&color=15803d&labelColor=0f172a)](https://github.com/dOtOb9/point-cloud-viewer/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/dOtOb9/point-cloud-viewer/ci.yml?branch=main&label=CI&style=for-the-badge&labelColor=0f172a)](https://github.com/dOtOb9/point-cloud-viewer/actions/workflows/ci.yml)
 
-[特長](#数億点でも開ける) ・ [すぐに試す](#すぐに試す) ・ [できること](#できること) ・ [Windows で使う](#windows-で使う) ・ [開発](#開発) ・ [設計書](https://dotob9.github.io/point-cloud-viewer/book/)
+[特長](#数億点でも開ける) ・ [すぐに試す](#すぐに試す) ・ [できること](#できること) ・ [Windows で使う](#windows-で使う) ・ [Android で使う](#android-で使う) ・ [開発](#開発) ・ [設計書](https://dotob9.github.io/point-cloud-viewer/book/)
 
 </div>
 
@@ -33,15 +33,10 @@ LAS・LAZ・COPC・PLY・PCD・E57 のファイルを開けます。
 </tr>
 </table>
 
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-by-points-dark.svg">
-<img src="docs/readme/memory-by-points-light.svg" alt="点の数とメモリの比較。約640万点では約290MB、約3.5億点では約300MB" width="100%">
-</picture>
-
-| 約3.5億点（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 |
-|---|---|---|
-| ノート PC（内蔵 GPU、メモリ 16GB） | 約1秒 | 30〜60fps |
-| Android タブレット（メモリ 4GB） | 約2秒 | 45〜60fps |
+| 約3.5億点（4.2GB）を開いた端末 | 最初の点が出るまで | 動かしている間 | メモリ |
+|---|---|---|---|
+| ノート PC（内蔵 GPU、メモリ 16GB） | 約1秒 | 30〜60fps | 約770MB |
+| Android タブレット（メモリ 4GB） | 約2秒 | 45〜60fps | 約300MB |
 
 <sub>fps は中央値です。[計測の条件](TaskSheets/BENCH-low-spec-devices.md)</sub>
 
@@ -54,20 +49,19 @@ LAS や LAZ は、開くときに COPC という形式へ自動で変換しま�
 | | 使い方 |
 |---|---|
 | PC のブラウザ | [Web 版](https://dotob9.github.io/point-cloud-viewer/)を開くだけ。インストールは要りません |
-| スマートフォン・タブレット | 同じ Web 版を Android の Chrome で開きます。画面の幅に合わせて並びが変わり、指で操作できます |
 | Windows | [インストーラー](#windows-で使う)で入れます |
-| Android のアプリ | 準備中です |
+| Android | [アプリ](#android-で使う)を入れるか、Chrome で Web 版を開きます。指で操作できます |
 
-## インストーラーは 3.9MB
+## インストーラーは約5MB
 
-画面の表示に Windows の WebView2 を使うので、アプリに含めるものが少なく済みます。
+画面の表示に Windows の WebView2 を使うので、アプリに含めるものが少なく済みます。Android 版も約12MB です。
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/installer-size-dark.svg">
-<img src="docs/readme/installer-size-light.svg" alt="Windows 版のダウンロードの大きさ。point-cloud-viewer は 3.9MB、MeshLab は 77MB、PotreeDesktop は 110MB、CloudCompare は 273MB" width="100%">
+<img src="docs/readme/installer-size-light.svg" alt="Windows 版のダウンロードの大きさ。point-cloud-viewer は約5MB、MeshLab は 77MB、PotreeDesktop は 110MB、CloudCompare は 273MB" width="100%">
 </picture>
 
-<sub>2026年12月31日に、各ソフトの公式の配布ファイルで調べました（point-cloud-viewer 0.1.6、MeshLab 2025.07d、PotreeDesktop 1.8.2、CloudCompare 2.14.0）。できることはソフトごとに違います。</sub>
+<sub>2026年12月31日に、ほかのソフトの公式の配布ファイルを調べました（MeshLab 2025.07d、PotreeDesktop 1.8.2、CloudCompare 2.14.0）。できることはソフトごとに違います。</sub>
 
 ## すぐに試す
 
@@ -146,7 +140,14 @@ LAS や LAZ は、開くときに COPC という形式へ自動で変換しま�
 1. [Releases](https://github.com/dOtOb9/point-cloud-viewer/releases/latest) の Assets から `point-cloud-viewer_<バージョン>_x64-setup.exe` をダウンロードして開きます。
 2. 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で進めます。インストーラーにコード署名をしていないためです。
 
-新しいバージョンが出ると、起動したときに知らせます。
+新しいバージョンが出ると起動したときに知らせ、アプリの中から更新できます。
+
+## Android で使う
+
+1. [Releases](https://github.com/dOtOb9/point-cloud-viewer/releases/latest) の Assets から `point-cloud-viewer_<バージョン>_android-arm64.apk` をダウンロードして開きます。
+2. 提供元が不明なアプリのインストールを許可するか聞かれたら、許可して進めます。Google Play を通さずに配っているためです。
+
+0.1.5 以前のアプリが入っているときは、先にアンインストールしてください。新しいバージョンが出ると起動したときに知らせるので、同じ手順で入れ直します。
 
 ## 知っておいてほしいこと
 
