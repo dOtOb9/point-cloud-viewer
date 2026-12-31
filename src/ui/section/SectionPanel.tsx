@@ -1,25 +1,17 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
   effectiveSectionView,
-  redoSectionLine,
-  resetSectionLineToComputed,
-  resetSectionView,
-  undoSectionLine,
   sectionPointerCancel,
   sectionPointerLeave,
   sectionPointerDown,
   sectionPointerMove,
   sectionPointerUp,
   setSectionPanelSize,
-  toggleSectionEnlarged,
   zoomSectionWheel,
   type SectionPointer,
 } from "../../app/section-view";
-import { exportSectionLine } from "../../app/section-export";
 import { groundLevelLabel, groundLineToProfile, type GroundLevelReading } from "../../app/section-3d";
 import {
-  canRedo,
-  canUndo,
   interpolateZ,
   sectionToScreen,
   type ProfileLine,
@@ -34,8 +26,7 @@ import type { SectionViewHook } from "../../state/useSectionView";
 import { useDisplayUnit } from "../../state/useDisplayUnit";
 import { useNarrowViewport } from "../../state/useNarrowViewport";
 import { glassSurfaceClass } from "../common/glass";
-
-const TEXT_BUTTON_CLASS = "min-h-9 rounded bg-tertiary px-3 text-xs text-on-tertiary hover:opacity-90";
+import { SectionToolbar } from "./SectionToolbar";
 
 function toSectionPointer(e: ReactPointerEvent<HTMLElement>): SectionPointer {
   const rect = e.currentTarget.getBoundingClientRect();
@@ -122,68 +113,10 @@ export function SectionPanel({ layers, section, glassEnabled }: { layers: LayerC
       className={`absolute flex flex-col overflow-hidden ${placement} ${glassSurfaceClass(glassEnabled)} shadow-xl`}
     >
       <div className="flex items-center gap-2 px-3 py-1.5">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={layer.name}>
+        <h2 className="min-w-16 flex-1 truncate text-sm font-semibold" title={layer.name}>
           {layer.name}
         </h2>
-        {lineState && (
-          <>
-            <button
-              type="button"
-              onClick={() => undoSectionLine(ctx)}
-              disabled={!canUndo(lineState.history)}
-              className={`${TEXT_BUTTON_CLASS} disabled:opacity-40`}
-              data-testid="section-undo"
-            >
-              元に戻す
-            </button>
-            <button
-              type="button"
-              onClick={() => redoSectionLine(ctx)}
-              disabled={!canRedo(lineState.history)}
-              className={`${TEXT_BUTTON_CLASS} disabled:opacity-40`}
-              data-testid="section-redo"
-            >
-              やり直す
-            </button>
-            <button
-              type="button"
-              onClick={() => resetSectionLineToComputed(ctx)}
-              disabled={lineState.history.present === lineState.original}
-              className={`${TEXT_BUTTON_CLASS} disabled:opacity-40`}
-              data-testid="section-reset-line"
-            >
-              計算した線に戻す
-            </button>
-            <button
-              type="button"
-              onClick={() => exportSectionLine(ctx, layer.id, "csv")}
-              className={TEXT_BUTTON_CLASS}
-              data-testid="section-export-csv"
-            >
-              CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => exportSectionLine(ctx, layer.id, "dxf")}
-              className={TEXT_BUTTON_CLASS}
-              data-testid="section-export-dxf"
-            >
-              DXF
-            </button>
-          </>
-        )}
-        <button type="button" onClick={() => resetSectionView(ctx)} className={TEXT_BUTTON_CLASS}>
-          全体を表示
-        </button>
-        <button
-          type="button"
-          onClick={() => toggleSectionEnlarged(ctx)}
-          className={TEXT_BUTTON_CLASS}
-          data-testid="section-panel-enlarge"
-          data-closes-covering-panel={state.enlarged || undefined}
-        >
-          {state.enlarged ? "縮小" : "拡大"}
-        </button>
+        <SectionToolbar ctx={ctx} layerId={layer.id} lineState={lineState} enlarged={state.enlarged} />
       </div>
       <div
         ref={areaRef}

@@ -32,6 +32,7 @@ export function useToolbarDragScroll() {
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || e.button !== 0) return;
       suppressClick.current = false;
+      if (el.scrollWidth <= el.clientWidth) return;
       drag = startDrag(e.clientX, el.scrollLeft);
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
