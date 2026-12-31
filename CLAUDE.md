@@ -111,6 +111,9 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `background-button` | `src/ui/plugins/PluginBackgrounds.tsx` | 「背景」の欄の「地理院地図」のボタン。E2E はスイッチを読み上げ用の名前「地理院地図を表示」で探す |
 | `map-credit`・`map-notice` | `src/plugins/map/view/BackgroundCredit.tsx` | 地図の出典と、地図を重ねられない理由の文 |
 | `layer-row` | `src/ui/layers/LayerList.tsx` | レイヤー欄の1行。ツールの後に数が増え、新しい行が `aria-selected` になることを見る |
+| `layer-class-row` | `src/ui/layers/LayerClassList.tsx` | 分類ごとの子の行。チェックを外すとその分類の点が隠れる。`layer-row` の数には入らない |
+| `layer-classes-toggle` | `src/ui/layers/LayerList.tsx` | 親の行の、子の行を開く・閉じるボタン |
+| `layer-hidden-classes-badge` | `src/ui/layers/LayerList.tsx` | 分類を隠しているときに親の行に出る「一部非表示」 |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |
 | `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`dtm-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |
 | `thin-size`・`thin-confirm`・`filter-radius`・`filter-min-neighbors`・`filter-confirm`・`section-thickness`・`section-confirm`・`dtm-confirm` | `src/ui/tools/` の各ダイアログ | ツールの入力欄と実行のボタン |
