@@ -105,7 +105,7 @@ panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗
 
 ## `app_update.rs`: アプリの更新
 
-`install_update` が、新しい版の確認、ダウンロード、インストールを続けて行います。進み具合は引数の `Channel` で画面に送ります。
+`download_update` が、新しい版の確認とダウンロードを行います。進み具合は引数の `Channel` で画面に送ります。`install_downloaded_update` が、ダウンロードしたインストーラーを実行してアプリを閉じます。
 Windows ではインストーラーを起動したところでアプリが終わるので、成功したときは画面に戻りません。Android ではエラーを返します。
 流れは[配布](../distribution.md)の章を見てください。
 
