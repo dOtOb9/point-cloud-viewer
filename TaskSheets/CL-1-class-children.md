@@ -139,7 +139,7 @@ story は幅の狭い画面の `LayerPanel` には足していない。撮る窓
 
 - 幅 375px で ◀ ボタンが重なる件は、上の余白で避けられるようになった
 - `CLAUDE.md` の `data-testid` の表には、所有者が 2027-01-01 に3行（`layer-class-row`、`layer-classes-toggle`、`layer-hidden-classes-badge`）の追加を了承した。書き込みはメインがする。今回さらに `layer-classes-show-all` と `layer-class-only` を足した。この2つは了承を取っていない
-- `npm run check:docs` は、今は ADR-0028 の古いパス1件で落ちる。develop 側の問題で、PR #57 で直す
+- `npm run check:docs` は、ADR-0028 の古いパスで一度落ちた。develop の直し（PR #57）を取り込んだ
 
 #### 実行した検査
 
