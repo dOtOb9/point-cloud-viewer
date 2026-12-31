@@ -86,3 +86,10 @@ describe("defaultRenderSettings (モバイル)", () => {
     expect(memory2GiB.pointBudgetMax).toBeLessThan(memory4GiB.pointBudgetMax);
   });
 });
+
+describe("movingFrameTargetMs", () => {
+  it("allows 30fps while moving on mobile, and follows the screen on desktop", () => {
+    expect(defaultRenderSettings({ deviceMemoryGiB: 4, pointerCoarse: true }).movingFrameTargetMs).toBe(25);
+    expect(defaultRenderSettings({ deviceMemoryGiB: 16, pointerCoarse: false }).movingFrameTargetMs).toBeNull();
+  });
+});

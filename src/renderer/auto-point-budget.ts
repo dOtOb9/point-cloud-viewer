@@ -15,6 +15,7 @@ export interface AutoPointBudget {
   readonly budget: number;
   readonly enabled: boolean;
   readonly max: number;
+  readonly movingFrameTargetMs: number | null;
   readonly recentFrameDeltasMs: readonly number[];
   readonly previousFrameTime: number | null;
   readonly lastAdjustAt: number;
@@ -30,11 +31,12 @@ export interface BudgetFrame {
   cameraAnimating: boolean;
 }
 
-export function initialAutoPointBudget(start: number, max: number): AutoPointBudget {
+export function initialAutoPointBudget(start: number, max: number, movingFrameTargetMs: number | null = null): AutoPointBudget {
   return {
     budget: start,
     enabled: true,
     max,
+    movingFrameTargetMs,
     recentFrameDeltasMs: [],
     previousFrameTime: null,
     lastAdjustAt: 0,
@@ -97,7 +99,7 @@ function adjustToFrameTimes(state: AutoPointBudget, time: number): AutoPointBudg
   const { budget, consecutiveHits } = evaluatePointBudget(
     { budget: state.budget, consecutiveHits: state.consecutiveHits },
     state.recentFrameDeltasMs,
-    state.refreshInterval.intervalMs,
+    state.movingFrameTargetMs ?? state.refreshInterval.intervalMs,
     { ...DEFAULT_POINT_BUDGET_TUNING, limits: { min: MIN_BUDGET, max: state.max } },
   );
   return { ...state, budget, consecutiveHits, lastAdjustAt: time };

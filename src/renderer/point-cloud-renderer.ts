@@ -119,7 +119,11 @@ export class PointCloudRenderer {
     this.renderScale = deviceProfile.renderScale;
     this.pointShape = deviceProfile.pointShape;
     this.edlEnabled = deviceProfile.edlEnabled;
-    this.autoBudget = initialAutoPointBudget(deviceProfile.pointBudgetStart, deviceProfile.pointBudgetMax);
+    this.autoBudget = initialAutoPointBudget(
+      deviceProfile.pointBudgetStart,
+      deviceProfile.pointBudgetMax,
+      deviceProfile.movingFrameTargetMs,
+    );
 
     this.cache = new NodeCache(this.autoBudget.budget * CACHE_BUDGET_MULTIPLIER);
     this.loader = new NodeLoader(
