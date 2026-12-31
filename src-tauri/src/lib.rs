@@ -247,7 +247,9 @@ pub fn run() {
     install_panic_hook();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::DownloadedUpdate::default());
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -264,7 +266,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             report_diagnostic,
             exit_app,
-            app_update::install_update,
+            app_update::download_update,
+            app_update::install_downloaded_update,
             copc_state::open_copc,
             copc_state::close_copc,
             conversion::start_las_conversion,

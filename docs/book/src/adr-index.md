@@ -9,7 +9,7 @@ ADR（Architecture Decision Record、設計判断の記録）は、**なぜ**そ
 | [ADR-0001](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0001-architecture.md) | 全体アーキテクチャ | Tauri + React + WebGPU + COPC。Bevy は使わない。解析ツールは UI の比重が大きい |
 | [ADR-0002](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0002-rendering-api.md) | 描画 API | WebGPU のみ採用。WebGL2 フォールバックは実装しない |
 | [ADR-0003](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0003-copc-crate.md) | COPC を読むクレート | `copc-core`/`copc-reader` を採用し `vendor/` で修正。大規模 COPC を開けない欠陥と、1ノード読み出しが遅かった根本原因を記録 |
-| [ADR-0004](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) | 配布と更新 | GitHub Releases。**署名鍵は当面作らない**という追記で自動更新の方針が変わった |
+| [ADR-0004](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) | 配布と更新 | GitHub Releases。追記5 で、Windows 版はアプリの中から更新することにした |
 | [ADR-0005](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0005-ui-shell.md) | UI の骨組み | 全面ビューア + 浮いたガラス面。設定画面だけ不透明 |
 | [ADR-0006](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0006-conversion-strategy.md) | LAS/LAZ → COPC の変換 | `copc-writer` を採用。実測で決め、「ピークメモリ」の測り方自体を途中で正した経緯も記録 |
 | [ADR-0007](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) | `pcv://` と並行読み込み | 並行化だけでは直らず、1ノードの読み方自体が遅かったことが真因だった、という教訓が核心 |

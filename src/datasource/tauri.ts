@@ -90,9 +90,13 @@ export function canInstallUpdateInApp(): boolean {
   return isTauriEnvironment() && !isAndroidApp();
 }
 
-export async function installUpdate(onProgress: (progress: UpdateDownloadProgress) => void): Promise<void> {
+export async function downloadUpdate(onProgress: (progress: UpdateDownloadProgress) => void): Promise<void> {
   const channel = new Channel<UpdateDownloadProgress>(onProgress);
-  await invoke("install_update", { onProgress: channel });
+  await invoke("download_update", { onProgress: channel });
+}
+
+export async function installDownloadedUpdate(): Promise<void> {
+  await invoke("install_downloaded_update");
 }
 
 export async function onAndroidBackButton(onPress: () => void): Promise<() => void> {

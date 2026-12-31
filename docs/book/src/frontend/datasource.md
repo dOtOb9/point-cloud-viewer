@@ -166,11 +166,9 @@ Web 側には `las` 相当のパーサライブラリが無いため、LAS ヘ�
 
 ## `update-check.ts`: 更新通知（デスクトップ・Android 共通）
 
-GitHub Releases の最新版を `fetch` で確認し、新しければ知らせ、同意したときだけ
-リリースページを開きます。当初はデスクトップに `tauri-plugin-updater`（署名付き
-自動適用）を使う計画でしたが、所有者が署名鍵を当面作らない方針にしたため、
-Android と同じこの自前方式に統一されています（[ADR-0004 の追記4](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md#追記42026-09-23-当面は署名鍵を作らない)、
-[配布の章](../distribution.md)）。
+GitHub Releases の最新版を `fetch` で確認し、新しければ知らせます。確認のしかたは、デスクトップも Android も同じです。
+知らせた後は、デスクトップではアプリの中でダウンロードして更新し、Android ではリリースページを開きます
+（[配布の章](../distribution.md)、[ADR-0004 の追記5](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md)）。
 
 ## まず読むファイル
 

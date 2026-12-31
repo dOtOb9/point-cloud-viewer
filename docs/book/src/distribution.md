@@ -33,8 +33,9 @@
 
 起動時に GitHub の API で最新の Release を調べ、新しければ画面の下に知らせます。黙って更新はしません。
 
-- **Windows**: 「更新する」を押すと、Rust のコマンド `install_update`（`src-tauri/src/app_update.rs`）が Release の `latest.json` を読み、
-  インストーラーをダウンロードし、署名を確かめて実行します。アプリは閉じて、新しい版で開き直します
+- **Windows**: 「ダウンロードする」を押すと、Rust のコマンド `download_update`（`src-tauri/src/app_update.rs`）が Release の `latest.json` を読み、
+  インストーラーをダウンロードして署名を確かめます。続けて「閉じて更新する」を押すと、`install_downloaded_update` がインストーラーを実行します。アプリは閉じて、新しい版で開き直します。
+  MSI で入れたアプリの更新には管理者の許可が要ります。断ると、アプリは古い版のまま閉じる見込みです（未確認）
 - **Android**: Tauri の updater プラグインが対応していないので、リリースページを開きます。APK は手で入れます
 
 `latest.json` は `scripts/make-latest-json.mjs` が作ります。NSIS で入れた人には exe、MSI で入れた人には msi を渡します。
@@ -50,6 +51,21 @@
 ```powershell
 npx tauri signer generate -w <保存する場所>\pcv-updater.key
 ```
+
+できた `pcv-updater.key` の中身とパスワードを、上の2つの secrets に登録します。`pcv-updater.key.pub` の中身は `src-tauri/tauri.conf.json` に書きます。
+
+```json
+"plugins": {
+  "updater": {
+    "pubkey": "<pcv-updater.key.pub の中身>",
+    "endpoints": ["https://github.com/dOtOb9/point-cloud-viewer/releases/latest/download/latest.json"],
+    "requireSignedVersion": true
+  }
+}
+```
+
+`scripts/make-latest-json.test.mjs` がこの設定の有無と形を調べ、`release.yml` は、公開鍵とインストーラーの署名が同じ鍵のものでなければ止まります。
+違う鍵のまま公開すると、その版を入れた人は次の更新を受け取れなくなるためです。
 
 ### インストーラーと APK の署名
 
@@ -132,4 +148,4 @@ Web 版は `crates/pcv-wasm` が `wasm32-unknown-unknown` でビルドできる�
 
 - [`.github/workflows/ci.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/ci.yml)
 - [`.github/workflows/pages.yml`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/.github/workflows/pages.yml)
-- [`TaskSheets/ADR-0004-distribution-and-update.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) — 署名鍵を作らない決定とその帰結
+- [`TaskSheets/ADR-0004-distribution-and-update.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0004-distribution-and-update.md) — 配布と更新の決定。Windows 版の自動更新は追記5

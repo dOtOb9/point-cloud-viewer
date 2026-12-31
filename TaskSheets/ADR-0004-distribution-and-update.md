@@ -183,7 +183,7 @@ GitHub Secretsに登録する」という前提を、所有者の判断で**当�
 | 項目 | 追記4 | 今 |
 |---|---|---|
 | 新しい版の確認 | GitHub の API（起動時） | 変えない（Android と同じ） |
-| Windows 版の更新 | リリースページを開き、手で入れる | 「更新する」を押すと、ダウンロード、インストール、再起動まで進む。黙って更新はしない |
+| Windows 版の更新 | リリースページを開き、手で入れる | 「ダウンロードする」で取ってきて、「閉じて更新する」でインストールと再起動をする。黙って更新はしない |
 | Android 版の更新 | リリースページを開き、手で入れる | 変えない（updater プラグインが対応していない） |
 | 通知に出すもの | バージョンと、Release の説明文 | バージョンだけ。説明文は Markdown の記号のまま出ていたので消した |
 | `latest.json` | 作らない | `scripts/make-latest-json.mjs` が作り、Release に添付する |
@@ -191,9 +191,9 @@ GitHub Secretsに登録する」という前提を、所有者の判断で**当�
 
 ### 追記4 の手順と変えたところ
 
-- `@tauri-apps/plugin-updater` は入れず、確認からインストールまでを Rust のコマンド1つ（`install_update`、`src-tauri/src/app_update.rs`）にした。画面は進み具合を受け取って出すだけになる。画面から updater を直接呼ばないので、`updater:default` の権限も要らない
+- `@tauri-apps/plugin-updater` は入れず、ダウンロードとインストールを Rust のコマンド（`download_update` と `install_downloaded_update`、`src-tauri/src/app_update.rs`）にした。2つに分けたのは、ダウンロードが終わったとたんにアプリが閉じて、変換などの作業が消えるのを防ぐため。画面は進み具合を受け取って出すだけになる。画面から updater を直接呼ばないので、`updater:default` の権限も要らない
 - 署名付きのビルドの設定は `src-tauri/tauri.release.conf.json` に分け、`release.yml` だけが読む。`tauri.conf.json` に書くと、鍵を持たない手元の `npm run tauri build` が失敗する
-- NSIS で入れた人には exe を、MSI で入れた人には msi を渡すよう、`latest.json` に2つの項目（`windows-x86_64-nsis` と `windows-x86_64-msi`）を書く。分けないと、MSI で入れた PC に NSIS 版がもう1つ入る。MSI は、アプリの画面が日本語だけなので `ja-JP` を渡す
+- NSIS で入れた人には exe を、MSI で入れた人には msi を渡すよう、`latest.json` に2つの項目（`windows-x86_64-nsis` と `windows-x86_64-msi`）を書く。分けないと、MSI で入れた PC に NSIS 版がもう1つ入る。MSI は、アプリの画面が日本語だけなので `ja-JP` を渡す。英語の MSI で入れた人も、更新の後はインストーラーの表示が日本語になる
 
 ### 引き受けること
 

@@ -181,12 +181,12 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Release に載せる APK の名前を付ける
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success'
         run: |
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk \
             "point-cloud-viewer_${GITHUB_REF_NAME#v}_android-arm64.apk"
       - name: Upload APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success'
         uses: softprops/action-gh-release@v2
         with:
           files: point-cloud-viewer_*_android-arm64.apk
