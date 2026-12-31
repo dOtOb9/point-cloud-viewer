@@ -5,7 +5,7 @@
 
 ## 目的
 
-v0.1.6 の後に main に入った変更を、Windows 版と Android 版で同時に出す。Release に Android 版の APK を載せるのと、アプリの中からの更新に使う `latest.json` を載せるのは、この版が初めてになる。
+v0.1.6 の後に main に入った変更を、Windows 版と Android 版で同時に出す。Android 版の APK は v0.1.0〜v0.1.5 の Release にも載せていたが、v0.1.6 では不具合のため見送った。この版で再開する。アプリの中からの更新に使う `latest.json` を載せるのは、この版が初めてになる。
 
 ## 直し方
 
