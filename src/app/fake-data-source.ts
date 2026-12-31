@@ -1,4 +1,5 @@
 import type { DataSource, PointCloudToolBackend } from "../datasource/DataSource";
+import { basenameOfPath } from "../datasource/file-name";
 
 function notExpected(name: string): () => never {
   return () => {
@@ -23,11 +24,14 @@ export function fakeDataSource(tools: Partial<PointCloudToolBackend> = {}): Data
       chooseGeoTiffDestination: notExpected("tools.chooseGeoTiffDestination"),
       exportRasterGeoTiff: notExpected("tools.exportRasterGeoTiff"),
       saveText: notExpected("tools.saveText"),
+      choosePointCloudDestination: notExpected("tools.choosePointCloudDestination"),
+      exportPointCloud: notExpected("tools.exportPointCloud"),
       cancel: notExpected("tools.cancel"),
       ...tools,
     },
     open: notExpected("open"),
     prepareToOpen: notExpected("prepareToOpen"),
+    fileNameOf: async (path) => basenameOfPath(path),
     cancelConversion: notExpected("cancelConversion"),
     readNode: notExpected("readNode"),
     close: notExpected("close"),

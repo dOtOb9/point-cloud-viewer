@@ -76,16 +76,26 @@ impl<R: Read + Seek + Send> CopcFile<R> {
 
 流れは[点の選択・断面・結合](../flows/point-cloud-tools.md)の章を見てください。
 
+## `selected_points.rs`: 使う項目だけを伸長する(CP-10)
+
+COPC の点は、座標・分類・強度・色などが別々に圧縮されています。
+[`src/selected_points.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/selected_points.rs) の `read_selected_points` は、`PointFields` で選んだ項目だけを伸長して `SelectedPoint` で返します。
+座標はいつも入っています。分類・強度・色は `classification()` などで取り出し、読んでいない項目を取り出すと `FieldNotRead` のエラーになります(0 が値として混ざらないようにするため)。
+
+使っているのは、ラスタ化(値の種類に要る項目。`CellAccumulator::needed_fields`)、断面図(座標・分類・色)、断面線と DTM の1回目(座標だけ)です。
+点を書き出すカット・間引き・フィルタと DTM の2回目は、全項目が要るので使いません。
+
 ## `raster/`: ラスタ化の部品(G1)
 
 ラスタ化ツール(カット・断面・合成と同じ並びのボタン「ラスタ化」)の、ファイルを持たない純粋な部分です。
-読む(`ExtractPoints::all`)と書く(COPC)はデスクトップ(`pcv-convert/src/raster.rs`)と Web(`pcv-wasm/src/raster.rs`)にあり、ここの部品を共有します。
+読む(`RasterPoints::all`)と書く(COPC)はデスクトップ(`pcv-convert/src/raster.rs`)と Web(`pcv-wasm/src/raster.rs`)にあり、ここの部品を共有します。
 
 - [`grid.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/grid.rs) — `GridSpec`(原点をセルの大きさの倍数にそろえた格子。**行 0 は北**。セル数の上限を超えると日本語で断る)と、`CellAccumulator`(点を1つずつ足す。選んだ値に要る分だけセルごとに持つので、メモリはセル数に比例し点数には比例しない)。
+- [`points.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/points.rs) — `RasterPoints`。ノードを1つずつ読み、点を1つずつ返すイテレータ。要る項目だけを伸長し、同時に抱えるのは1ノード分。
 - [`geotiff.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/geotiff.rs) — 手書きの GeoTIFF(無圧縮・ストリップ・リトルエンディアン)。1バンドの float32(NoData あり)と、**RGB + アルファの4バンド u16**(空のセルはアルファ 0 で透明。黒にはしない)。EPSG が無いときは座標系のキーを書かない。
 - [`output.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/output.rs) — `RasterOptions`(ウィンドウの設定。JSON から読む。`tiff` は色付き/値のまま、`range` はプレビューの色の範囲)と `write_geotiff`。結果はレイヤーにしないので、表示用の点群は作りません。
 - [`color.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/color.rs) — セルの色(`CellColorizer`)。プレビューと色付きの GeoTIFF が**同じ関数**を使います。標高・点数・強度は最小〜最大を `colormap.ts` と同じ段(青→緑→黄→赤。写したもので、両側に同じ値のテストがある)で色に、RGB は u16→u8、空のセルはアルファ 0。
-- [`preview.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/preview.rs) — ウィンドウのプレビュー。`CoarseReader` が上のほうのレベルだけ(`ExtractPoints::coarse`)を読み、`CoarsePoints` が間引いた点を**上限つきで**持つ(1点32バイト。メモリは点数に比例しない)。`render` が持っている点を長辺 約 1024 セルの格子に足して色を付け、`PreviewImage::to_bytes` が両側共通の1つのバッファにする。
+- [`preview.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/crates/pcv-core/src/raster/preview.rs) — ウィンドウのプレビュー。`CoarseReader` が上のほうのレベルだけ(`RasterPoints::coarse`)を読み、`CoarsePoints` が間引いた点を**上限つきで**持つ(1点32バイト。メモリは点数に比例しない)。`render` が持っている点を長辺 約 1024 セルの格子に足して色を付け、`PreviewImage::to_bytes` が両側共通の1つのバッファにする。
 
 ## `crs/`: 座標参照系
 

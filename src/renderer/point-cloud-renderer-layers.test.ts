@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HierarchyNodeInfo } from "../datasource/DataSource";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/node-format";
 import type { CachedNode } from "./node-cache";
+import { arrangePointsInCells } from "./point-cells";
 import type { LayerHierarchyNode } from "./node-selection";
 import type { RenderStats } from "./render-stats";
 
@@ -25,6 +26,11 @@ const gpuLog = vi.hoisted(() => ({
   depthWindowNodes: [] as string[][],
 }));
 
+function cellsAndAreaOf(node: ParsedNode): Pick<CachedNode, "cells" | "occupiedArea"> {
+  const { cells, occupiedArea } = arrangePointsInCells(node.pointsBytes, node.origin);
+  return { cells, occupiedArea };
+}
+
 vi.mock("./gpu-resources", () => ({
   GpuResources: class {
     isReady() {
@@ -43,7 +49,8 @@ vi.mock("./gpu-resources", () => ({
         key,
         origin: node.origin,
         pointCount: node.pointCount,
-        vertexBuffer: fakeBuffer() as unknown as GPUBuffer,
+        ...cellsAndAreaOf(node),
+        pointBuffer: fakeBuffer() as unknown as GPUBuffer,
         uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
         bindGroup: {} as GPUBindGroup,
         firstDrawnAtMs: null,
@@ -201,7 +208,7 @@ describe("PointCloudRenderer.replaceLayerHierarchy", () => {
 
     expect(renderFrame(renderer)).toEqual(["1:c0@g2"]);
     expect(cachedEntry(renderer, "1:c0@g2")?.firstDrawnAtMs).toBe(firstDrawn);
-    expect((old?.vertexBuffer as unknown as FakeBuffer).destroyed).toBe(true);
+    expect((old?.pointBuffer as unknown as FakeBuffer).destroyed).toBe(true);
     expect(cachedEntry(renderer, "1:c0@g1")).toBeUndefined();
   });
 
@@ -429,5 +436,27 @@ describe("PointCloudRenderer.shownMapAreas", () => {
     addLayer(renderer, "a", [cell("c0")], new ControlledReader());
     vi.spyOn(renderer["camera"], "eye").mockReturnValue([0, 0, -1000]);
     expect(renderer.shownMapAreas()).toEqual([]);
+  });
+});
+
+describe("memory limits of the renderer", () => {
+  function rendererWithBudget(budget: number, max: number): Renderer {
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    renderer["autoBudget"] = { ...renderer["autoBudget"], enabled: false, budget, max };
+    return renderer;
+  }
+
+  it("keeps twice the highest point budget, so lowering the budget does not throw nodes away", () => {
+    const renderer = rendererWithBudget(100, 1000);
+    renderFrame(renderer);
+    expect(renderer["cache"].maxPoints).toBe(2000);
+  });
+
+  it("does not request more points than the cache can keep", () => {
+    const renderer = rendererWithBudget(2, 2);
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", [cell("r1"), cell("r2"), cell("r3")], reader);
+    renderFrame(renderer);
+    expect(reader.requested).toHaveLength(2);
   });
 });

@@ -1,5 +1,6 @@
-import { aabbClippedByNearPlane, clipToScreenPixels } from "./screen-space-error";
 import { transformPoint, type Mat4 } from "./mat4";
+
+const NEAR_W_EPSILON = 1e-6;
 
 export const DEFAULT_MIN_CENTER_PRIORITY_WEIGHT = 0.2;
 
@@ -32,4 +33,41 @@ export function centerPriorityWeight(
 
   const gaussian = Math.exp(-strength * normalizedDistance * normalizedDistance);
   return minWeight + (1 - minWeight) * gaussian;
+}
+
+function aabbClippedByNearPlane(
+  viewProj: Mat4,
+  min: readonly [number, number, number],
+  max: readonly [number, number, number],
+): boolean {
+  for (let i = 0; i < 8; i++) {
+    const corner = aabbCorner(min, max, i);
+    const cw = transformPoint(viewProj, corner)[3];
+    if (cw <= NEAR_W_EPSILON) return true;
+  }
+  return false;
+}
+
+function aabbCorner(
+  min: readonly [number, number, number],
+  max: readonly [number, number, number],
+  index: number,
+): [number, number, number] {
+  return [
+    index & 1 ? max[0] : min[0],
+    index & 2 ? max[1] : min[1],
+    index & 4 ? max[2] : min[2],
+  ];
+}
+
+function clipToScreenPixels(
+  cx: number,
+  cy: number,
+  cw: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): [number, number] {
+  const ndcX = cx / cw;
+  const ndcY = cy / cw;
+  return [((ndcX + 1) / 2) * canvasWidth, ((1 - ndcY) / 2) * canvasHeight];
 }

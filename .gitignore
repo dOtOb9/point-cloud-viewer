@@ -56,3 +56,5 @@ docs/book/book/
 /test-results/
 /playwright-report/
 /blob-report/
+
+storybook-static/

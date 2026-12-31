@@ -6,6 +6,9 @@ import { fakeCloudLayer, layersWithFakeRenderer } from "../../app/fake-layers";
 import { createSectionViewContext } from "../../app/section-view";
 import { newHistory } from "../../app/section-math";
 import { useStore } from "../../state/useStore";
+import { pressBackButton } from "../../app/back-button";
+import { createCanvasTools } from "../../app/canvas-tools";
+import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import type { LayerContext } from "../../app/layer-operations";
 import type { SectionViewContext } from "../../app/section-view";
 import type { DataSource } from "../../datasource/DataSource";
@@ -54,6 +57,16 @@ function mountClosedPanel() {
       container.remove();
     },
   };
+}
+
+function idleCanvasTools() {
+  return createCanvasTools({
+    getCanvas: () => null,
+    getViewSnapshot: () => null,
+    pickPoint: async () => null,
+    addMeasurement: () => {},
+    getToolContext: () => ({ reportError: () => {} }) as unknown as PointCloudToolsContext,
+  });
 }
 
 function enlargeButton(): HTMLButtonElement {
@@ -105,6 +118,23 @@ describe("断面図のボタンの列", () => {
   afterEach(() => {
     panel.cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("拡大しているときに Android の「戻る」を押すと縮小し、アプリは終了しない", () => {
+    const exitApp = vi.fn();
+    const askBeforeExit = vi.fn();
+    const pressBack = () => act(() => pressBackButton({ canvasTools: idleCanvasTools(), hasWorkToLose: () => true, askBeforeExit, exitApp }));
+    act(() => enlargeButton().click());
+    expect(panel.enlarged()).toBe(true);
+
+    pressBack();
+    expect(panel.enlarged()).toBe(false);
+    expect(askBeforeExit).not.toHaveBeenCalled();
+
+    pressBack();
+    expect(panel.enlarged()).toBe(false);
+    expect(askBeforeExit).toHaveBeenCalledTimes(1);
+    expect(exitApp).not.toHaveBeenCalled();
   });
 
   it("ボタンの文字は折り返さず、列は横にスクロールできる。レイヤーの名前は列の外にある", () => {

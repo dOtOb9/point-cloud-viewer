@@ -1,3 +1,4 @@
+import type { ConvertedFilesContext } from "../app/converted-files";
 import type { DisplayContext } from "../app/display-settings";
 import type { LayerContext } from "../app/layer-operations";
 import type { PreviewProgram } from "../app/preview-layer-effects";
@@ -12,6 +13,7 @@ import type { ViewerStatus } from "./viewer-status";
 
 export interface CopcViewerState {
   status: ViewerStatus;
+  getStatus: () => ViewerStatus;
   fileOpen: FileOpen;
   layers: LayerContext;
   preview: PreviewProgram;
@@ -21,6 +23,7 @@ export interface CopcViewerState {
   viewContext: ViewContext;
   errors: ErrorLog;
   opfs: OpfsStorage;
+  convertedFiles: ConvertedFilesContext;
   tempDirSetting: TempDirSetting;
   isBrowser: boolean;
   pickPoint: (cssX: number, cssY: number) => Promise<{ point: [number, number, number]; refined: boolean } | null>;

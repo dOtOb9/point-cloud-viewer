@@ -36,6 +36,10 @@ pub fn needs_reconversion(source: SourceFingerprint, cached: Option<SourceFinger
     cached != Some(source)
 }
 
+pub fn can_reuse(output: &Path, source: SourceFingerprint) -> bool {
+    output.is_file() && !needs_reconversion(source, read_sidecar(output))
+}
+
 pub fn sidecar_path(output: &Path) -> PathBuf {
     let mut name = output.file_name().unwrap_or_default().to_os_string();
     name.push(".meta");
@@ -102,6 +106,10 @@ pub fn needs_remerge(
     cached != Some(source)
 }
 
+pub fn can_reuse_merge(output: &Path, sources: MultiSourceFingerprint) -> bool {
+    output.is_file() && !needs_remerge(sources, read_multi_sidecar(output))
+}
+
 pub fn write_multi_sidecar(output: &Path, fingerprint: MultiSourceFingerprint) -> io::Result<()> {
     std::fs::write(
         sidecar_path(output),
@@ -166,6 +174,39 @@ mod tests {
         let read_back = read_sidecar(&output);
 
         assert_eq!(read_back, Some(fingerprint));
+    }
+
+    #[test]
+    fn a_conversion_is_reused_only_while_its_file_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("beer.copc.laz");
+        let source = fp(10, 1);
+        std::fs::write(&output, b"converted").unwrap();
+        write_sidecar(&output, source).unwrap();
+        assert!(can_reuse(&output, source));
+        assert!(!can_reuse(&output, fp(11, 1)));
+
+        std::fs::remove_file(&output).unwrap();
+
+        assert!(!can_reuse(&output, source));
+    }
+
+    #[test]
+    fn a_merge_is_reused_only_while_its_file_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("merged.copc.laz");
+        let sources = MultiSourceFingerprint {
+            combined_hash: 1,
+            file_count: 2,
+            total_bytes: 3,
+        };
+        std::fs::write(&output, b"merged").unwrap();
+        write_multi_sidecar(&output, sources).unwrap();
+        assert!(can_reuse_merge(&output, sources));
+
+        std::fs::remove_file(&output).unwrap();
+
+        assert!(!can_reuse_merge(&output, sources));
     }
 
     #[test]

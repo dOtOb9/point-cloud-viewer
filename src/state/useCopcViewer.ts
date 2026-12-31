@@ -7,6 +7,7 @@ import { receiveFrameStats } from "../app/frame-stats";
 import { isTauriEnvironment } from "../datasource/environment";
 import type { DataSource } from "../datasource/DataSource";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
+import { useConvertedFiles } from "./useConvertedFiles";
 import { useDisplayContext } from "./useDisplayContext";
 import { useErrorLog } from "./useErrorLog";
 import { useFileOpen } from "./useFileOpen";
@@ -63,6 +64,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
   );
   useEffect(() => syncViewWithLayers(viewContext, selection.layers), [viewContext, selection.layers]);
   const opfs = useOpfsStorage(errorLog.reportError);
+  const convertedFiles = useConvertedFiles(errorLog.reportError);
   const tempDirSetting = useTempDir();
   const fileOpen = useFileOpen({
     rendererRef,
@@ -110,6 +112,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
 
   const state: CopcViewerState = {
     status,
+    getStatus: statusStore.get,
     fileOpen,
     layers,
     preview,
@@ -119,6 +122,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     viewContext,
     errors: errorLog,
     opfs,
+    convertedFiles,
     tempDirSetting,
     isBrowser: !isTauriEnvironment(),
     pickPoint,

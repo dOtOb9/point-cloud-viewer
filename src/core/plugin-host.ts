@@ -1,3 +1,4 @@
+import { onSelectedLayerChange, selectedLayerOf, type PluginLayers } from "../app/plugin-layers";
 import { createStore, type Store } from "../app/store";
 import { createProgram } from "../app/tea";
 import { isFormControl, isTypingTarget } from "../app/typing-target";
@@ -67,13 +68,14 @@ export interface ShortcutKeyEvent {
 export interface PluginHostDeps {
   reportError(message: string, source?: GpuErrorSource): void;
   view: ViewContext;
+  layers: PluginLayers;
   storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
 export interface PluginHostCore {
   getState(): PluginHostState;
   subscribe(listener: () => void): () => void;
-  activate(plugins: readonly PcvPlugin[]): void;
+  activateAll(plugins: readonly PcvPlugin[]): void;
   deactivate(pluginId: string): void;
   deactivateAll(): void;
   report(source: string, error: unknown): void;
@@ -223,10 +225,21 @@ function dropSubscriptions(ctx: HostContext, pluginId: string): void {
   for (const unsubscribe of ofPlugin ?? []) unsubscribe();
 }
 
+function subscribeToLayerChanges(ctx: HostContext, listener: () => void): () => void {
+  const stopFollowingPointClouds = ctx.deps.view.pointCloud.subscribe(listener);
+  const stopFollowingSelection = onSelectedLayerChange(ctx.deps.layers.state, listener);
+  return () => {
+    stopFollowingPointClouds();
+    stopFollowingSelection();
+  };
+}
+
 function layersFor(ctx: HostContext, pluginId: string): LayersApi {
   return {
     hasPointCloud: () => ctx.deps.view.pointCloud.get(),
-    onChange: (listener) => subscribeReported(ctx, pluginId, ctx.deps.view.pointCloud.subscribe, listener),
+    selected: () => selectedLayerOf(ctx.deps.layers.state.get()),
+    exportPointCloud: (layerId) => ctx.deps.layers.exportPointCloud(layerId),
+    onChange: (listener) => subscribeReported(ctx, pluginId, (notify) => subscribeToLayerChanges(ctx, notify), listener),
   };
 }
 
@@ -358,7 +371,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHostCore {
   return {
     getState: ctx.store.get,
     subscribe: ctx.store.subscribe,
-    activate(plugins) {
+    activateAll(plugins) {
       for (const plugin of plugins) activateOne(ctx, plugin);
     },
     deactivate: (pluginId) => deactivate(ctx, pluginId),

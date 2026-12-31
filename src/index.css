@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 
 /* M2-3 (ADR-0005): ダーク/ライトの判定に <html data-theme="..."> 属性を使う。
    Tailwindの既定はprefers-color-schemeメディアクエリだが、設定画面から

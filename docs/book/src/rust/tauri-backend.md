@@ -6,17 +6,20 @@
 徹しています。主なファイルは [`copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs)、
 [`conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs)、[`tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs)、[`lib.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/lib.rs)の4つです。
 
-## `copc_state.rs`: `CopcPool` と `pcv://` の配信
+## `copc_state.rs` と `copc_pool.rs`: 開いているファイルと `pcv://` の配信
 
-`CopcState`（`Mutex<Option<Arc<CopcPool>>>`）が「今開いている COPC ファイル」を
-保持します。`CopcPool` は、同じファイルを独立に複数本開き、専用の `File`
+`CopcState` が「今開いている COPC ファイル」を保持します。`CopcPool`（`copc_pool.rs`）は、同じファイルを独立に複数本開き、専用の `File`
 ハンドルを持つ `CopcFile` をプールする構造です。読み出しはプールから1本借り、
-使い終わったら返します（`Condvar` で空きを待つ）。
+使い終わったら返します。
+
+ファイルを開いた時点で用意するリーダーは1本だけです。貸し出すときに空きが無く、総数が上限より少なければ、
+もう1本開きます。上限に達していれば `Condvar` で空きを待ちます（[CP-2](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/CP-2-open-without-freezing.md)）。
+後から開いたリーダーの点数や範囲が最初のリーダーと違うときは、ファイルが書き換えられたとみなしてエラーを返します。
 
 なぜこの形になっているかは[データの流れの章](../data-flow.md#pcv-プロトコルtauri)と
 [ADR-0007](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) に詳しく書かれていますが、要点は「`CopcFile::read_node` は
 `&mut self` を取るため、1個の `Mutex` で共有する限り実際の読み出しは直列化する」
-ことです。プールサイズは当初 `POOL_SIZE = 8` という決め打ちでしたが、実測の結果
+ことです。上限は当初 `POOL_SIZE = 8` という決め打ちでしたが、実測の結果
 フロント側の同時リクエスト数（4）が先に頭打ちになっていたと分かり、
 `std::thread::available_parallelism()` から動的に決める `default_pool_size()`
 に変わっています。
@@ -26,7 +29,7 @@
 - `CopcPool::open_path` — デスクトップの通常のファイルシステムパス
 - `CopcPool::open_uri` — Android の `content://` URI（`tauri-plugin-fs` 経由）
 
-どちらも `File::try_clone()` は使わず、プールサイズ回ぶん独立に開き直します
+どちらも `File::try_clone()` は使わず、リーダーごとに独立に開き直します
 （複製ハンドルはシーク位置を共有してしまい、並行読みの前提が壊れるため）。
 Android の `content://` を開く経路は、`tauri-plugin-fs` のソースを実際に読んで
 「ファイル全体をアプリのキャッシュにコピーしない」ことを確認した上で採用されました
@@ -36,7 +39,7 @@ Android の `content://` を開く経路は、`tauri-plugin-fs` のソースを�
 
 `CopcState` は、以前の「今開いている1つのファイル」ではなく、**`generation`(u64)からプールを引く表**(`HashMap<u64, Arc<CopcPool>>`)を持ちます(L1-B)。
 
-- `open_copc`(Tauri コマンド) — パスか `content://` かを `FilePath::from_str` で判別してプールを作り、`open_copc_impl` が info と hierarchy を返す。`next_generation` を1つ進めて表に**足す**(他のファイルは閉じない)。返す `generation` がフロントの `cloudId`。
+- `open_copc`(Tauri コマンド) — `blocking.rs` の `run_blocking` でブロッキングスレッドに移り、その中でファイルを開く(メインスレッドで開くと、その間ウィンドウが動かない)。パスか `content://` かを `FilePath::from_str` で判別してプールを作り、`open_copc_impl` が info と hierarchy を返す。`next_generation` を1つ進めて表に**足す**(他のファイルは閉じない)。返す `generation` がフロントの `cloudId`。
 - `close_copc(generation)` — 表から外すだけ(冪等。知らない世代でもエラーにしない)。読み出し中のリクエストは `Arc` を持っているので、終わるまでハンドルは生きる。
 - `read_node_bytes(state, generation, key)` — 表に無い世代(閉じた・知らない・切り替え前の古いリクエスト)は `ReadNodeError::Stale`。`lib.rs` の `handle_pcv_protocol` は HTTP 409 で返し、フロントはエラーに出さず黙って捨てる。
 
@@ -63,7 +66,7 @@ Android の `content://` を開く経路は、`tauri-plugin-fs` のソースを�
   通知する（[規約4](../conventions.md)。進捗の連打には `invoke` よりイベントが向く）
 - キャンセル要求の受け口
 
-コマンドは次のとおりです(`lib.rs` の `invoke_handler` に登録)。
+コマンドは次のとおりです(`lib.rs` の `invoke_handler` に登録)。`start_las_conversion` と `start_multi_las_conversion` は、変換を始める前の確認でもファイルを読むので、`run_blocking` の中で動きます。
 
 | コマンド | 内容 |
 |---|---|
@@ -93,6 +96,8 @@ Android の一時ディレクトリの扱いは少し込み入っています。
 | `raster_preview_open`・`raster_preview_render`・`raster_preview_close` | ラスタ化のプレビュー。粗い点を `RasterPreviewState` に持つ |
 | `compute_section_line` | 断面線。`pcv_core::section_line` を呼ぶ |
 | `save_tool_file`・`save_text_file` | 結果のファイル・文字列を、選んだ場所に保存する |
+| `export_point_cloud` | 開いている点群の番号を受け取り、そのファイルを選んだ場所へ写す(`export.rs`)。パスは受け取らない |
+| `list_converted_files`・`remove_converted_files` | アプリのキャッシュに残した変換結果の一覧を返し、選んだものを消す(`converted_files.rs`)。開いているファイルと開いている途中のファイルは消さない。リンクはたどらない |
 
 点群を読むコマンドは `async` で、`run_tool` が `spawn_blocking` に出します。同時に動かすのは1つだけです。変換とツールは `ConversionState::begin` で同じ枠を取り、枠が埋まっていれば後から来た方を「別の変換またはツールの処理が進行中です」で断ります（F17。ツールの実行中に変換が要るファイルを開いた場合も断る）。枠は `RunningJob` が持ち、処理が終わるか panic して `RunningJob` が捨てられると空きます。
 panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗はツール専用の `tool-progress` イベント(`EVENT_TOOL_PROGRESS`。中身は `ToolProgressEvent`)を使い、完了・失敗のイベントは出さず、結果は戻り値(`ToolOutput` など)で返します。
@@ -116,7 +121,8 @@ panic は `catch_unwind` で文字列のエラーにします(ADR-0015)。進捗
 
 ## まず読むファイル
 
-- [`src-tauri/src/copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs) — `CopcPool` と `pcv://` ハンドラ
+- [`src-tauri/src/copc_state.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_state.rs) — 開いているファイルの表とノードの読み出し
+- [`src-tauri/src/copc_pool.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/copc_pool.rs) — `CopcPool`
 - [`src-tauri/src/conversion.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/conversion.rs) — 変換コマンドとイベント通知
 - [`src-tauri/src/tools.rs`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src-tauri/src/tools.rs) — ツールのコマンドと `run_tool`
 - [`TaskSheets/ADR-0007-pcv-protocol-concurrency.md`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0007-pcv-protocol-concurrency.md) — `CopcPool` が今の形になった経緯

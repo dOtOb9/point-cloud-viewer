@@ -20,6 +20,9 @@ jobs:
             exit 1
           fi
           echo "OK: v${conf_version} でタグとversionが一致しています。"
+      - name: このバージョンの説明文があることを確認する
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test -s "docs/releases/${GITHUB_REF_NAME}.md"
 
   windows:
     needs: check-version
@@ -50,11 +53,8 @@ jobs:
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
           fail_on_unmatched_files: true
-          generate_release_notes: true
-          body: |
-            **このインストーラには署名がありません。** Windows SmartScreenが
-            「発行元不明」の警告を出す場合がありますが、これはコード署名証明書を
-            導入していないためです（ADR-0004参照）。
+          draft: true
+          body_path: docs/releases/${{ github.ref_name }}.md
 
   android:
     needs: [check-version, windows]
@@ -87,30 +87,54 @@ jobs:
           link-to-sdk: true
       - name: NDK_HOME を設定する
         run: echo "NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
-      - name: debug.keystore をキャッシュする
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-      - name: debug.keystore が無ければ生成する
+      - name: 署名の鍵の登録を確かめる
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ ! -f ~/.android/debug.keystore ]; then
-            mkdir -p ~/.android
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::署名の鍵が未登録です。ANDROID_KEYSTORE_BASE64 と ANDROID_KEYSTORE_PASSWORD を登録してください"
+              exit 1
+            fi
+            echo "::warning::署名の鍵が未登録なので、この実行だけの鍵で署名します。この APK は配布しないでください"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 と ANDROID_KEYSTORE_PASSWORD の片方しか登録されていません"
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/check.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias pcv > /dev/null; then
+            echo "::error::登録された鍵を開けません。パスワードと、別名が pcv であることを確かめてください"
+            exit 1
           fi
       - run: npm ci
       - name: tauri android init
         run: npm run tauri android init
+      - name: Android のアイコンを gen/android に書き込む
+        run: npm run build:icons
       - name: tauri android build (release最適化、arm64のみ)
         run: npm run tauri android build -- --target aarch64 --apk
-      - name: APKにdebug鍵で署名する(zipalign→apksigner)
+      - name: APKに署名する(zipalign→apksigner)
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'only-for-this-run' }}
         run: |
           set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/android-signing.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          else
+            keytool -genkeypair -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias pcv \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=point-cloud-viewer test"
+          fi
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk')
           OUT_DIR=$(dirname "$UNSIGNED")
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -1)
@@ -122,11 +146,11 @@ jobs:
           fi
           echo "using build-tools: $BUILD_TOOLS_DIR"
           ALIGNED="$OUT_DIR/app-aligned.apk"
-          SIGNED="$OUT_DIR/app-universal-release-debug-signed.apk"
+          SIGNED="$OUT_DIR/app-universal-release-signed.apk"
           "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks ~/.android/debug.keystore --ks-pass pass:android \
-            --key-pass pass:android --ks-key-alias androiddebugkey \
+            --ks "$KEYSTORE_PATH" --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias pcv \
             --out "$SIGNED" "$ALIGNED"
           rm -f "$UNSIGNED" "$ALIGNED"
       - name: 生成されたAPKを確認する
@@ -134,12 +158,6 @@ jobs:
         run: |
           echo "--- src-tauri/gen/android/app/build/outputs/apk 以下 ---"
           find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -exec ls -lh {} \; 2>&1 || echo "(APKが見つかりません)"
-      - name: Upload APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          fail_on_unmatched_files: true
       - name: APKをワークフロー成果物として保存する
         uses: actions/upload-artifact@v4
         with:

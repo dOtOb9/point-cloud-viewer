@@ -11,14 +11,15 @@ export interface WorkerLike {
 
 export type WorkerAnswer = Exclude<WorkerResponse, WasmTrappedMessage>;
 
-export interface RecoveringWorkerEvents {
+export interface RecoveringWorkerOptions {
+  activeJobId(): number | null;
   onAnswer(answer: WorkerAnswer): void;
   onCrashed(message: string): void;
   onReplaced(): void;
 }
 
 export class RecoveringWorker {
-  private worker: WorkerLike | null;
+  private worker: WorkerLike | null = null;
   private trapped: TrappedDuring | null = null;
   private readonly opening = new Map<number, OpenRequest>();
   private readonly openClouds = new Map<number, OpenRequest>();
@@ -27,27 +28,40 @@ export class RecoveringWorker {
 
   constructor(
     private readonly createWorker: () => WorkerLike,
-    private readonly events: RecoveringWorkerEvents,
-  ) {
-    this.worker = this.start();
+    private readonly options: RecoveringWorkerOptions,
+  ) {}
+
+  startEarly(): void {
+    this.worker ??= this.startAndReopenClouds();
   }
 
-  post(request: WorkerRequest, activeJobId: number | null): void {
-    if (this.worker && needsFreshWorker(request, this.trapped, activeJobId)) {
+  replaceIfTrapped(): void {
+    if (!this.worker || this.trapped === null || this.options.activeJobId() !== null) return;
+    this.discardWorker();
+    this.options.onReplaced();
+  }
+
+  post(request: WorkerRequest): void {
+    if (this.worker && needsFreshWorker(request, this.trapped, this.options.activeJobId())) {
       this.discardWorker();
-      this.events.onReplaced();
+      this.options.onReplaced();
     }
     this.worker ??= this.startAndReopenClouds();
     this.worker.postMessage(request);
     if (request.type === "open") this.opening.set(request.id, request);
     if (request.type === "close") {
       this.openClouds.delete(request.cloudId);
+      this.forgetOpening(request.cloudId);
       this.reopenFailures.delete(request.cloudId);
     }
   }
 
   reopenFailureOf(cloudId: number): string | null {
     return this.reopenFailures.get(cloudId) ?? null;
+  }
+
+  private forgetOpening(cloudId: number): void {
+    for (const [id, request] of this.opening) if (request.cloudId === cloudId) this.opening.delete(id);
   }
 
   private start(): WorkerLike {
@@ -82,7 +96,7 @@ export class RecoveringWorker {
 
   private crash(reason: string): void {
     this.discardWorker();
-    this.events.onCrashed(`点群を処理する Worker が止まりました。もう一度お試しください（${reason}）`);
+    this.options.onCrashed(`点群を処理する Worker が止まりました。もう一度お試しください（${reason}）`);
   }
 
   private receive(response: WorkerResponse): void {
@@ -93,15 +107,20 @@ export class RecoveringWorker {
     const reopened = this.reopening.get(response.id);
     if (reopened) {
       this.reopening.delete(response.id);
-      if (response.type === "error") this.reopenFailures.set(reopened.cloudId, response.message);
-      else this.reopenFailures.delete(reopened.cloudId);
+      if (response.type === "error") {
+        this.openClouds.delete(reopened.cloudId);
+        this.reopenFailures.set(reopened.cloudId, response.message);
+      } else this.reopenFailures.delete(reopened.cloudId);
       return;
     }
     const opened = this.opening.get(response.id);
     if (opened) {
       this.opening.delete(response.id);
-      if (response.type === "open-result") this.openClouds.set(opened.cloudId, opened);
+      if (response.type === "open-result") {
+        this.openClouds.set(opened.cloudId, opened);
+        this.reopenFailures.delete(opened.cloudId);
+      }
     }
-    this.events.onAnswer(response);
+    this.options.onAnswer(response);
   }
 }

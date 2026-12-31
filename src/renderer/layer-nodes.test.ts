@@ -28,7 +28,9 @@ function cachedNode(nodeKey: string, pointCount = 100): CachedNode {
     key: PREFIX + nodeKey,
     origin: [0, 0, 0],
     pointCount,
-    vertexBuffer: fakeBuffer() as unknown as GPUBuffer,
+    cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
+    pointBuffer: fakeBuffer() as unknown as GPUBuffer,
     uniformBuffer: fakeBuffer() as unknown as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
     firstDrawnAtMs: null,
@@ -36,7 +38,7 @@ function cachedNode(nodeKey: string, pointCount = 100): CachedNode {
 }
 
 function isDestroyed(node: CachedNode): boolean {
-  return (node.vertexBuffer as unknown as FakeBuffer).destroyed;
+  return (node.pointBuffer as unknown as FakeBuffer).destroyed;
 }
 
 function cell(key: string, positionKey?: string, min = -1, max = 1, pointCount = 100): LayerHierarchyNode {
@@ -77,6 +79,7 @@ function select(layer: LayerNodes, cache: NodeCache, minSpacingPixels = 0) {
     vp,
     W,
     H,
+    1e9,
     1e9,
     cache,
     0,

@@ -5,6 +5,8 @@ struct Uniforms {
   viewportHeight: f32,
   originZ: f32,
   fade: f32,
+  shareAtUnitDepth: f32,
+  shareCoveredByAncestors: f32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -20,12 +22,35 @@ struct ColorSettings {
 };
 @group(0) @binding(1) var<uniform> cs: ColorSettings;
 
-struct VertexIn {
-  @builtin(vertex_index) vertexIndex: u32,
-  @location(0) position: vec3<f32>,
-  @location(1) color: vec4<f32>,
-  @location(2) packed: u32,
+@group(0) @binding(2) var<storage, read> pointWords: array<u32>;
+
+const WORDS_PER_POINT = 5u;
+const CORNERS_PER_POINT = 4u;
+const RANK_LEVELS = 256.0;
+
+struct Point {
+  position: vec3<f32>,
+  color: vec4<f32>,
+  packed: u32,
 };
+
+fn readPoint(index: u32) -> Point {
+  let first = index * WORDS_PER_POINT;
+  return Point(
+    vec3<f32>(
+      bitcast<f32>(pointWords[first]),
+      bitcast<f32>(pointWords[first + 1u]),
+      bitcast<f32>(pointWords[first + 2u]),
+    ),
+    unpack4x8unorm(pointWords[first + 3u]),
+    pointWords[first + 4u],
+  );
+}
+
+fn cornerOf(vertexIndex: u32) -> vec2<f32> {
+  let corner = vertexIndex % CORNERS_PER_POINT;
+  return vec2<f32>(f32(corner & 1u), f32(corner >> 1u)) * 2.0 - 1.0;
+}
 
 struct VertexOut {
   @builtin(position) clipPosition: vec4<f32>,
@@ -34,7 +59,7 @@ struct VertexOut {
   @location(2) @interpolate(flat) fade: f32,
 };
 
-fn colorForVertex(in: VertexIn) -> vec4<f32> {
+fn colorForPoint(in: Point) -> vec4<f32> {
   let mode = i32(round(cs.mode));
   let intensityRaw = in.packed & 0xffffu;
   let classificationRaw = (in.packed >> 16u) & 0xffu;
@@ -62,21 +87,28 @@ fn colorForVertex(in: VertexIn) -> vec4<f32> {
   return in.color;
 }
 
-@vertex
-fn vs_main(in: VertexIn) -> VertexOut {
-  var corners = array<vec2<f32>, 6>(
-    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
-    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0),
-  );
-  let corner = corners[in.vertexIndex];
+fn isShownAtDepth(point: Point, depth: f32) -> bool {
+  let share = u.shareAtUnitDepth / (depth * depth) - u.shareCoveredByAncestors;
+  let rank = point.packed >> 24u;
+  return f32(rank + 1u) <= share * RANK_LEVELS;
+}
 
-  let clip = u.mvp * vec4<f32>(in.position, 1.0);
+@vertex
+fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOut {
+  let point = readPoint(vertexIndex / CORNERS_PER_POINT);
+  let corner = cornerOf(vertexIndex);
+
+  let clip = u.mvp * vec4<f32>(point.position, 1.0);
 
   let ndcHalf = vec2<f32>(u.pointSizePx / u.viewportWidth, u.pointSizePx / u.viewportHeight);
 
   var out: VertexOut;
+  if (!isShownAtDepth(point, clip.w)) {
+    out.clipPosition = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+    return out;
+  }
   out.clipPosition = vec4<f32>(clip.xy + corner * ndcHalf * clip.w, clip.z, clip.w);
-  out.color = colorForVertex(in);
+  out.color = colorForPoint(point);
   out.uv = corner;
   out.fade = u.fade;
   return out;

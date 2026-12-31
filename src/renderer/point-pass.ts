@@ -1,19 +1,21 @@
 import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/node-format";
 import { nodeFadeFactor } from "./animation";
 import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
-import type { DrawFrameOptions } from "./draw-options";
+import type { DrawFrameOptions, NodePortion } from "./draw-options";
 import { multiply, translation, type Mat4 } from "./mat4";
 import type { CachedNode } from "./node-cache";
+import { buildPointQuadIndices, pointBlocksOf } from "./point-quads";
+import { arrangePointsInCells } from "./point-cells";
 import pointsWgsl from "./shaders/points.wgsl?raw";
 
-const NODE_UNIFORM_FIELD_BYTES = { mvp: 64, pointSizePx: 4, viewportWidth: 4, viewportHeight: 4, originZ: 4, fade: 4 };
+const NODE_UNIFORM_FIELD_BYTES = { mvp: 64, pointSizePx: 4, viewportWidth: 4, viewportHeight: 4, originZ: 4, fade: 4, shareAtUnitDepth: 4, shareCoveredByAncestors: 4 };
 const WGSL_UNIFORM_STRUCT_ALIGNMENT_BYTES = 16;
 const UNIFORM_BUFFER_SIZE = roundUpToMultiple(
   Object.values(NODE_UNIFORM_FIELD_BYTES).reduce((sum, bytes) => sum + bytes, 0),
   WGSL_UNIFORM_STRUCT_ALIGNMENT_BYTES,
 );
 
-const NODE_UNIFORM_FLOAT_INDEX = { pointSizePx: 16, viewportWidth: 17, viewportHeight: 18, originZ: 19, fade: 20 };
+const NODE_UNIFORM_FLOAT_INDEX = { pointSizePx: 16, viewportWidth: 17, viewportHeight: 18, originZ: 19, fade: 20, shareAtUnitDepth: 21, shareCoveredByAncestors: 22 };
 
 function roundUpToMultiple(value: number, multiple: number): number {
   return Math.ceil(value / multiple) * multiple;
@@ -50,8 +52,19 @@ function groupIndex(square: boolean, fading: boolean): number {
   return (fading ? 2 : 0) + (square ? 1 : 0);
 }
 
+function createQuadIndexBuffer(device: GPUDevice): GPUBuffer {
+  const indices = buildPointQuadIndices();
+  const buffer = device.createBuffer({
+    size: indices.byteLength,
+    usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(buffer, 0, indices);
+  return buffer;
+}
+
 export class PointPass {
   private uniformLayout: GPUBindGroupLayout | null = null;
+  private quadIndexBuffer: GPUBuffer | null = null;
   private pipelines: Record<PointTarget, PointPipelines> | null = null;
   private readonly groupsScratch: CachedNode[][] = [[], [], [], []];
 
@@ -68,26 +81,17 @@ export class PointPass {
           visibility: GPUShaderStage.VERTEX,
           buffer: { type: "uniform" },
         },
+        {
+          binding: 2,
+          visibility: GPUShaderStage.VERTEX,
+          buffer: { type: "read-only-storage" },
+        },
       ],
     });
 
     const shaderModule = device.createShaderModule({ code: SHADER_SRC });
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [uniformLayout] });
-    const vertexState: GPUVertexState = {
-      module: shaderModule,
-      entryPoint: "vs_main",
-      buffers: [
-        {
-          arrayStride: NODE_POINT_STRIDE,
-          stepMode: "instance",
-          attributes: [
-            { shaderLocation: 0, offset: 0, format: "float32x3" },
-            { shaderLocation: 1, offset: 12, format: "unorm8x4" },
-            { shaderLocation: 2, offset: 16, format: "uint32" },
-          ],
-        },
-      ],
-    };
+    const vertexState: GPUVertexState = { module: shaderModule, entryPoint: "vs_main" };
 
     const buildPointsPipeline = (fragmentEntryPoint: string, targetFormat: GPUTextureFormat): GPURenderPipeline =>
       device.createRenderPipeline({
@@ -108,6 +112,7 @@ export class PointPass {
       roundFade: buildPointsPipeline("fs_main_round_fade", targetFormat),
       squareFade: buildPointsPipeline("fs_main_square_fade", targetFormat),
     });
+    this.quadIndexBuffer = createQuadIndexBuffer(device);
     this.uniformLayout = uniformLayout;
     this.pipelines = { offscreen: buildPipelines(offscreenFormat), swapchain: buildPipelines(swapchainFormat) };
   }
@@ -142,17 +147,12 @@ export class PointPass {
   createCachedNode(device: GPUDevice, key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {
     if (!this.uniformLayout) return null;
 
-    const vertexBuffer = device.createBuffer({
+    const { words, cells, occupiedArea } = arrangePointsInCells(node.pointsBytes, node.origin);
+    const pointBuffer = device.createBuffer({
       size: Math.max(node.pointsBytes.byteLength, NODE_POINT_STRIDE),
-      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(
-      vertexBuffer,
-      0,
-      node.pointsBytes.buffer,
-      node.pointsBytes.byteOffset,
-      node.pointsBytes.byteLength,
-    );
+    device.queue.writeBuffer(pointBuffer, 0, words);
 
     const uniformBuffer = device.createBuffer({
       size: UNIFORM_BUFFER_SIZE,
@@ -163,6 +163,7 @@ export class PointPass {
       entries: [
         { binding: 0, resource: { buffer: uniformBuffer } },
         { binding: 1, resource: { buffer: colorSettingsBuffer } },
+        { binding: 2, resource: { buffer: pointBuffer } },
       ],
     });
 
@@ -170,7 +171,9 @@ export class PointPass {
       key,
       origin: node.origin,
       pointCount: node.pointCount,
-      vertexBuffer,
+      cells,
+      occupiedArea,
+      pointBuffer,
       uniformBuffer,
       bindGroup,
       firstDrawnAtMs: null,
@@ -187,7 +190,8 @@ export class PointPass {
     nodes: CachedNode[],
     options: DrawFrameOptions,
   ): void {
-    if (!this.pipelines) return;
+    if (!this.pipelines || !this.quadIndexBuffer) return;
+    pass.setIndexBuffer(this.quadIndexBuffer, "uint16");
     const pipelines = this.pipelines[target];
     const uniformData = new Float32Array(UNIFORM_BUFFER_SIZE / 4);
     const groups = this.groupsScratch;
@@ -211,7 +215,7 @@ export class PointPass {
       for (const node of list) {
         const fade = fading ? nodeFadeFactor(node.firstDrawnAtMs, options.nowMs, options.fadeEnabled) : 1;
         const scaledPointSizePx = options.nodeStyle(node).sizePx * options.renderScale;
-        this.drawNode(device, pass, node, viewProj, width, height, scaledPointSizePx, fade, uniformData);
+        this.drawNode(device, pass, node, viewProj, width, height, scaledPointSizePx, fade, options.nodePortion(node), uniformData);
       }
       list.length = 0;
     }
@@ -226,6 +230,7 @@ export class PointPass {
     height: number,
     scaledPointSizePx: number,
     fade: number,
+    portion: NodePortion,
     uniformData: Float32Array,
   ): void {
     const model = translation(node.origin[0], node.origin[1], node.origin[2]);
@@ -236,10 +241,13 @@ export class PointPass {
     uniformData[NODE_UNIFORM_FLOAT_INDEX.viewportHeight] = height;
     uniformData[NODE_UNIFORM_FLOAT_INDEX.originZ] = node.origin[2];
     uniformData[NODE_UNIFORM_FLOAT_INDEX.fade] = fade;
+    uniformData[NODE_UNIFORM_FLOAT_INDEX.shareAtUnitDepth] = portion.shareAtUnitDepth;
+    uniformData[NODE_UNIFORM_FLOAT_INDEX.shareCoveredByAncestors] = portion.shareCoveredByAncestors;
     device.queue.writeBuffer(node.uniformBuffer, 0, uniformData.buffer, uniformData.byteOffset, uniformData.byteLength);
 
     pass.setBindGroup(0, node.bindGroup);
-    pass.setVertexBuffer(0, node.vertexBuffer);
-    pass.draw(6, node.pointCount);
+    for (const run of portion.runs) {
+      for (const { indexCount, baseVertex } of pointBlocksOf(run)) pass.drawIndexed(indexCount, 1, 0, baseVertex);
+    }
   }
 }

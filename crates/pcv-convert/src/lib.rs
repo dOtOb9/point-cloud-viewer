@@ -1,7 +1,4 @@
 pub mod import;
-pub mod octree;
-pub mod point;
-pub mod writer;
 
 mod byte_budget;
 pub mod cache;
@@ -15,6 +12,7 @@ pub mod merge;
 pub mod output_path;
 pub mod preview;
 pub mod raster;
+pub mod source_kind;
 pub mod stage_timings;
 pub mod streaming;
 pub mod thin_filter;

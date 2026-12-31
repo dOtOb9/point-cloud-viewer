@@ -124,7 +124,7 @@ function isSingleClickInPlace(start: CanvasPoint, e: MouseEvent): boolean {
   return e.detail < 2 && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= CLICK_MOVE_TOLERANCE_PX;
 }
 
-function isAnyToolActive({ measure, layerTool }: CanvasTools): boolean {
+export function isAnyToolActive({ measure, layerTool }: CanvasTools): boolean {
   return measure.getModel().mode !== null || layerTool.getModel().mode !== null;
 }
 
@@ -138,7 +138,7 @@ function finishActiveTool(tools: CanvasTools): void {
   else finishPolygon(tools);
 }
 
-function stopActiveTool({ measure, layerTool }: CanvasTools): void {
+export function stopActiveTool({ measure, layerTool }: CanvasTools): void {
   if (measure.getModel().mode !== null) measure.dispatch({ type: "stopped" });
   else layerTool.dispatch({ type: "stopped" });
 }

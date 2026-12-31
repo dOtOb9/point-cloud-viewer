@@ -1,5 +1,4 @@
 import { multiDisplayNameFor } from "../datasource/opfs";
-import { basenameOfPath } from "../datasource/file-name";
 import { formatConversionBreakdown } from "../datasource/conversion-breakdown";
 import { detectSourceFormatByName } from "../datasource/source-format";
 import type { ConversionProgress } from "../datasource/conversion-dto";
@@ -45,7 +44,10 @@ export async function openFiles(ctx: OpenFilesContext, items: string[] | File[])
   if (items.length === 0) return;
   const source = ctx.getSource();
   const renderer = ctx.getRenderer();
-  if (!renderer || !source) return;
+  if (!renderer || !source) {
+    ctx.reportError("ビューアの準備ができていないため、ファイルを開けません。少し待ってからもう一度開いてください", "conversion");
+    return;
+  }
 
   if (ctx.openLock.busy) {
     ctx.reportError(
@@ -62,11 +64,15 @@ export async function openFiles(ctx: OpenFilesContext, items: string[] | File[])
   }
 }
 
+function isPaths(items: string[] | File[]): items is string[] {
+  return typeof items[0] === "string";
+}
+
 async function runOpen(ctx: OpenFilesContext, source: DataSource, items: string[] | File[], previewPointCap: number): Promise<void> {
   ctx.setStatus({ kind: "opening" });
   ctx.setConversionProgress(null);
 
-  const names = items.map((item) => (typeof item === "string" ? basenameOfPath(item) : item.name));
+  const names = isPaths(items) ? await Promise.all(items.map((path) => source.fileNameOf(path))) : items.map((file) => file.name);
 
   if (items.length > 1) {
     const unknownNames = names.filter((n) => detectSourceFormatByName(n) === "unknown");

@@ -25,7 +25,7 @@
 
 | 操作 | 最初に呼ばれるもの |
 |---|---|
-| ツールバーの「DTM」 | `src/ui/toolbar/buttons/DtmButton.tsx` → `src/ui/shell/AppShell.tsx` が `DtmDialog` を出す |
+| ツールバーの「DTM」 | `src/ui/toolbar/buttons/DtmButton.tsx` → `src/ui/shell/ToolWindows.tsx` が `DtmDialog` を出す |
 | ダイアログの「作る」 | `src/ui/tools/DtmDialog.tsx` の `confirm` → `dtmRequestFor`（`src/app/dtm.ts`）→ **`makeDtm(toolContext, layer.id, request)`**（`src/app/point-cloud-tools.ts`） |
 | レイヤー情報の「保存」（デスクトップ） | `src/ui/layers/DtmInfoSection.tsx` → `saveDtmFile`（`src/app/point-cloud-tools.ts`） |
 
@@ -74,12 +74,12 @@ Rust の本体は **`crates/pcv-core/src/dtm.rs`** の `DtmJob`（デスクト�
 
 ### 3-D. Web（`crates/pcv-wasm/src/dtm.rs` と `src/datasource/worker/tools.ts`）
 
-1. `src/datasource/web.ts` `WebSource.dtmCopc` → Worker に `dtmStart`。
+1. `src/datasource/web-tools.ts` `webToolsOf` の `dtmCopc` → Worker に `dtmStart`。
 2. Worker の `runDtm` — OPFS の一時ファイルと出力を用意し、`new WasmDtm(...)`（ここで `DtmJob::new`。Web の上限。LandXML を作るときはセルの上限が小さい）。
 3. `job.advance()` を繰り返し、その間にイベントループへ戻ってキャンセルを受ける。分類した点は `SpillWriter`（OPFS）へ。
 4. `job.finish()` — **先に TIN を作り**（地表が無ければ COPC を書く前に失敗させるため）、そのあと COPC の仕上げ（`write_copc_from_spill_with_fs_and_timings`）。つまり **TIN と COPC の仕上げのメモリが重なる**。この間キャンセルは効かない。
 5. `job.geotiff()`・`job.landxml()` — どちらも **`Vec<u8>` に全部作って** JS へ返す。LandXML は渋谷で約 2 GB になる大きさで、wasm のメモリ（最大 4 GiB）に収まらない。
-6. Worker は2つを転送で本体へ送り、`web.ts` が `Blob` のダウンロード URL にする。
+6. Worker は2つを転送で本体へ送り、`web-tools.ts` が `Blob` のダウンロード URL にする。
 
 ## 4. 何がどの段階でメモリに載るか
 

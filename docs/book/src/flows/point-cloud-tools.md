@@ -10,7 +10,7 @@
 |---|---|---|---|
 | カット | 選んだ1レイヤー | 画面に描いた多角形(`ScreenPolygon`)の内側で、カメラの前にある点(奥行きは問わない) | その点だけの COPC |
 | 断面 | 選んだ1レイヤー | 3D 上で拾った2点を結ぶ線に厚みをつけた、鉛直の板(`OrientedBox`) | その点だけの COPC |
-| 合成 | Ctrl か Shift で選んだ2レイヤー以上 | なし | 全点を1つにまとめた COPC |
+| 合成 | Ctrl か Shift、またはレイヤーのメニューの「一緒に選ぶ」で選んだ2レイヤー以上 | なし | 全点を1つにまとめた COPC |
 | ラスタ化 | 選んだ1レイヤー | セルの大きさ・セルの値(Z の最小/最大/平均、点数、強度の平均、色の平均)・数える分類(すべて/地表のみ) | **GeoTIFF**(成果物。レイヤーは作らず、元のレイヤーも隠さない)。ウィンドウでプレビューを見ながら設定する。詳しくは「3-E. ラスタ化のウィンドウ」 |
 
 ## 2. 入口
@@ -54,7 +54,7 @@
 
 ### 3-C. Web
 
-1. `src/datasource/web.ts` `WebSource.extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`fileForToolInput`)。OPFS が使えるか、空き容量(`checkInsufficientSpace` / `checkInsufficientSpaceMulti`)を確かめ、`buildExtractStartRequest` / `buildToolMergeStartRequest` を Worker に送る。
+1. `src/datasource/web-tools.ts` `webToolsOf` の `extractToCopc` / `mergeCopcs` — 入力は `registerFile` 済みのキー(`"file:N"`)だけ(`inputFile`)。OPFS が使えるか、空き容量(`web-free-space.ts` の `checkInsufficientSpace`)を確かめ、`extractStart` / `toolMergeStart` の要求を Worker に送る。
 2. カット・断面: `src/datasource/worker/tools.ts` `handleExtractStart` → `runExtract`
    1. `opfs.withConversionLock`(変換と同じロック。他のタブで変換中なら失敗)。
    2. 一時ファイルのプールと出力ハンドルを作り、`new WasmExtractor(file, filter, handles, outputHandle, outputName, maxPointsPerNode)`(`crates/pcv-wasm/src/extract.rs`)。
@@ -62,7 +62,7 @@
    4. `extractor.finish()` — 0点なら「選んだ範囲に点がありません」で失敗。そうでなければ `write_copc_from_spill_with_fs_and_timings` を `OpfsScratchFs` で呼ぶ。**この間はキャンセルできない。**
    5. `opfs.writeToolOutputMeta` の後 `tool-done`。成功・失敗とも `finally` で一時ファイルを消す(失敗時は出力も消す)。
 3. 合成: `toolMergeStart` → `handleConvertMultiStart` → `runMultiConversion`(複数ファイルの変換と同じコード)。結果だけは `toolRequestIds` に入っている id について、`convert-*` を `tool-*` に書き換えて送る(`translateForTool`)。アプリ全体の変換のリスナー(「変換結果を開く」)が反応しないようにするため。
-4. `WebSource.runTool` — `tool-done` を待ち、`opfs.getConvertedFile` で OPFS の出力を `File` として取り出し、`registerFile` で新しいキー(`"file:N"`)にして `outputPath` として返す。以降は 3-A の step 5。
+4. `web-tools.ts` `runTool` — `tool-done` を待ち、`opfs.getConvertedFile` で OPFS の出力を `File` として取り出し、`registerFile` で新しいキー(`"file:N"`)にして `outputPath` として返す。以降は 3-A の step 5。
 
 ### 3-D. 断面図(2D のパネル。G2-3)
 
@@ -74,7 +74,7 @@
 1. `src/app/layer-tool.ts` の `confirmSection` が作った A・B・`up`・厚みを、効果 `extractSection`(`src/app/canvas-tools.ts`)が `extractFromLayer(..., "断面", box.normal, section)` に渡す。`runTool` は `addOpenedLayer(..., section)` でレイヤーに持たせる。新しいレイヤーは自動で選択されるので、上の `followSelectedLayer` がパネルを開く。
 2. `src/app/section-view.ts` `openSectionPanel` — レイヤーの点を `(s, z)` で読む。`s` = A から A→B の水平方向への距離、`z` = 上方向の高さ(どちらもファイルの単位)。
    - デスクトップ: `src/datasource/tauri.ts` `readSectionProfile` → Tauri コマンド `read_section_profile`(`src-tauri/src/copc_state.rs`。開いているファイルの世代番号で読む。`spawn_blocking` + `catch_unwind`)。バイナリをそのまま返す。
-   - Web: `WebSource.readSectionProfile` → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
+   - Web: `src/datasource/web-tools.ts` の `readSectionProfile` → `web-processing.ts` の `openInProcessing` で処理用の Worker にも点群を開き(最初の1回だけ) → Worker の `sectionProfile` メッセージ → `WasmCopcFile.readSectionProfile`(`crates/pcv-wasm/src/lib.rs`)。`ArrayBuffer` を転送で返す。
    - Rust の本体は `crates/pcv-core/src/profile.rs` `read_section_profile`。ノードを1つずつ読み、**返す点は最大 200 万点**(既定)。点数が上限以下なら全部、超えるなら `(s, z)` の細かい格子(セルは上限以下)の1セルに最初の1点だけ残す。メモリは上限×12 B(約 24 MB)で、点数に比例しません(テスト: `never_returns_more_than_the_cap_and_still_covers_the_whole_section`)。
    - バッファの形は `src/datasource/section-profile.ts`(24 B のヘッダー + 1点 12 B: f32 s, f32 z, u8 r, g, b, 分類)。RGB があれば RGB、無ければ分類の色(`classificationToColor`)で塗る。
 3. 状態は `src/app/section-view.ts` の `SectionViewContext.state`(小さなストア。開いているレイヤー・点・表示(拡大と位置)・パネルの大きさ)。`src/state/useSectionView.ts` は `createSectionViewContext` で一度だけ作り、`useStore` で読むだけ。手順の関数はストアの `get()` で最新を読むので、描き直しの前に続けて届いたポインタやホイールの動きも、前の動きの結果から計算する(RF-13)。表示が `null` の間は「全部が入るように自動で合わせる」(`effectiveSectionView`)。
@@ -102,7 +102,7 @@
 「ラスタ化」ボタンは、選んだ点群レイヤーのための大きめのウィンドウ(`src/ui/tools/RasterWindow.tsx`)を開きます。
 結果は点群ではなく**画像のファイル**なので、レイヤーにはしません。手順は `src/app/raster-window.ts` の普通の関数で、状態は `src/state/useRasterWindow.ts` が持ちます。
 
-1. **開く**(`openRasterWindow`): COPC の**上のほうのレベルだけ**(点の合計が約 300 万点以下になる深さまで。`ExtractPoints::coarse`)を1回読み、
+1. **開く**(`openRasterWindow`): COPC の**上のほうのレベルだけ**(点の合計が約 300 万点以下になる深さまで。`RasterPoints::coarse`)を1回読み、
    間引いた点として Rust 側に持ちます(デスクトップは Tauri の状態 `RasterPreviewState`、Web は Worker の `WasmRasterPreview`)。持てる点数には上限があるので、メモリは点数に比例しません。
 2. **プレビュー**(`changeRasterSettings`): 値(RGB・標高の平均/最小/最大・点数・強度)・分類(すべて/地表のみ)・セルの大きさのどれかを変えるたびに、持っている点を長辺 約 1024 セルの格子に足し直して、
    Canvas 2D の `ImageData` に描きます(ファイルは読まない)。空のセルは透明(市松模様)。色は `pcv-core/src/raster/color.rs` の1か所(標高・点数・強度は最小〜最大を `colormap.ts` と同じ配色に、RGB はそのまま)。
@@ -121,6 +121,16 @@
 - `ExtractPoints::new` — 対象ノードを `pending`(キー順)に積む。点はまだ読まない。
 - `Iterator::next` → `load_next_node` — ノードを1つ `CopcReader::read_node` で読み、`contains` を通った点だけ `current` に入れる。読んだ点は次のノードを読む前に捨てる。
 - `set_node_callback` — ノードを読むたびに進捗とキャンセルの確認を行う。一致する点が少ないとき、書き出し側は長く何も受け取らず、書き出し側のキャンセル確認だけでは遅いため。
+
+### 3-F. 点群を書き出す(新しいレイヤーを作らない)
+
+リボンの「書き出す」は、選んでいる点群のレイヤーの COPC を保存します。点の中身は変えず、ファイルをそのまま写します。
+
+1. プラグイン `pcv.export`（`src/plugins/export/`）が、選んでいるレイヤーが点群のときだけボタンを押せるようにします。押すと `host.layers.exportPointCloud(layerId)` を呼びます。
+2. `exportPointCloudLayer`（`src/app/export-point-cloud.ts`）が、ほかのツールと同じ錠（`toolLock`）を取り、レイヤーの名前からファイル名を作ります（`export-file-name.ts`）。
+3. デスクトップは保存先を選び、`export_point_cloud`（`src-tauri/src/export.rs`）が写します。写し先と同じフォルダの `pcv-export-*.part` に 8 MiB ずつ書き、終わったら名前を変えます。中止と失敗では `.part` を消し、前からあったファイルは変えません。保存先が次のどれかと同じなら、書かずにエラーにします。書き出す元のファイル、開いている別のレイヤーのファイル、開いている点群の変換元のファイル（`CopcState` が変換のときに覚えます）。開いているファイルと変換元は、写し始める前と、名前を変える直前の2回確かめます。変換結果のファイルに上書きするときは、名前を変える直前に変換の目印（`.meta`）を消します。この目印は、前のバージョンが元のファイルの隣に作った変換結果に付いています。アプリが変換結果を置くフォルダは、後の変換や「保存領域」の操作で中のファイルが消えるので、保存先に選ぶと断ります（[変換の流れ](./conversion.md)）。
+4. Android は、選んだファイル（`content://`）に直接書きます（`export_to_new_document`）。別の名前で書いて入れ替える方法が使えないので、中身のあるファイルと、長さを確かめられない保存先には書かず、エラーにします。中止と失敗では、書きかけの中身を消します。空のファイルは残ります。書き出している間にアプリが終了すると、途中で切れたファイルが残ります。
+5. Web は開いた `File` をそのままダウンロードします。進捗はブラウザが出します。
 
 ## 4. データの形・メモリとディスクの上限
 

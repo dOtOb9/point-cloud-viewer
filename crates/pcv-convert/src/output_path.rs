@@ -13,7 +13,7 @@ pub fn copc_output_file_name(source_file_name: &str) -> String {
     format!("{}.copc.laz", &source_file_name[..stem_len])
 }
 
-pub fn resolve_output_path(source: &Path, fallback_dir: &Path) -> io::Result<PathBuf> {
+pub fn resolve_output_path(source: &Path, converted_dir: &Path) -> io::Result<PathBuf> {
     let file_name = source.file_name().and_then(|n| n.to_str()).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -22,14 +22,9 @@ pub fn resolve_output_path(source: &Path, fallback_dir: &Path) -> io::Result<Pat
     })?;
     let output_name = copc_output_file_name(file_name);
 
-    if let Some(parent) = source.parent().filter(|p| !p.as_os_str().is_empty()) {
-        if dir_is_writable(parent) {
-            return Ok(parent.join(output_name));
-        }
-    }
-
-    std::fs::create_dir_all(fallback_dir)?;
-    Ok(fallback_dir.join(format!("{:016x}-{output_name}", hash_path(source))))
+    let dir = converted_dir.join(format!("{:016x}", hash_path(source)));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.join(output_name))
 }
 
 pub fn multi_output_file_name(sorted_file_names: &[String]) -> String {
@@ -48,17 +43,10 @@ pub fn multi_output_file_name(sorted_file_names: &[String]) -> String {
 
 pub fn resolve_multi_output_path(
     sorted_file_names: &[String],
-    fallback_dir: &Path,
+    converted_dir: &Path,
 ) -> io::Result<PathBuf> {
-    std::fs::create_dir_all(fallback_dir)?;
-    Ok(fallback_dir.join(multi_output_file_name(sorted_file_names)))
-}
-
-fn dir_is_writable(dir: &Path) -> bool {
-    tempfile::Builder::new()
-        .prefix(".pcv-write-probe.")
-        .tempfile_in(dir)
-        .is_ok()
+    std::fs::create_dir_all(converted_dir)?;
+    Ok(converted_dir.join(multi_output_file_name(sorted_file_names)))
 }
 
 fn hash_path(path: &Path) -> u64 {
@@ -87,37 +75,31 @@ mod tests {
     }
 
     #[test]
-    fn resolves_next_to_source_when_parent_is_writable() {
+    fn converts_into_the_converted_dir_and_leaves_the_folder_of_the_source_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let source = dir.path().join("beer.laz");
+        let survey = dir.path().join("survey");
+        std::fs::create_dir(&survey).unwrap();
+        let source = survey.join("beer.laz");
         std::fs::write(&source, b"dummy").unwrap();
-        let fallback = dir.path().join("fallback");
+        let converted = dir.path().join("converted");
 
-        let output = resolve_output_path(&source, &fallback).unwrap();
+        let output = resolve_output_path(&source, &converted).unwrap();
 
-        assert_eq!(output, dir.path().join("beer.copc.laz"));
-        assert!(
-            !fallback.exists(),
-            "書き込めるのにフォールバックを使ってはいけない"
-        );
+        assert_eq!(output.file_name().unwrap(), "beer.copc.laz");
+        assert_eq!(output.parent().unwrap().parent().unwrap(), converted);
+        assert!(output.parent().unwrap().is_dir());
+        assert_eq!(std::fs::read_dir(&survey).unwrap().count(), 1);
     }
 
     #[test]
-    fn falls_back_when_parent_does_not_exist() {
+    fn the_same_source_always_gets_the_same_output() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let source = dir.path().join("does-not-exist").join("beer.laz");
-        let fallback = dir.path().join("fallback");
+        let source = Path::new("/survey/beer.laz");
 
-        let output = resolve_output_path(&source, &fallback).unwrap();
-
-        assert!(output.starts_with(&fallback));
-        assert!(output
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .ends_with("-beer.copc.laz"));
-        assert!(fallback.is_dir(), "フォールバック先ディレクトリを作るはず");
+        assert_eq!(
+            resolve_output_path(source, dir.path()).unwrap(),
+            resolve_output_path(source, dir.path()).unwrap()
+        );
     }
 
     #[test]
@@ -149,26 +131,26 @@ mod tests {
     }
 
     #[test]
-    fn resolve_multi_output_path_always_uses_fallback_dir() {
+    fn resolve_multi_output_path_uses_the_converted_dir() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let fallback = dir.path().join("converted");
+        let converted = dir.path().join("converted");
         let names = vec!["a.las".to_string(), "b.las".to_string()];
 
-        let output = resolve_multi_output_path(&names, &fallback).unwrap();
+        let output = resolve_multi_output_path(&names, &converted).unwrap();
 
-        assert_eq!(output, fallback.join("a ほか1ファイル.copc.laz"));
-        assert!(fallback.is_dir());
+        assert_eq!(output, converted.join("a ほか1ファイル.copc.laz"));
+        assert!(converted.is_dir());
     }
 
     #[test]
-    fn fallback_names_differ_for_different_source_paths_with_same_basename() {
+    fn outputs_differ_for_different_source_paths_with_same_basename() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let fallback = dir.path().join("fallback");
+        let converted = dir.path().join("converted");
         let a = Path::new("/one/does-not-exist/beer.laz");
         let b = Path::new("/two/does-not-exist/beer.laz");
 
-        let out_a = resolve_output_path(a, &fallback).unwrap();
-        let out_b = resolve_output_path(b, &fallback).unwrap();
+        let out_a = resolve_output_path(a, &converted).unwrap();
+        let out_b = resolve_output_path(b, &converted).unwrap();
 
         assert_ne!(out_a, out_b, "元パスが違えば衝突しない名前になるはず");
     }

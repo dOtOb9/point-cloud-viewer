@@ -32,8 +32,7 @@ export interface SettingsAvailability {
 }
 
 export function visibleSettingsPages(a: SettingsAvailability): SettingsPageId[] {
-  const pages: SettingsPageId[] = ["theme", "animation", "background", "pointBudget", "loadPriority", "edl", "unit", "dtmOutput", "renderScale", "update"];
+  const pages: SettingsPageId[] = ["theme", "animation", "background", "pointBudget", "loadPriority", "edl", "unit", "dtmOutput", "renderScale", "update", "storage"];
   if (!a.isBrowser && a.supportsCustomTempDir) pages.push("tempDir");
-  if (a.isBrowser) pages.push("storage");
   return pages;
 }

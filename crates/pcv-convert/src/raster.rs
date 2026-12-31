@@ -6,8 +6,9 @@ use crate::input::PointCloudInput;
 use crate::streaming::ReadProgress;
 use copc_core::{CancelCheck, StreamingLayout};
 use pcv_core::crs::{crs_id_from_las_header, CrsId};
-use pcv_core::extract::{ExtractPoints, ExtractStats};
+use pcv_core::extract::ExtractStats;
 use pcv_core::raster::output::{missing_crs_warning, write_geotiff};
+use pcv_core::raster::points::RasterPoints;
 use pcv_core::raster::preview::{CoarsePoints, CoarseReader, XyBounds};
 use pcv_core::raster::{CellAccumulator, GridSpec, RasterError, RasterOptions, RasterValue};
 
@@ -172,7 +173,7 @@ where
         path: source.clone(),
         source: e,
     })?;
-    let mut points = ExtractPoints::all(copc_reader);
+    let mut points = RasterPoints::all(copc_reader, acc.needed_fields());
     let mut on_progress = on_progress;
     points.set_node_callback(Box::new(move |stats: &ExtractStats| {
         cancel.check()?;
@@ -183,7 +184,8 @@ where
         Ok(())
     }));
     for record in points.by_ref() {
-        acc.add_record(&record.map_err(RasterRunError::Read)?);
+        acc.add_point(&record.map_err(RasterRunError::Read)?)
+            .map_err(RasterError::from)?;
     }
     let stats = points.stats();
     drop(points);

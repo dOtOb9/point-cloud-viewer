@@ -33,7 +33,9 @@ function cachedNode(key: string, pointCount: number): CachedNode {
     key,
     origin: [0, 0, 0],
     pointCount,
-    vertexBuffer: {} as GPUBuffer,
+    cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
+    pointBuffer: {} as GPUBuffer,
     uniformBuffer: {} as GPUBuffer,
     bindGroup: {} as GPUBindGroup,
     firstDrawnAtMs: null,
@@ -42,14 +44,14 @@ function cachedNode(key: string, pointCount: number): CachedNode {
 
 function cacheOf(keys: string[], pointCount = 100): NodeSelectionCache {
   const map = new Map(keys.map((k) => [k, cachedNode(k, pointCount)]));
-  return { get: (key) => map.get(key) };
+  return { get: (key) => map.get(key), peek: (key) => map.get(key) };
 }
 
-const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined };
+const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined, peek: () => undefined };
 
 function selectedKeys(hierarchy: LayerHierarchyNode[], minSpacingPixels?: number, cache = EMPTY_CACHE): string[] {
   const vp = viewProj();
-  const result = selectNodesForFrame(hierarchy, frustumPlanes(vp), vp, W, H, 1e9, cache, 0, undefined, minSpacingPixels);
+  const result = selectNodesForFrame(hierarchy, frustumPlanes(vp), vp, W, H, 1e9, 1e9, cache, 0, undefined, minSpacingPixels);
   return [...result.toDraw.map((n) => n.key), ...result.wanted.map((w) => w.key)];
 }
 
@@ -138,6 +140,7 @@ describe("a flat hierarchy (ADR-0024, fragile point 1 (1))", () => {
       vp,
       W,
       H,
+      1e9,
       1e9,
       cacheOf(cells.map((c) => "7:" + c.key)),
     );

@@ -3,7 +3,7 @@ import * as opfs from "../opfs";
 import { DEFAULT_MAX_POINTS_PER_NODE } from "../web-protocol";
 import type { DtmStartRequest, ExtractStartRequest, FilterStartRequest, ThinStartRequest } from "../web-protocol";
 import { CONVERT_BATCH_SIZE, describeConversionFailure, yieldToEventLoop, type FinishResultDto } from "./job";
-import { scope, workerState } from "./state";
+import { beginJob, scope, workerState } from "./state";
 
 export async function handleExtractStart(request: ExtractStartRequest): Promise<void> {
   const { id, file, filter, label } = request;
@@ -26,8 +26,7 @@ async function runExtract(
   filter: ExtractStartRequest["filter"],
   label: string,
 ): Promise<void> {
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const outputName = opfs.toolOutputName();
   let scratchDirName: string | null = null;
@@ -160,8 +159,7 @@ async function runThinFilter(
     outputName: string,
   ) => WasmThinFilter,
 ): Promise<void> {
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const outputName = opfs.toolOutputName();
   let scratchDirName: string | null = null;
@@ -249,8 +247,7 @@ export async function handleDtmStart(request: DtmStartRequest): Promise<void> {
 }
 
 async function runDtm(id: number, label: string, file: File, request: DtmStartRequest): Promise<void> {
-  workerState.activeJobId = id;
-  workerState.cancelRequested = false;
+  beginJob(id);
 
   const outputName = opfs.toolOutputName();
   let scratchDirName: string | null = null;

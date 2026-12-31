@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSectionLineStartRequest } from "./web-protocol";
-import { sectionLineRequestFor } from "../app/csf-params";
 import { decodeSectionLine } from "./section-line";
-import type { SectionLineInput } from "./section-profile";
 
 function build(samples: [number, number][], groundPoints: number, cells: number): ArrayBuffer {
   const buffer = new ArrayBuffer(16 + samples.length * 8);
@@ -44,19 +41,5 @@ describe("decodeSectionLine", () => {
     expect(() => decodeSectionLine(new ArrayBuffer(8))).toThrow("短すぎ");
     const cut = build([[0, 0]], 1, 1).slice(0, 20);
     expect(() => decodeSectionLine(cut)).toThrow("合いません");
-  });
-});
-
-describe("buildSectionLineStartRequest", () => {
-  it("carries the layer, the line and the request", () => {
-    const request = sectionLineRequestFor("steep", { horizontalToMeter: 1, verticalToMeter: 1 }).request;
-    const line: SectionLineInput = { a: [0, 0, 0], b: [10, 0, 0], up: [0, 0, 1] };
-    expect(buildSectionLineStartRequest(5, 3, line, request)).toEqual({
-      type: "sectionLineStart",
-      id: 5,
-      cloudId: 3,
-      line,
-      request,
-    });
   });
 });

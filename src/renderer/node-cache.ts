@@ -1,8 +1,12 @@
+import type { PointCell } from "./point-cells";
+
 export interface CachedNode {
   key: string;
   origin: readonly [number, number, number];
   pointCount: number;
-  vertexBuffer: GPUBuffer;
+  cells: readonly PointCell[];
+  occupiedArea: number;
+  pointBuffer: GPUBuffer;
   uniformBuffer: GPUBuffer;
   bindGroup: GPUBindGroup;
   firstDrawnAtMs: number | null;
@@ -34,7 +38,7 @@ export class NodeCache {
     const existing = this.entries.get(entry.key);
     if (existing) {
       this.totalPoints -= existing.pointCount;
-      existing.vertexBuffer.destroy();
+      existing.pointBuffer.destroy();
       existing.uniformBuffer.destroy();
     }
     this.entries.set(entry.key, entry);
@@ -47,7 +51,7 @@ export class NodeCache {
       if (this.totalPoints <= this.maxPoints) break;
       this.entries.delete(key);
       this.totalPoints -= entry.pointCount;
-      entry.vertexBuffer.destroy();
+      entry.pointBuffer.destroy();
       entry.uniformBuffer.destroy();
     }
   }
@@ -61,7 +65,7 @@ export class NodeCache {
     if (!entry) return;
     this.entries.delete(key);
     this.totalPoints -= entry.pointCount;
-    entry.vertexBuffer.destroy();
+    entry.pointBuffer.destroy();
     entry.uniformBuffer.destroy();
   }
 
@@ -70,7 +74,7 @@ export class NodeCache {
       if (!key.startsWith(prefix)) continue;
       this.entries.delete(key);
       this.totalPoints -= entry.pointCount;
-      entry.vertexBuffer.destroy();
+      entry.pointBuffer.destroy();
       entry.uniformBuffer.destroy();
     }
   }
@@ -85,7 +89,7 @@ export class NodeCache {
 
   dispose(): void {
     for (const entry of this.entries.values()) {
-      entry.vertexBuffer.destroy();
+      entry.pointBuffer.destroy();
       entry.uniformBuffer.destroy();
     }
     this.entries.clear();

@@ -113,3 +113,12 @@ Windows の Chromium（Playwright、ヘッドレス）で、2000 点の合成デ
 - vitest は単独で走らせ、2162件が通り、40件を飛ばした。ほかの検査と `e2e/web-tools.spec.ts` の 7件も通った
 - F-5 [nit] 所有者の確認手順の 4 は、開発サーバーのままではスマホから開けない。main に入って Web 版が公開された後に見る
 - 実機のスマホ、Android 版、Tauri の画面は未確認
+
+## main の取り込み（2026-12-31、`074b4ce`）
+
+- 衝突したのは `SectionPanel.tsx` と `RECURRENCE.md` の2つ。`RECURRENCE.md` は両方の節を残した
+- main では #42 が、拡大した断面図を Android の「戻る」で縮小できるように、「縮小」のボタンに `data-closes-covering-panel` を付けていた。このタスクでボタンを `SectionToolbar.tsx` に移したので、この属性も移した
+- 拡大してから「戻る」を押すと縮小することを `SectionToolbar.test.tsx` で確かめる。属性を外すと、このテストは落ちた
+- vitest は 2394 件が成功し、40 件をスキップした。E2E は 20 件が成功した。型の検査、lint、循環、文書、コメントの検査も通った
+- Rust は main と同じなので、`cargo test --workspace` と clippy は手元で実行していない
+- 実機の Android では確かめていない

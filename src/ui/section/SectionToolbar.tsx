@@ -78,7 +78,13 @@ export function SectionToolbar({
       <button type="button" onClick={() => resetSectionView(ctx)} className={TEXT_BUTTON_CLASS}>
         全体を表示
       </button>
-      <button type="button" onClick={() => toggleSectionEnlarged(ctx)} className={TEXT_BUTTON_CLASS} data-testid="section-panel-enlarge">
+      <button
+        type="button"
+        onClick={() => toggleSectionEnlarged(ctx)}
+        className={TEXT_BUTTON_CLASS}
+        data-testid="section-panel-enlarge"
+        data-closes-covering-panel={enlarged || undefined}
+      >
         {enlarged ? "縮小" : "拡大"}
       </button>
     </div>

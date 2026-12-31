@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { buildSyntheticLas } from "../scripts/make-test-las";
+import { clickUntilAPointIsPicked } from "./pick-point";
 
 const SOURCE_POINT_COUNT = 2000;
 const CONVERSION_TIMEOUT_MS = 45_000;
@@ -76,16 +78,6 @@ async function clickCanvasAt(page: Page, fractions: Array<[number, number]>): Pr
   for (const [x, y] of fractions) await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
 }
 
-async function clickUntilAPointIsPicked(page: Page, at: [number, number], picked: Locator): Promise<void> {
-  const nothingPicked = page.getByTestId("layer-tool-hud").getByText("点がありません");
-  await expect(async () => {
-    await expect(nothingPicked).toHaveCount(0);
-    await clickCanvasAt(page, [at]);
-    await expect(picked.or(nothingPicked)).toBeVisible();
-    expect(await picked.isVisible()).toBe(true);
-  }).toPass({ timeout: TOOL_TIMEOUT_MS });
-}
-
 async function drawPolygonUntilTheCameraIsStill(page: Page, corners: Array<[number, number]>): Promise<void> {
   const overlay = page.getByTestId("layer-tool-overlay");
   const drawnCorners = overlay.locator("circle");
@@ -100,6 +92,64 @@ async function drawPolygonUntilTheCameraIsStill(page: Page, corners: Array<[numb
     await expect(overlay).toHaveCount(0, { timeout: 1_000 });
   }).toPass({ timeout: TOOL_TIMEOUT_MS });
 }
+
+async function convertedFileHashes(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("pcv-converted");
+    const hashes: Record<string, string> = {};
+    for await (const [name, handle] of folder as unknown as AsyncIterable<[string, FileSystemFileHandle]>) {
+      if (!name.endsWith(".copc.laz")) continue;
+      const digest = await crypto.subtle.digest("SHA-256", await (await handle.getFile()).arrayBuffer());
+      hashes[name] = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return hashes;
+  });
+}
+
+async function openCopcFile(page: Page, path: string): Promise<void> {
+  await page.reload();
+  const openButton = page.getByTestId("open-button");
+  await expect(openButton).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("export-button")).toBeDisabled();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await openButton.click();
+  await (await chooserPromise).setFiles(path);
+  await expect(page.getByTestId("layer-row")).toHaveCount(1, { timeout: CONVERSION_TIMEOUT_MS });
+}
+
+test("カットで作ったレイヤーを書き出すと、開いているファイルと同じ中身が落ち、開き直すと点数が同じ", async ({ page }) => {
+  const before = await convertedFileHashes(page);
+  await page.getByTestId("cut-button").click();
+  await drawPolygonUntilTheCameraIsStill(page, [
+    [0.45, 0.4],
+    [0.55, 0.4],
+    [0.5, 0.6],
+  ]);
+  await expectNewSelectedLayer(page, "カット - ", 2);
+  const cutCount = await selectedPointCount(page);
+  const made = Object.entries(await convertedFileHashes(page)).filter(([name]) => !(name in before));
+  expect(made).toHaveLength(1);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("export-button").click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toBe("カット - synthetic.copc.laz");
+  const saved = join(tmpDir, download.suggestedFilename());
+  await download.saveAs(saved);
+  expect(createHash("sha256").update(readFileSync(saved)).digest("hex")).toBe(made[0][1]);
+
+  await openCopcFile(page, saved);
+  expect(await selectedPointCount(page)).toBe(cutCount);
+  expect(cutCount).toBeLessThan(SOURCE_POINT_COUNT);
+
+  const againPromise = page.waitForEvent("download");
+  await page.getByTestId("export-button").click();
+  const again = join(tmpDir, "again.copc.laz");
+  await (await againPromise).saveAs(again);
+  expect(readFileSync(again).equals(readFileSync(saved))).toBe(true);
+});
 
 test("間引くと、点が減った新しいレイヤーができる", async ({ page }) => {
   await thin(page, "5");

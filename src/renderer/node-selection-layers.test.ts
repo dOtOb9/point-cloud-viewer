@@ -23,22 +23,37 @@ function node(key: string, centerZ: number, pointCount: number): HierarchyNodeIn
   };
 }
 
-const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined };
+function fakeNode(key: string, pointCount: number, destroyed: string[]): CachedNode {
+  const buffer = (name: string) => ({ destroy: () => destroyed.push(`${key}/${name}`) }) as unknown as GPUBuffer;
+  return {
+    key,
+    origin: [0, 0, 0],
+    pointCount,
+    cells: [{ firstPoint: 0, pointCount, boundsMin: [-1, -1, -1], boundsMax: [1, 1, 1] }],
+    occupiedArea: 4,
+    pointBuffer: buffer("vertex"),
+    uniformBuffer: buffer("uniform"),
+    bindGroup: {} as GPUBindGroup,
+    firstDrawnAtMs: null,
+  };
+}
+
+const EMPTY_CACHE: NodeSelectionCache = { get: () => undefined, peek: () => undefined };
 
 describe("selectNodesForLayers", () => {
   it("1レイヤーのとき、selectNodesForFrame と同じノードが同じ順で選ばれる（キーの前置きを除く）", () => {
     const vp = viewProj();
     const h = [node("0-0-0-0", 0, 1000), node("1-0-0-0", -3, 1000), node("1-1-0-0", 3, 1000)];
-    const expected = selectNodesForFrame(h, frustumPlanes(vp), vp, W, H, 2500, EMPTY_CACHE);
-    const actual = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: h }], frustumPlanes(vp), vp, W, H, 2500, EMPTY_CACHE);
+    const expected = selectNodesForFrame(h, frustumPlanes(vp), vp, W, H, 1e9, 2500, EMPTY_CACHE);
+    const actual = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: h }], frustumPlanes(vp), vp, W, H, 1e9, 2500, EMPTY_CACHE);
     expect(actual.wanted.map((w) => w.key)).toEqual(expected.wanted.map((w) => "1:" + w.key));
     expect(actual.wanted.map((w) => w.priority)).toEqual(expected.wanted.map((w) => w.priority));
   });
 
-  it("点予算は全レイヤーで1つを分け合う（レイヤーごとに予算を持たない）", () => {
+  it("読み込みの上限は全レイヤーで1つを分け合う（レイヤーごとに予算を持たない）", () => {
     const vp = viewProj();
     const make = (): HierarchyNodeInfo[] => [node("a", 0, 1000), node("b", 1, 1000), node("c", 2, 1000)];
-    const single = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: make() }], frustumPlanes(vp), vp, W, H, 3000, EMPTY_CACHE);
+    const single = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: make() }], frustumPlanes(vp), vp, W, H, 1e9, 3000, EMPTY_CACHE);
     expect(single.wanted).toHaveLength(3);
 
     const both = selectNodesForLayers(
@@ -50,6 +65,7 @@ describe("selectNodesForLayers", () => {
       vp,
       W,
       H,
+      1e9,
       3000,
       EMPTY_CACHE,
     );
@@ -70,6 +86,7 @@ describe("selectNodesForLayers", () => {
       vp,
       W,
       H,
+      1e9,
       1000,
       EMPTY_CACHE,
     );
@@ -81,9 +98,10 @@ describe("selectNodesForLayers", () => {
     const visible = [node("v", 0, 1000)];
     const hidden = [node("h", 0, 1000)];
     const cache: NodeSelectionCache = {
-      get: (key) => (key === "1:v" ? ({ key } as unknown as CachedNode) : undefined),
+      get: (key) => (key === "1:v" ? fakeNode(key, 1000, []) : undefined),
+      peek: () => undefined,
     };
-    const r = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: visible }], frustumPlanes(vp), vp, W, H, 1e9, cache);
+    const r = selectNodesForLayers([{ keyPrefix: "1:", hierarchy: visible }], frustumPlanes(vp), vp, W, H, 1e9, 1e9, cache);
     const keys = [...r.toDraw.map((n) => n.key), ...r.wanted.map((w) => w.key)];
     expect(keys).toEqual(["1:v"]);
     expect(keys.some((k) => hidden.some((h) => k.endsWith(h.key)))).toBe(false);
@@ -97,6 +115,7 @@ describe("selectNodesForLayers", () => {
         asked.push(key);
         return undefined;
       },
+      peek: () => undefined,
     };
     selectNodesForLayers(
       [
@@ -107,6 +126,7 @@ describe("selectNodesForLayers", () => {
       vp,
       W,
       H,
+      1e9,
       1e9,
       cache,
     );
@@ -130,19 +150,6 @@ describe("layer-key", () => {
 });
 
 describe("NodeCache.removeByPrefix", () => {
-  function fakeNode(key: string, pointCount: number, destroyed: string[]): CachedNode {
-    const buffer = (name: string) => ({ destroy: () => destroyed.push(`${key}/${name}`) }) as unknown as GPUBuffer;
-    return {
-      key,
-      origin: [0, 0, 0],
-      pointCount,
-      vertexBuffer: buffer("vertex"),
-      uniformBuffer: buffer("uniform"),
-      bindGroup: {} as GPUBindGroup,
-      firstDrawnAtMs: null,
-    };
-  }
-
   it("そのレイヤーのノードだけを捨て、GPUバッファを解放する。他のレイヤーは残る", () => {
     const destroyed: string[] = [];
     const cache = new NodeCache(1_000_000);

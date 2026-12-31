@@ -8,13 +8,17 @@ use std::time::Instant;
 use copc_writer::CopcWriterParams;
 use pcv_convert::import::{self, SourceFormat};
 use pcv_convert::merge;
+use pcv_convert::source_kind::{self, SourceKind};
 use pcv_convert::stage_timings::ConversionStageTimings;
 use pcv_convert::streaming::{convert_and_timings_with_preview, AtomicCancel, ReadProgress};
-use pcv_convert::{cache, copc_detect, disk_space, output_path};
+use pcv_convert::{cache, disk_space, output_path};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
+use crate::blocking::run_blocking;
 use crate::conversion_preview::{next_conversion_id, PreviewEvent, PreviewSession, PreviewState};
+use crate::converted_files::converted_dir;
+use crate::copc_state::CopcState;
 
 pub const EVENT_PROGRESS: &str = "conversion-progress";
 pub const EVENT_DONE: &str = "conversion-done";
@@ -180,7 +184,7 @@ pub enum ConversionOutcome {
 }
 
 pub fn redirect_os_temp_dir(dir: &Path) {
-    // SAFETY: only called while no other thread reads the environment (app setup, or before the conversion thread starts).
+    // SAFETY: Windows allows this from any thread; elsewhere std locks its own environment access, and we know of no C library here that calls getenv while a command runs.
     unsafe {
         if cfg!(windows) {
             std::env::set_var("TMP", dir);
@@ -202,12 +206,29 @@ pub fn cancel_las_conversion(state: State<ConversionState>) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn start_las_conversion(
+pub async fn start_las_conversion(
     app: AppHandle,
     path: String,
     temp_dir: Option<String>,
-    state: State<ConversionState>,
 ) -> Result<ConversionOutcome, String> {
+    run_blocking(move || check_and_start_one(app, path, temp_dir)).await
+}
+
+#[tauri::command]
+pub async fn start_multi_las_conversion(
+    app: AppHandle,
+    paths: Vec<String>,
+    temp_dir: Option<String>,
+) -> Result<ConversionOutcome, String> {
+    run_blocking(move || check_and_start_merge(app, paths, temp_dir)).await
+}
+
+fn check_and_start_one(
+    app: AppHandle,
+    path: String,
+    temp_dir: Option<String>,
+) -> Result<ConversionOutcome, String> {
+    let state = app.state::<ConversionState>();
     match FilePath::from_str(&path).unwrap_or_else(|e: std::convert::Infallible| match e {}) {
         FilePath::Path(source_path) => {
             let file = std::fs::File::open(&source_path)
@@ -243,15 +264,13 @@ pub fn start_las_conversion(
     }
 }
 
-#[tauri::command]
-pub fn start_multi_las_conversion(
+fn check_and_start_merge(
     app: AppHandle,
     paths: Vec<String>,
     temp_dir: Option<String>,
-    state: State<ConversionState>,
 ) -> Result<ConversionOutcome, String> {
     if paths.len() == 1 {
-        return start_las_conversion(app, paths[0].clone(), temp_dir, state);
+        return check_and_start_one(app, paths[0].clone(), temp_dir);
     }
     if paths.is_empty() {
         return Err("ファイルが選択されていない".to_string());
@@ -283,21 +302,21 @@ pub fn start_multi_las_conversion(
         })
         .collect();
 
-    let fallback_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
-        .join("converted");
-    let output_path = output_path::resolve_multi_output_path(&sorted_names, &fallback_dir)
-        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    let converted_dir = converted_dir(&app)?;
+    let output_path = output_path_of_merge(
+        &app.state::<CopcState>(),
+        &fs_paths,
+        &sorted_names,
+        &converted_dir,
+    )?;
 
-    if !cache::needs_remerge(fingerprint, cache::read_multi_sidecar(&output_path)) {
+    if cache::can_reuse_merge(&output_path, fingerprint) {
         return Ok(ConversionOutcome::Cached {
             output_path: output_path.to_string_lossy().into_owned(),
         });
     }
 
-    let job = state.begin()?;
+    let job = app.state::<ConversionState>().begin()?;
     let spill_dir = resolve_spill_dir(&app, temp_dir.as_deref())?;
     redirect_os_temp_dir(&spill_dir);
     std::fs::create_dir_all(&spill_dir).map_err(|e| {
@@ -316,6 +335,9 @@ pub fn start_multi_las_conversion(
         });
     }
 
+    create_folder_of_the_output(&output_path)?;
+    require_room_for_the_output(&output_path, fingerprint.total_bytes)?;
+
     let app_for_thread = app.clone();
     spawn_guarded_conversion(app.clone(), move || {
         let cancel_flag = job.cancel_flag();
@@ -333,6 +355,60 @@ pub fn start_multi_las_conversion(
     Ok(ConversionOutcome::Converting {
         conversion_id: next_conversion_id(),
     })
+}
+
+fn create_folder_of_the_output(output: &Path) -> Result<(), String> {
+    let Some(folder) = output.parent() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(folder).map_err(|e| {
+        format!(
+            "変換結果のフォルダを作成できなかった ({}): {e}",
+            folder.display()
+        )
+    })
+}
+
+fn require_room_for_the_output(output: &Path, input_len: u64) -> Result<(), String> {
+    let available = disk_space::free_bytes_at(output)
+        .map_err(|e| format!("空き容量を確認できなかった ({}): {e}", output.display()))?;
+    refuse_when_the_output_does_not_fit(input_len, available)
+}
+
+fn refuse_when_the_output_does_not_fit(input_len: u64, available: u64) -> Result<(), String> {
+    let required = disk_space::required_output_bytes(input_len);
+    if available >= required {
+        return Ok(());
+    }
+    let gib = |bytes: u64| bytes as f64 / 1024f64.powi(3);
+    Err(format!(
+        "変換結果を置く場所の空き容量が足りません(必要: 約{:.1}GiB、空き: 約{:.1}GiB)。設定の「保存領域」で変換結果を消すと空きます。",
+        gib(required),
+        gib(available)
+    ))
+}
+
+pub(crate) fn output_path_of_conversion(
+    copc: &CopcState,
+    source: &Path,
+    converted_dir: &Path,
+) -> Result<PathBuf, String> {
+    let output = output_path::resolve_output_path(source, converted_dir)
+        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    copc.remember_conversion(&output, &[source.to_path_buf()])?;
+    Ok(output)
+}
+
+pub(crate) fn output_path_of_merge(
+    copc: &CopcState,
+    sources: &[PathBuf],
+    sorted_names: &[String],
+    converted_dir: &Path,
+) -> Result<PathBuf, String> {
+    let output = output_path::resolve_multi_output_path(sorted_names, converted_dir)
+        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    copc.remember_conversion(&output, sources)?;
+    Ok(output)
 }
 
 fn run_merge_conversion_thread(
@@ -476,7 +552,10 @@ fn merge_by_format(
     }
 }
 
-fn open_uri_file<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<std::fs::File, String> {
+pub(crate) fn open_uri_file<R: Runtime>(
+    app: &AppHandle<R>,
+    uri: &str,
+) -> Result<std::fs::File, String> {
     let file_path = FilePath::from_str(uri)
         .unwrap_or_else(|infallible: std::convert::Infallible| match infallible {});
     let mut open_options = OpenOptions::new();
@@ -499,23 +578,23 @@ fn decide_and_start(
         .map_err(|e| format!("ファイル情報の取得に失敗した ({display_path}): {e}"))?;
     let input_len = source_fingerprint.len;
 
-    if copc_detect::is_copc_reader(BufReader::new(probe_file))
+    let import_format = match source_kind::identify(path_for_naming, probe_file)
         .map_err(|e| format!("ヘッダーの読み取りに失敗した ({display_path}): {e}"))?
     {
-        return Ok(ConversionOutcome::AlreadyCopc {
-            path: display_path.to_string(),
-        });
-    }
+        SourceKind::Copc => {
+            return Ok(ConversionOutcome::AlreadyCopc {
+                path: display_path.to_string(),
+            });
+        }
+        SourceKind::LasOrLaz => None,
+        SourceKind::Import(format) => Some(format),
+    };
 
-    let fallback_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("アプリのキャッシュディレクトリを取得できなかった: {e}"))?
-        .join("converted");
-    let output_path = output_path::resolve_output_path(path_for_naming, &fallback_dir)
-        .map_err(|e| format!("出力先の決定に失敗した: {e}"))?;
+    let converted_dir = converted_dir(app)?;
+    let output_path =
+        output_path_of_conversion(&app.state::<CopcState>(), path_for_naming, &converted_dir)?;
 
-    if !cache::needs_reconversion(source_fingerprint, cache::read_sidecar(&output_path)) {
+    if cache::can_reuse(&output_path, source_fingerprint) {
         return Ok(ConversionOutcome::Cached {
             output_path: output_path.to_string_lossy().into_owned(),
         });
@@ -540,9 +619,11 @@ fn decide_and_start(
         });
     }
 
+    create_folder_of_the_output(&output_path)?;
+    require_room_for_the_output(&output_path, input_len)?;
+
     let conversion_id = next_conversion_id();
 
-    let import_format = import::detect_format(path_for_naming);
     let source_format_label = path_for_naming
         .extension()
         .and_then(|e| e.to_str())
@@ -763,6 +844,23 @@ fn emit_failed(app: &AppHandle, message: String, cancelled: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversion_starts_only_when_its_output_fits() {
+        assert_eq!(refuse_when_the_output_does_not_fit(100, 200), Ok(()));
+        let error = refuse_when_the_output_does_not_fit(100, 199).unwrap_err();
+        assert!(error.contains("変換結果を置く場所"), "{error}");
+    }
+
+    #[test]
+    fn the_folder_of_the_output_is_created_again_when_it_was_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("0123456789abcdef").join("a.copc.laz");
+
+        create_folder_of_the_output(&output).unwrap();
+
+        std::fs::write(&output, b"converted").unwrap();
+    }
 
     #[test]
     fn run_guarded_does_not_report_when_work_finishes() {

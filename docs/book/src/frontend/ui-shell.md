@@ -13,7 +13,7 @@ R2（[`TaskSheets/R2-ui-components.md`](https://github.com/dOtOb9/point-cloud-vi
 
 | フォルダ | 主なファイル | 役割 |
 |---|---|---|
-| `shell/` | `AppShell.tsx`・`ViewerPanel.tsx`・`UnsupportedDeviceScreen.tsx` | 画面全体の組み立て。**読み始めはここ** |
+| `shell/` | `AppShell.tsx`・`ToolWindows.tsx`・`ViewerErrorDialog.tsx`・`DropHint.tsx`・`ViewerPanel.tsx`・`UnsupportedDeviceScreen.tsx` | 画面全体の組み立て。**読み始めはここ** |
 | `toolbar/` | `Toolbar.tsx`・`ToolbarButton.tsx`・`ToolbarSeparator.tsx`・`toolbar-state.ts`・`toolbar-styles.ts`・`useToolbarDragScroll.ts`・`buttons/`（ボタン1つ1ファイル） | 上部のツールバー（グループ見出しなしの1列。区切り線で仕切る） |
 | `layers/` | `LayerPanel.tsx`・`LayerList.tsx`・`LayerContextMenu.tsx`・`LayerActions.tsx`・`LayerInfoSection.tsx`・`ConversionBreakdownPanel.tsx`・`LayerStatsDetails.tsx`・`layer-delete-key.ts` | 左のレイヤー欄（一覧・右クリックメニュー・操作ボタン・情報・変換の内訳・詳細統計） |
 | `dialogs/` | `Dialog.tsx`・`dialog-styles.ts`・`CloseButton.tsx`・`OptionRow.tsx`・`ColorModeDialog.tsx`・`AppearanceDialog.tsx`・`ConversionDialog.tsx`・`ErrorDialog.tsx` | 共通のダイアログ枠と、設定・ツール以外のダイアログ |
@@ -35,21 +35,21 @@ R2（[`TaskSheets/R2-ui-components.md`](https://github.com/dOtOb9/point-cloud-vi
 <div class="fixed inset-0">
   <ViewerPanel />                 ← 3Dビュー(canvas)、全面
   <MeasureOverlay /> <MeasureHud /> <LayerToolOverlay />   ← 3Dビューの上: 計測の線とラベル、案内、点の選択・断面の描画
-  <Toolbar />                     ← 上部、1列のボタン（開く｜計測・選択・断面・結合｜設定）
+  <Toolbar />                     ← 上部、1列のボタン（開く・書き出す｜視点｜計測・選択・断面・結合｜設定）
   <LayerPanel />                  ← 左、レイヤー一覧+操作ボタン+レイヤー情報、折りたたみ可
   <StatusBar />                   ← 下部、1行（表示点数/予算・fps・CRS・読み込み進捗・ログ）
   <SettingsModal />               ← 不透明なモーダル（一覧 → 項目ごとのダイアログ）
-  <SectionDialog /> <ToolProgressDialog />                 ← 断面の厚み・高さ範囲、点群ツールの進捗
+  <ToolWindows />                 ← 断面・ラスタ化・間引き・フィルタ・DTM の画面と、点群ツールの進捗
   <ConversionDialog />            ← 中央ダイアログ「変換中」
   <UpdateNotice />                ← 更新通知
-  <ErrorDialog />                 ← 中央ダイアログ「エラー」。z-50、最前面。履歴モードもある
-  （ドラッグ中だけ「ここにドロップして開く」の案内）
+  <ViewerErrorDialog />           ← 中央ダイアログ「エラー」。z-50、最前面。履歴モードもある
+  <DropHint />                    ← ドラッグ中だけ出る「ここにドロップして開く」の案内
 </div>
 ```
 
 `AppShell` は、計測と「点の選択・断面」が同時に動かないよう、片方を始めるときにもう片方の `stop()` を呼びます。
-「変換が始まった」「新しいエラーが出た」も `AppShell` が検出し、対応するダイアログを自動で開きます
-（描画中に前回の値と比べる書き方。effect の中の `setState` を避けるため）。
+ダイアログの開閉は `src/app/shell-dialogs.ts` のストア1つにまとめています。「変換が始まった」「新しいエラーが出た」ときに対応するダイアログを開く手順も、同じファイルの `openDialogsForChanges` にあります。
+`src/state/useShellDialogs.ts` は、描画のたびに今の状態をこの関数へ渡すだけです。
 
 768px 未満（`useNarrowViewport`）では `Toolbar` が端まで広がって角丸をやめ（幅が足りなければ横スクロール）、
 `LayerPanel` は画面を覆うドロワーになります（`Toolbar.tsx`／`LayerPanel.tsx` 参照）。
@@ -63,7 +63,7 @@ WebGPU が非対応と確定した場合（`useWebGpuSupport().result.supported 
 
 | 部品 | 内容 |
 |---|---|
-| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.errors.reportError` でバナーに出す）｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める |
+| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.errors.reportError` でバナーに出す）・「書き出す」｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める。「書き出す」だけはプラグイン `pcv.export` が登録し、`PluginRibbonItems` が描く。押せるのは点群のレイヤーを選んでいるときで、Android 版では押せない |
 | [`LayerPanel.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/layers/LayerPanel.tsx)（左） | レイヤー一覧（`LayerList.tsx`: 表示チェック・選択・ダブルクリックで移動・右クリックメニュー）+ 操作ボタン（`LayerActions.tsx`: 着色・見た目・移動・削除）+ レイヤー情報（`LayerInfoSection.tsx`: ファイル名・点数・CRS・範囲・変換の進捗/内訳/エラー。計測レイヤーのときは計測結果）+ 詳細統計（`LayerStatsDetails.tsx`、折りたたみ） |
 | [`StatusBar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/status/StatusBar.tsx)（下部、1行） | 表示点数/点予算、fps、CRS、読み込み進捗、エラーログを開くボタン |
 | [`SettingsModal.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/settings/SettingsModal.tsx) | 設定の一覧（アイコン+名前のボタン）。押すと `pages/*.tsx` の専用ダイアログへ。詳しくは[設定と単位](../flows/settings.md) |
