@@ -108,7 +108,7 @@ impl PointCloudInput {
     }
 
     pub(crate) fn open_las(&self) -> las::Result<las::Reader> {
-        las::Reader::new(self.open_reader()?)
+        pcv_core::las_open::open_las(self.open_reader()?)
     }
 
     fn open_file(&self) -> io::Result<File> {

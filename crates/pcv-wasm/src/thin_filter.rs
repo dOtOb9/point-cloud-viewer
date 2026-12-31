@@ -57,7 +57,7 @@ impl WasmThinFilter {
     ) -> Result<WasmThinFilter, JsValue> {
         let file_size_bytes = file.size() as u64;
 
-        let header_reader = las::Reader::new(open_source(file.clone()))
+        let header_reader = pcv_core::las_open::open_las(open_source(file.clone()))
             .map_err(|e| JsValue::from_str(&format!("ヘッダーを読めませんでした: {e}")))?;
         let layout = StreamingLayout::from_las_header(header_reader.header());
         let metadata = copc_write_metadata_from_source_header(header_reader.header());

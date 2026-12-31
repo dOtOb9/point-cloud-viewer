@@ -17,6 +17,7 @@ import {
   SCRATCH_BYTES_PER_POINT,
   SCRATCH_SIZE_FACTOR,
   toGiBLabel,
+  WAIT_FOR_PREVIOUS_CLEANUP_MS,
   withConversionLock,
   type FileFingerprint,
   type LockManagerLike,
@@ -229,38 +230,55 @@ describe("openHandlePool", () => {
 });
 
 describe("withConversionLock", () => {
-  function fakeLockManager(available: boolean): LockManagerLike {
+  function lockManagerFreedBy(freed: Promise<void>): LockManagerLike {
     return {
-      request: vi.fn(async (name, options, callback) => {
+      request: async (name, { signal }, callback) => {
         expect(name).toBe(CONVERSION_LOCK_NAME);
-        expect(options).toEqual({ ifAvailable: true });
-        return callback(available ? {} : null);
-      }),
+        const gaveUp = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+        await Promise.race([freed, gaveUp]);
+        return callback({});
+      },
     };
   }
 
-  it("ロックが取れれば、callbackを実行しその結果を返す", async () => {
-    const lockManager = fakeLockManager(true);
-    const outcome = await withConversionLock(lockManager, async () => "変換結果");
+  it("runs the callback and returns its result once it holds the lock", async () => {
+    const outcome = await withConversionLock(lockManagerFreedBy(Promise.resolve()), async () => "変換結果");
     expect(outcome).toEqual({ kind: "acquired", result: "変換結果" });
   });
 
-  it("ロックが取れなければ、callbackを一切呼ばずbusyを返す", async () => {
-    const lockManager = fakeLockManager(false);
+  it("waits for the previous job to clean up instead of refusing right away", async () => {
+    const cleanedUp = new Promise<void>((resolve) => setTimeout(resolve, 100));
+    const outcome = await withConversionLock(lockManagerFreedBy(cleanedUp), async () => "変換結果");
+    expect(outcome).toEqual({ kind: "acquired", result: "変換結果" });
+  });
+
+  it("gives up without running the callback when another job keeps the lock", async () => {
     const callback = vi.fn(async () => "呼ばれないはず");
-    const outcome = await withConversionLock(lockManager, callback);
+    const giveUpNow = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error("timed out")), 10);
+      return controller.signal;
+    });
+    const outcome = await withConversionLock(lockManagerFreedBy(new Promise(() => {})), callback);
+    expect(giveUpNow).toHaveBeenCalledWith(WAIT_FOR_PREVIOUS_CLEANUP_MS);
+    giveUpNow.mockRestore();
     expect(outcome).toEqual({ kind: "busy" });
     expect(callback).not.toHaveBeenCalled();
   });
 
-  it("callbackが失敗しても、そのままrejectする(ロックはrequestの仕様どおりcallbackの終了まで持たれる)", async () => {
-    const lockManager = fakeLockManager(true);
+  it("passes on a failure of the callback, even after the wait has expired", async () => {
     const failure = new Error("変換に失敗した");
-    await expect(
-      withConversionLock(lockManager, async () => {
-        throw failure;
-      }),
-    ).rejects.toBe(failure);
+    const expired = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 5);
+      return controller.signal;
+    });
+    const running = withConversionLock(lockManagerFreedBy(Promise.resolve()), async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      throw failure;
+    });
+    await expect(running).rejects.toBe(failure);
+    expired.mockRestore();
   });
 });
 

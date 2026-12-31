@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONVERSION_LOCK_NAME, type LockManagerLike, type OpfsUsageBreakdown } from "../datasource/opfs";
 import {
   createBlockedCleanupStore,
@@ -11,7 +11,7 @@ import {
 
 interface FakeLockManager extends LockManagerLike {
   held: boolean;
-  requests: { name: string; options: { ifAvailable: boolean } }[];
+  requests: string[];
 }
 
 function fakeLockManager(heldByConversion: boolean): FakeLockManager {
@@ -19,8 +19,8 @@ function fakeLockManager(heldByConversion: boolean): FakeLockManager {
     held: heldByConversion,
     requests: [],
     async request(name, options, callback) {
-      manager.requests.push({ name, options });
-      if (manager.held) return callback(null);
+      manager.requests.push(name);
+      if (manager.held) throw options.signal.reason;
       manager.held = true;
       try {
         return await callback({ name });
@@ -44,6 +44,10 @@ function fakeContext(lockManager: LockManagerLike): StorageCleanupContext {
     blockedByConversion: createBlockedCleanupStore(),
   };
 }
+
+beforeEach(() => {
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+});
 
 const CACHED_A = { metaFileName: "a.meta.json", outputName: "a.copc.laz" };
 const CACHED_B = { metaFileName: "b.meta.json", outputName: "b.copc.laz" };
@@ -70,10 +74,10 @@ const EVERY_TARGET: StorageCleanupTarget[] = [
 ];
 
 describe("removeStorageUnlessConverting", () => {
-  it.each(EVERY_TARGET)("asks for the conversion lock by the same name, only if available: $kind", async (target) => {
+  it.each(EVERY_TARGET)("asks for the conversion lock by the same name: $kind", async (target) => {
     const lockManager = fakeLockManager(false);
     await removeStorageUnlessConverting(fakeContext(lockManager), target);
-    expect(lockManager.requests).toEqual([{ name: CONVERSION_LOCK_NAME, options: { ifAvailable: true } }]);
+    expect(lockManager.requests).toEqual([CONVERSION_LOCK_NAME]);
   });
 
   it.each(EVERY_TARGET)("removes nothing and remembers the blocked button when a conversion holds the lock: $kind", async (target) => {
