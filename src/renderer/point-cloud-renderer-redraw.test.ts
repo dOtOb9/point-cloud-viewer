@@ -201,7 +201,10 @@ describe("drawing only when something on screen changes", () => {
     expect(frame()).toBe(1);
   });
 
-  it("draws the next frame after the GPU device was recovered", () => {
+  it("draws the next frame after the GPU device was recovered, even when no points are shown", () => {
+    renderer.removeLayer("a");
+    frame();
+    expect(drawsInQuietFrames()).toBe(0);
     gpuLog.recovered();
     expect(frame()).toBe(1);
   });
