@@ -26,7 +26,7 @@ interface Props {
 export function LayerClassList({ layers, layer, codes, id }: Props) {
   const hidden = layer.hiddenClasses ?? NO_CLASSES;
   return (
-    <ul id={id} aria-label={`${layer.name}の分類`} className={`ml-2 flex flex-col ${layer.visible ? "" : "opacity-50"}`}>
+    <ul id={id} aria-label={`${layer.name}の分類`} className={`ml-7 mr-2 flex flex-col ${layer.visible ? "" : "opacity-50"}`}>
       <li>
         <HiddenClassesNote />
       </li>
