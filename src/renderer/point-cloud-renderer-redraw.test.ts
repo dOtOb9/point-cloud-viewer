@@ -244,6 +244,15 @@ describe("drawing only when something on screen changes", () => {
     expect(remove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
   });
 
+  it("does not start watching the page when disposed before init finished", async () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const disposedEarly = new PointCloudRenderer(document.createElement("canvas"));
+    const initialising = disposedEarly.init();
+    disposedEarly.dispose();
+    await initialising;
+    expect(add).not.toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+  });
+
   it("draws a layer that is added, and each step of its fade, then stops", async () => {
     addLayer("b", ["0-0-0-0"]);
     frame();

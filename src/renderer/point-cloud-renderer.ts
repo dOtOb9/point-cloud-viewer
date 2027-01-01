@@ -160,7 +160,7 @@ export class PointCloudRenderer {
       onFlyTo: (screenX, screenY) => this.flyToScreenPoint(screenX, screenY),
       isDoubleTapFlyAllowed: () => this.doubleTapFlyAllowed,
     });
-    this.stopWatchingVisibility = this.redrawWhenPageReturns();
+    if (!this.disposed) this.stopWatchingVisibility = this.redrawWhenPageReturns();
   }
 
   private redrawWhenPageReturns(): () => void {
