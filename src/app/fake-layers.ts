@@ -16,6 +16,7 @@ export function layersWithFakeRenderer(...added: ViewerLayer[]) {
     setLayerColorMode: vi.fn(),
     setLayerPointShape: vi.fn(),
     setLayerPointSize: vi.fn(),
+    setLayerHiddenClasses: vi.fn(),
     focusLayer: vi.fn(),
     focusBox: vi.fn(),
     removeLayer: vi.fn(),

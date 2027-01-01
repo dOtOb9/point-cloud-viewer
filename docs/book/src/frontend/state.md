@@ -31,7 +31,7 @@ R1（[`TaskSheets/R1-state-refactor.md`](https://github.com/dOtOb9/point-cloud-v
 
 ただし開く操作は、`viewer.xxx` を通さず、UI が `src/app/open-files.ts` の関数を直接 import して呼びます。
 たとえば `OpenFileButton.tsx` の `openFiles(fileOpenContext, picked)` で、`openFiles` の上で F12（定義へ移動）を押すと、
-実装の `src/app/open-files.ts` の `openFiles` に着きます（TypeScript の言語サービスで確かめた: R13 の記録）。`fileOpenContext` は、その関数が読み書きするものを束ねたオブジェクトです。レイヤーの操作も同じで、`setLayerVisible(layers, id, visible)` の上で F12 を押すと `layer-operations.ts` に着きます。
+実装の `src/app/open-files.ts` の `openFiles` に着きます（TypeScript の言語サービスで確かめた: R13 の記録）。`fileOpenContext` は、その関数が読み書きするものを束ねたオブジェクトです。レイヤーの操作も同じで、`toggleLayerShown(layers, id)` の上で F12 を押すと `layer-operations.ts` に着きます。
 
 塊を足す・消すときは、①`viewer-types.ts` の interface ②`useCopcViewer.ts` の `state`（明示的な一覧）の2か所を揃えます。
 

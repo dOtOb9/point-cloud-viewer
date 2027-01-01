@@ -10,9 +10,15 @@ import {
   selectLayer,
   selectLayerRange,
   setLayerColorMode,
+  setLayerClassVisible,
+  setLayerFoundClasses,
+  showAllLayerClasses,
+  toggleLayerShown,
+  showOnlyLayerClass,
   setLayerPointShape,
   setLayerPointSize,
   setLayerVisible,
+  toggleLayerClassList,
   toggleLayerSelection,
   type LayerContext,
 } from "./layer-operations";
@@ -141,5 +147,119 @@ describe("removing a layer", () => {
     close.mockRejectedValueOnce(new Error("busy"));
     removeLayer(ctx, "a");
     await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith("ファイルを閉じられませんでした: Error: busy", "node-read"));
+  });
+});
+
+describe("classes of a layer", () => {
+  it("keeps the hidden classes of each layer apart and hands them to the renderer", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerClassVisible(layers, "a", 6, false);
+    setLayerClassVisible(layers, "a", 2, false);
+    setLayerClassVisible(layers, "a", 6, true);
+
+    expect(renderer.setLayerHiddenClasses.mock.calls).toEqual([
+      ["a", 1n << 6n],
+      ["a", (1n << 2n) | (1n << 6n)],
+      ["a", 1n << 2n],
+    ]);
+    expect(layers.state.get().layers.map((l) => l.hiddenClasses)).toEqual([1n << 2n, undefined]);
+  });
+
+  it("stores the found classes and opens and closes the list of one layer", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerFoundClasses(layers, "a", 0b1100n);
+    toggleLayerClassList(layers, "a");
+    expect(layers.state.get().layers.map((l) => [l.foundClasses, l.classListOpen])).toEqual([
+      [0b1100n, true],
+      [undefined, undefined],
+    ]);
+    toggleLayerClassList(layers, "a");
+    expect(layers.state.get().layers[0].classListOpen).toBe(false);
+    expect(renderer.setLayerHiddenClasses).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a layer that is gone", () => {
+    const { ctx: layers, renderer } = setUp(cloud("a"));
+    const before = layers.state.get();
+    setLayerClassVisible(layers, "gone", 2, false);
+    setLayerFoundClasses(layers, "gone", 4n);
+    expect(layers.state.get()).toBe(before);
+    expect(renderer.setLayerHiddenClasses).not.toHaveBeenCalled();
+  });
+});
+
+describe("showing only one class", () => {
+  const GROUND = 1n << 2n;
+  const BUILDING = 1n << 6n;
+  const WATER = 1n << 9n;
+  const hiddenOf = (ctx: LayerContext) => ctx.state.get().layers[0].hiddenClasses!;
+
+  function onlyGround() {
+    const { ctx, renderer } = setUp(cloud("a"), cloud("b"));
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING);
+    showOnlyLayerClass(ctx, "a", 2);
+    return { ctx, renderer };
+  }
+
+  it("hides every other class, the ones not found yet included, and leaves the other layer", () => {
+    const { ctx, renderer } = onlyGround();
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING | WATER);
+    expect(hiddenOf(ctx) & (GROUND | BUILDING | WATER)).toBe(BUILDING | WATER);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", hiddenOf(ctx));
+    expect(ctx.state.get().layers[1].hiddenClasses).toBeUndefined();
+  });
+
+  it("keeps hiding the classes not found yet while one found class is still hidden", () => {
+    const { ctx } = onlyGround();
+    setLayerFoundClasses(ctx, "a", GROUND | BUILDING | WATER);
+    setLayerClassVisible(ctx, "a", 6, true);
+    expect(hiddenOf(ctx) & (GROUND | BUILDING | WATER)).toBe(WATER);
+    expect(hiddenOf(ctx) & (1n << 64n)).not.toBe(0n);
+  });
+
+  it("forgets it once every found class is checked again", () => {
+    const { ctx, renderer } = onlyGround();
+    setLayerClassVisible(ctx, "a", 6, true);
+    expect(hiddenOf(ctx)).toBe(0n);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", 0n);
+  });
+
+  it("shows every class again, the ones not found yet included", () => {
+    const { ctx, renderer } = onlyGround();
+    showAllLayerClasses(ctx, "a");
+    expect(hiddenOf(ctx)).toBe(0n);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", 0n);
+  });
+});
+
+describe("toggleLayerShown", () => {
+  const GROUND = 1n << 2n;
+  const BUILDING = 1n << 6n;
+
+  function layerWith(visible: boolean, hiddenClasses: bigint) {
+    const made = layersWithFakeRenderer(fakeCloudLayer("a", { visible, foundClasses: GROUND | BUILDING, hiddenClasses }));
+    const now = () => {
+      const { visible, hiddenClasses } = made.layers.state.get().layers[0];
+      return { visible, hiddenClasses };
+    };
+    return { ...made, now };
+  }
+
+  it.each([
+    ["全部見えていれば、レイヤーを隠す", true, 0n, { visible: false, hiddenClasses: 0n }],
+    ["一部の分類が隠れていれば、全部の分類を出す", true, BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["分類が全部隠れていれば、全部の分類を出す", true, GROUND | BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["レイヤーと分類が全部隠れていれば、どちらも出す", false, GROUND | BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["レイヤーが隠れていれば、隠した分類を残して出す", false, BUILDING, { visible: true, hiddenClasses: BUILDING }],
+  ])("%s", (_name, visible, hidden, expected) => {
+    const { layers, now } = layerWith(visible, hidden);
+    toggleLayerShown(layers, "a");
+    expect(now()).toMatchObject(expected);
+  });
+
+  it("無いレイヤーは何もしない", () => {
+    const { layers, renderer } = layerWith(true, 0n);
+    toggleLayerShown(layers, "gone");
+    expect(renderer.setLayerVisible).not.toHaveBeenCalled();
   });
 });

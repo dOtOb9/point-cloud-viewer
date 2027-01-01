@@ -1,5 +1,6 @@
 import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 import { nodeFadeFactor } from "./animation";
+import { CLASS_SET_WORDS, classSetWords, type ClassSet } from "./classification-set";
 import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
 import type { DrawFrameOptions, NodePortion } from "./draw-options";
 import { multiply, translation, type Mat4 } from "./mat4";
@@ -30,7 +31,7 @@ const COLOR_MODE_INDEX: Record<ColorMode, number> = {
 
 const COLOR_SETTINGS_UNIFORM_F32_FIELDS = ["mode", "elevationMin", "elevationMax", "intensityMin", "intensityMax", "_pad0", "_pad1", "_pad2"] as const;
 const COLOR_SETTINGS_UNIFORM_FLOATS = COLOR_SETTINGS_UNIFORM_F32_FIELDS.length;
-const COLOR_SETTINGS_UNIFORM_BYTES = COLOR_SETTINGS_UNIFORM_FLOATS * 4;
+const COLOR_SETTINGS_UNIFORM_BYTES = (COLOR_SETTINGS_UNIFORM_FLOATS + CLASS_SET_WORDS) * 4;
 
 const ELEVATION_INTENSITY_RAMP_WGSL_FN = "elevationOrIntensityRampColor";
 const ELEVATION_INTENSITY_RAMP_WGSL_SRC = rampToWgslFunction(ELEVATION_INTENSITY_RAMP_WGSL_FN, ELEVATION_INTENSITY_RAMP);
@@ -134,14 +135,17 @@ export class PointPass {
     colorMode: ColorMode,
     elevationRange: ValueRange,
     intensityRange: ValueRange,
+    hiddenClasses: ClassSet,
   ): void {
-    const data = new Float32Array(COLOR_SETTINGS_UNIFORM_FLOATS);
+    const bytes = new ArrayBuffer(COLOR_SETTINGS_UNIFORM_BYTES);
+    const data = new Float32Array(bytes, 0, COLOR_SETTINGS_UNIFORM_FLOATS);
     data[0] = COLOR_MODE_INDEX[colorMode];
     data[1] = elevationRange.min;
     data[2] = elevationRange.max;
     data[3] = intensityRange.min;
     data[4] = intensityRange.max;
-    device.queue.writeBuffer(buffer, 0, data.buffer, data.byteOffset, data.byteLength);
+    new Uint32Array(bytes, data.byteLength).set(classSetWords(hiddenClasses));
+    device.queue.writeBuffer(buffer, 0, bytes);
   }
 
   createCachedNode(device: GPUDevice, key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {

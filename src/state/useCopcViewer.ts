@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { addOpenedLayer } from "../app/open-files";
+import { setLayerFoundClasses } from "../app/layer-operations";
 import { createStore } from "../app/store";
 import { followSelectedLayer } from "../app/section-view";
 import { createViewContext, syncViewWithLayers } from "../app/view";
 import { receiveFrameStats } from "../app/frame-stats";
 import { isTauriEnvironment } from "../datasource/api/environment";
 import type { DataSource } from "../datasource/api/DataSource";
+import type { ClassSet } from "../renderer/classification-set";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
 import { useConvertedFiles } from "./useConvertedFiles";
 import { useDisplayContext } from "./useDisplayContext";
@@ -58,9 +60,10 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     (stats: RenderStats) => receiveFrameStats({ display, viewContext, preview, getRenderer: () => rendererRef.current }, stats),
     [display, viewContext, preview],
   );
+  const onLayerClasses = useCallback((layerId: string, found: ClassSet) => setLayerFoundClasses(layers, layerId, found), [layers]);
   useRendererLifecycle(
     { canvasRef, rendererRef, sourceRef, viewContext },
-    { onStats, reportError: errorLog.reportError, setError: setInitError },
+    { onStats, reportError: errorLog.reportError, setError: setInitError, onLayerClasses },
   );
   useEffect(() => syncViewWithLayers(viewContext, selection.layers), [viewContext, selection.layers]);
   const opfs = useOpfsStorage(errorLog.reportError);

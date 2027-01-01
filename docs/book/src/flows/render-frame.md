@@ -36,12 +36,12 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
    ノードのキーは `"<通し番号>:<ノードキー>"`（`src/renderer/layer-key.ts`）で、レイヤーごとに分かれる。
 6. **ローダーに頼む** — `loader.setWanted(selection.wanted, (key) => cache.has(key))`（`src/renderer/node-loader.ts` の `NodeLoader`）。
    同時要求数を絞って `readLayerNode(key)` を呼び、キーの前置きからそのレイヤーの `readNode`（= `DataSource.readNode(cloudId, nodeKey)`）に届く。
-   届いたら `handleNodeLoaded` → `gpu.createCachedNode`（点を区画ごとに並べ直す。`src/renderer/point-cells.ts`）→ `cache.set`。そのレイヤーの強度の範囲もここで広げる。
+   届いたら `handleNodeLoaded` → `gpu.createCachedNode`（点を区画ごとに並べ直す。`src/renderer/point-cells.ts`）→ `cache.set`。そのレイヤーの強度の範囲と、見つかった分類（`foundClasses`）もここで足す。
    読み込み中に消されたレイヤーの結果は捨てる（`StaleNodeRequestError`・通し番号が無い場合）。
 7. **フェードインの起点** — 初めて `toDraw` に入ったノードに `firstDrawnAtMs = time` を刻む。
 8. **レイヤーごとの着色設定を書く** — 見えている各レイヤーについて `ensureColorBuffer(layer)` で uniform バッファを得て、
-   `gpu.writeColorSettings(buffer, layer.colorMode, layer.elevationRange, layer.intensityRange ?? {0,0})`。
-   標高の範囲は LAS ヘッダーの実データ範囲（`CloudInfo.min/max`）、強度の範囲はノードが届くたびに広げた値。**どちらもレイヤーごと**。
+   `gpu.writeColorSettings(buffer, layer.colorMode, layer.elevationRange, layer.intensityRange ?? {0,0}, layer.hiddenClasses)`。
+   標高の範囲は LAS ヘッダーの実データ範囲（`CloudInfo.min/max`）、強度の範囲はノードが届くたびに広げた値。**どちらもレイヤーごと**。隠す分類（256 ビット）も同じ uniform に入り、`points.wgsl` の頂点シェーダがその分類の点を捨てる。
 9. **描く** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・`nodePortion`・カメラ位置・上方向）を組み、
    `src/renderer/gpu-resources.ts` の `GpuResources.drawFrame(viewProj, width, height, selection.toDraw, drawOptions)` を呼ぶ。
    - EDL オン: パス1で点群だけをオフスクリーンの色＋深度へ描く → 空・グリッドをスワップチェーンへ → EDL 合成パス（`edl.ts`）。

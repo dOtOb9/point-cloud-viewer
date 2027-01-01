@@ -11,6 +11,7 @@ interface SyntheticLasOptions {
   offsetY?: number;
   offsetZ?: number;
   epsg?: number;
+  classificationOf?: (x: number, index: number) => number;
 }
 
 interface SyntheticPoint {
@@ -35,7 +36,9 @@ function makeRandom(seed: number): () => number {
   };
 }
 
-function generatePoints(count: number, seed: number): SyntheticPoint[] {
+const everyFifthIsGround = (_x: number, index: number) => (index % 5 === 0 ? 2 : 1);
+
+function generatePoints(count: number, seed: number, classificationOf: (x: number, index: number) => number): SyntheticPoint[] {
   const random = makeRandom(seed);
   const points: SyntheticPoint[] = [];
   for (let i = 0; i < count; i++) {
@@ -47,7 +50,7 @@ function generatePoints(count: number, seed: number): SyntheticPoint[] {
       y,
       z,
       intensity: Math.floor(random() * 65536),
-      classification: i % 5 === 0 ? 2 : 1,
+      classification: classificationOf(x, i),
       red: Math.floor(random() * 65536),
       green: Math.floor(random() * 65536),
       blue: Math.floor(random() * 65536),
@@ -112,7 +115,7 @@ export function buildSyntheticLas(options: SyntheticLasOptions = {}): Uint8Array
   const offsetX = options.offsetX ?? 0;
   const offsetY = options.offsetY ?? 0;
   const offsetZ = options.offsetZ ?? 0;
-  const points = generatePoints(pointCount, seed);
+  const points = generatePoints(pointCount, seed, options.classificationOf ?? everyFifthIsGround);
 
   const wkt = options.epsg === undefined ? "" : wktWithEpsg(options.epsg);
   const recordCount = wkt.length > 0 ? 1 : 0;

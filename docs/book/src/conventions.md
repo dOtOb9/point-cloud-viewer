@@ -90,7 +90,7 @@ React の部品（`src/ui/`）は、状態を表示し、操作されたら `src
 最初の版（R12）では開く処理を `FileOpener` クラスにしましたが、状態を隠し持ち、React とのつなぎにも工夫が要ったため、
 所有者の判断で関数に改めました（R13）。Unreal Engine でむやみにクラスを作らないのと同じ考え方です。
 
-`src/ui/` は `src/app/` の関数を直接呼びます（`openFiles(fileOpenContext, items)`、`setLayerVisible(layers, id, visible)`）。
+`src/ui/` は `src/app/` の関数を直接呼びます（`openFiles(fileOpenContext, items)`、`toggleLayerShown(layers, id)`）。
 こうすると、呼んでいるところで F12 を押せば、関数の本体に飛べます。
 
 **なぜ**: フックで手順を書くと、React の手続きがロジックに混ざって、処理を上から順に追えなくなるからです。
