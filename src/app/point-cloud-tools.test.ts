@@ -315,13 +315,18 @@ describe("cancelTool", () => {
 
 describe("tools on a layer with hidden classes", () => {
   const hiding = (id: string, name: string): ViewerLayer => ({ ...pointCloudLayer(id, name), hiddenClasses: (1n << 2n) | (1n << 6n) });
-  const told = (name: string): [string, string] => [`「${name}」で隠している分類（2 地表、6 建物）の点も、ツールの対象に含まれます`, "tool"];
+  const told = (name: string) => `「${name}」で隠している分類（2 地表、6 建物）の点も、ツールの対象に含まれます`;
+  const notesOf = (h: ReturnType<typeof makeHarness>) => h.progresses.map((p) => p?.notes);
 
-  it("says that the hidden points are included when a tool starts", async () => {
-    tools.extractToCopc.mockResolvedValueOnce(result());
+  it("notes in the progress that the hidden points are included, without reporting an error", async () => {
+    tools.extractToCopc.mockImplementationOnce(async (_path, _filter, options) => {
+      options.onProgress?.({ pointsRead: 5, totalPoints: 10 });
+      return result();
+    });
     const h = makeHarness([hiding("a", "地形")], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "カット");
-    expect(h.errors).toEqual([told("地形")]);
+    expect(notesOf(h)).toEqual([[told("地形")], [told("地形")], undefined]);
+    expect(h.errors).toEqual([]);
   });
 
   it("names only the found classes when only one class is shown", async () => {
@@ -329,25 +334,36 @@ describe("tools on a layer with hidden classes", () => {
     const onlyGround = { ...pointCloudLayer("a", "地形"), foundClasses: (1n << 2n) | (1n << 6n), hiddenClasses: ~(1n << 2n) & ((1n << 256n) - 1n) };
     const h = makeHarness([onlyGround], "a");
     await extractFromLayer(h.ctx, "a", FILTER, "カット");
-    expect(h.errors).toEqual([["「地形」で隠している分類（6 建物）の点も、ツールの対象に含まれます", "tool"]]);
+    expect(notesOf(h)[0]).toEqual(["「地形」で隠している分類（6 建物）の点も、ツールの対象に含まれます"]);
   });
 
-  it("says it for each merged layer that hides classes, and not for the others", async () => {
+  it("notes each merged layer that hides classes, and not the others", async () => {
     tools.mergeCopcs.mockResolvedValueOnce(result());
     const h = makeHarness([hiding("a", "地形"), pointCloudLayer("b", "建物")], "a", ["a", "b"]);
     await mergeSelectedLayers(h.ctx);
-    expect(h.errors).toEqual([told("地形")]);
+    expect(notesOf(h)[0]).toEqual([told("地形")]);
   });
 
-  it("says nothing when every hidden class is shown again, or when the tool cannot start", async () => {
+  it("notes it while the section line is computed from the source layer", async () => {
+    tools.computeSectionLine.mockImplementationOnce(async (_id, _line, _request, options) => {
+      options.onProgress?.({ pointsRead: 1, totalPoints: 2 });
+      return { vertices: [] } as unknown as Awaited<ReturnType<typeof tools.computeSectionLine>>;
+    });
+    const h = makeHarness([hiding("a", "地形")], "a");
+    await computeSectionLine(h.ctx, "b", { ...SECTION, sourceLayerId: "a" });
+    expect(notesOf(h)).toEqual([[told("地形")], [told("地形")], undefined]);
+  });
+
+  it("adds no notes when every hidden class is shown again, and reports only that another tool is running", async () => {
     tools.extractToCopc.mockResolvedValueOnce(result());
-    const shownAgain = makeHarness([{ ...pointCloudLayer("a", "地形"), hiddenClasses: 0n }], "a");
-    await extractFromLayer(shownAgain.ctx, "a", FILTER, "カット");
-    expect(shownAgain.errors).toEqual([]);
+    const h = makeHarness([{ ...pointCloudLayer("a", "地形"), hiddenClasses: 0n }], "a");
+    await extractFromLayer(h.ctx, "a", FILTER, "カット");
+    expect(h.progresses[0]).not.toHaveProperty("notes");
 
     const busy = makeHarness([hiding("a", "地形")], "a");
     busy.ctx.toolLock.running = true;
     await extractFromLayer(busy.ctx, "a", FILTER, "カット");
     expect(busy.errors).toEqual([[ANOTHER_TOOL_IS_RUNNING_MESSAGE, "tool"]]);
+    expect(h.errors).toEqual([]);
   });
 });

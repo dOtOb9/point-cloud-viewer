@@ -61,6 +61,15 @@ describe("ToolProgressDialog", () => {
     cleanup();
   });
 
+  it("shows the notes of a tool as plain text inside the dialog", () => {
+    const progress = { title: "間引き", pointsRead: 0, totalPoints: 0, notes: ["地表の点も含まれます", "建物の点も含まれます"] };
+    const cleanup = mount(() => {}, { ...tools, toolProgress: progress });
+    const text = document.querySelector('[role="dialog"]')?.textContent ?? "";
+    expect(text).toContain("地表の点も含まれます");
+    expect(text).toContain("建物の点も含まれます");
+    cleanup();
+  });
+
   it("the cancel button cancels the tool", () => {
     const onCollapse = vi.fn();
     const cleanup = mount(onCollapse);

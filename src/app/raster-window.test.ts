@@ -315,11 +315,11 @@ describe("closeRasterWindow", () => {
 });
 
 describe("openRasterWindow with hidden classes", () => {
-  it("says that the hidden points are included", async () => {
+  it("reports no error, because the window itself says it", async () => {
     backend.openRasterPreview.mockResolvedValueOnce({ id: 8, info: { heldPoints: 10, depth: 1, truncated: false } });
     backend.renderRasterPreview.mockResolvedValueOnce(image());
     const h = makeHarness({ ...layerOf(false), name: "地形", hiddenClasses: 1n << 2n });
     await openRasterWindow(h.ctx, "a");
-    expect(h.errors).toEqual([["「地形」で隠している分類（2 地表）の点も、ツールの対象に含まれます", "tool"]]);
+    expect(h.errors).toEqual([]);
   });
 });

@@ -33,6 +33,11 @@ export function ToolProgressDialog({ tools, open, onCollapse }: { tools: PointCl
       ) : (
         <p className="text-sm opacity-70">準備しています…</p>
       )}
+      {progress?.notes?.map((note) => (
+        <p key={note} className="break-words text-sm">
+          {note}
+        </p>
+      ))}
       {wording?.footnote && <p className="text-xs opacity-70">{wording.footnote}</p>}
     </Dialog>
   );

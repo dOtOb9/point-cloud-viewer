@@ -5,7 +5,7 @@ import { displayLengthToFile } from "../state/tool-math";
 import { lengthUnitsFor, type DisplayUnit } from "../state/units";
 import { CLOSED_RASTER_WINDOW, DEFAULT_RASTER_SETTINGS, type RasterSettings, type RasterWindowState } from "../state/raster-window";
 import { parsePositive } from "./number-input";
-import { cancelTool, tellThatHiddenClassesAreIncluded, toolOptionsFor, type PointCloudToolsContext } from "./point-cloud-tools";
+import { cancelTool, toolOptionsFor, type PointCloudToolsContext } from "./point-cloud-tools";
 
 export { cancelTool };
 
@@ -51,7 +51,6 @@ export async function openRasterWindow(ctx: RasterContext, layerId: string): Pro
     ctx.tools.reportError("点群のレイヤーを選んでください", "tool");
     return;
   }
-  tellThatHiddenClassesAreIncluded(ctx.tools, [layerId]);
   const settings: RasterSettings = { ...DEFAULT_RASTER_SETTINGS, value: layer.info.hasColor ? "rgbMean" : "zMean" };
   ctx.setState({ ...CLOSED_RASTER_WINDOW, open: true, layerId, settings, busy: "opening" });
   let session: RasterPreviewSession;

@@ -2,7 +2,7 @@ import { findLayer, layerHoldsOpenFile } from "../state/layers";
 import { pointCloudFileName } from "./export-file-name";
 import {
   ANOTHER_TOOL_IS_RUNNING_MESSAGE,
-  tellThatHiddenClassesAreIncluded,
+  hiddenClassProgress,
   toolOptionsFor,
   type PointCloudToolsContext,
 } from "./point-cloud-tools";
@@ -27,9 +27,8 @@ export async function exportPointCloudLayer(ctx: PointCloudToolsContext, layerId
   try {
     const destination = await source.tools.choosePointCloudDestination(cloud.fileName);
     if (destination === null) return;
-    tellThatHiddenClassesAreIncluded(ctx, [layerId]);
-    const showProgress = (pointsRead: number, totalPoints: number) =>
-      ctx.setToolProgress({ title, pointsRead, totalPoints, isExport: true });
+    const unchanging = { title, isExport: true, ...hiddenClassProgress(ctx, [layerId]) };
+    const showProgress = (pointsRead: number, totalPoints: number) => ctx.setToolProgress({ ...unchanging, pointsRead, totalPoints });
     if (destination.kind === "file") showProgress(0, 0);
     await source.tools.exportPointCloud(
       cloud,
