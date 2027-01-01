@@ -135,7 +135,7 @@
 
 - F-1: GPU の検証エラーとメモリ不足は、フレームを描いたと記録した後に届く。そのため、画面が黒いまま残った。`reportGpuError` で記録を捨て、次のフレームで描き直すようにした。テスト2件は直す前に失敗することを確かめた
 - F-2: 描かなかったフレームの間隔が `recentFrameDeltasMs` に入らないことを、renderer を通して確かめるテストを足した。`previousFrameDrawn` を `true` に固定すると失敗する
-- F-3: `point-cloud-renderer-skipped-frames.test.ts` を足した。命令を記録する偽の device（`recording-gpu-device.ts`）で実際の `GpuResources` を動かし、乱数（種は固定、6通り×500フレーム）で操作を重ねる。描かなかったフレームは強制で描き、最後に描いたときの命令と比べる。画面を変える公開メソッドは型で一覧にしてあり、足して一覧に入れないと型の検査が失敗する（`setGridEnabled` の行を抜いて確かめた）
+- F-3: `point-cloud-renderer-skipped-frames.test.ts` を足した。命令を記録する偽の device（`recording-gpu-device.ts`）で実際の `GpuResources` を動かし、乱数（種は固定、6通り×500フレーム）で操作を重ねる。描かなかったフレームは強制で描き、最後に描いたときの命令と比べる。画面を変える公開メソッドは型で一覧にしてあり、足して一覧に入れないと型の検査が失敗する（`setGridEnabled` の行を抜いて確かめた）。このテストが見るのは命令だけで、実際の GPU と画面は未確認
 - F-3 の確認: 次の4つを1つずつ壊すと、どれもテストが失敗した。地図のタイルの `version`、着色の設定、フェードの進み、描く範囲
 - F-6: 地平線とグリッドの線の太さ（`background-pass.test.ts`）と、直近のフレームの縦横比（`last-frame.test.ts`）のテストを足した
 - nit: `init` が終わる前に `dispose` したときは、タブの表示の監視を始めないようにした
