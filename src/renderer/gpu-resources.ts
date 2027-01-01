@@ -1,5 +1,6 @@
 import type { ParsedNode } from "../datasource/api/node-format";
 import { drawBackground } from "./background-pass";
+import type { ClassSet } from "./classification-set";
 import type { ColorMode, ValueRange } from "./colormap";
 import { DepthWindowReader } from "./depth-pick";
 import {
@@ -193,8 +194,14 @@ export class GpuResources {
     return this.device ? this.points.createColorSettingsBuffer(this.device) : null;
   }
 
-  writeColorSettings(buffer: GPUBuffer, colorMode: ColorMode, elevationRange: ValueRange, intensityRange: ValueRange): void {
-    if (this.device) this.points.writeColorSettings(this.device, buffer, colorMode, elevationRange, intensityRange);
+  writeColorSettings(
+    buffer: GPUBuffer,
+    colorMode: ColorMode,
+    elevationRange: ValueRange,
+    intensityRange: ValueRange,
+    hiddenClasses: ClassSet,
+  ): void {
+    if (this.device) this.points.writeColorSettings(this.device, buffer, colorMode, elevationRange, intensityRange, hiddenClasses);
   }
 
   createCachedNode(key: string, node: ParsedNode, colorSettingsBuffer: GPUBuffer): CachedNode | null {

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer, toggleLayerSelection } from "../../app/layer-operations";
+import { layerSelection, selectLayer, setLayerClassVisible, setLayerFoundClasses, setLayerVisible, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -157,6 +157,118 @@ describe("LayerList", () => {
     const { layers } = firstOfTwoSelected();
     const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={{ kind: "opening" }} />);
     expect(document.body.textContent).toContain("読み込み中…");
+    cleanup();
+  });
+});
+
+describe("LayerList の分類", () => {
+  const GROUND_AND_BUILDING = (1n << 2n) | (1n << 6n);
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="layer-class-row"]')];
+  const toggle = () => document.querySelector<HTMLButtonElement>('[data-testid="layer-classes-toggle"]');
+
+  function mounted(foundClasses: bigint) {
+    const { layers, renderer } = layersWithFakeRenderer(fakeCloudLayer("layer-1", { foundClasses }), fakeCloudLayer("layer-2"));
+    selectLayer(layers, "layer-2");
+    const cleanup = mount(<LayerList layers={layers} preview={previewWithoutRuns()} status={READY} />);
+    return { layers, renderer, cleanup };
+  }
+
+  it("最初は閉じていて、開くと色・番号・名前の子の行が出る。親の行の数は増えない", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    expect(rows()).toHaveLength(0);
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle()?.click());
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle()?.getAttribute("aria-controls") ?? "")?.getAttribute("aria-label")).toBe("layer-1.copc.lazの分類");
+    expect(rows().map((row) => row.querySelector("label")?.textContent)).toEqual(["2地表", "6建物"]);
+    expect(rows()[0].querySelector<HTMLElement>("label > span")?.style.backgroundColor).toBe("rgb(140, 102, 56)");
+    expect(document.querySelectorAll('[data-testid="layer-row"]')).toHaveLength(2);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => toggle()?.click());
+    expect(rows()).toHaveLength(0);
+    cleanup();
+  });
+
+  it("子の行のチェックを外すと分類が隠れ、親の行に印が出る。戻すと消える", () => {
+    const { layers, renderer, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    const building = () => rows()[1].querySelector<HTMLInputElement>("input")!;
+    const badge = () => document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]');
+    expect(badge()).toHaveLength(0);
+    act(() => building().click());
+    expect(building().checked).toBe(false);
+    expect(rows()[0].querySelector<HTMLInputElement>("input")!.checked).toBe(true);
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("layer-1", 1n << 6n);
+    expect(badge()).toHaveLength(1);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => building().click());
+    expect(building().checked).toBe(true);
+    expect(badge()).toHaveLength(0);
+    cleanup();
+  });
+
+  const parent = () => document.querySelector<HTMLInputElement>('[data-testid="layer-row"] input')!;
+  const parentState = () => (parent().indeterminate ? "some" : parent().checked ? "all" : "none");
+  const checks = () => rows().map((row) => row.querySelector<HTMLInputElement>("input")!.checked);
+  const only = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="layer-class-only"]')];
+
+  it("「これだけ」で他の分類を隠すと親が横線になり、親を押すと全部出る。後から見つかった分類は隠れたまま出る", () => {
+    const { layers, renderer, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    expect(parentState()).toBe("all");
+    expect(only()[0].getAttribute("aria-label")).toBe("2 地表 これだけ表示");
+    act(() => only()[0].click());
+    expect(checks()).toEqual([true, false]);
+    expect(parentState()).toBe("some");
+    act(() => setLayerFoundClasses(layers, "layer-1", GROUND_AND_BUILDING | (1n << 9n)));
+    expect(checks()).toEqual([true, false, false]);
+    act(() => parent().click());
+    expect(checks()).toEqual([true, true, true]);
+    expect(parentState()).toBe("all");
+    expect(renderer.setLayerVisible).not.toHaveBeenCalled();
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("layer-1", 0n);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    cleanup();
+  });
+
+  it("分類を全部隠すと親のチェックが外れ、親を押すと全部の分類が出る", () => {
+    const { renderer, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    act(() => rows()[0].querySelector<HTMLInputElement>("input")!.click());
+    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(parentState()).toBe("none");
+    act(() => parent().click());
+    expect(parentState()).toBe("all");
+    expect(checks()).toEqual([true, true]);
+    expect(renderer.setLayerVisible).toHaveBeenLastCalledWith("layer-1", true);
+    cleanup();
+  });
+
+  it("レイヤーを隠して戻すと、隠した分類はそのままで横線に戻る", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    act(() => setLayerVisible(layers, "layer-1", false));
+    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(parentState()).toBe("none");
+    act(() => parent().click());
+    expect(parentState()).toBe("some");
+    expect(checks()).toEqual([true, false]);
+    cleanup();
+  });
+
+  it("隠した分類がどれも見つかっていないときは、印を出さない", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => setLayerClassVisible(layers, "layer-1", 9, false));
+    expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
+    cleanup();
+  });
+
+  it.each([
+    ["分類が1種類", 1n << 6n],
+    ["分類なしと未分類だけ", 0b11n],
+  ])("%sのときは開くボタンを出さない", (_name, foundClasses) => {
+    const { cleanup } = mounted(foundClasses);
+    expect(toggle()).toBeNull();
     cleanup();
   });
 });

@@ -15,6 +15,7 @@ import {
   setLayerPointShapeInList,
   setLayerPointSizeInList,
   setLayerVisibleInList,
+  layerShown,
   type ViewerLayer,
 } from "./layers";
 
@@ -147,5 +148,21 @@ describe("表示・着色", () => {
     expect(findLayer([layer("a")], "a")?.id).toBe("a");
     expect(findLayer([layer("a")], null)).toBeNull();
     expect(findLayer([layer("a")], "x")).toBeNull();
+  });
+});
+
+describe("layerShown", () => {
+  const GROUND = 1n << 2n;
+  const BUILDING = 1n << 6n;
+
+  it.each([
+    ["分類の無いレイヤー", true, undefined, undefined, "all"],
+    ["隠した分類が無い", true, GROUND | BUILDING, 0n, "all"],
+    ["見つかっていない分類だけを隠している", true, GROUND | BUILDING, 1n << 9n, "all"],
+    ["一部の分類を隠している", true, GROUND | BUILDING, BUILDING, "some"],
+    ["見つかった分類を全部隠している", true, GROUND | BUILDING, GROUND | BUILDING, "none"],
+    ["レイヤーを隠している", false, GROUND | BUILDING, BUILDING, "none"],
+  ])("%s", (_name, visible, foundClasses, hiddenClasses, expected) => {
+    expect(layerShown({ ...layer("a"), visible, foundClasses, hiddenClasses })).toBe(expected);
   });
 });

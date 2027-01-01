@@ -49,7 +49,7 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
   const panelBody = (
     <section
       style={{ ...slide, transform: shown ? "translateX(0)" : "translateX(-110%)", opacity: shown ? 1 : 0 }}
-      className={`pointer-events-auto flex w-72 max-w-[38vw] flex-col gap-4 overflow-y-auto rounded-2xl p-4 text-sm shadow-lg ${glassSurfaceClass(glassEnabled)} ${narrow ? "!w-full !max-w-none !rounded-none" : ""}`}
+      className={`pointer-events-auto flex w-72 max-w-[38vw] flex-col gap-4 overflow-y-auto rounded-2xl p-4 text-sm shadow-lg ${glassSurfaceClass(glassEnabled)} ${narrow ? "!w-full !max-w-none !rounded-none !pb-20" : ""}`}
     >
       {tree}
       <div className="flex flex-col gap-1">

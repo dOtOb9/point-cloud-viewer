@@ -1,3 +1,4 @@
+import type { ClassSet } from "./classification-set";
 import type { ColorMode, ValueRange } from "./colormap";
 import type { DrawFrameOptions, NodePointStyle, NodePortion } from "./draw-options";
 import type { Mat4 } from "./mat4";
@@ -9,6 +10,7 @@ export interface ShownLayerColors {
   colorMode: ColorMode;
   elevationRange: ValueRange;
   intensityRange: ValueRange;
+  hiddenClasses: ClassSet;
 }
 
 export interface ShownNode {

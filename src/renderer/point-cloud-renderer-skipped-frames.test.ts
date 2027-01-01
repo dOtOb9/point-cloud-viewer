@@ -24,6 +24,7 @@ type NotAScreenChange =
   | "hasMapTileImage"
   | "onStatsUpdate"
   | "onGpuErrorReported"
+  | "onLayerClassesReported"
   | "onNodeLoadErrorReported";
 
 type ScreenChange = Exclude<keyof PointCloudRenderer, NotAScreenChange>;
@@ -112,6 +113,7 @@ function screenChanges(renderer: PointCloudRenderer, random: () => number): Reco
     setLayerColorMode: onSomeLayer((id) => renderer.setLayerColorMode(id, pick(["rgb", "elevation", "intensity", "classification"]))),
     setLayerPointShape: onSomeLayer((id) => renderer.setLayerPointShape(id, pick(["round", "square"]))),
     setLayerPointSize: onSomeLayer((id) => renderer.setLayerPointSize(id, 1 + Math.floor(random() * 6))),
+    setLayerHiddenClasses: onSomeLayer((id) => renderer.setLayerHiddenClasses(id, pick([0n, 1n, 1n << 6n]))),
     focusLayer: onSomeLayer((id) => renderer.focusLayer(id)),
     focusBox: () => renderer.focusBox([-1, -1, -1], [1, 1, random()]),
     setViewPreset: () => renderer.setViewPreset(pick(["top", "front"])),

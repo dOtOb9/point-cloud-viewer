@@ -10,7 +10,7 @@ function screen(): ShownScreen {
     width: 800,
     height: 600,
     mapTilesVersion: 0,
-    layerColors: [{ colorMode: "rgb", elevationRange: { min: 0, max: 1 }, intensityRange: { min: 0, max: 1 } }],
+    layerColors: [{ colorMode: "rgb", elevationRange: { min: 0, max: 1 }, intensityRange: { min: 0, max: 1 }, hiddenClasses: 0n }],
     settings: {
       backgroundMode: "solid-dark",
       gridEnabled: true,
@@ -56,6 +56,7 @@ describe("showsTheSame", () => {
     ["the map tiles", (s) => (s.mapTilesVersion = 1)],
     ["a color mode", (s) => (s.layerColors[0].colorMode = "elevation")],
     ["an intensity range", (s) => (s.layerColors[0].intensityRange = { min: 0, max: 2 })],
+    ["the hidden classes", (s) => (s.layerColors[0].hiddenClasses = 1n << 6n)],
     ["the background", (s) => (s.settings.backgroundMode = "sky")],
     ["the grid", (s) => (s.settings.gridEnabled = false)],
     ["EDL", (s) => (s.settings.edlEnabled = true)],

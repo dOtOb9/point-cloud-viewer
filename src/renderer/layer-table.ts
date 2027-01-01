@@ -1,4 +1,5 @@
 import { computeIntensityRange, type ParsedNode } from "../datasource/api/node-format";
+import { classSetOf, NO_CLASSES, type ClassSet } from "./classification-set";
 import { extendRange, type ColorMode, type ValueRange } from "./colormap";
 import type { PointShape } from "./device-profile";
 import type { NodePointStyle } from "./draw-options";
@@ -22,6 +23,8 @@ export interface RendererLayer extends LayerNodes {
   visible: boolean;
   style: NodePointStyle;
   colorBuffer: GPUBuffer | null;
+  foundClasses: ClassSet;
+  hiddenClasses: ClassSet;
 }
 
 export interface LayerTable {
@@ -54,12 +57,21 @@ export function newRendererLayer(
     visible: input.visible,
     style: { shape: input.pointShape ?? defaultShape, sizePx: sanitizePointSize(input.pointSizePx) },
     colorBuffer,
+    foundClasses: NO_CLASSES,
+    hiddenClasses: NO_CLASSES,
   };
 }
 
 export function growIntensityRange(layer: RendererLayer, node: ParsedNode): void {
   const range = computeIntensityRange(node);
   if (range) layer.intensityRange = extendRange(extendRange(layer.intensityRange, range.min), range.max);
+}
+
+export function growFoundClasses(layer: RendererLayer, node: ParsedNode): boolean {
+  const grown = layer.foundClasses | classSetOf(node);
+  if (grown === layer.foundClasses) return false;
+  layer.foundClasses = grown;
+  return true;
 }
 
 export function putLayer(table: LayerTable, layer: RendererLayer): void {

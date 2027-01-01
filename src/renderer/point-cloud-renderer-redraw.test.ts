@@ -191,6 +191,7 @@ describe("drawing only when something on screen changes", () => {
     ["the color mode changes", (r) => r.setLayerColorMode("a", "rgb")],
     ["the point shape changes", (r) => r.setLayerPointShape("a", r.getPointShape() === "round" ? "square" : "round")],
     ["the point size changes", (r) => r.setLayerPointSize("a", 9)],
+    ["a class is hidden", (r) => r.setLayerHiddenClasses("a", 1n << 6n)],
     ["the background changes", (r) => r.setBackgroundMode("sky")],
     ["the grid is turned off", (r) => r.setGridEnabled(false)],
     ["EDL is switched", (r) => r.setEdlEnabled(!r.getEdlEnabled())],
@@ -202,6 +203,15 @@ describe("drawing only when something on screen changes", () => {
   ])("draws the next frame when %s", (_, change) => {
     change(renderer);
     expect(frame()).toBe(1);
+  });
+
+  it("draws once when a class is hidden and once when it is shown again", () => {
+    renderer.setLayerHiddenClasses("a", 1n << 6n);
+    expect(frame()).toBe(1);
+    expect(drawsInQuietFrames()).toBe(0);
+    renderer.setLayerHiddenClasses("a", 0n);
+    expect(frame()).toBe(1);
+    expect(drawsInQuietFrames()).toBe(0);
   });
 
   it("draws the next frame after the GPU device was recovered, even when no points are shown", () => {
