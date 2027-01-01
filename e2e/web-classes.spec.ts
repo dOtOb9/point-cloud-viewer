@@ -127,10 +127,15 @@ test("分類を隠している間は、ツールと書き出しが隠した点�
   const note = page.getByTestId("hidden-classes-note");
   await expect(note).toHaveCount(0);
   await page.getByTestId("layer-classes-toggle").click();
+  const secondRow = page.getByTestId("layer-class-row").nth(1);
+  const secondRowTop = (await secondRow.boundingBox())!.y;
+  await classCheckbox(page, "地表").uncheck();
+  await expect(note).toBeInViewport();
+  expect((await secondRow.boundingBox())!.y).toBe(secondRowTop);
+  await classCheckbox(page, "地表").check();
   await classCheckbox(page, "建物").uncheck();
   await expect(note).toBeInViewport();
   await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
-  expect((await note.boundingBox())!.y).toBeLessThan((await page.getByTestId("layer-classes-show-all").boundingBox())!.y);
 
   const download = page.waitForEvent("download");
   await page.getByTestId("export-button").click();

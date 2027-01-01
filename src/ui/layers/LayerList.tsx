@@ -14,7 +14,7 @@ import { listableClasses, NO_CLASSES } from "../../renderer/class-set";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
 import { hidesFoundClasses, isProvisionalLayer } from "../../state/layers";
-import { LayerClassList } from "./LayerClassList";
+import { HiddenClassesNote, LayerClassList } from "./LayerClassList";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
 const LONG_PRESS_MS = 500;
@@ -150,11 +150,9 @@ export function LayerList({ layers, preview, status }: Props) {
                   </button>
                 )}
               </li>
-              {partlyHidden && (
+              {partlyHidden && !classListShown && (
                 <li>
-                  <p className="px-2 text-xs" data-testid="hidden-classes-note">
-                    ツールと書き出しは、隠した分類の点も対象にします
-                  </p>
+                  <HiddenClassesNote />
                 </li>
               )}
               {classListShown && (

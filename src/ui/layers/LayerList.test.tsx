@@ -229,19 +229,19 @@ describe("LayerList の分類", () => {
     cleanup();
   });
 
-  it("隠した分類のあるレイヤーの行と子の行の間に、ツールと書き出しの対象になる旨を出す", () => {
+  it("隠した分類の知らせを、子の行を開いている間は「全部表示」の隣に、閉じている間はレイヤーの行の下に、1つだけ出す", () => {
     const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
     const notes = () => [...document.querySelectorAll('[data-testid="hidden-classes-note"]')];
     act(() => toggle()?.click());
     expect(notes()).toHaveLength(0);
     act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
     expect(notes().map((note) => note.textContent)).toEqual(["ツールと書き出しは、隠した分類の点も対象にします"]);
+    expect(notes()[0].parentElement?.querySelector('[data-testid="layer-classes-show-all"]')).not.toBeNull();
+    act(() => toggle()?.click());
+    expect(notes()).toHaveLength(1);
     const items = [...document.querySelector("ul")!.children];
     const noteAt = items.findIndex((item) => item.contains(notes()[0]));
     expect(items[noteAt - 1].getAttribute("data-testid")).toBe("layer-row");
-    expect(items[noteAt + 1].querySelector('[data-testid="layer-class-row"]')).not.toBeNull();
-    act(() => toggle()?.click());
-    expect(notes()).toHaveLength(1);
     expect(layers.state.get().selectedLayerId).toBe("layer-2");
     cleanup();
   });
