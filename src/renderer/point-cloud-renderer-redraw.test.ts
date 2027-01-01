@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, type ParsedNode } from "../datasource/api/node-format";
 import type { DrawFrameOptions, NodePortion } from "./draw-options";
+import { GpuErrorLog } from "./gpu-error-log";
 import type { CachedNode } from "./node-cache";
 import type { LayerHierarchyNode } from "./node-selection";
 
@@ -9,6 +10,7 @@ const gpuLog = vi.hoisted(() => ({
   draws: [] as { keys: string[]; drawnPoints: number; options: DrawFrameOptions }[],
   colorWrites: 0,
   recovered: () => {},
+  reportError: (() => {}) as (message: string) => void,
 }));
 
 vi.mock("./gpu-resources", () => {
@@ -36,7 +38,8 @@ vi.mock("./gpu-resources", () => {
   return {
     GpuResources: class {
       readonly mapTiles = fakeMapTiles();
-      constructor(_reportError: unknown, onDeviceRecovered: () => void) {
+      constructor(reportError: (message: string) => void, onDeviceRecovered: () => void) {
+        gpuLog.reportError = reportError;
         gpuLog.recovered = onDeviceRecovered;
       }
       init() {
@@ -207,6 +210,25 @@ describe("drawing only when something on screen changes", () => {
     expect(drawsInQuietFrames()).toBe(0);
     gpuLog.recovered();
     expect(frame()).toBe(1);
+  });
+
+  it("draws the next frame after a GPU error, because the frame it came from may not be on screen", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    gpuLog.reportError("out of memory");
+    expect(frame()).toBe(1);
+    expect(drawsInQuietFrames()).toBe(0);
+  });
+
+  it("keeps drawing while each drawn frame fails, and the error list stays at one counted entry", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = new GpuErrorLog();
+    renderer.onGpuErrorReported((message) => errors.report(message));
+    gpuLog.reportError("invalid pipeline");
+    for (let i = 0; i < 30; i++) {
+      expect(frame()).toBe(1);
+      gpuLog.reportError("invalid pipeline");
+    }
+    expect(errors.list().map(({ message, count }) => ({ message, count }))).toEqual([{ message: "invalid pipeline", count: 31 }]);
   });
 
   it("stops watching the page once disposed", () => {

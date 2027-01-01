@@ -490,6 +490,7 @@ export class PointCloudRenderer {
   }
 
   private reportGpuError(message: string): void {
+    this.shownOnCanvas = null;
     console.error(`[renderer] WebGPU error: ${message}`);
     this.onGpuError?.(message);
   }
