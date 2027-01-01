@@ -217,3 +217,25 @@ PR #59 はまだ `develop` に入っていないので、story は直してい�
 - E2E（`PCV_E2E_PORT=4414`）: 36 passed
 - `wiring-mutations.mjs d36342c7`（`LayerInfoSection.tsx`、`layers.ts`、`class-names.ts`）: 1 個の変異が全部テストで落ちた
 - `npm run pr:screenshots`: 6部品の24枚
+
+### 実装の記録 R5（2027-01-01、知らせの置き場所の変更）
+
+#### 何をしたか
+
+R4 ではレイヤー情報の欄に知らせを出していた。子の行を開くと画面の外になるので、メインの指示で、隠した分類のあるレイヤーの行のすぐ下、子の行より上に移した。文は同じで、`layer-row` の外の行にした。
+
+- 出す条件は「見つかった分類のうち、隠したものがある」（`hidesFoundClasses`）。「一部非表示」の印は `hiddenClasses !== NO_CLASSES` を見ていたので、知らせと同じ条件にそろえた。画面の操作で隠せるのは見つかった分類だけなので、見た目は変わらない
+- レイヤーごとに出るので、複数選択の判定（`anyHidesFoundClasses`）とそのテストは消した。`LayerInfoSection.tsx` は `origin/develop` と同じ内容に戻した。story は残した
+
+#### 見た画面
+
+`autzen-classified.copc.laz` で地表だけを表示し、子の行を開いた状態と閉じた状態を、幅 375px と 1280px、明暗で撮って見た。8通りとも、文はスクロールせずに読めた。
+
+#### 残る点
+
+- 子の行の下のほうまでスクロールしてから分類を隠すと、文は上にあって見えないことがある
+- 最初の1つを隠すと文の行が増え、子の行が下にずれる。続けて押すときに位置が変わる
+
+#### 実行した検査
+
+`check:all`、E2E、`wiring-mutations`、`pr:screenshots` の結果は作業報告に書く。`check-task-sheet.mjs` も最後に走らせる。
