@@ -154,3 +154,20 @@
 `docs/releases/next/images/ao-2-still-after.jpg` を、`1ee6fddf` のコードで撮り直した。Pad Air の Chrome で、自分のタブに渋谷の点群を開き、直す前の画像と同じ視点で撮った。描いた点は 1,132,791、キャンバスは 1201×1738、下の表示の fps は 60。撮った後にタブを閉じ、ポートの転送を外した。直す前の画像は撮り直していない。
 
 エラーの一覧が増え続ける件は、この PR では直さない。AO-1 の前からの動きなので、別の小さな直しにする。
+
+### CL-1（分類の表示）を取り込んだ後（2027-01-01）
+
+`origin/develop`（`e22b08df`）をマージした。CL-1 は着色の設定を毎フレーム書いていたが、そのループは残さず、隠した分類（`hiddenClasses`）を `ShownLayerColors` に足して、描き直すかの比較と uniform への書き込みの両方に通した。
+
+取り込んだ後の検査は次のとおり。
+
+- `CARGO_BUILD_JOBS=4 npm run check:all`: vitest 以外の12項目は OK。vitest は2870件中、成功 2829件、スキップ 40件、時間切れ 1件（`src/app/preview-layer-sequences.test.ts`、5秒の上限）
+- `npx vitest run` をもう一度実行した結果も同じ件数で、時間切れの1件は別のテスト（`scripts/pr-screenshots/publish.test.mjs`）だった。前者はそのファイルだけで実行すると2件とも成功した。後者は単独では実行していない。同じ PC で他の作業が動いていたことが原因とみている（推定）
+- `npm run e2e`（他の E2E と重ならないように実行）: 40件成功。CL-1 の `e2e/web-classes.spec.ts` の4件を含む
+- `node scripts/check-task-sheet.mjs origin/develop` と `npm run check:docs -- --base origin/develop`: OK
+- `scripts/wiring-mutations.mjs`（基点 `origin/develop`、対象は `src` で変えたソース15ファイル、テストは `src/renderer`）: `85 mutations, 0 survived`。テストの代役の `recording-gpu-device.ts` は対象に入れていない
+
+描き直すかの比較から `hiddenClasses` だけを一時的に外すと、次のテストが失敗した。確かめた後に戻した。
+
+- `src/renderer` の vitest: 719件中8件（`point-cloud-renderer-redraw.test.ts` の2件、`point-cloud-renderer-skipped-frames.test.ts` の種5通り、`shown-frame.test.ts` の1件）
+- `e2e/web-classes.spec.ts`: 4件中2件。分類のチェックを外すテストと「これだけ」のテストで、画面の画素が変わらなかった
