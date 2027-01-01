@@ -35,8 +35,10 @@ function canvasDraggedBy(camera: OrbitCamera, button: number, dx: number, dy: nu
   attachOrbitControls(canvas, camera);
   const pointer = (type: string, x: number, y: number) =>
     canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", button, clientX: x, clientY: y }));
+  const pastClickTolerance = 120;
   pointer("pointerdown", 100, 100);
-  pointer("pointermove", 100 + dx, 100 + dy);
+  pointer("pointermove", pastClickTolerance, 100);
+  pointer("pointermove", pastClickTolerance + dx, 100 + dy);
 }
 
 describe("the map view of the camera", () => {

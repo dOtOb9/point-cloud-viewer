@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../state/measure";
-import { INITIAL_MEASURE_MODEL, updateMeasure, type MeasureEffects, type MeasureModel, type MeasureMsg } from "./measure-tool";
+import { INITIAL_MEASURE_MODEL, measureGuide, updateMeasure, type MeasureEffects, type MeasureModel, type MeasureMsg } from "./measure-tool";
 import type { Effect } from "./tea";
 
 function runMessages(...msgs: (MeasureMsg | ((model: MeasureModel) => MeasureMsg))[]) {
@@ -60,7 +60,7 @@ describe("updateMeasure", () => {
   it("keeps the points and explains when an area has fewer than three", () => {
     const { model } = runMessages(toggled("area"), click(1), picked(A), click(2), picked(B), FINISH);
     expect(model.points).toEqual([A, B]);
-    expect(model.notice?.text).toBe("面積は3点以上クリックしてから閉じてください");
+    expect(model.notice?.text).toBe("角を3点以上選んでから確定してください");
   });
 
   it("ignores finish for a distance", () => {
@@ -91,5 +91,16 @@ describe("updateMeasure", () => {
   it("reports a failed effect and accepts clicks again", () => {
     const { ran } = runMessages(toggled("area"), click(1), { type: "effectFailed", error: "boom" }, click(2));
     expect(ran).toEqual([["pick", 1, 1], ["report", "boom"], ["pick", 2, 1]]);
+  });
+});
+
+describe("measureGuide", () => {
+  it.each([
+    ["distance", 0, "1点目を選ぶ"],
+    ["height", 1, "2点目を選ぶ"],
+    ["area", 2, "角を選ぶ（2点）"],
+    ["area", 3, "角を選ぶ（3点）。「確定」で測る"],
+  ] as const)("says the next step for %s with %i points", (kind, count, guide) => {
+    expect(measureGuide(kind, count)).toBe(guide);
   });
 });

@@ -19,7 +19,7 @@ export function SectionButton({ selection, toolRunning, tools }: Props) {
       icon={Slice}
       label="断面"
       testId="section-button"
-      title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : "点群の上の2点をクリックして線を引き、その線に沿った板の中の点を新しいレイヤーにする"}
+      title={blockedByPreview ? PREVIEW_BLOCKS_TOOL_TITLE : "点群の上の2点を選んで線を引き、その線に沿った板の中の点を新しいレイヤーにする"}
       active={active}
       disabled={(!active && (!hasPointCloud(selection) || blockedByPreview)) || toolRunning}
       onClick={() => toggleLayerTool(tools, "section")}

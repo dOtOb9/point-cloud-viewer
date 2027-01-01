@@ -44,6 +44,7 @@ function newCanvasTools() {
     pickPoint: async () => null,
     addMeasurement: () => {},
     selectLayer: () => {},
+    setDoubleTapFlyAllowed: () => {},
     getToolContext: () => ({ reportError: () => {} }) as unknown as PointCloudToolsContext,
   });
 }

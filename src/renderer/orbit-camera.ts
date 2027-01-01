@@ -48,7 +48,17 @@ export const MAX_PITCH = Math.PI / 2 - 0.01;
 const MIN_PAN_DISTANCE_RATIO = 0.0005;
 const PAN_SPEED_PER_PIXEL_AND_DISTANCE = 0.0015;
 const TAP_MAX_MOVE_PX = 10;
+const CLICK_MOVE_TOLERANCE_PX = 5;
 const DBLCLICK_IGNORED_AFTER_TOUCH_FLY_MS = 600;
+
+export function isWithinClickTolerance(
+  pointerType: string,
+  from: { readonly x: number; readonly y: number },
+  to: { readonly clientX: number; readonly clientY: number },
+): boolean {
+  const tolerance = pointerType === "touch" || pointerType === "pen" ? TAP_MAX_MOVE_PX : CLICK_MOVE_TOLERANCE_PX;
+  return Math.hypot(to.clientX - from.x, to.clientY - from.y) <= tolerance;
+}
 
 export class OrbitCamera {
   target: [number, number, number];
@@ -342,6 +352,7 @@ const ROTATE_SPEED = 0.005;
 export interface OrbitControlsOptions {
   getCursorDirection?: (screenX: number, screenY: number) => [number, number, number] | null;
   onFlyTo?: (screenX: number, screenY: number) => void;
+  isDoubleTapFlyAllowed?: () => boolean;
 }
 
 interface TrackedPointer extends TouchPoint {
@@ -360,14 +371,14 @@ export function attachOrbitControls(
 
   const pointers = new Map<number, TrackedPointer>();
   const velocity = new VelocityTracker();
-  let tapDown: { t: number; x: number; y: number } | null = null;
+  let pressInPlace: { t: number; x: number; y: number } | null = null;
   let lastTap: { t: number; x: number; y: number } | null = null;
   let lastTouchFlyAt = -Infinity;
 
   const onPointerDown = (e: PointerEvent) => {
     camera.cancelInertia();
     camera.cancelTransition();
-    tapDown = pointers.size === 0 && e.pointerType === "touch" ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    pressInPlace = pointers.size === 0 ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
     velocity.reset();
     if (pointers.size === 0) velocity.add(e.timeStamp, e.clientX, e.clientY);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
@@ -378,7 +389,14 @@ export function attachOrbitControls(
     const prevPoint = pointers.get(e.pointerId);
     if (!prevPoint) return;
 
-    if (pointers.size === 1) {
+    if (pressInPlace) {
+      if (!isWithinClickTolerance(e.pointerType, pressInPlace, e)) {
+        pressInPlace = null;
+        lastTap = null;
+        velocity.reset();
+        velocity.add(e.timeStamp, e.clientX, e.clientY);
+      }
+    } else if (pointers.size === 1) {
       const dx = e.clientX - prevPoint.x;
       const dy = e.clientY - prevPoint.y;
       if (dragRotates(prevPoint.button)) {
@@ -414,8 +432,10 @@ export function attachOrbitControls(
     const wasOnlyPointer = pointers.size === 1 && released !== undefined;
     pointers.delete(e.pointerId);
     canvas.releasePointerCapture(e.pointerId);
+    const press = pressInPlace;
+    pressInPlace = null;
 
-    if (wasOnlyPointer && e.type === "pointerup") {
+    if (wasOnlyPointer && e.type === "pointerup" && !press) {
       const [vx, vy] = velocity.velocity(e.timeStamp);
       if (dragRotates(released.button)) {
         camera.startRotateInertia(-vx * ROTATE_SPEED, vy * ROTATE_SPEED);
@@ -425,9 +445,9 @@ export function attachOrbitControls(
     }
     velocity.reset();
 
-    if (wasOnlyPointer && e.type === "pointerup" && e.pointerType === "touch" && tapDown) {
-      const moved = Math.hypot(e.clientX - tapDown.x, e.clientY - tapDown.y);
-      if (moved < TAP_MAX_MOVE_PX && e.timeStamp - tapDown.t < DOUBLE_TAP_MAX_INTERVAL_MS) {
+    if (wasOnlyPointer && e.type === "pointerup" && e.pointerType === "touch" && press) {
+      const isTap = isWithinClickTolerance(e.pointerType, press, e) && e.timeStamp - press.t < DOUBLE_TAP_MAX_INTERVAL_MS;
+      if (isTap && (options.isDoubleTapFlyAllowed?.() ?? true)) {
         const prev = lastTap;
         if (
           prev &&
@@ -445,7 +465,6 @@ export function attachOrbitControls(
         lastTap = null;
       }
     }
-    tapDown = null;
   };
 
   const onDoubleClick = (e: MouseEvent) => {
