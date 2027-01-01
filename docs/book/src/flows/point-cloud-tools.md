@@ -17,7 +17,7 @@
 
 | 操作 | 最初に呼ばれるもの |
 |---|---|
-| カット(多角形を閉じる) | `src/app/canvas-tools.ts` の `finishPolygon(tools)` → `extractFromLayer(..., "カット")` |
+| カット(多角形を「切り出す」で確定) | `src/app/canvas-tools.ts` の `finishPolygon(tools)` → `extractFromLayer(..., "カット")` |
 | 断面(厚みと高さを確定) | 同 `confirmSection(tools, settings)` → `extractFromLayer(..., "断面", normal, section)`。成功して新しい断面のレイヤーが選ばれると、右下に[断面図のパネル](#3-d-断面図2d-のパネルg2-3)が開く |
 | 合成(ツールバーの「合成」) | `src/ui/toolbar/buttons/MergeLayersButton.tsx` の `onClick` → `mergeSelectedLayers(toolContext)` |
 
