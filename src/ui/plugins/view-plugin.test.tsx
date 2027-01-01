@@ -15,6 +15,7 @@ import { PluginRibbonItems } from "./PluginRibbonItems";
 import { PluginStatusItems } from "./PluginStatusItems";
 import { usePluginHost } from "./usePluginHost";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -27,7 +28,7 @@ const measurement = { id: "m", measurement: { kind: "distance" } } as unknown as
 const PLUGINS = [viewPlugin];
 
 function Shell({ ctx, onHost }: { ctx: ViewContext; onHost: (host: PluginHostCore) => void }) {
-  const host = usePluginHost(PLUGINS, { reportError: () => {}, view: ctx, layers: fakePluginLayers() });
+  const host = usePluginHost(PLUGINS, { reportError: () => {}, view: ctx, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
   onHost(host);
   return (
     <div>

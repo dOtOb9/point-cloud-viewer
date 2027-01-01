@@ -2,6 +2,7 @@ import { lookAt, type Mat4 } from "./mat4";
 import { DEFAULT_UP_AXIS, horizontalBasis, northOf, type Vec3 } from "./up-axis";
 import { orthoHalfHeight } from "./projection";
 import { computeTwoPointerGesture, type TouchPoint } from "./touch-gesture";
+import { wheelZoomFactor } from "./wheel-zoom";
 import {
   INERTIA_MAX_STEP_MS,
   INERTIA_STOP_PAN_PX_PER_SEC,
@@ -347,7 +348,6 @@ function normalize(v: readonly [number, number, number]): [number, number, numbe
 }
 
 const ROTATE_SPEED = 0.005;
-const ZOOM_STEP = 1.1;
 
 export interface OrbitControlsOptions {
   getCursorDirection?: (screenX: number, screenY: number) => [number, number, number] | null;
@@ -475,7 +475,8 @@ export function attachOrbitControls(
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const factor = e.deltaY > 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+    const factor = 1 / wheelZoomFactor(e);
+    if (factor === 1) return;
 
     const rect = canvas.getBoundingClientRect();
     const screenX = e.clientX - rect.left;

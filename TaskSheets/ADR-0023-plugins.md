@@ -306,3 +306,34 @@ Android 版でも点群を書き出せるようにしたので（[EX-2](./EX-2-e
 ### 外部のプラグイン
 
 上の「外部のプラグインと権限」の節と、段階の PL-9a・PL-9b は、[ADR-0028](./ADR-0028-external-programs.md) の案で置き換える。隔離した iframe で JavaScript を動かす代わりに、利用者のプログラムを起動する。SLAM のような処理は、iframe の中では動かせないためである。
+
+## 改訂（PL-3、2027-01-01）: DTM を `pcv.dtm` に移すために足した口
+
+[PL-3](./PL-3-dtm-plugin.md) で、DTM のボタン、ダイアログ、値の検査を `src/plugins/dtm/` に移した。画面と動きは変えていない。そのために次を足した。
+
+- **リボンの `group` の `"tool"`**: 「フィルタ」の後、「設定」の区切りの前に置く。DTM のボタンがあった場所である
+- **`RibbonHandle.setTitle`**: DTM のボタンのツールチップは選んでいるレイヤーで3通りに変わる。押せないときの1つの文（`disabledTitle`）では足りない。実行中は、押せないがツールチップは押せるときの文である
+- **`DialogSpec.footer`**: ダイアログの下に置く部品を `ReactNode` で返す。「作る」は入力が正しい間だけ押せるので、プラグインの部品が Model を購読して描く。`closeButtonLabel` と両方を指定したら、両方を描く。見た目の定数は `src/ui/kit` から import する
+- **`layers.selectionIncludesPreview()`**: 複数選択を含めて、下見のレイヤーが選ばれているか。`layers.onChange` は、この値が変わったときにも呼ぶ
+- **`units`**: `metersToDisplayLength(m)` は m の長さを表示の単位にする。`selectedLayerLabel()` は、選んでいるレイヤーの長さの欄に添える文（`m`・`ft`、座標の単位が分からないときはその説明）を返す
+- **`tools`**: `isRunning()` と `onChange` は点群ツールを実行中かどうか。`start(request)` は点群ツールを始める。`request` の型 `ToolRequest` は、ツールの種類 `kind` で分かれる union で、今は DTM（`DtmToolRequest`: `kind: "dtm"`・`layerId`・`csf`・`cellSize`）だけである。長さは表示の単位で渡す。`cellSize` と `CsfValues` の長さの欄の型は `DisplayLength`（`number` の別名）で、単位が型の名前に出る。ブランド型にすれば、ただの数を渡したときに型の検査で落とせる。それでも採らないのは、入力欄を読む所と定数にキャストが要り、プラグインを書く人が覚えることが増えるためである。ファイルの単位への換算、出力の設定の読み出し、単位が分からないときの警告、DTM の計算はコアの `src/app/dtm.ts` の `requestDtm` が受け持つ。`dtmOutputDescription()` は設定の「DTM の出力」の説明の文を返す
+- **`src/plugin-api` が出す関数**: `parsePositive`・`parseWholeAtLeast`・`roundedText`。数の入力欄の読み方を、コアのダイアログと同じにするためである
+- **`src/ui/kit`**: `NumberField`・`OptionRow`・ダイアログのボタンの見た目を、`src/ui/dialogs` から出し直す。ファイルは動かしていない。設定の画面など、ほかの使い手を変えないためである
+
+ツールの進捗は `usePointCloudTools` の `useState` から `createStore` のストアに移した。ホストが React の外から購読するためである。
+
+`tools.dtmOutputDescription` は、G1-T19 で設定の「DTM の出力」が無くなるときに消す。それまでは、ダイアログの文を変えないために残す。
+
+カット、断面、ラスタ化を移すときは、`ToolRequest` に種類を足し、`src/app/plugin-tools.ts` の `start` に分岐を足す。ツールを登録する表や汎用の仕組みは作らない。呼び出しから計算まで F12 で追えるようにするためである。
+
+地表の判定のプリセットは、`src/plugins/dtm/presets.ts` に置く。口から値を配らない。同じ値は断面線がコアの `src/app/csf-params.ts` で使うので2か所にある。ずれは `src/rust-constants.test.ts` が見る（コアの値は、同じテストが Rust の `CsfParams` とも突き合わせる）。
+
+選ばなかった案は次のとおり。
+
+- **機能ごとの関数（`makeDtm` を置き、後で `cut`・`section`・`raster` を足す）**: ツールが増えるたびに口の名前が増える
+- **ツールを名前で登録する表**: 型が分かれて追いにくくなる。呼ぶ側はプラグインだけで、登録の仕組みは要らない
+- **プリセットを口で配る（`csfPresets()`）**: DTM だけが使う値で、口に DTM 専用の関数が残る
+- **プリセットをコアに置いて `src/plugin-api` から再エクスポートする**: 同じ値が1か所で済むが、口が DTM の値を配る形は変わらない
+- **`units`、`layers.selectionIncludesPreview()`、`RibbonHandle.setTitle`、`DialogSpec.footer` を DTM 専用の形にする**: どれも DTM に固有ではない。長さの欄、下見の間は押せないボタン、状態で変わるツールチップ、入力が正しい間だけ押せる実行のボタンは、カットや断面を移すときにも要る。この形のまま残す
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`units`・`tools`・`settings`・`program`

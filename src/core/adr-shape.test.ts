@@ -3,6 +3,7 @@ import type { PluginHost } from "../plugin-api";
 import { createViewContext } from "../app/view";
 import { createPluginHost } from "./plugin-host";
 import { fakePluginLayers } from "../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../app/fake-plugin-tools";
 
 const RAW = import.meta.glob(["../../TaskSheets/ADR-0022-tea-architecture.md", "../../TaskSheets/ADR-0023-plugins.md", "../app/tea.ts"], {
   query: "?raw",
@@ -51,7 +52,7 @@ function lastPluginHostPartsInAdr(markdown: string): string[] {
 
 function hostGivenToPlugins(): PluginHost {
   let given: PluginHost | null = null;
-  createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }).activateAll([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => ((given = host), () => {}) }]);
+  createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }).activateAll([{ id: "probe", name: "probe", apiVersion: 1, activate: (host) => ((given = host), () => {}) }]);
   return given!;
 }
 

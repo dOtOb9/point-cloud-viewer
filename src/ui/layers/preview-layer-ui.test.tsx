@@ -9,7 +9,6 @@ import { createPreviewProgram } from "../../app/preview-layer-effects";
 import type { ViewerLayer } from "../../state/layers";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
 import { layerSelection, type LayerSelection } from "../../app/layer-operations";
-import { DtmButton } from "../toolbar/buttons/DtmButton";
 import { FilterButton } from "../toolbar/buttons/FilterButton";
 import { MeasureButton } from "../toolbar/buttons/MeasureButton";
 import { MergeLayersButton } from "../toolbar/buttons/MergeLayersButton";
@@ -69,13 +68,12 @@ function layerTools(selection: LayerSelection): ReactNode {
       <RasterizeButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
       <ThinButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
       <FilterButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
-      <DtmButton selection={selection} toolRunning={false} onOpen={vi.fn()} />
       <MergeLayersButton selection={selection} toolRunning={false} toolContext={{} as PointCloudToolsContext} />
     </>
   );
 }
 
-const TOOL_LABELS = ["距離", "高さ", "面積", "カット", "断面", "ラスタ化", "間引き", "フィルタ", "DTM", "合成"];
+const TOOL_LABELS = ["距離", "高さ", "面積", "カット", "断面", "ラスタ化", "間引き", "フィルタ", "合成"];
 
 function buttonsByLabel(): Map<string, HTMLButtonElement> {
   const map = new Map<string, HTMLButtonElement>();
