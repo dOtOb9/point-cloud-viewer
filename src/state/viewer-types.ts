@@ -28,4 +28,5 @@ export interface CopcViewerState {
   isBrowser: boolean;
   pickPoint: (cssX: number, cssY: number) => Promise<{ point: [number, number, number]; refined: boolean } | null>;
   getViewSnapshot: () => { viewProj: number[]; up: readonly [number, number, number] } | null;
+  setDoubleTapFlyAllowed: (allowed: boolean) => void;
 }

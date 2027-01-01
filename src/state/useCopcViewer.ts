@@ -112,6 +112,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     [reportError],
   );
   const getViewSnapshot = useCallback(() => rendererRef.current?.getViewSnapshot() ?? null, []);
+  const setDoubleTapFlyAllowed = useCallback((allowed: boolean) => rendererRef.current?.setDoubleTapFlyAllowed(allowed), []);
 
   const state: CopcViewerState = {
     status,
@@ -130,6 +131,7 @@ export function useCopcViewer(): [RefObject<HTMLCanvasElement | null>, CopcViewe
     isBrowser: !isTauriEnvironment(),
     pickPoint,
     getViewSnapshot,
+    setDoubleTapFlyAllowed,
   };
   return [canvasRef, state];
 }

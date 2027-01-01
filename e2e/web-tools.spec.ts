@@ -236,3 +236,85 @@ test("距離を測った直後にカットすると、測った点群が切り�
   });
   await expectFewerPointsThanTheSource(page);
 });
+
+test.describe("タッチの入力", () => {
+  test.use({ hasTouch: true });
+
+  const FINGER_JITTER_PX = { x: 6, y: 4 };
+  const BETWEEN_TAPS_MS = 500;
+  const WITHIN_DOUBLE_TAP_MS = 80;
+
+  async function touchCanvas(page: Page): Promise<(corner: [number, number]) => Promise<void>> {
+    const session = await page.context().newCDPSession(page);
+    const box = await page.locator("canvas").first().boundingBox();
+    if (!box) throw new Error("the viewer canvas has no box");
+    return async ([fx, fy]) => {
+      const x = box.x + box.width * fx;
+      const y = box.y + box.height * fy;
+      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + FINGER_JITTER_PX.x, y: y + FINGER_JITTER_PX.y }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+  }
+
+  async function recordCanvasClicks(page: Page): Promise<() => Promise<string[]>> {
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      for (const type of ["click", "dblclick"]) window.addEventListener(type, (e) => seen.push(`${type} ${(e as MouseEvent).detail}`), true);
+      Object.assign(window, { seenCanvasClicks: seen });
+    });
+    return () => page.evaluate(() => (window as unknown as { seenCanvasClicks: string[] }).seenCanvasClicks);
+  }
+
+  async function startCutWithCorners(page: Page, tap: (corner: [number, number]) => Promise<void>, corners: Array<[number, number]>): Promise<void> {
+    const drawnCorners = page.getByTestId("layer-tool-overlay").locator("circle");
+    await expect(async () => {
+      if ((await page.getByTestId("layer-tool-overlay").count()) > 0) await page.keyboard.press("Escape");
+      await page.getByTestId("cut-button").tap();
+      for (const corner of corners) {
+        await tap(corner);
+        await page.waitForTimeout(BETWEEN_TAPS_MS);
+      }
+      await expect(drawnCorners).toHaveCount(corners.length, { timeout: 1_000 });
+    }).toPass({ timeout: TOOL_TIMEOUT_MS });
+  }
+
+  test("指が少し動くタップで角を選び、「切り出す」でカットできる", async ({ page }) => {
+    const tap = await touchCanvas(page);
+    await startCutWithCorners(page, tap, [
+      [0.45, 0.4],
+      [0.55, 0.4],
+      [0.55, 0.6],
+      [0.45, 0.6],
+    ]);
+    await page.getByRole("button", { name: "切り出す" }).tap();
+    await expectNewSelectedLayer(page, "カット - ", 2);
+    await expectFewerPointsThanTheSource(page);
+  });
+
+  test("ダブルタップで、角を増やしすぎずにカットを確定できる", async ({ page }) => {
+    const tap = await touchCanvas(page);
+    await startCutWithCorners(page, tap, [
+      [0.45, 0.4],
+      [0.55, 0.4],
+      [0.55, 0.6],
+    ]);
+    const seenClicks = await recordCanvasClicks(page);
+    await tap([0.45, 0.6]);
+    await page.waitForTimeout(WITHIN_DOUBLE_TAP_MS);
+    await tap([0.45, 0.6]);
+    await expectNewSelectedLayer(page, "カット - ", 2);
+    expect(await seenClicks()).toEqual(["click 1", "click 2", "dblclick 2"]);
+    await expectFewerPointsThanTheSource(page);
+  });
+
+  test("ツールを使っているあいだのダブルタップではカメラが動かず、角が残る", async ({ page }) => {
+    const tap = await touchCanvas(page);
+    await startCutWithCorners(page, tap, [[0.45, 0.45]]);
+    await tap([0.5, 0.5]);
+    await page.waitForTimeout(WITHIN_DOUBLE_TAP_MS);
+    await tap([0.5, 0.5]);
+    await page.waitForTimeout(BETWEEN_TAPS_MS * 2);
+    await expect(page.getByTestId("layer-tool-overlay").locator("circle")).toHaveCount(2);
+  });
+});

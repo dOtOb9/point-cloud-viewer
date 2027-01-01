@@ -7,9 +7,9 @@ import { ToolbarButton } from "../ToolbarButton";
 import { hasPointCloud, isPreviewSelected, PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar-state";
 
 const MEASURE_BUTTONS: Record<MeasureKind, { icon: LucideIcon; label: string; title: string }> = {
-  distance: { icon: Ruler, label: "距離", title: "2点をクリックして距離を測る（結果は計測レイヤーになる）" },
-  height: { icon: MoveVertical, label: "高さ", title: "2点をクリックして高さの差を測る（結果は計測レイヤーになる）" },
-  area: { icon: Hexagon, label: "面積", title: "頂点をクリックして面積を測る。ダブルクリックか Enter で閉じる（結果は計測レイヤーになる）" },
+  distance: { icon: Ruler, label: "距離", title: "2点を選んで距離を測る（結果は計測レイヤーになる）" },
+  height: { icon: MoveVertical, label: "高さ", title: "2点を選んで高さの差を測る（結果は計測レイヤーになる）" },
+  area: { icon: Hexagon, label: "面積", title: "角を選んで面積を測る。「確定」か Enter で確定する（結果は計測レイヤーになる）" },
 };
 
 interface Props {
