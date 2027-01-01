@@ -25,6 +25,7 @@ jobs:
         run: test -s "docs/releases/${GITHUB_REF_NAME}.md"
 
   windows:
+    if: false
     needs: check-version
     runs-on: windows-latest
     permissions:
@@ -72,8 +73,7 @@ jobs:
           body_path: docs/releases/${{ github.ref_name }}.md
 
   android:
-    needs: [check-version, windows]
-    if: ${{ !cancelled() && needs.check-version.result == 'success' }}
+    needs: check-version
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -181,12 +181,12 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Release に載せる APK の名前を付ける
-        if: startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success'
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk \
             "point-cloud-viewer_${GITHUB_REF_NAME#v}_android-arm64.apk"
       - name: Upload APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success'
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: point-cloud-viewer_*_android-arm64.apk
