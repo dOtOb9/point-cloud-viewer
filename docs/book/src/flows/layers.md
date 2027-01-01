@@ -53,7 +53,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 2. 子の行が出るのは、見つかった分類が2種類以上で、0（分類なし）と 1（未分類）だけではないとき（`listableClasses`）。
 3. チェックを外すと `setLayerClassVisible` が一覧を更新し、`renderer.setLayerHiddenClasses` に隠す分類を渡す。次のフレームで着色の uniform に書き、`points.wgsl` の頂点シェーダがその分類の点を捨てる。
    ノードの読み直しも、頂点バッファの作り直しもしない。計測と断面の点を選ぶ描き直しも同じシェーダを通るので、隠した点は選ばれない。
-4. カット、間引き、書き出しなどのツールは、隠した分類の点も対象にする。見つかった分類を隠しているレイヤーは、`LayerList.tsx` が行のすぐ下にそのことを出す。「一部非表示」の印と同じ条件（`hidesFoundClasses`、`src/state/layers.ts`）を使う。
+4. カット、間引き、書き出しなどのツールは、隠した分類の点も対象にする。見つかった分類を隠しているレイヤーは、そのことを1か所に出す（`HiddenClassesNote`）。出す条件は「一部非表示」の印と同じ（`hidesFoundClasses`、`src/state/layers.ts`）。子の行を開いている間は `LayerClassList.tsx` が「全部表示」の右に、閉じている間は `LayerList.tsx` がレイヤーの行のすぐ下に置く。開いている間に右に置くのは、下の行がずれて隣の行を押さないようにするため。
 5. 子の行の「これだけ」は `showOnlyLayerClass` が、選んだ分類を除く 256 ビット全部を隠す分類にする。後から読んだノードで見つかった分類も、隠れたまま出る。
 6. 先頭の「全部表示」は `showAllLayerClasses` が、隠す分類を空にする。チェックを戻して、見つかった分類がどれも隠れていない状態になったときも空にする（`withClassVisible`）。
 
