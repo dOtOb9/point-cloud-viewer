@@ -4,7 +4,7 @@ import { DEFAULT_DTM_OUTPUT, readStoredDtmOutput, storeDtmOutput, type DtmOutput
 let current: DtmOutputSetting | null = null;
 const listeners = new Set<() => void>();
 
-function read(): DtmOutputSetting {
+export function getDtmOutput(): DtmOutputSetting {
   if (current === null) {
     current = readStoredDtmOutput(typeof localStorage === "undefined" ? undefined : localStorage);
   }
@@ -23,6 +23,6 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useDtmOutput(): [DtmOutputSetting, (setting: DtmOutputSetting) => void] {
-  const setting = useSyncExternalStore(subscribe, read, () => DEFAULT_DTM_OUTPUT);
+  const setting = useSyncExternalStore(subscribe, getDtmOutput, () => DEFAULT_DTM_OUTPUT);
   return [setting, setDtmOutput];
 }

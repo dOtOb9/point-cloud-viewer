@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 import { createViewContext } from "../../app/view";
 import { exportPlugin } from "../../plugins/export";
 import { builtinPlugins } from "../../plugins/builtin";
@@ -33,7 +34,7 @@ function shownRibbon() {
   const layers = fakePluginLayers({ exportPointCloud });
   const view = createViewContext();
   function Ribbon() {
-    const host = usePluginHost(EXPORT_ONLY, { reportError: () => {}, view, layers });
+    const host = usePluginHost(EXPORT_ONLY, { reportError: () => {}, view, layers, tools: fakePluginTools(), units: fakePluginUnits() });
     return <PluginRibbonItems host={host} group="file" />;
   }
   const container = document.createElement("div");

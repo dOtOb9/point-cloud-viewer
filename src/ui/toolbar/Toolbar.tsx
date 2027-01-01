@@ -12,7 +12,6 @@ import { glassSurfaceClass } from "../common/glass";
 import { PluginRibbonItems } from "../plugins/PluginRibbonItems";
 import { FilterButton } from "./buttons/FilterButton";
 import { ThinButton } from "./buttons/ThinButton";
-import { DtmButton } from "./buttons/DtmButton";
 import { MeasureButton } from "./buttons/MeasureButton";
 import { MergeLayersButton } from "./buttons/MergeLayersButton";
 import { OpenFileButton } from "./buttons/OpenFileButton";
@@ -68,7 +67,7 @@ export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, canvasT
       <RasterizeButton selection={selection} toolRunning={toolRunning} onOpen={openRasterOfSelectedLayer} />
       <ThinButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "thin")} />
       <FilterButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "filter")} />
-      <DtmButton selection={selection} toolRunning={toolRunning} onOpen={() => openToolForm(dialogs, "dtm")} />
+      <PluginRibbonItems host={pluginHost} group="tool" />
       <ToolbarSeparator />
       <SettingsButton onOpenSettings={() => setSettingsOpen(dialogs, true)} />
     </div>

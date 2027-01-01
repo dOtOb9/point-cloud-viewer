@@ -1,4 +1,5 @@
-import { onSelectedLayerChange, selectedLayerOf, type PluginLayers } from "../app/plugin-layers";
+import { onSelectedLayerChange, selectedLayerOf, selectionIncludesPreview, type PluginLayers } from "../app/plugin-layers";
+import type { PluginTools, PluginUnits } from "../app/plugin-tools";
 import { createStore, type Store } from "../app/store";
 import { createProgram } from "../app/tea";
 import { isFormControl, isTypingTarget } from "../app/typing-target";
@@ -36,6 +37,7 @@ import {
   type StatusItem,
   type ViewApi,
   type LayersApi,
+  type ToolsApi,
 } from "../plugin-api";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 
@@ -69,6 +71,8 @@ export interface PluginHostDeps {
   reportError(message: string, source?: GpuErrorSource): void;
   view: ViewContext;
   layers: PluginLayers;
+  tools: PluginTools;
+  units: PluginUnits;
   storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
@@ -149,8 +153,23 @@ function setEnabled(ctx: HostContext, list: "ribbon" | "shortcuts", key: number,
   });
 }
 
-function enabledHandle(ctx: HostContext, list: "ribbon" | "shortcuts", key: number): RibbonHandle & ShortcutHandle {
-  return { setEnabled: (enabled) => setEnabled(ctx, list, key, enabled) };
+function shortcutHandle(ctx: HostContext, key: number): ShortcutHandle {
+  return { setEnabled: (enabled) => setEnabled(ctx, "shortcuts", key, enabled) };
+}
+
+function setTitle(ctx: HostContext, key: number, title: string): void {
+  change(ctx, (s) => {
+    const entry = s.ribbon.find((e) => e.key === key);
+    if (!entry || entry.item.title === title) return s;
+    return { ...s, ribbon: s.ribbon.map((e) => (e === entry ? { ...e, item: { ...e.item, title } } : e)) };
+  });
+}
+
+function ribbonHandle(ctx: HostContext, key: number): RibbonHandle {
+  return {
+    setEnabled: (enabled) => setEnabled(ctx, "ribbon", key, enabled),
+    setTitle: (title) => setTitle(ctx, key, title),
+  };
 }
 
 function backgroundHandle(ctx: HostContext, key: number): BackgroundHandle {
@@ -203,7 +222,7 @@ function addShortcut(ctx: HostContext, pluginId: string, shortcut: Shortcut): Sh
     report(ctx, pluginId, `ショートカット「${shortcut.key}」は ${taken.pluginId} が使っているので登録しませんでした`);
     return REFUSED_HANDLE;
   }
-  return enabledHandle(ctx, "shortcuts", register(ctx, "shortcuts", pluginId, shortcut));
+  return shortcutHandle(ctx, register(ctx, "shortcuts", pluginId, shortcut));
 }
 
 function subscribeReported(ctx: HostContext, pluginId: string, subscribe: (listener: () => void) => () => void, listener: () => void): () => void {
@@ -227,7 +246,7 @@ function dropSubscriptions(ctx: HostContext, pluginId: string): void {
 
 function subscribeToLayerChanges(ctx: HostContext, listener: () => void): () => void {
   const stopFollowingPointClouds = ctx.deps.view.pointCloud.subscribe(listener);
-  const stopFollowingSelection = onSelectedLayerChange(ctx.deps.layers.state, listener);
+  const stopFollowingSelection = onSelectedLayerChange(ctx.deps.layers, listener);
   return () => {
     stopFollowingPointClouds();
     stopFollowingSelection();
@@ -238,6 +257,7 @@ function layersFor(ctx: HostContext, pluginId: string): LayersApi {
   return {
     hasPointCloud: () => ctx.deps.view.pointCloud.get(),
     selected: () => selectedLayerOf(ctx.deps.layers.state.get()),
+    selectionIncludesPreview: () => selectionIncludesPreview(ctx.deps.layers),
     exportPointCloud: (layerId) => ctx.deps.layers.exportPointCloud(layerId),
     onChange: (listener) => subscribeReported(ctx, pluginId, (notify) => subscribeToLayerChanges(ctx, notify), listener),
   };
@@ -250,6 +270,15 @@ function viewFor(ctx: HostContext, pluginId: string): ViewApi {
     fitAll: () => void fitAllView(ctx.deps.view),
     showPreset: (id) => void showViewPreset(ctx.deps.view, id),
     setProjection: (mode) => setViewProjection(ctx.deps.view, mode),
+  };
+}
+
+function toolsFor(ctx: HostContext, pluginId: string): ToolsApi {
+  return {
+    isRunning: () => ctx.deps.tools.isRunning(),
+    onChange: (listener) => subscribeReported(ctx, pluginId, ctx.deps.tools.onRunningChange, listener),
+    start: (request) => ctx.deps.tools.start(request),
+    dtmOutputDescription: () => ctx.deps.tools.dtmOutputDescription(),
   };
 }
 
@@ -290,7 +319,7 @@ function settingsFor(ctx: HostContext, pluginId: string): SettingsApi {
 
 function hostFor(ctx: HostContext, pluginId: string): PluginHost {
   return {
-    ribbon: { add: (item) => enabledHandle(ctx, "ribbon", register(ctx, "ribbon", pluginId, item)) },
+    ribbon: { add: (item) => ribbonHandle(ctx, register(ctx, "ribbon", pluginId, item)) },
     dialogs: {
       open(dialog) {
         const key = register(ctx, "dialogs", pluginId, dialog);
@@ -305,6 +334,8 @@ function hostFor(ctx: HostContext, pluginId: string): PluginHost {
     layers: layersFor(ctx, pluginId),
     view: viewFor(ctx, pluginId),
     map: mapFor(ctx, pluginId),
+    units: ctx.deps.units,
+    tools: toolsFor(ctx, pluginId),
     settings: settingsFor(ctx, pluginId),
     program: (init, update, effectFailed) =>
       createProgram(init, update, {

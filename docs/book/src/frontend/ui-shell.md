@@ -39,7 +39,7 @@ R2（[`TaskSheets/R2-ui-components.md`](https://github.com/dOtOb9/point-cloud-vi
   <LayerPanel />                  ← 左、レイヤー一覧+操作ボタン+レイヤー情報、折りたたみ可
   <StatusBar />                   ← 下部、1行（表示点数/予算・fps・CRS・読み込み進捗・ログ）
   <SettingsModal />               ← 不透明なモーダル（一覧 → 項目ごとのダイアログ）
-  <ToolWindows />                 ← 断面・ラスタ化・間引き・フィルタ・DTM の画面と、点群ツールの進捗
+  <ToolWindows />                 ← 断面・ラスタ化・間引き・フィルタの画面と、点群ツールの進捗
   <ConversionDialog />            ← 中央ダイアログ「変換中」
   <UpdateNotice />                ← 更新通知
   <ViewerErrorDialog />           ← 中央ダイアログ「エラー」。z-50、最前面。履歴モードもある
@@ -63,7 +63,7 @@ WebGPU が非対応と確定した場合（`useWebGpuSupport().result.supported 
 
 | 部品 | 内容 |
 |---|---|
-| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.errors.reportError` でバナーに出す）・「書き出す」｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める。「書き出す」だけはプラグイン `pcv.export` が登録し、`PluginRibbonItems` が描く。押せるのは点群のレイヤーを選んでいるときで、Android 版では押せない |
+| [`Toolbar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/toolbar/Toolbar.tsx)（上部） | ボタンを1列に並べるだけ。順に「開く」（`buttons/OpenFileButton.tsx`: どちらも `ToolbarButton`。ファイルの選び方の違いは `datasource/file-picker.ts` の `pickFilesToOpen` が吸収する。ダイアログを開けなかったときは `viewer.errors.reportError` でバナーに出す）・「書き出す」｜距離・高さ・面積（`MeasureButton.tsx`）・点の選択（`SelectPointsButton.tsx`）・断面（`SectionButton.tsx`）・複数レイヤー（`MergeLayersButton.tsx`）｜設定（`SettingsButton.tsx`）。各ボタンが「いつ押せるか」を自分のファイルで決める。「書き出す」はプラグイン `pcv.export` が登録し、`PluginRibbonItems` が描く。押せるのは点群のレイヤーを選んでいるときで、Android 版では押せない。「DTM」（設定の区切りの前）はプラグイン `pcv.dtm` が登録し、同じく `PluginRibbonItems` が描く |
 | [`LayerPanel.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/layers/LayerPanel.tsx)（左） | レイヤー一覧（`LayerList.tsx`: 表示チェック・選択・ダブルクリックで移動・右クリックメニュー）+ 操作ボタン（`LayerActions.tsx`: 着色・見た目・移動・削除）+ レイヤー情報（`LayerInfoSection.tsx`: ファイル名・点数・CRS・範囲・変換の進捗/内訳/エラー。計測レイヤーのときは計測結果）+ 詳細統計（`LayerStatsDetails.tsx`、折りたたみ） |
 | [`StatusBar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/status/StatusBar.tsx)（下部、1行） | 表示点数/点予算、fps、CRS、読み込み進捗、エラーログを開くボタン |
 | [`SettingsModal.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/settings/SettingsModal.tsx) | 設定の一覧（アイコン+名前のボタン）。押すと `pages/*.tsx` の専用ダイアログへ。詳しくは[設定と単位](../flows/settings.md) |
