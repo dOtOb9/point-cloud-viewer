@@ -3,7 +3,8 @@
 ## 何をするか
 
 `requestAnimationFrame` のたびに、カメラを進め、点予算を決め、**見えているレイヤー全部から**今描くノードを選び、
-足りないノードをローダーに頼み、選んだノードを WebGPU で描きます。
+足りないノードをローダーに頼み、画面に出る物が前に描いたときと違えば、選んだノードを WebGPU で描きます。
+違いが無いフレームは何も描かず、画面には前の絵が残ります（AO-1）。
 UI（React）はこの間まったく関わりません。統計だけが 500ms ごとに UI へ戻ります。
 
 ## 入口
@@ -16,11 +17,11 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 2. **カメラを進める** — `camera.update(経過時間)`（`src/renderer/orbit-camera.ts` の `OrbitCamera`。慣性・ズーム・視点移動）。
    動きを使うかは `motionEnabled()`（設定のアニメーション **かつ** OS の「視差効果を減らす」がオフ）で毎フレーム決める。
 3. **点予算を決める** — `src/renderer/auto-point-budget.ts` の `stepAutoPointBudget(state, frame)`（純粋関数）が、次を順に行う。
-   - 直近のフレーム間隔を `recentFrameDeltasMs` に積む。20フレームたまったら、短いほうから5番目の間隔をリフレッシュ周期の推定（`updateRefreshIntervalEstimate`、`src/renderer/point-budget.ts`）に渡す。止まって点予算を引き上げている間は、まだ推定が無いときか、今の推定より短いときだけ渡す。
+   - 直近のフレーム間隔を `allFrameDeltasMs` と `recentFrameDeltasMs` に積む。`recentFrameDeltasMs` に積むのは、前のフレームで描いたとき（`previousFrameDrawn`）だけ。描かなかったフレームの短い間隔を「速い」と数えないため。`allFrameDeltasMs` に20フレームたまったら、短いほうから5番目の間隔をリフレッシュ周期の推定（`updateRefreshIntervalEstimate`、`src/renderer/point-budget.ts`）に渡す。止まって点予算を引き上げている間は、まだ推定が無いときか、今の推定より短いときだけ渡す。
    - 止まったときの引き上げ（HQ-2。判定の本体は `src/renderer/idle-boost.ts` の `stepIdleBoost`）: カメラが `IDLE_BOOST_DELAY_MS`（500ms）
      止まったら点予算を上限（`AutoPointBudget.max`）まで上げ、動いたらその**描く前に**元の値へ戻す。
-     止まっている間は AIMD を呼ばない（戻すときに `recentFrameDeltasMs` を捨てて AIMD をやり直す）。
-   - フレーム時間に合わせた増減（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
+     止まっている間は AIMD を呼ばない（戻すときに2つの間隔の記録を捨てて AIMD をやり直す）。
+   - フレーム時間に合わせた増減（止まっておらず、前のフレームで描いたときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
      vsync に間に合っているかで予算を増減する（AIMD）。モバイルでは60fpsでなく30fpsを目標にし、動かしている間も点を多く残す（`device-profile.ts` の `MOBILE_MOVING_FRAME_TARGET_MS`）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
    ノードを選ぶための読み込みの枠と、読み込んだノードを残しておく量は、`pointLoadLimits` が分けて決める。枠は点予算の上限の2倍で、タッチの端末でカメラが止まっている間だけ3倍にする。残しておく量はデスクトップが2倍、タッチの端末が4倍で、`useBudget` がキャッシュの上限にする。どちらも上限があり、動かしている間に点予算が下がっても読み込んだノードは捨てない。
 4. **行列を作る** — `perspective`・`camera.viewMatrix()`・`multiply`（`src/renderer/mat4.ts`）で `viewProj` を作り、`frustumPlanes`（`frustum.ts`）で視錐台の面を得る。
@@ -39,16 +40,20 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
    届いたら `handleNodeLoaded` → `gpu.createCachedNode`（点を区画ごとに並べ直す。`src/renderer/point-cells.ts`）→ `cache.set`。そのレイヤーの強度の範囲もここで広げる。
    読み込み中に消されたレイヤーの結果は捨てる（`StaleNodeRequestError`・通し番号が無い場合）。
 7. **フェードインの起点** — 初めて `toDraw` に入ったノードに `firstDrawnAtMs = time` を刻む。
-8. **レイヤーごとの着色設定を書く** — 見えている各レイヤーについて `ensureColorBuffer(layer)` で uniform バッファを得て、
-   `gpu.writeColorSettings(buffer, layer.colorMode, layer.elevationRange, layer.intensityRange ?? {0,0})`。
-   標高の範囲は LAS ヘッダーの実データ範囲（`CloudInfo.min/max`）、強度の範囲はノードが届くたびに広げた値。**どちらもレイヤーごと**。
-9. **描く** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・`nodePortion`・カメラ位置・上方向）を組み、
+8. **描くかどうかを決める** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・`nodePortion`・カメラ位置・上方向）を組み、`drawIfChanged` が画面に出る物を `ShownFrame`（`src/renderer/shown-frame.ts` の `shownFrameOf`）にまとめる。
+   - 中身は、`viewProj`、キャンバスの大きさ、地図のタイルの版（`MapTilePass.version`）、見えているレイヤーの着色設定、`DrawFrameOptions` の値、ノードごとのフェードの進み・描く点の範囲・点の見た目。
+   - 前に描いたものと `showsTheSame` で比べ、同じならここで終わる。`getCurrentTexture` を呼ばないので、画面には前の絵が残る。
+   - 次のときは、比べる相手を捨てて必ず描く: キャンバスの大きさを変えた後（`applyCanvasSize`。大きさを設定すると絵が消える）、GPU を作り直した後（`handleDeviceRecovered`）、タブの表示・非表示が切り替わった後（`visibilitychange`）。
+   - `DrawFrameOptions` に足した値は、`nowMs` と2つの関数を除いて自動で比べる対象になる。**それ以外の道で画面に出る物を足すときは、`ShownScreen` か `ShownNode` にも足す。** 足し忘れると、その値を変えても画面が変わらない。
+   - 計測の線・断面の線・カットの範囲などはキャンバスに重ねた DOM なので、ここには含まれない。
+9. **描く** — 見えている各レイヤーについて `ensureColorBuffer(layer)` で uniform バッファを得て `gpu.writeColorSettings` で着色設定を書き、
    `src/renderer/gpu-resources.ts` の `GpuResources.drawFrame(viewProj, width, height, selection.toDraw, drawOptions)` を呼ぶ。
+   標高の範囲は LAS ヘッダーの実データ範囲（`CloudInfo.min/max`）、強度の範囲はノードが届くたびに広げた値。**どちらもレイヤーごと**。
    - EDL オン: パス1で点群だけをオフスクリーンの色＋深度へ描く → 空・グリッドをスワップチェーンへ → EDL 合成パス（`edl.ts`）。
    - EDL オフ: 一つのパスで背景と点群を直接スワップチェーンへ描く。
    - ノードごとに `options.nodeStyle(node)`（= `PointCloudRenderer.nodeStyleOf` が**ノードのキーの前置きからレイヤーを引いて**点の形と大きさを返す）で
      丸/四角のパイプラインを選び、点の大きさは `sizePx × canvasPixelsPerCssPixel`。着色はノードの bind group が指すレイヤーの uniform バッファが決める。
-10. `updateStats(time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。
+10. `updateStats(time, visibleLayers.length)` — `STATS_INTERVAL_MS`（500ms）ごとに `onStats` を呼ぶ。描かないフレームでも呼ぶ。fps は `requestAnimationFrame` が回った回数で、描いた回数ではない（止まっている間も、画面の更新の速さに近い値になる）。
     受け口は `src/app/frame-stats.ts` の `receiveFrameStats` で、3つを順に呼ぶ: `src/app/display-settings.ts` の `receiveStats`（`stats` と、自動調整で変わった点予算を `viewer.display` のストアへ写す）、`syncViewWithStats`（視点の名前とレイヤーの有無）、`samplePreviewSwitch`（変換中の下見から COPC への切り替えを見る）。
 
 ## 状態の持ち場所
@@ -66,6 +71,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
   [ADR-0010](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0010-lod-priority-and-point-budget.md)（点予算の自動調整。ラチェットの不具合の経緯）、
   `TaskSheets/HQ-high-quality-mode.md`（LOD A・止まったら上限）、`TaskSheets/L1-multi-layer.md`（複数レイヤー）、
   [ADR-0011](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0011-gpu-error-visibility.md)（GPU エラーの可視化）。
+- 点を選ぶ処理（`readDepthWindow`）は、最後に描いたときの深度を読む。描かないフレームでは深度も変わらないので、結果は同じになる。
 - **選択の本体は純粋関数、WebGPU を叩くのは `gpu-resources.ts` とパスごとのファイル（`point-pass.ts` など）だけ。** 数式やアルゴリズムを直すなら `vitest` で確かめられる前者、
   描画の見た目なら後者。`point-cloud-renderer.ts` は「いつ何を渡すか」だけを持つ。
 - 非表示のレイヤーは選択の対象にならず、ロードも要求されない。表示に戻すとそこから読み直す。
