@@ -1,6 +1,6 @@
 # AO-2 タブレットの点群を、画面の画素に見合う細かさで描く
 
-- 状態: 作業中
+- 状態: 監査待ち
 - 依頼: 2027-01-01、所有者。OPPO Pad Air で、動かしている間も止めた後も粗すぎる
 - 関係: [ADR-0009](./ADR-0009-adaptive-render-settings.md)、[ADR-0010](./ADR-0010-lod-priority-and-point-budget.md)、[BENCH-low-spec-devices](./BENCH-low-spec-devices.md)、[DP-1](./DP-1-indexed-point-quads.md)
 
@@ -275,7 +275,7 @@ GPU のバッファは点1つが20バイトなので、持つ点は約 66MB か�
 | AC-8 | 満たす。動かした fps は近い視点 54.7、広い視点 47.8。広い視点の点は同じ日の前の値より約5%少ないが、1回目の記録（639,642、幅 531,658〜722,765）の範囲にある |
 | AC-9 | 満たす。`point-cloud-renderer-layers.test.ts` の「points loaded while the camera is still」で固定した。Pad でも10往復の読み込みは初回の3回だけだった |
 
-`wiring-mutations` は `10 mutations, 0 survived`。
+`wiring-mutations`（基点 `8010bec9`。対象は `point-budget.ts`・`device-profile.ts`・`point-cloud-renderer.ts`、テストは `src/renderer`）は `10 mutations, 0 survived`。
 
 #### 確かめていないこと
 

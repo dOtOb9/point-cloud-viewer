@@ -121,7 +121,7 @@
 ### 検査
 
 - `CARGO_BUILD_JOBS=4 npm run check:all`: 13項目すべて OK（vitest 2767件成功、40件スキップ）。この後にテストを足し、`src/renderer` の688件、lint、型の検査を通し直した
-- `npm run test:e2e`（単独）: 36件成功
+- `npm run e2e`（単独）: 36件成功
 - `node scripts/check-adr.mjs --base origin/develop`: OK
 - `scripts/wiring-mutations.mjs`（基点 `29e496be`、変えた4ファイル）: 42個の変異のうち、残った1個（GPU を作り直した後に比べる相手を捨てる行）はテストを足して落ちるようにした
 
