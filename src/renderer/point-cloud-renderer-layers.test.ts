@@ -474,6 +474,7 @@ describe("points loaded while the camera is still", () => {
   const HIGHEST_BUDGET = 4;
   const POINTS_PER_NODE = 2;
   const FRAME_MS = 16;
+  const REQUESTS_AT_ONCE_ON_ANY_CPU = 8;
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -488,6 +489,7 @@ describe("points loaded while the camera is still", () => {
     vi.stubGlobal("navigator", { deviceMemory: touch ? 4 : 8 });
     const renderer = new PointCloudRenderer(fakeCanvas());
     renderer["autoBudget"] = { ...renderer["autoBudget"], enabled: false, budget: HIGHEST_BUDGET, max: HIGHEST_BUDGET };
+    Object.assign(renderer["loader"]!, { maxConcurrent: REQUESTS_AT_ONCE_ON_ANY_CPU });
     const reader = new ControlledReader();
     addLayer(renderer, "a", eightNodes(), reader);
     return { renderer, reader };
