@@ -7,7 +7,7 @@ import { multiply, type Mat4 } from "./mat4";
 import { buildProjection, DEFAULT_PROJECTION_MODE, fitDistance, orthoHalfHeight, type ProjectionMode } from "./projection";
 import { matchViewPreset, viewPresetAngles, type ViewPresetId } from "./view-presets";
 import { frustumPlanes } from "./frustum";
-import { CACHE_BUDGET_MULTIPLIER } from "./point-budget";
+import { pointLoadLimits, type PointLoadMultipliers } from "./point-budget";
 import { initialAutoPointBudget, stepAutoPointBudget, withManualBudget, type AutoPointBudget } from "./auto-point-budget";
 import { screenPointToWorldRay } from "./raycast";
 import { cssToCanvasPixels, cursorDirection, pickPointAt, type LastFrame } from "./last-frame";
@@ -112,6 +112,7 @@ export class PointCloudRenderer {
   private readonly pickReachCssPx: number;
   private readonly pointShape: PointShape;
   private readonly isMobileProfile: boolean;
+  private readonly loadMultipliers: PointLoadMultipliers;
   private lastDisplayWidthCss = 1;
   private lastDisplayHeightCss = 1;
 
@@ -126,13 +127,14 @@ export class PointCloudRenderer {
     this.pickReachCssPx = deviceProfile.pickReachCssPx;
     this.pointShape = deviceProfile.pointShape;
     this.edlEnabled = deviceProfile.edlEnabled;
+    this.loadMultipliers = deviceProfile.loadMultipliers;
     this.autoBudget = initialAutoPointBudget(
       deviceProfile.pointBudgetStart,
       deviceProfile.pointBudgetMax,
       deviceProfile.movingFrameTargetMs,
     );
 
-    this.cache = new NodeCache(this.autoBudget.budget * CACHE_BUDGET_MULTIPLIER);
+    this.cache = new NodeCache(this.loadLimits().retainedPoints);
     this.loader = new NodeLoader(
       { readNode: (key) => this.readLayerNode(key) },
       (key, node) => this.handleNodeLoaded(key, node),
@@ -299,7 +301,11 @@ export class PointCloudRenderer {
 
   private useBudget(autoBudget: AutoPointBudget): void {
     this.autoBudget = autoBudget;
-    this.cache.maxPoints = Math.max(autoBudget.budget, autoBudget.max) * CACHE_BUDGET_MULTIPLIER;
+    this.cache.maxPoints = this.loadLimits().retainedPoints;
+  }
+
+  private loadLimits() {
+    return pointLoadLimits(this.autoBudget, this.loadMultipliers, this.cameraStill);
   }
 
   setPointBudget(budget: number): void {
@@ -511,7 +517,7 @@ export class PointCloudRenderer {
     this.gpu.resize(width, height);
   }
 
-  private resizeCanvasForCameraMotion(time: number): void {
+  private updateCameraStillness(time: number): void {
     const pose = { eye: this.camera.eye(), target: [...this.camera.target] as [number, number, number] };
     const { state, still } = stepCameraStillness(this.cameraStillness, time, pose, this.camera.isAnimating());
     this.cameraStillness = state;
@@ -586,7 +592,7 @@ export class PointCloudRenderer {
       }),
     );
 
-    this.resizeCanvasForCameraMotion(time);
+    this.updateCameraStillness(time);
     const width = this.canvas.width;
     const height = this.canvas.height;
     const aspect = this.displayAspect();
@@ -613,7 +619,7 @@ export class PointCloudRenderer {
       width,
       height,
       this.autoBudget.budget,
-      this.cache.maxPoints,
+      this.loadLimits().loadBudget,
       this.cache,
       this.centerPriorityStrength,
       this.minCenterPriorityWeight,

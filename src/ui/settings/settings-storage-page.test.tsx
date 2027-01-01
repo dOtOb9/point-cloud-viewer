@@ -17,7 +17,7 @@ type ModalProps = ComponentProps<typeof SettingsModal>;
 async function openStoragePage(isBrowser: boolean) {
   const list = vi.fn(async () => []);
   const refreshStorageInfo = vi.fn(async () => {});
-  const defaults = { isMobile: false, renderScale: 1, movingRenderScale: null, pixelRatio: 1, pickReachCssPx: 4, pointShape: "round", edlEnabled: true, glassEnabled: true, pointBudgetMax: 1, pointBudgetStart: 1, movingFrameTargetMs: null } as const;
+  const defaults = { isMobile: false, renderScale: 1, movingRenderScale: null, pixelRatio: 1, pickReachCssPx: 4, pointShape: "round", edlEnabled: true, glassEnabled: true, pointBudgetMax: 1, pointBudgetStart: 1, movingFrameTargetMs: null, loadMultipliers: { stillLoad: 2, retained: 2 } } as const;
   const props: ModalProps = {
     open: true,
     onClose: () => {},

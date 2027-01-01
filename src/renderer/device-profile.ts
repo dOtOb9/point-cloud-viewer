@@ -1,5 +1,5 @@
 import { NODE_POINT_STRIDE } from "../datasource/api/node-format";
-import { CACHE_BUDGET_MULTIPLIER, pointBudgetMaxFromMemoryBudget } from "./point-budget";
+import { CACHE_BUDGET_MULTIPLIER, pointBudgetMaxFromMemoryBudget, type PointLoadMultipliers } from "./point-budget";
 
 export type PointShape = "round" | "square";
 
@@ -23,6 +23,11 @@ export const DESKTOP_RENDER_SCALE = 1.0;
 export const MOBILE_RENDER_SCALE = 1.0;
 export const MOBILE_MOVING_RENDER_SCALE = 0.5;
 export const MOBILE_MAX_PIXEL_RATIO = 2;
+
+export const DESKTOP_LOAD_MULTIPLIERS: PointLoadMultipliers = { stillLoad: CACHE_BUDGET_MULTIPLIER, retained: CACHE_BUDGET_MULTIPLIER };
+export const MOBILE_STILL_LOAD_MULTIPLIER = 3;
+export const MOBILE_RETAINED_POINTS_MULTIPLIER = 3;
+export const MOBILE_LOAD_MULTIPLIERS: PointLoadMultipliers = { stillLoad: MOBILE_STILL_LOAD_MULTIPLIER, retained: MOBILE_RETAINED_POINTS_MULTIPLIER };
 
 export const DESKTOP_PICK_REACH_CSS_PX = 4;
 export const MOBILE_PICK_REACH_CSS_PX = 8;
@@ -48,6 +53,7 @@ export interface RenderDefaults {
   pointBudgetMax: number;
   pointBudgetStart: number;
   movingFrameTargetMs: number | null;
+  loadMultipliers: PointLoadMultipliers;
 }
 
 export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults {
@@ -71,6 +77,7 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
       pointBudgetMax,
       pointBudgetStart: pointBudgetMax,
       movingFrameTargetMs: DESKTOP_MOVING_FRAME_TARGET_MS,
+      loadMultipliers: DESKTOP_LOAD_MULTIPLIERS,
     };
   }
 
@@ -89,6 +96,7 @@ export function defaultRenderSettings(input: DeviceProfileInput): RenderDefaults
     pointBudgetMax,
     pointBudgetStart: pointBudgetMax,
     movingFrameTargetMs: MOBILE_MOVING_FRAME_TARGET_MS,
+    loadMultipliers: MOBILE_LOAD_MULTIPLIERS,
   };
 }
 

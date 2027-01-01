@@ -9,7 +9,10 @@ import {
   type PointBudgetState,
   type PointBudgetTuning,
   type RefreshIntervalEstimate,
+  CACHE_BUDGET_MULTIPLIER,
+  pointLoadLimits,
 } from "./point-budget";
+import { DESKTOP_LOAD_MULTIPLIERS, MOBILE_LOAD_MULTIPLIERS } from "./device-profile";
 
 const REFRESH_60HZ_MS = 1000 / 60;
 const REFRESH_144HZ_MS = 1000 / 144;
@@ -321,5 +324,25 @@ describe("pointBudgetMaxFromMemoryBudget", () => {
     const result = pointBudgetMaxFromMemoryBudget(1_000, 3, 1);
     expect(Number.isInteger(result)).toBe(true);
     expect(result).toBe(Math.floor(1_000 / 3));
+  });
+});
+
+describe("pointLoadLimits", () => {
+  const multipliers = { stillLoad: 3, retained: 4 };
+
+  it("loads more while the camera is still and keeps the same retained limit", () => {
+    expect(pointLoadLimits({ budget: 100, max: 100 }, multipliers, true)).toEqual({ loadBudget: 300, retainedPoints: 400 });
+    expect(pointLoadLimits({ budget: 100, max: 100 }, multipliers, false)).toEqual({ loadBudget: 200, retainedPoints: 400 });
+  });
+
+  it("follows the larger of the current and the highest budget", () => {
+    expect(pointLoadLimits({ budget: 10, max: 100 }, multipliers, true).loadBudget).toBe(300);
+    expect(pointLoadLimits({ budget: 500, max: 100 }, multipliers, false).loadBudget).toBe(1000);
+  });
+
+  it("never retains fewer points than it loads", () => {
+    for (const set of [DESKTOP_LOAD_MULTIPLIERS, MOBILE_LOAD_MULTIPLIERS]) {
+      expect(set.retained).toBeGreaterThanOrEqual(Math.max(set.stillLoad, CACHE_BUDGET_MULTIPLIER));
+    }
   });
 });

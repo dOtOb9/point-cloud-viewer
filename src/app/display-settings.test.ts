@@ -32,6 +32,7 @@ const DEFAULTS: DeviceDefaults = {
   pointBudgetMax: 5_000_000,
   pointBudgetStart: 5_000_000,
   movingFrameTargetMs: null,
+  loadMultipliers: { stillLoad: 2, retained: 2 },
 };
 
 function fakeRenderer() {

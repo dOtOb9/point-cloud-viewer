@@ -1,5 +1,27 @@
 export const CACHE_BUDGET_MULTIPLIER = 2;
 
+export interface PointLoadMultipliers {
+  stillLoad: number;
+  retained: number;
+}
+
+export interface PointLoadLimits {
+  loadBudget: number;
+  retainedPoints: number;
+}
+
+export function pointLoadLimits(
+  { budget, max }: { budget: number; max: number },
+  { stillLoad, retained }: PointLoadMultipliers,
+  cameraStill: boolean,
+): PointLoadLimits {
+  const highestBudget = Math.max(budget, max);
+  return {
+    loadBudget: highestBudget * (cameraStill ? stillLoad : CACHE_BUDGET_MULTIPLIER),
+    retainedPoints: highestBudget * retained,
+  };
+}
+
 export interface PointBudgetState {
   budget: number;
   consecutiveHits: number;
