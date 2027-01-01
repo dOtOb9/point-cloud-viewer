@@ -122,16 +122,28 @@ test("「これだけ」を押すとほかの分類の点が消え、「全部�
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });
 
-test("分類を隠したままツールを使うと、エラーにせず、そのウィンドウの中で知らせる", async ({ page }) => {
+test("分類を隠している間は、ツールと書き出しが隠した点も対象にすることをレイヤー欄に出し、「全部表示」で消える", async ({ page }) => {
   const errorDialog = page.getByRole("dialog", { name: "エラー" });
+  const note = page.getByTestId("hidden-classes-note");
+  await expect(note).toHaveCount(0);
   await page.getByTestId("layer-classes-toggle").click();
   await classCheckbox(page, "建物").uncheck();
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
+
+  const download = page.waitForEvent("download");
+  await page.getByTestId("export-button").click();
+  await download;
 
   await page.getByTestId("raster-button").click();
-  await expect(page.getByTestId("raster-note")).toContainText("隠している分類（6 建物）の点も、ツールの対象に含まれます");
-  await expect(errorDialog).toHaveCount(0);
+  await expect(page.getByTestId("raster-canvas")).toBeVisible({ timeout: CONVERSION_TIMEOUT_MS });
   await page.getByTestId("raster-close").click();
+  await expect(errorDialog).toHaveCount(0);
 
+  await page.getByTestId("layer-classes-show-all").click();
+  await expect(note).toHaveCount(0);
+
+  await classCheckbox(page, "建物").uncheck();
   await page.getByTestId("thin-button").click();
   await page.getByTestId("thin-confirm").click();
   await expect(page.getByTestId("layer-row")).toHaveCount(2, { timeout: CONVERSION_TIMEOUT_MS });

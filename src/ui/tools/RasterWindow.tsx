@@ -3,7 +3,6 @@ import { changeRasterSettings, closeRasterWindow, exportRaster, fileCellSizeOf }
 import type { RasterPreviewImage, RasterValueKind, TiffKind } from "../../datasource/api/raster";
 import { ELEVATION_INTENSITY_RAMP } from "../../renderer/colormap";
 import { findLayer } from "../../state/layers";
-import { hiddenClassNotes } from "../../state/class-names";
 import type { RasterWindow as RasterWindowHolder } from "../../state/useRasterWindow";
 import type { RasterSettings } from "../../state/raster-window";
 import { convertLength, formatLength, lengthUnitsFor, unitSymbol, UNKNOWN_UNIT_NOTE, type LengthUnits } from "../../state/units";
@@ -134,11 +133,6 @@ export function RasterWindow({ layers, toolRunning, holder }: { layers: LayerCon
         対象のレイヤー: <span className="font-semibold">{layer?.name ?? "（なし）"}</span>
         。セルごとの値を画像（GeoTIFF）にします。元のレイヤーは変わりません。
       </p>
-      {hiddenClassNotes(selection.layers, layer ? [layer.id] : []).map((note) => (
-        <p key={note} className="text-xs" data-testid="raster-note">
-          {note}
-        </p>
-      ))}
       <div className="flex flex-col gap-4 md:flex-row md:items-start">
         <div className="flex w-full shrink-0 flex-col gap-3 md:w-72">
           <ToggleRow

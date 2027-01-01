@@ -12,7 +12,6 @@ import { sectionYaw } from "../state/tool-math";
 import { lengthUnitsFor } from "../state/units";
 import { sectionLineRequestFor } from "./csf-params";
 import type { ViewerStatus } from "../state/viewer-status";
-import { hiddenClassNotes } from "../state/class-names";
 
 export interface ToolProgressState {
   title: string;
@@ -20,7 +19,6 @@ export interface ToolProgressState {
   totalPoints: number;
   showAsPercent?: boolean;
   isExport?: boolean;
-  notes?: readonly string[];
 }
 
 export const ANOTHER_TOOL_IS_RUNNING_MESSAGE = "別の点群ツールを実行中です。終わってからやり直してください";
@@ -48,11 +46,6 @@ function reportToolMessage(ctx: PointCloudToolsContext, message: string): void {
   ctx.reportError(message, "tool");
 }
 
-export function hiddenClassProgress(ctx: PointCloudToolsContext, sourceLayerIds: readonly string[]): Pick<ToolProgressState, "notes"> {
-  const notes = hiddenClassNotes(ctx.getLayersState().layers, sourceLayerIds);
-  return notes.length > 0 ? { notes } : {};
-}
-
 export function toolOptionsFor(ctx: PointCloudToolsContext, onProgress: (progress: ToolProgress) => void): ToolOptions {
   return { tempDir: ctx.getTempDir(), isMobile: ctx.isMobile, onProgress };
 }
@@ -78,12 +71,13 @@ async function runTool(
     return null;
   }
   ctx.toolLock.running = true;
-  const unchanging = { title, ...(showAsPercent ? { showAsPercent } : {}), ...hiddenClassProgress(ctx, sourceLayerIds) };
-  ctx.setToolProgress({ ...unchanging, pointsRead: 0, totalPoints: 0 });
+  ctx.setToolProgress({ title, pointsRead: 0, totalPoints: 0, ...(showAsPercent ? { showAsPercent } : {}) });
   try {
     const result = await run(
       source,
-      toolOptionsFor(ctx, (p) => ctx.setToolProgress({ ...unchanging, pointsRead: p.pointsRead, totalPoints: p.totalPoints })),
+      toolOptionsFor(ctx, (p) =>
+        ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, ...(showAsPercent ? { showAsPercent } : {}) }),
+      ),
     );
     for (const warning of result.warnings) reportToolMessage(ctx, warning);
     const { layerId } = await ctx.addOpenedLayer(result.outputPath, resultName, section);
@@ -144,13 +138,14 @@ export async function computeSectionLine(ctx: PointCloudToolsContext, sectionLay
   }
   const title = `断面線の計算（${sourceLayer.name}）`;
   ctx.toolLock.running = true;
-  const unchanging = { title, showAsPercent: true, ...hiddenClassProgress(ctx, [sourceLayer.id]) };
-  ctx.setToolProgress({ ...unchanging, pointsRead: 0, totalPoints: 0 });
+  ctx.setToolProgress({ title, pointsRead: 0, totalPoints: 0, showAsPercent: true });
   try {
     const line = { a: section.a, b: section.b, up: section.up };
     const { request, warning } = sectionLineRequestFor(section.linePreset, lengthUnitsFor(sourceLayer.info.crs, "meter"));
     if (warning) reportToolMessage(ctx, warning);
-    const options = toolOptionsFor(ctx, (p) => ctx.setToolProgress({ ...unchanging, pointsRead: p.pointsRead, totalPoints: p.totalPoints }));
+    const options = toolOptionsFor(ctx, (p) =>
+      ctx.setToolProgress({ title, pointsRead: p.pointsRead, totalPoints: p.totalPoints, showAsPercent: true }),
+    );
     const result = await source.tools.computeSectionLine(sourceLayer.cloudId, line, request, options);
     ctx.setSectionLine(sectionLayerId, result);
   } catch (e) {

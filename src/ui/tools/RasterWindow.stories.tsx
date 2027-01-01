@@ -8,10 +8,10 @@ import { RasterWindow } from "./RasterWindow";
 
 const info = { min: [0, 0, 0], max: [320, 240, 30], hasColor: true, crs: null };
 
-function RasterWindowWithOwnStore({ hiddenClasses }: { hiddenClasses: bigint }) {
+function RasterWindowWithOwnStore() {
   const [layers] = useState(() => {
     const context = createLayerContext({ getRenderer: () => null, getSource: () => null, lastLayerRemoved: () => {}, reportError: () => {} });
-    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, hiddenClasses, info };
+    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, info };
     addLayerToList(context, layer as unknown as ViewerLayer);
     return context;
   });
@@ -28,5 +28,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Settings: Story = { args: { hiddenClasses: 0n } };
-export const WithHiddenClassNote: Story = { args: { hiddenClasses: 1n << 6n } };
+export const Settings: Story = {};

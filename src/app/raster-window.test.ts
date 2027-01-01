@@ -313,13 +313,3 @@ describe("closeRasterWindow", () => {
     expect(h.ctx.getState()).toEqual(CLOSED_RASTER_WINDOW);
   });
 });
-
-describe("openRasterWindow with hidden classes", () => {
-  it("reports no error, because the window itself says it", async () => {
-    backend.openRasterPreview.mockResolvedValueOnce({ id: 8, info: { heldPoints: 10, depth: 1, truncated: false } });
-    backend.renderRasterPreview.mockResolvedValueOnce(image());
-    const h = makeHarness({ ...layerOf(false), name: "地形", hiddenClasses: 1n << 2n });
-    await openRasterWindow(h.ctx, "a");
-    expect(h.errors).toEqual([]);
-  });
-});
