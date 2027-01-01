@@ -85,7 +85,7 @@ Multiplicative Decrease）です。これは当初の実装（`requestAnimationF
 ### 毎フレームの1歩: `auto-point-budget.ts`
 
 `stepAutoPointBudget(state, frame)` が、フレーム間隔の記録・止まったときの引き上げ・AIMD を、この順で1フレーム分進めて新しい状態を返します（純粋関数）。
-`PointCloudRenderer` は返ってきた状態を持つだけです。キャッシュの上限は点予算の最大値の2倍で、自動調整で予算が上下しても変わりません。
+`PointCloudRenderer` は返ってきた状態を持つだけです。キャッシュの上限はデスクトップで点予算の最大値の2倍、タッチの端末で4倍です。自動調整で予算が上下しても変わりません。タッチの端末は、カメラが止まっている間だけ、読み込みの枠を2倍から3倍に広げます。止まった判定は、描く解像度の切り替えと同じ `stepCameraStillness` を使います。
 
 ### 止まったら上限まで: `idle-boost.ts`（HQ-2）
 

@@ -22,7 +22,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
      止まっている間は AIMD を呼ばない（戻すときに `recentFrameDeltasMs` を捨てて AIMD をやり直す）。
    - フレーム時間に合わせた増減（止まっていないときだけ）: `evaluatePointBudget`（`point-budget.ts`）に直近のフレーム間隔を渡し、
      vsync に間に合っているかで予算を増減する（AIMD）。モバイルでは60fpsでなく30fpsを目標にし、動かしている間も点を多く残す（`device-profile.ts` の `MOBILE_MOVING_FRAME_TARGET_MS`）。手で予算を決めると自動調整は止まる（`setPointBudget`）。
-   キャッシュの上限は `useBudget` が決める（点予算の上限 × `CACHE_BUDGET_MULTIPLIER`）。動かしている間に点予算が下がっても、読み込んだノードは捨てない。
+   ノードを選ぶための読み込みの枠と、読み込んだノードを残しておく量は、`pointLoadLimits` が分けて決める。枠は点予算の上限の2倍で、タッチの端末でカメラが止まっている間だけ3倍にする。残しておく量はデスクトップが2倍、タッチの端末が4倍で、`useBudget` がキャッシュの上限にする。どちらも上限があり、動かしている間に点予算が下がっても読み込んだノードは捨てない。
 4. **行列を作る** — `perspective`・`camera.viewMatrix()`・`multiply`（`src/renderer/mat4.ts`）で `viewProj` を作り、`frustumPlanes`（`frustum.ts`）で視錐台の面を得る。
    描くときに `lastFrame`（`last-frame.ts` の `LastFrame`。行列・投影・描画の設定）へまとめて保存する（ホイール・ダブルクリック・ピックが使う）。
 5. **ノードを選ぶ** — `visibleLayersOf(layers)`（`layer-table.ts`。`visible` が真のレイヤーだけ）を `SelectionLayer`（`keyPrefix` と `hierarchy`）にして、
