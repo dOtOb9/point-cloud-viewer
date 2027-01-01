@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sectionBox, type Vec3 } from "../state/tool-math";
-import { INITIAL_LAYER_TOOL_MODEL, isSectionLineDrawn, updateLayerTool, type LayerToolEffects, type LayerToolMsg } from "./layer-tool";
+import { INITIAL_LAYER_TOOL_MODEL, isSectionLineDrawn, layerToolGuide, updateLayerTool, type LayerToolEffects, type LayerToolMsg } from "./layer-tool";
 import type { Effect } from "./tea";
 
 function runMessages(...msgs: LayerToolMsg[]) {
@@ -48,7 +48,7 @@ describe("updateLayerTool: cutting with a polygon", () => {
   it("does not finish with fewer than three vertices", () => {
     const { model } = runMessages(SELECT, click(1), click(2), finish());
     expect(model.polygon?.vertices).toHaveLength(2);
-    expect(model.notice?.text).toBe("多角形は3点以上クリックしてから閉じてください");
+    expect(model.notice?.text).toBe("角を3点以上選んでから切り出してください");
   });
 
   it("throws the polygon away when the camera moves", () => {
@@ -137,5 +137,16 @@ describe("updateLayerTool: drawing a section line", () => {
   it("reports a failed effect and accepts clicks again", () => {
     const { ran } = runMessages(SECTION, click(1), { type: "effectFailed", error: "boom" }, click(2));
     expect(ran).toEqual([["pick", 1, 1], ["report", "boom"], ["pick", 2, 1]]);
+  });
+});
+
+describe("layerToolGuide", () => {
+  it.each([
+    [[SELECT], "残したい範囲の角を選ぶ（0点。視点を動かすと描き直し）"],
+    [[SELECT, ...TRIANGLE], "角を選ぶ（3点）。「切り出す」で確定"],
+    [[SECTION], "線の1点目を選ぶ"],
+    [[SECTION, click(1), picked([0, 0, 0])], "線の2点目を選ぶ"],
+  ])("says the next step without naming a device (%#)", (msgs, guide) => {
+    expect(layerToolGuide(runMessages(...msgs).model)).toBe(guide);
   });
 });
