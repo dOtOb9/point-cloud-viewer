@@ -231,6 +231,13 @@ describe("drawing only when something on screen changes", () => {
     expect(errors.list().map(({ message, count }) => ({ message, count }))).toEqual([{ message: "invalid pipeline", count: 31 }]);
   });
 
+  it("keeps the intervals of skipped frames out of the ones that move the point budget", () => {
+    const skippedIntervalMs = 7;
+    for (let i = 0; i < 30; i++) expect(frame(skippedIntervalMs)).toBe(0);
+    expect(renderer["autoBudget"].allFrameDeltasMs).toContain(skippedIntervalMs);
+    expect(renderer["autoBudget"].recentFrameDeltasMs).not.toContain(skippedIntervalMs);
+  });
+
   it("stops watching the page once disposed", () => {
     const remove = vi.spyOn(document, "removeEventListener");
     renderer.dispose();
