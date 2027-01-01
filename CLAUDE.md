@@ -114,6 +114,8 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `layer-class-row` | `src/ui/layers/LayerClassList.tsx` | 分類ごとの子の行。チェックを外すとその分類の点が隠れる。`layer-row` の数には入らない |
 | `layer-classes-toggle` | `src/ui/layers/LayerList.tsx` | 親の行の、子の行を開く・閉じるボタン |
 | `layer-hidden-classes-badge` | `src/ui/layers/LayerList.tsx` | 分類を隠しているときに親の行に出る「一部非表示」 |
+| `layer-class-only` | `src/ui/layers/LayerClassList.tsx` | 分類の行の「これだけ」のボタン。幅の狭い画面で、指で押せる高さがあることを見る |
+| `hidden-classes-note` | `src/ui/layers/LayerClassList.tsx` | ツールと書き出しが隠した分類の点も対象にする、という文。分類の行を開いている間と、隠している間に出ることを見る |
 | `layer-point-count` | `src/ui/layers/LayerInfoSection.tsx` | 選んだレイヤーの点数。ツールの前後で比べる |
 | `thin-button`・`filter-button`・`merge-button`・`cut-button`・`section-button`・`raster-button` | `src/ui/toolbar/buttons/` | ツールのボタン |
 | `dtm-button` | `src/plugins/dtm/index.ts`（リボンの `RibbonItem.testId`） | DTM のボタン |
