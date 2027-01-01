@@ -6,6 +6,7 @@ import {
   type SectionPoints,
 } from "../datasource/api/section-profile";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
+import { wheelZoomFactor, type WheelZoomInput } from "../renderer/wheel-zoom";
 import { createStore, type Store } from "./store";
 import { findLayer, type LayersState } from "../state/layers";
 import type { SectionGroundLine } from "../datasource/api/section-line";
@@ -174,23 +175,8 @@ export function resetSectionView(ctx: SectionViewContext): void {
   patchSection(ctx, { view: null });
 }
 
-const WHEEL_DELTA_MODE_LINE = 1;
-const WHEEL_DELTA_MODE_PAGE = 2;
-const PIXELS_PER_WHEEL_LINE = 16;
-const PIXELS_PER_WHEEL_PAGE = 400;
-
-export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
-  const pixels =
-    deltaMode === WHEEL_DELTA_MODE_LINE
-      ? deltaY * PIXELS_PER_WHEEL_LINE
-      : deltaMode === WHEEL_DELTA_MODE_PAGE
-        ? deltaY * PIXELS_PER_WHEEL_PAGE
-        : deltaY;
-  return Math.exp(-pixels * 0.001);
-}
-
-export function zoomSectionWheel(ctx: SectionViewContext, cursor: ScreenPoint, deltaY: number, deltaMode: number): void {
-  patchSection(ctx, { view: zoomAt(effectiveSectionView(ctx.state.get()), cursor, wheelZoomFactor(deltaY, deltaMode)) });
+export function zoomSectionWheel(ctx: SectionViewContext, cursor: ScreenPoint, wheel: WheelZoomInput): void {
+  patchSection(ctx, { view: zoomAt(effectiveSectionView(ctx.state.get()), cursor, wheelZoomFactor(wheel)) });
 }
 
 export interface SectionPointer {

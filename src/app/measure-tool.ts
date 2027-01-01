@@ -41,6 +41,12 @@ type Step = [MeasureModel, Effect<MeasureMsg>[]];
 
 export const INITIAL_MEASURE_MODEL: MeasureModel = { mode: null, points: [], notice: null, session: 0, waitingInputs: [], picking: false };
 
+export function measureGuide(kind: MeasureKind, count: number): string {
+  if (kind !== "area") return count === 0 ? "1点目を選ぶ" : "2点目を選ぶ";
+  if (count < MIN_POINTS.area) return `角を選ぶ（${count}点）`;
+  return `角を選ぶ（${count}点）。「確定」で測る`;
+}
+
 export function updateMeasure(model: MeasureModel, msg: MeasureMsg, effects: MeasureEffects): Step {
   switch (msg.type) {
     case "toggled":
@@ -91,7 +97,7 @@ function addPickedPoint(model: MeasureModel, point: Vec3 | null, effects: Measur
 
 function finishArea(model: MeasureModel, effects: MeasureEffects): Step {
   if (model.mode !== "area") return [model, []];
-  if (model.points.length < MIN_POINTS.area) return showNotice(model, "面積は3点以上クリックしてから閉じてください", effects);
+  if (model.points.length < MIN_POINTS.area) return showNotice(model, "角を3点以上選んでから確定してください", effects);
   return [{ ...model, points: [] }, [effects.addMeasurement(model.mode, model.points)]];
 }
 

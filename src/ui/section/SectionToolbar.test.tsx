@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer } from "../../app/fake-layers";
 import { createSectionViewContext } from "../../app/section-view";
 import { newHistory } from "../../app/section-math";
+import { asFirefoxWheel } from "../../renderer/fake-firefox-wheel";
 import { useStore } from "../../state/useStore";
 import { pressBackButton } from "../../app/back-button";
 import { createCanvasTools } from "../../app/canvas-tools";
@@ -52,6 +53,8 @@ function mountClosedPanel() {
     saveText,
     open: () => act(() => ctx.state.set({ ...ctx.state.get(), openLayerId: "layer-1" })),
     enlarged: () => ctx.state.get().enlarged,
+    view: () => ctx.state.get().view,
+    showView: (view: { scale: number; offsetX: number; offsetY: number }) => act(() => ctx.state.set({ ...ctx.state.get(), view })),
     cleanup: () => {
       act(() => root.unmount());
       container.remove();
@@ -66,6 +69,7 @@ function idleCanvasTools() {
     pickPoint: async () => null,
     addMeasurement: () => {},
     selectLayer: () => {},
+    setDoubleTapFlyAllowed: () => {},
     getToolContext: () => ({ reportError: () => {} }) as unknown as PointCloudToolsContext,
   });
 }
@@ -156,6 +160,29 @@ describe("断面図のボタンの列", () => {
       toolbar.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 120 }));
     });
     expect(toolbar.scrollLeft).toBe(120);
+  });
+
+  it("ピンチの wheel では列が横に動かない", () => {
+    const toolbar = overflowingToolbar();
+    act(() => {
+      toolbar.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 120, ctrlKey: true }));
+    });
+    expect(toolbar.scrollLeft).toBe(0);
+  });
+
+  it("断面図の上のホイールは、カーソルの下の点を動かさずに拡大する。Firefox の3行も1段の約1.1倍になる", () => {
+    panel.showView({ scale: 2, offsetX: 10, offsetY: 100 });
+    const area = document.querySelector<HTMLElement>('[data-testid="section-canvas"]')!.parentElement!;
+    area.getBoundingClientRect = () => ({ left: 30, top: 40 }) as DOMRect;
+    const wheel = asFirefoxWheel(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 80, clientY: 100 }), -3);
+    act(() => {
+      area.dispatchEvent(wheel);
+    });
+    const view = panel.view()!;
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(view.scale).toBeCloseTo(2 * 1.105, 2);
+    expect((50 - view.offsetX) / view.scale).toBeCloseTo((50 - 10) / 2);
+    expect((view.offsetY - 60) / view.scale).toBeCloseTo((100 - 60) / 2);
   });
 
   it("マウスのドラッグで列が動き、ドラッグの終わりのクリックではボタンが押されない", () => {

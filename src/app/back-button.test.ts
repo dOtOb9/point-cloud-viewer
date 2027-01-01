@@ -19,6 +19,7 @@ beforeEach(() => {
     pickPoint: async () => null,
     addMeasurement: () => {},
     selectLayer: () => {},
+    setDoubleTapFlyAllowed: () => {},
     getToolContext: () => ({ getLayersState: () => EMPTY_LAYERS, reportError: () => {} }) as unknown as PointCloudToolsContext,
   });
 });

@@ -40,6 +40,9 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 }
+html {
+  touch-action: pan-x pan-y;
+}
 option {
   background-color: #ffffff;
   color: #0f172a;
