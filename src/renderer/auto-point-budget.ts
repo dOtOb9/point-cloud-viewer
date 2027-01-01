@@ -17,6 +17,7 @@ export interface AutoPointBudget {
   readonly max: number;
   readonly movingFrameTargetMs: number | null;
   readonly recentFrameDeltasMs: readonly number[];
+  readonly allFrameDeltasMs: readonly number[];
   readonly previousFrameTime: number | null;
   readonly lastAdjustAt: number;
   readonly consecutiveHits: number;
@@ -29,6 +30,7 @@ export interface BudgetFrame {
   time: number;
   cameraPose: CameraPose;
   cameraAnimating: boolean;
+  previousFrameDrawn: boolean;
 }
 
 export function initialAutoPointBudget(start: number, max: number, movingFrameTargetMs: number | null = null): AutoPointBudget {
@@ -38,6 +40,7 @@ export function initialAutoPointBudget(start: number, max: number, movingFrameTa
     max,
     movingFrameTargetMs,
     recentFrameDeltasMs: [],
+    allFrameDeltasMs: [],
     previousFrameTime: null,
     lastAdjustAt: 0,
     consecutiveHits: 0,
@@ -52,21 +55,27 @@ export function withManualBudget(state: AutoPointBudget, budget: number): AutoPo
 }
 
 export function stepAutoPointBudget(state: AutoPointBudget, frame: BudgetFrame): AutoPointBudget {
-  const { state: boosted, adjustPaused } = boostWhileIdle(recordFrameDelta(state, frame.time), frame);
-  return adjustPaused ? boosted : adjustToFrameTimes(boosted, frame.time);
+  const { state: boosted, adjustPaused } = boostWhileIdle(recordFrameDelta(state, frame), frame);
+  return adjustPaused || !frame.previousFrameDrawn ? boosted : adjustToFrameTimes(boosted, frame.time);
 }
 
-function recordFrameDelta(state: AutoPointBudget, time: number): AutoPointBudget {
+function recordFrameDelta(state: AutoPointBudget, { time, previousFrameDrawn }: BudgetFrame): AutoPointBudget {
   if (state.previousFrameTime === null) return { ...state, previousFrameTime: time };
   const deltaMs = time - state.previousFrameTime;
-  const recentFrameDeltasMs = [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY);
-  return { ...state, previousFrameTime: time, recentFrameDeltasMs, refreshInterval: learnRefreshInterval(state, recentFrameDeltasMs, time) };
+  const allFrameDeltasMs = [...state.allFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY);
+  return {
+    ...state,
+    previousFrameTime: time,
+    allFrameDeltasMs,
+    recentFrameDeltasMs: previousFrameDrawn ? [...state.recentFrameDeltasMs, deltaMs].slice(-FRAME_HISTORY) : state.recentFrameDeltasMs,
+    refreshInterval: learnRefreshInterval(state, allFrameDeltasMs, time),
+  };
 }
 
-function learnRefreshInterval(state: AutoPointBudget, recentFrameDeltasMs: readonly number[], time: number): RefreshIntervalEstimate | null {
+function learnRefreshInterval(state: AutoPointBudget, frameDeltasMs: readonly number[], time: number): RefreshIntervalEstimate | null {
   const { refreshInterval, idleBoost } = state;
-  if (recentFrameDeltasMs.length < FRAME_HISTORY) return refreshInterval;
-  const candidateMs = [...recentFrameDeltasMs].sort((a, b) => a - b)[SHORT_FRAMES_IGNORED_AS_JITTER];
+  if (frameDeltasMs.length < FRAME_HISTORY) return refreshInterval;
+  const candidateMs = [...frameDeltasMs].sort((a, b) => a - b)[SHORT_FRAMES_IGNORED_AS_JITTER];
   const slowedByBoost = idleBoost.boosting && refreshInterval !== null && candidateMs >= refreshInterval.intervalMs;
   return slowedByBoost ? refreshInterval : updateRefreshIntervalEstimate(refreshInterval, candidateMs, time);
 }
@@ -87,7 +96,7 @@ function boostWhileIdle(state: AutoPointBudget, frame: BudgetFrame): { state: Au
       return { state: { ...next, budget: action.budget }, adjustPaused: aimdPaused };
     case "restore":
       return {
-        state: { ...next, budget: action.budget, recentFrameDeltasMs: [], consecutiveHits: 0, lastAdjustAt: frame.time },
+        state: { ...next, budget: action.budget, recentFrameDeltasMs: [], allFrameDeltasMs: [], consecutiveHits: 0, lastAdjustAt: frame.time },
         adjustPaused: aimdPaused,
       };
   }

@@ -29,8 +29,9 @@ import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "
 import { canvasPixelsPerCssPixel, computeCanvasBackingSize, MIN_RENDER_SCALE, type RenderResolution } from "./render-scale";
 import { INITIAL_CAMERA_STILLNESS, stepCameraStillness } from "./idle-boost";
 import { COARSE_HALF } from "./pick-math";
-import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
 import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
+import { shownFrameOf, showsTheSame, type ShownFrame, type ShownLayerColors } from "./shown-frame";
+import { nodeFadeFactor, prefersReducedMotion, resolveMotionEnabled } from "./animation";
 import { replaceLayerNodes, stillCached, storeLoadedNode, type NodeReplacement } from "./layer-nodes";
 import {
   dropLayer,
@@ -77,6 +78,9 @@ export class PointCloudRenderer {
   private lastFrame: LastFrame | null = null;
   private doubleTapFlyAllowed = true;
   private lastDrawn: CachedNode[] = [];
+  private shownOnCanvas: ShownFrame | null = null;
+  private drewPreviousFrame = false;
+  private stopWatchingVisibility: () => void = () => {};
 
   private autoBudget: AutoPointBudget;
   private rafHandle = 0;
@@ -156,6 +160,15 @@ export class PointCloudRenderer {
       onFlyTo: (screenX, screenY) => this.flyToScreenPoint(screenX, screenY),
       isDoubleTapFlyAllowed: () => this.doubleTapFlyAllowed,
     });
+    this.stopWatchingVisibility = this.redrawWhenPageReturns();
+  }
+
+  private redrawWhenPageReturns(): () => void {
+    const forget = () => {
+      this.shownOnCanvas = null;
+    };
+    document.addEventListener("visibilitychange", forget);
+    return () => document.removeEventListener("visibilitychange", forget);
   }
 
   setDoubleTapFlyAllowed(allowed: boolean): void {
@@ -484,6 +497,7 @@ export class PointCloudRenderer {
   private handleDeviceRecovered(): void {
     this.cache.dispose();
     for (const layer of this.layers.byId.values()) layer.colorBuffer = null;
+    this.shownOnCanvas = null;
   }
 
   private ensureColorBuffer(layer: RendererLayer): GPUBuffer | null {
@@ -521,6 +535,7 @@ export class PointCloudRenderer {
     this.canvas.width = width;
     this.canvas.height = height;
     this.gpu.resize(width, height);
+    this.shownOnCanvas = null;
   }
 
   private updateCameraStillness(time: number): void {
@@ -553,6 +568,7 @@ export class PointCloudRenderer {
     this.disposed = true;
     this.stop();
     this.detachControls();
+    this.stopWatchingVisibility();
     this.loader?.dispose();
     this.cache.dispose();
     this.gpu.dispose();
@@ -595,6 +611,7 @@ export class PointCloudRenderer {
         time,
         cameraPose: { eye: this.camera.eye(), target: [...this.camera.target] },
         cameraAnimating: this.camera.isAnimating(),
+        previousFrameDrawn: this.drewPreviousFrame,
       }),
     );
 
@@ -641,18 +658,6 @@ export class PointCloudRenderer {
       if (node.firstDrawnAtMs === null) node.firstDrawnAtMs = time;
     }
 
-    for (const layer of visibleLayers) {
-      const elevationRange = layer.elevationRange;
-      const buffer = this.ensureColorBuffer(layer);
-      if (!buffer) continue;
-      this.gpu.writeColorSettings(
-        buffer,
-        layer.colorMode,
-        elevationRange,
-        layer.intensityRange ?? { min: 0, max: 0 },
-      );
-    }
-
     const mapPlane = this.mapPlane();
     const drawOptions: DrawFrameOptions = {
       nowMs: time,
@@ -672,9 +677,45 @@ export class PointCloudRenderer {
       projection,
     };
     this.lastFrame = { view, viewProj, projection, aspect, drawOptions };
-    this.gpu.drawFrame(viewProj, width, height, selection.toDraw, drawOptions);
+    this.drewPreviousFrame = this.drawIfChanged(visibleLayers, viewProj, width, height, selection.toDraw, drawOptions);
 
     this.updateStats(time, visibleLayers.length);
+  }
+
+  private drawIfChanged(
+    visibleLayers: readonly RendererLayer[],
+    viewProj: Mat4,
+    width: number,
+    height: number,
+    nodes: CachedNode[],
+    drawOptions: DrawFrameOptions,
+  ): boolean {
+    const { nowMs, nodePortion, nodeStyle, ...settings } = drawOptions;
+    const layerColors = visibleLayers.map((layer) => this.colorsOf(layer));
+    const next = shownFrameOf(
+      { viewProj, width, height, mapTilesVersion: this.gpu.mapTiles.version, layerColors, settings },
+      nodes.map((node) => ({
+        node,
+        fade: nodeFadeFactor(node.firstDrawnAtMs, nowMs, settings.fadeEnabled),
+        portion: nodePortion(node),
+        style: nodeStyle(node),
+      })),
+    );
+    if (showsTheSame(this.shownOnCanvas, next)) return false;
+
+    visibleLayers.forEach((layer, i) => this.writeColors(layer, layerColors[i]));
+    this.gpu.drawFrame(viewProj, width, height, nodes, drawOptions);
+    this.shownOnCanvas = next;
+    return true;
+  }
+
+  private colorsOf(layer: RendererLayer): ShownLayerColors {
+    return { colorMode: layer.colorMode, elevationRange: layer.elevationRange, intensityRange: layer.intensityRange ?? { min: 0, max: 0 } };
+  }
+
+  private writeColors(layer: RendererLayer, { colorMode, elevationRange, intensityRange }: ShownLayerColors): void {
+    const buffer = this.ensureColorBuffer(layer);
+    if (buffer) this.gpu.writeColorSettings(buffer, colorMode, elevationRange, intensityRange);
   }
 
   private drawnPointCounts(): { key: string; pointCount: number }[] {

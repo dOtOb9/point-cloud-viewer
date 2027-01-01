@@ -14,7 +14,7 @@ function run(state: AutoPointBudget, frames: number, intervalMs: number, from: n
   let time = from;
   for (let i = 0; i < frames; i++) {
     time += intervalMs;
-    state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false });
+    state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false, previousFrameDrawn: true });
   }
   return { state, time };
 }
@@ -25,7 +25,7 @@ function runDeltas(state: AutoPointBudget, deltasMs: readonly number[], from: nu
   let time = from;
   for (const deltaMs of deltasMs) {
     time += deltaMs;
-    state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false });
+    state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false, previousFrameDrawn: true });
   }
   return { state, time };
 }
@@ -86,7 +86,7 @@ describe("stepAutoPointBudget", () => {
     const moving = run(initialAutoPointBudget(START, MAX), 5, 16, 0, true);
     const resting = run(moving.state, Math.ceil(IDLE_BOOST_DELAY_MS / 16) + 2, 16, moving.time, false);
     expect(resting.state.budget).toBe(MAX);
-    const movedAgain = stepAutoPointBudget(resting.state, { time: resting.time + 16, cameraPose: poseAt(5), cameraAnimating: false });
+    const movedAgain = stepAutoPointBudget(resting.state, { time: resting.time + 16, cameraPose: poseAt(5), cameraAnimating: false, previousFrameDrawn: true });
     expect(movedAgain.budget).toBe(moving.state.budget);
     expect(movedAgain.recentFrameDeltasMs).toEqual([]);
   });
@@ -112,7 +112,7 @@ describe("stepAutoPointBudget", () => {
         let frames = 0;
         for (; time < end; frames++) {
           time += Math.ceil(drawnBudgets.shift()! / tablet.pointsPerRefresh) * tablet.refreshMs;
-          state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false });
+          state = stepAutoPointBudget(state, { time, cameraPose: poseAt(moving ? time : 0), cameraAnimating: false, previousFrameDrawn: true });
           drawnBudgets.push(state.budget);
         }
         return (frames * 1000) / durationMs;
@@ -150,5 +150,39 @@ describe("stepAutoPointBudget", () => {
     expect(manual.budget).toBe(123_456);
     expect(run(manual, 100, 100, 0, true).state.budget).toBe(123_456);
     expect(run(manual, 100, 16, 0, false).state.budget).toBe(123_456);
+  });
+});
+
+describe("frames that were not drawn", () => {
+  function skip(state: AutoPointBudget, frames: number, from: number): { state: AutoPointBudget; time: number } {
+    let time = from;
+    for (let i = 0; i < frames; i++) {
+      time += REFRESH_MS;
+      state = stepAutoPointBudget(state, { time, cameraPose: poseAt(0), cameraAnimating: false, previousFrameDrawn: false });
+    }
+    return { state, time };
+  }
+
+  const SHORT_PAUSE_FRAMES = Math.floor(IDLE_BOOST_DELAY_MS / REFRESH_MS) - 2;
+
+  function movingWithShortPauses(pausesAreDrawn: boolean): number {
+    let current = run(initialAutoPointBudget(START, MAX), 60, REFRESH_MS, 0, true);
+    current = run(current.state, 30, REFRESH_MS * 2, current.time, true);
+    const beforePausing = current.state.budget;
+    for (let pause = 0; pause < 30; pause++) {
+      current = pausesAreDrawn ? run(current.state, SHORT_PAUSE_FRAMES, REFRESH_MS, current.time, false) : skip(current.state, SHORT_PAUSE_FRAMES, current.time);
+      current = run(current.state, 1, REFRESH_MS * 2, current.time, true);
+    }
+    return current.state.budget - beforePausing;
+  }
+
+  it("do not raise the budget through many short pauses, unlike drawn frames of the same length", () => {
+    expect(movingWithShortPauses(true)).toBeGreaterThan(0);
+    expect(movingWithShortPauses(false)).toBeLessThanOrEqual(0);
+  });
+
+  it("still teach the refresh interval of the screen", () => {
+    const skipped = skip(initialAutoPointBudget(START, MAX), 60, 0);
+    expect(skipped.state.refreshInterval?.intervalMs).toBeCloseTo(REFRESH_MS, 5);
   });
 });

@@ -31,9 +31,15 @@ export class MapTilePass {
   private readonly stored = new Map<string, StoredTile>();
   private current: ReadonlySet<string> = new Set();
   private device: GPUDevice | null = null;
+  private changes = 0;
+
+  get version(): number {
+    return this.changes;
+  }
 
   init(device: GPUDevice, format: GPUTextureFormat, depthFormat: GPUTextureFormat): void {
     this.stored.clear();
+    this.changes++;
     this.device = device;
     const shaderModule = device.createShaderModule({ code: mapTilesWgsl });
     this.pipeline = device.createRenderPipeline({
@@ -64,7 +70,10 @@ export class MapTilePass {
   }
 
   setCurrent(keys: readonly string[]): void {
+    const unchanged = keys.length === this.current.size && keys.every((key) => this.current.has(key));
+    if (unchanged) return;
     this.current = new Set(keys);
+    this.changes++;
   }
 
   isEmpty(): boolean {
@@ -94,6 +103,7 @@ export class MapTilePass {
       ],
     });
     this.stored.set(tile.key, { ...tile, texture, bindGroup });
+    this.changes++;
     for (const key of keysToDrop([...this.stored.keys()], this.current, MAX_MAP_TILE_IMAGES)) this.drop(key);
   }
 
@@ -117,6 +127,6 @@ export class MapTilePass {
 
   private drop(key: string): void {
     this.stored.get(key)?.texture.destroy();
-    this.stored.delete(key);
+    if (this.stored.delete(key)) this.changes++;
   }
 }
