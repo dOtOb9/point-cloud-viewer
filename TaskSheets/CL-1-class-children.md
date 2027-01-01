@@ -179,8 +179,41 @@ story は幅の狭い画面の `LayerPanel` には足していない。撮る窓
 
 #### 試しのマージ
 
-PR #59 の `b8974540` をコミットせずにマージして、型の検査、`eslint src`、vitest（207 ファイル、2619 passed、40 skipped）が通ることを確かめ、戻した。E2E は合わせた状態では走らせていない。
+R3 で PR #59 の `b8974540` と合わせて型の検査とテストが通ったのは、相手が `b8974540`、自分が `eb44a637` のときの結果で、story を足す前のものだった。先端どうしでは型の検査が通らない（下の R4 の記録）。
 
 #### 担当の外で読んだもの（CL-1 全体）
 
 `src/datasource/api/node-format.ts`（点の1件の大きさと型）、`src/datasource/web/web-tools.ts` と `src/datasource/tauri/tauri.ts` の書き出し（進捗が出るかを知るため）。足りないと感じた説明: 書き出しの口（`exportPointCloud`）が進捗を通知するかどうか。
+
+### 実装の記録 R4（2027-01-01、監査 R2 の直し）
+
+#### 何をしたか
+
+- `origin/develop`（TC-1）をマージした。コンフリクトは `TaskSheets/RECURRENCE.md` の末尾だけで、両方の節を残した
+- R3 で進捗とラスタ化のウィンドウに出した知らせを消した。代わりに、選んでいるレイヤーのどれかが見つかった分類を隠している間、レイヤー情報の欄に「ツールと書き出しは、隠した分類の点も対象にします」と出す（`data-testid` は `hidden-classes-note`）。判定は `anyHidesFoundClasses`（`src/state/layers.ts`）
+- 知らせのために変えていたツール、書き出し、ラスタ化、進捗のダイアログのコードとテストは、`origin/develop` と同じ内容に戻した
+- `LayerInfoSection.test.tsx` と `LayerInfoSection.stories.tsx` を足し、知らせの付いた story を消した
+- 次の版のメモと設計書を直し、画像を `cl-1-hidden-note.jpg` に差し替えた
+
+R2 の「知らせを出すのは、見つかった分類に隠したものがあるときだけ」という条件は変えていない。R3 の記録にある「Web 版の書き出しでは知らせが出ない」「すぐに終わる処理では知らせもすぐ消える」は、この直しで無くなった。
+
+#### 複数のレイヤーを選んだとき
+
+情報の欄は主に選んでいる1つのレイヤーの内容を出す。知らせだけは一緒に選んでいるレイヤーも見る。主に選んでいるレイヤーが分類を隠していなくても、一緒に選んだレイヤーが隠していれば出る（`LayerInfoSection.test.tsx`）。
+
+#### 見た画面
+
+`autzen-classified.copc.laz` を Web 版で開き、地表だけを表示して、幅 375px と 1280px、明るいテーマと暗いテーマで撮って見た。分類の行を閉じていれば、4通りとも知らせはスクロールせずに見えた。行を開くと知らせは行の下になり、スクロールして見る。幅 375px ではパネルが最初は閉じているので、開くまで見えない。赤や警告の見た目にはしていない。
+
+#### PR #59 との関係
+
+コードの最後のコミット `6ff9ba74` を含む `bbb9cc29` で、PR #59 の `b8974540` と `800839f8` のそれぞれをコミットせずにマージして、型の検査をした。どちらも1件のエラーになる。`LayerPanel.stories.tsx` の `createPluginHost` に、PL-3 が必須にした `tools` と `units` が無いためである。`TaskSheets/RECURRENCE.md` もコンフリクトする。
+
+PR #59 はまだ `develop` に入っていないので、story は直していない。入った後に `develop` を取り込み、`fakePluginTools()` と `fakePluginUnits()` を足す。
+
+#### 実行した検査（`bbb9cc29`）
+
+- `npm run check:all`: すべて OK。vitest は 205 ファイル、2655 passed、40 skipped
+- E2E（`PCV_E2E_PORT=4414`）: 36 passed
+- `wiring-mutations.mjs d36342c7`（`LayerInfoSection.tsx`、`layers.ts`、`class-names.ts`）: 1 個の変異が全部テストで落ちた
+- `npm run pr:screenshots`: 6部品の24枚
