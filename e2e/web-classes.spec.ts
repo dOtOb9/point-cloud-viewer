@@ -9,6 +9,8 @@ const DRAW_TIMEOUT_MS = 30_000;
 const GROUND = 2;
 const BUILDING = 6;
 const WEST_HALF_ENDS_AT_X = 25;
+const TOUCH_TARGET_PX = 44;
+const NARROW_AND_SHORT = { width: 375, height: 500 };
 
 const LEFT_OF_CENTRE: [number, number] = [0.47, 0.5];
 const RIGHT_OF_CENTRE: [number, number] = [0.53, 0.5];
@@ -112,8 +114,41 @@ test("「これだけ」を押すとほかの分類の点が消え、「全部�
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
   expect(await pixelsAround(page, LEFT_OF_CENTRE)).toBe(ground);
 
-  await showAll.click();
+  await showAll.focus();
+  await page.keyboard.press("Enter");
 
+  await expect(showAll).toBeFocused();
   await expect(classCheckbox(page, "建物")).toBeChecked();
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
+});
+
+test("分類を隠したままツールを使うと、エラーにせず、そのウィンドウの中で知らせる", async ({ page }) => {
+  const errorDialog = page.getByRole("dialog", { name: "エラー" });
+  await page.getByTestId("layer-classes-toggle").click();
+  await classCheckbox(page, "建物").uncheck();
+
+  await page.getByTestId("raster-button").click();
+  await expect(page.getByTestId("raster-note")).toContainText("隠している分類（6 建物）の点も、ツールの対象に含まれます");
+  await expect(errorDialog).toHaveCount(0);
+  await page.getByTestId("raster-close").click();
+
+  await page.getByTestId("thin-button").click();
+  await page.getByTestId("thin-confirm").click();
+  await expect(page.getByTestId("layer-row")).toHaveCount(2, { timeout: CONVERSION_TIMEOUT_MS });
+  await expect(errorDialog).toHaveCount(0);
+});
+
+test("幅の狭い画面でも、分類の行は指で押せる高さがあり、一番下までスクロールすると開閉ボタンに重ならない", async ({ page }) => {
+  await page.getByTestId("layer-classes-toggle").click();
+  await page.setViewportSize(NARROW_AND_SHORT);
+  const panel = page.locator("section").filter({ has: page.getByTestId("layer-row") });
+  const toggle = page.getByRole("button", { name: "レイヤーパネルを畳む" });
+
+  for (const target of [page.getByTestId("layer-class-row").first().locator("label"), page.getByTestId("layer-class-only").first()]) {
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+
+  await panel.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  const last = await panel.locator(":scope > *").last().boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual((await toggle.boundingBox())!.y);
 });
