@@ -10,7 +10,7 @@ import {
   type LayerContext,
 } from "../../app/layer-operations";
 import { removeLayerOrPreview, type PreviewProgram } from "../../app/preview-layer-effects";
-import { listableClasses, NO_CLASSES } from "../../renderer/class-set";
+import { listableClasses, NO_CLASSES } from "../../renderer/classification-set";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
 import { hidesFoundClasses, isProvisionalLayer, layerShown } from "../../state/layers";

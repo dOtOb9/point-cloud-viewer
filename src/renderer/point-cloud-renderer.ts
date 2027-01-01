@@ -24,7 +24,7 @@ import type { DrawFrameOptions, NodePointStyle, NodePortion } from "./draw-optio
 import { GpuResources } from "./gpu-resources";
 import { DEFAULT_POINT_SIZE_PX, focusGoalFor, type FocusGoal, layerFocusBounds, newLayerFocusBounds, sanitizePointSize } from "./layer-focus";
 import type { ColorMode } from "./colormap";
-import type { ClassSet } from "./class-set";
+import type { ClassSet } from "./classification-set";
 import type { SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
 import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";

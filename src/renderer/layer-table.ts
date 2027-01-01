@@ -1,5 +1,5 @@
 import { computeIntensityRange, type ParsedNode } from "../datasource/api/node-format";
-import { classSetOf, NO_CLASSES, type ClassSet } from "./class-set";
+import { classSetOf, NO_CLASSES, type ClassSet } from "./classification-set";
 import { extendRange, type ColorMode, type ValueRange } from "./colormap";
 import type { PointShape } from "./device-profile";
 import type { NodePointStyle } from "./draw-options";

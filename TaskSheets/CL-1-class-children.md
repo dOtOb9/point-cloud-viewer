@@ -50,7 +50,7 @@
 
 | 受け入れ基準 | 実装 | 確かめ方 |
 |---|---|---|
-| AC-1 | `src/renderer/class-set.ts` の `listableClasses`、`src/ui/layers/LayerClassList.tsx` | `class-set.test.ts`、`LayerList.test.tsx` の「LayerList の分類」、`e2e/web-classes.spec.ts` |
+| AC-1 | `src/renderer/classification-set.ts` の `listableClasses`、`src/ui/layers/LayerClassList.tsx` | `classification-set.test.ts`、`LayerList.test.tsx` の「LayerList の分類」、`e2e/web-classes.spec.ts` |
 | AC-2 | `points.wgsl` の `isOfHiddenClass` | `e2e/web-classes.spec.ts` と、下の実 GPU の画素数 |
 | AC-3 | 同じ頂点シェーダ。計測の描き直し（`renderDepthWindow`）も通る | `e2e/web-classes.spec.ts`（隠した側をクリックすると「点がありません」） |
 | AC-4 | 隠す分類は `RendererLayer` と `ViewerLayer` がレイヤーごとに持つ | `point-cloud-renderer-layers.test.ts` の "hides a class in one layer …"、`layer-operations.test.ts` |
@@ -113,7 +113,7 @@
 
 #### 何をしたか
 
-- `origin/develop` をマージした。コンフリクトは5ファイルで、どれも import の違いだった。`src/datasource` がフォルダに分かれたので、develop の新しいパスを採り、`class-set.ts` とそのテストの import も直した
+- `origin/develop` をマージした。コンフリクトは5ファイルで、どれも import の違いだった。`src/datasource` がフォルダに分かれたので、develop の新しいパスを採り、`classification-set.ts` とそのテストの import も直した
 - 子の行の並びの先頭に「全部表示」、子の行ごとに「これだけ」を足した。「全部表示」は、隠している分類が無いときは押せない。行のチェックボックスと名前を押した動きは変えていない
 - 幅の狭い画面ではレイヤー欄の下に余白（`pb-20`）を足した。◀ ボタンの位置は変えていない
 - `LayerClassList.stories.tsx` と `LayerList.stories.tsx` を足した

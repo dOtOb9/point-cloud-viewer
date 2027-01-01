@@ -9,7 +9,7 @@ import { readStoredAnimationEnabled } from "./motion-setting";
 import { getLocalStorage } from "./setting-storage";
 import { formatStatsSummary } from "./stats-summary";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
-import type { ClassSet } from "../renderer/class-set";
+import type { ClassSet } from "../renderer/classification-set";
 
 export interface RendererLifecycleCallbacks {
   onStats: (stats: RenderStats) => void;

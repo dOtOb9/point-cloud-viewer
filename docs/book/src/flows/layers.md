@@ -58,7 +58,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 
 点群に分類が付いていれば、レイヤーの行の右の開くボタンで、分類ごとの子の行（`LayerClassList.tsx`）が出る。子の行は表示の設定で、点もファイルもレイヤーも増えない。
 
-1. renderer は、ノードを読むたびに分類を 256 ビット（`src/renderer/class-set.ts` の `ClassSet`）に足す。増えたときだけ `onLayerClassesReported` で知らせ、`setLayerFoundClasses` が一覧に入れる。
+1. renderer は、ノードを読むたびに分類を 256 ビット（`src/renderer/classification-set.ts` の `ClassSet`）に足す。増えたときだけ `onLayerClassesReported` で知らせ、`setLayerFoundClasses` が一覧に入れる。
    読んでいないノードの分類は、まだ出ない。
 2. 子の行が出るのは、見つかった分類が2種類以上で、0（分類なし）と 1（未分類）だけではないとき（`listableClasses`）。
 3. チェックを外すと `setLayerClassVisible` が一覧を更新し、`renderer.setLayerHiddenClasses` に隠す分類を渡す。次のフレームで着色の uniform に書き、`points.wgsl` の頂点シェーダがその分類の点を捨てる。

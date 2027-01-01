@@ -2,7 +2,7 @@ import type { CloudInfo } from "../datasource/api/DataSource";
 import { newHistory, type History } from "../app/section-math";
 import type { SectionGroundLine, SectionLinePreset } from "../datasource/api/section-line";
 import type { DtmInfo } from "../datasource/api/dtm";
-import { ALL_CLASSES, NO_CLASSES, withClass, type ClassSet } from "../renderer/class-set";
+import { ALL_CLASSES, NO_CLASSES, withClass, type ClassSet } from "../renderer/classification-set";
 import { resolveColorMode, type ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";
 import { DEFAULT_POINT_SIZE_PX, sanitizePointSize } from "../renderer/layer-focus";

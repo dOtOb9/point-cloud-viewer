@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASS_SET_WORDS } from "../class-set";
+import { CLASS_SET_WORDS } from "../classification-set";
 import edlSource from "../edl.ts?raw";
 import pointPassSource from "../point-pass.ts?raw";
 import groundGridSource from "../ground-grid.ts?raw";

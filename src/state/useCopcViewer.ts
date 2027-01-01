@@ -7,7 +7,7 @@ import { createViewContext, syncViewWithLayers } from "../app/view";
 import { receiveFrameStats } from "../app/frame-stats";
 import { isTauriEnvironment } from "../datasource/api/environment";
 import type { DataSource } from "../datasource/api/DataSource";
-import type { ClassSet } from "../renderer/class-set";
+import type { ClassSet } from "../renderer/classification-set";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
 import { useConvertedFiles } from "./useConvertedFiles";
 import { useDisplayContext } from "./useDisplayContext";

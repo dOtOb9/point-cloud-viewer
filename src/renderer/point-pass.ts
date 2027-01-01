@@ -1,6 +1,6 @@
 import { NODE_POINT_STRIDE, type ParsedNode } from "../datasource/api/node-format";
 import { nodeFadeFactor } from "./animation";
-import { CLASS_SET_WORDS, classSetWords, type ClassSet } from "./class-set";
+import { CLASS_SET_WORDS, classSetWords, type ClassSet } from "./classification-set";
 import { classificationColorsToWgslFunction, ELEVATION_INTENSITY_RAMP, rampToWgslFunction, type ColorMode, type ValueRange } from "./colormap";
 import type { DrawFrameOptions, NodePortion } from "./draw-options";
 import { multiply, translation, type Mat4 } from "./mat4";

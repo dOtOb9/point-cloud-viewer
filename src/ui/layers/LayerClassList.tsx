@@ -1,5 +1,5 @@
 import { setLayerClassVisible, showOnlyLayerClass, type LayerContext } from "../../app/layer-operations";
-import { hasClass, NO_CLASSES } from "../../renderer/class-set";
+import { hasClass, NO_CLASSES } from "../../renderer/classification-set";
 import { classificationToColor, type RGB } from "../../renderer/colormap";
 import { className } from "../../state/class-names";
 import type { ViewerLayer } from "../../state/layers";

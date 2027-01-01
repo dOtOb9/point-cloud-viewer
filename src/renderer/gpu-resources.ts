@@ -1,6 +1,6 @@
 import type { ParsedNode } from "../datasource/api/node-format";
 import { drawBackground } from "./background-pass";
-import type { ClassSet } from "./class-set";
+import type { ClassSet } from "./classification-set";
 import type { ColorMode, ValueRange } from "./colormap";
 import { DepthWindowReader } from "./depth-pick";
 import {

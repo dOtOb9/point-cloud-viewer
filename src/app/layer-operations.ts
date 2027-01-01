@@ -1,7 +1,7 @@
 import type { DataSource } from "../datasource/api/DataSource";
 import type { DtmInfo } from "../datasource/api/dtm";
 import type { SectionGroundLine } from "../datasource/api/section-line";
-import { NO_CLASSES, type ClassSet } from "../renderer/class-set";
+import { NO_CLASSES, type ClassSet } from "../renderer/classification-set";
 import type { ColorMode } from "../renderer/colormap";
 import type { PointShape } from "../renderer/device-profile";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
