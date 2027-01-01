@@ -211,7 +211,6 @@ describe("LayerList の分類", () => {
   const parentState = () => (parent().indeterminate ? "some" : parent().checked ? "all" : "none");
   const checks = () => rows().map((row) => row.querySelector<HTMLInputElement>("input")!.checked);
   const only = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="layer-class-only"]')];
-  const notes = () => [...document.querySelectorAll('[data-testid="hidden-classes-note"]')];
 
   it("「これだけ」で他の分類を隠すと親が横線になり、親を押すと全部出る。後から見つかった分類は隠れたまま出る", () => {
     const { layers, renderer, cleanup } = mounted(GROUND_AND_BUILDING);
@@ -257,30 +256,9 @@ describe("LayerList の分類", () => {
     cleanup();
   });
 
-  it("分類の知らせを、子の行を開いている間は隠していなくても一覧の先頭に、閉じている間は隠しているときだけ行の下に出す", () => {
-    const { cleanup } = mounted(GROUND_AND_BUILDING);
-    expect(notes()).toHaveLength(0);
-    act(() => toggle()?.click());
-    const list = () => document.querySelector('ul[aria-label$="の分類"]')!;
-    expect(notes().map((note) => note.textContent)).toEqual(["ツールと書き出しは、隠した分類の点も対象にします"]);
-    expect(list().children[0].contains(notes()[0])).toBe(true);
-    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
-    expect(notes()).toHaveLength(1);
-    expect(list().children[0].contains(notes()[0])).toBe(true);
-    act(() => toggle()?.click());
-    expect(notes()).toHaveLength(1);
-    const items = [...document.querySelector("ul")!.children];
-    const noteAt = items.findIndex((item) => item.contains(notes()[0]));
-    expect(items[noteAt - 1].getAttribute("data-testid")).toBe("layer-row");
-    act(() => parent().click());
-    expect(notes()).toHaveLength(0);
-    cleanup();
-  });
-
-  it("隠した分類がどれも見つかっていないときは、印も文も出さない", () => {
+  it("隠した分類がどれも見つかっていないときは、印を出さない", () => {
     const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
     act(() => setLayerClassVisible(layers, "layer-1", 9, false));
-    expect(document.querySelectorAll('[data-testid="hidden-classes-note"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
     cleanup();
   });

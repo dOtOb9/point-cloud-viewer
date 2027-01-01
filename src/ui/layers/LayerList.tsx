@@ -14,7 +14,7 @@ import { listableClasses, NO_CLASSES } from "../../renderer/class-set";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
 import { hidesFoundClasses, isProvisionalLayer, layerShown } from "../../state/layers";
-import { HiddenClassesNote, LayerClassList } from "./LayerClassList";
+import { LayerClassList } from "./LayerClassList";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
 const LONG_PRESS_MS = 500;
@@ -154,11 +154,6 @@ export function LayerList({ layers, preview, status }: Props) {
                   </button>
                 )}
               </li>
-              {partlyHidden && !classListShown && (
-                <li>
-                  <HiddenClassesNote />
-                </li>
-              )}
               {classListShown && (
                 <li>
                   <LayerClassList layers={layers} layer={layer} codes={classCodes} id={classListId} />

@@ -130,19 +130,11 @@ test("「これだけ」を押すとほかの分類の点が消えて親が横�
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });
 
-test("分類を隠してもツールと書き出しが隠した点も対象にすることを、子の行がずれない位置に出す", async ({ page }) => {
+test("分類を隠していても、書き出し、ラスタ化、間引きがエラーを出さずに動く", async ({ page }) => {
   const errorDialog = page.getByRole("dialog", { name: "エラー" });
-  const note = page.getByTestId("hidden-classes-note");
-  await expect(note).toHaveCount(0);
   await page.getByTestId("layer-classes-toggle").click();
-  await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
-  const secondRow = page.getByTestId("layer-class-row").nth(1);
-  const secondRowTop = (await secondRow.boundingBox())!.y;
-  await classCheckbox(page, "地表").uncheck();
-  await expect(page.getByTestId("layer-hidden-classes-badge")).toBeVisible();
-  expect((await secondRow.boundingBox())!.y).toBe(secondRowTop);
-  await classCheckbox(page, "地表").check();
   await classCheckbox(page, "建物").uncheck();
+  await expect(page.getByTestId("layer-hidden-classes-badge")).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByTestId("export-button").click();
@@ -153,13 +145,6 @@ test("分類を隠してもツールと書き出しが隠した点も対象に�
   await page.getByTestId("raster-close").click();
   await expect(errorDialog).toHaveCount(0);
 
-  await page.getByTestId("layer-classes-toggle").click();
-  await expect(note).toBeInViewport();
-  await layerCheckbox(page).click();
-  await expect(note).toHaveCount(0);
-
-  await page.getByTestId("layer-classes-toggle").click();
-  await classCheckbox(page, "建物").uncheck();
   await page.getByTestId("thin-button").click();
   await page.getByTestId("thin-confirm").click();
   await expect(page.getByTestId("layer-row")).toHaveCount(2, { timeout: CONVERSION_TIMEOUT_MS });
