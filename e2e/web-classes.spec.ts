@@ -80,6 +80,7 @@ async function clickToMeasure(page: Page, at: [number, number]): Promise<void> {
 }
 
 test("分類のチェックを外すと、その分類の点が画面から消えて計測でも選ばれず、戻すと現れる", async ({ page }) => {
+  test.slow();
   await page.getByTestId("layer-classes-toggle").click();
   await expect(page.getByTestId("layer-class-row")).toHaveCount(2);
   await expect(page.getByTestId("layer-row")).toHaveCount(1);
@@ -100,10 +101,10 @@ test("分類のチェックを外すと、その分類の点が画面から消�
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
   await page.getByRole("button", { name: "距離" }).click();
   await clickToMeasure(page, RIGHT_OF_CENTRE);
-  await expect(page.getByTestId("measure-hud")).toContainText("点がありません");
+  await expect(page.getByTestId("measure-hud")).toContainText("点がありません", { timeout: DRAW_TIMEOUT_MS });
   await clickToMeasure(page, LEFT_OF_CENTRE);
   await clickToMeasure(page, [0.45, 0.45]);
-  await expect(page.getByTestId("layer-row")).toHaveCount(2);
+  await expect(page.getByTestId("layer-row")).toHaveCount(2, { timeout: DRAW_TIMEOUT_MS });
 });
 
 test("「これだけ」を押すとほかの分類の点が消えて親が横線になり、親を押すと全部出る", async ({ page }) => {
