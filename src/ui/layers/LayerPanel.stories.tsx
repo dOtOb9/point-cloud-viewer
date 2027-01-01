@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { createDisplayContext } from "../../app/display-settings";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 import { addLayerToList, createLayerContext } from "../../app/layer-operations";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { createPreviewProgram } from "../../app/preview-layer-effects";
@@ -30,7 +31,7 @@ function LayerPanelWithOwnStore({ open, classListOpen }: { open: boolean; classL
         pointShape: "round",
       }),
       display: createDisplayContext(defaultRenderSettings(readDeviceProfileInput()), true, () => null),
-      pluginHost: createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers() }),
+      pluginHost: createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }),
     };
   });
   return (
