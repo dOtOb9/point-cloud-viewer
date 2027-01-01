@@ -73,6 +73,7 @@ vi.mock("./gpu-resources", () => ({
 }));
 
 const { PointCloudRenderer } = await import("./point-cloud-renderer");
+const { MOBILE_RETAINED_POINTS_MULTIPLIER } = await import("./device-profile");
 type Renderer = InstanceType<typeof PointCloudRenderer>;
 
 function nodeBuffer(intensities: number[]): ArrayBuffer {
@@ -529,17 +530,48 @@ describe("points loaded while the camera is still", () => {
     expect(renderer["cache"].totalCachedPoints()).toBe(3 * HIGHEST_BUDGET);
   });
 
+  function addHiddenView(renderer: Renderer, reader: ControlledReader, id: string, keys: string[]): void {
+    addLayer(renderer, id, keys.map((key) => cell(key)), reader);
+    renderer.setLayerVisible(id, false);
+  }
+
+  function showOnly(renderer: Renderer, shown: string): void {
+    for (const id of renderer["layers"].byId.keys()) renderer.setLayerVisible(id, id === shown);
+  }
+
+  it("still has the nodes of a still view after other nodes were loaded while moving", async () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    addHiddenView(renderer, reader, "b", ["s1", "s2"]);
+    renderFrame(renderer);
+    await reader.deliverAll();
+    renderFrame(renderer);
+
+    showOnly(renderer, "b");
+    renderer["camera"].rotate(0.01, 0);
+    clock += FRAME_MS;
+    renderer["renderOnce"](clock);
+    await reader.deliverAll();
+    const readsWhileAway = reader.requested.length;
+    showOnly(renderer, "a");
+    renderFrame(renderer);
+
+    expect(reader.requested).toHaveLength(readsWhileAway);
+  });
+
   it("keeps no more than its limit of retained points", async () => {
     const { renderer, reader } = rendererOn({ touch: true });
+    const otherViews = ["b", "c", "d"];
+    for (const id of otherViews) addHiddenView(renderer, reader, id, ["1", "2", "3", "4", "5", "6"]);
     renderFrame(renderer);
     await reader.deliverAll();
 
-    renderer["layers"].byId.get("a")!.hierarchy = ["s1", "s2", "s3", "s4", "s5", "s6"].map((key) => cell(`1:${key}`));
-    for (let i = 0; i < 3; i++) {
+    for (const id of otherViews) {
+      showOnly(renderer, id);
       renderFrame(renderer);
       await reader.deliverAll();
-      expect(renderer["cache"].totalCachedPoints()).toBeLessThanOrEqual(3 * HIGHEST_BUDGET);
+      expect(renderer["cache"].totalCachedPoints()).toBeLessThanOrEqual(MOBILE_RETAINED_POINTS_MULTIPLIER * HIGHEST_BUDGET);
     }
+    expect(renderer["cache"].totalCachedPoints()).toBe(MOBILE_RETAINED_POINTS_MULTIPLIER * HIGHEST_BUDGET);
   });
 
   it("draws no more points than the budget set by the user while more are loaded", async () => {
