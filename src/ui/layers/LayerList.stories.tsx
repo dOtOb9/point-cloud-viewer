@@ -7,10 +7,10 @@ import { LayerList } from "./LayerList";
 
 const FOUND = (1n << 2n) | (1n << 5n) | (1n << 6n);
 
-function LayerListWithOwnStore({ hiddenClasses, classListOpen }: { hiddenClasses: bigint; classListOpen: boolean }) {
+function LayerListWithOwnStore({ visible = true, hiddenClasses, classListOpen }: { visible?: boolean; hiddenClasses: bigint; classListOpen: boolean }) {
   const [{ layers, preview }] = useState(() => {
     const context = createLayerContext({ getRenderer: () => null, getSource: () => null, lastLayerRemoved: () => {}, reportError: () => {} });
-    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, foundClasses: FOUND, hiddenClasses, classListOpen };
+    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible, foundClasses: FOUND, hiddenClasses, classListOpen };
     addLayerToList(context, layer as ViewerLayer);
     return {
       layers: context,
@@ -43,3 +43,6 @@ type Story = StoryObj<typeof meta>;
 export const Closed: Story = { args: { hiddenClasses: 0n, classListOpen: false } };
 export const Open: Story = { args: { hiddenClasses: 0n, classListOpen: true } };
 export const PartlyHidden: Story = { args: { hiddenClasses: 1n << 6n, classListOpen: true } };
+export const PartlyHiddenClosed: Story = { args: { hiddenClasses: 1n << 6n, classListOpen: false } };
+export const LayerHidden: Story = { args: { visible: false, hiddenClasses: 0n, classListOpen: true } };
+export const EveryClassHidden: Story = { args: { hiddenClasses: FOUND, classListOpen: true } };

@@ -132,6 +132,17 @@ export function hidesFoundClasses(layer: ViewerLayer): boolean {
   return hiddenFoundClasses(layer) !== NO_CLASSES;
 }
 
+export function hidesEveryFoundClass({ foundClasses = NO_CLASSES, hiddenClasses = NO_CLASSES }: ViewerLayer): boolean {
+  return foundClasses !== NO_CLASSES && (foundClasses & ~hiddenClasses) === NO_CLASSES;
+}
+
+export type LayerShown = "all" | "some" | "none";
+
+export function layerShown(layer: ViewerLayer): LayerShown {
+  if (!layer.visible || hidesEveryFoundClass(layer)) return "none";
+  return hidesFoundClasses(layer) ? "some" : "all";
+}
+
 function withClassVisible(layer: ViewerLayer, code: number, visible: boolean): ViewerLayer {
   const changed = { ...layer, hiddenClasses: withClass(layer.hiddenClasses ?? NO_CLASSES, code, !visible) };
   const everyFoundClassIsShownAgain = visible && layer.foundClasses !== undefined && !hidesFoundClasses(changed);

@@ -11,6 +11,8 @@ import {
   EMPTY_LAYERS,
   addLayerToState,
   findLayer,
+  hidesEveryFoundClass,
+  layerShown,
   isMeasureLayer,
   pointCloudInUse,
   layerHoldsOpenFile,
@@ -157,6 +159,18 @@ export function showOnlyLayerClass(ctx: LayerContext, id: string, code: number):
 
 export function showAllLayerClasses(ctx: LayerContext, id: string): void {
   changeHiddenClasses(ctx, id, (layers) => showAllLayerClassesInList(layers, id));
+}
+
+export function toggleLayerShown(ctx: LayerContext, id: string): void {
+  const layer = findLayer(ctx.state.get().layers, id);
+  if (!layer) return;
+  const shown = layerShown(layer);
+  if (shown === "all") {
+    setLayerVisible(ctx, id, false);
+    return;
+  }
+  if (shown === "some" || hidesEveryFoundClass(layer)) showAllLayerClasses(ctx, id);
+  if (shown === "none") setLayerVisible(ctx, id, true);
 }
 
 export function toggleLayerClassList(ctx: LayerContext, id: string): void {

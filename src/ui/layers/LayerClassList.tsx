@@ -1,8 +1,8 @@
-import { setLayerClassVisible, showAllLayerClasses, showOnlyLayerClass, type LayerContext } from "../../app/layer-operations";
+import { setLayerClassVisible, showOnlyLayerClass, type LayerContext } from "../../app/layer-operations";
 import { hasClass, NO_CLASSES } from "../../renderer/class-set";
 import { classificationToColor, type RGB } from "../../renderer/colormap";
 import { className } from "../../state/class-names";
-import { hidesFoundClasses, type ViewerLayer } from "../../state/layers";
+import type { ViewerLayer } from "../../state/layers";
 
 function cssColor([r, g, b]: RGB): string {
   return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`;
@@ -10,7 +10,7 @@ function cssColor([r, g, b]: RGB): string {
 
 export function HiddenClassesNote() {
   return (
-    <p className="min-w-0 flex-1 px-2 text-xs leading-4" data-testid="hidden-classes-note">
+    <p className="px-1 py-1 text-xs leading-4" data-testid="hidden-classes-note">
       ツールと書き出しは、隠した分類の点も対象にします
     </p>
   );
@@ -27,17 +27,8 @@ export function LayerClassList({ layers, layer, codes, id }: Props) {
   const hidden = layer.hiddenClasses ?? NO_CLASSES;
   return (
     <ul id={id} aria-label={`${layer.name}の分類`} className={`ml-2 flex flex-col ${layer.visible ? "" : "opacity-50"}`}>
-      <li className="flex min-h-11 items-center">
-        <button
-          type="button"
-          data-testid="layer-classes-show-all"
-          aria-disabled={hidden === NO_CLASSES}
-          onClick={() => showAllLayerClasses(layers, layer.id)}
-          className="min-h-11 shrink-0 cursor-pointer rounded border border-current px-3 text-xs aria-disabled:cursor-default aria-disabled:opacity-40"
-        >
-          全部表示
-        </button>
-        {hidesFoundClasses(layer) && <HiddenClassesNote />}
+      <li>
+        <HiddenClassesNote />
       </li>
       {codes.map((code) => (
         <li key={code} data-testid="layer-class-row" className="flex items-center gap-1">

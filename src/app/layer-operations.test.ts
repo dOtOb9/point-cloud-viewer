@@ -13,6 +13,7 @@ import {
   setLayerClassVisible,
   setLayerFoundClasses,
   showAllLayerClasses,
+  toggleLayerShown,
   showOnlyLayerClass,
   setLayerPointShape,
   setLayerPointSize,
@@ -228,5 +229,37 @@ describe("showing only one class", () => {
     showAllLayerClasses(ctx, "a");
     expect(hiddenOf(ctx)).toBe(0n);
     expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("a", 0n);
+  });
+});
+
+describe("toggleLayerShown", () => {
+  const GROUND = 1n << 2n;
+  const BUILDING = 1n << 6n;
+
+  function layerWith(visible: boolean, hiddenClasses: bigint) {
+    const made = layersWithFakeRenderer(fakeCloudLayer("a", { visible, foundClasses: GROUND | BUILDING, hiddenClasses }));
+    const now = () => {
+      const { visible, hiddenClasses } = made.layers.state.get().layers[0];
+      return { visible, hiddenClasses };
+    };
+    return { ...made, now };
+  }
+
+  it.each([
+    ["全部見えていれば、レイヤーを隠す", true, 0n, { visible: false, hiddenClasses: 0n }],
+    ["一部の分類が隠れていれば、全部の分類を出す", true, BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["分類が全部隠れていれば、全部の分類を出す", true, GROUND | BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["レイヤーと分類が全部隠れていれば、どちらも出す", false, GROUND | BUILDING, { visible: true, hiddenClasses: 0n }],
+    ["レイヤーが隠れていれば、隠した分類を残して出す", false, BUILDING, { visible: true, hiddenClasses: BUILDING }],
+  ])("%s", (_name, visible, hidden, expected) => {
+    const { layers, now } = layerWith(visible, hidden);
+    toggleLayerShown(layers, "a");
+    expect(now()).toMatchObject(expected);
+  });
+
+  it("無いレイヤーは何もしない", () => {
+    const { layers, renderer } = layerWith(true, 0n);
+    toggleLayerShown(layers, "gone");
+    expect(renderer.setLayerVisible).not.toHaveBeenCalled();
   });
 });

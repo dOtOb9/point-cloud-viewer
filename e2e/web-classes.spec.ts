@@ -47,6 +47,10 @@ function classCheckbox(page: Page, name: string) {
   return page.getByTestId("layer-class-row").filter({ hasText: name }).getByRole("checkbox");
 }
 
+function layerCheckbox(page: Page) {
+  return page.getByTestId("layer-row").first().getByRole("checkbox");
+}
+
 async function canvasPoint(page: Page, [x, y]: [number, number]): Promise<{ x: number; y: number }> {
   const box = await page.locator("canvas").first().boundingBox();
   if (!box) throw new Error("the viewer canvas has no box");
@@ -100,42 +104,42 @@ test("分類のチェックを外すと、その分類の点が画面から消�
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });
 
-test("「これだけ」を押すとほかの分類の点が消え、「全部表示」で戻る", async ({ page }) => {
+test("「これだけ」を押すとほかの分類の点が消えて親が横線になり、親を押すと全部出る", async ({ page }) => {
   await page.getByTestId("layer-classes-toggle").click();
-  const showAll = page.getByTestId("layer-classes-show-all");
-  await expect(showAll).toBeDisabled();
+  const parent = layerCheckbox(page);
+  await expect(parent).toBeChecked();
   const building = await stillPixelsAround(page, RIGHT_OF_CENTRE);
   const ground = await stillPixelsAround(page, LEFT_OF_CENTRE);
 
   await page.getByRole("button", { name: "2 地表 これだけ表示" }).click();
 
+  await expect(parent).toBeChecked({ indeterminate: true });
   await expect(classCheckbox(page, "地表")).toBeChecked();
   await expect(classCheckbox(page, "建物")).not.toBeChecked();
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
   expect(await pixelsAround(page, LEFT_OF_CENTRE)).toBe(ground);
 
-  await showAll.focus();
-  await page.keyboard.press("Enter");
+  await parent.focus();
+  await page.keyboard.press("Space");
 
-  await expect(showAll).toBeFocused();
+  await expect(parent).toBeFocused();
+  await expect(parent).toBeChecked();
   await expect(classCheckbox(page, "建物")).toBeChecked();
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });
 
-test("分類を隠している間は、ツールと書き出しが隠した点も対象にすることをレイヤー欄に出し、「全部表示」で消える", async ({ page }) => {
+test("分類を隠してもツールと書き出しが隠した点も対象にすることを、子の行がずれない位置に出す", async ({ page }) => {
   const errorDialog = page.getByRole("dialog", { name: "エラー" });
   const note = page.getByTestId("hidden-classes-note");
   await expect(note).toHaveCount(0);
   await page.getByTestId("layer-classes-toggle").click();
+  await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
   const secondRow = page.getByTestId("layer-class-row").nth(1);
   const secondRowTop = (await secondRow.boundingBox())!.y;
   await classCheckbox(page, "地表").uncheck();
-  await expect(note).toBeInViewport();
   expect((await secondRow.boundingBox())!.y).toBe(secondRowTop);
   await classCheckbox(page, "地表").check();
   await classCheckbox(page, "建物").uncheck();
-  await expect(note).toBeInViewport();
-  await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
 
   const download = page.waitForEvent("download");
   await page.getByTestId("export-button").click();
@@ -146,9 +150,12 @@ test("分類を隠している間は、ツールと書き出しが隠した点�
   await page.getByTestId("raster-close").click();
   await expect(errorDialog).toHaveCount(0);
 
-  await page.getByTestId("layer-classes-show-all").click();
+  await page.getByTestId("layer-classes-toggle").click();
+  await expect(note).toBeInViewport();
+  await layerCheckbox(page).click();
   await expect(note).toHaveCount(0);
 
+  await page.getByTestId("layer-classes-toggle").click();
   await classCheckbox(page, "建物").uncheck();
   await page.getByTestId("thin-button").click();
   await page.getByTestId("thin-confirm").click();

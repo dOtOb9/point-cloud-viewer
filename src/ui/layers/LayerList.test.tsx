@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer, setLayerClassVisible, setLayerFoundClasses, toggleLayerSelection } from "../../app/layer-operations";
+import { layerSelection, selectLayer, setLayerClassVisible, setLayerFoundClasses, setLayerVisible, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -207,42 +207,73 @@ describe("LayerList の分類", () => {
     cleanup();
   });
 
-  it("「これだけ」で他の分類を隠し、「全部表示」で戻す。後から見つかった分類は隠れたまま出る", () => {
-    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+  const parent = () => document.querySelector<HTMLInputElement>('[data-testid="layer-row"] input')!;
+  const parentState = () => (parent().indeterminate ? "some" : parent().checked ? "all" : "none");
+  const checks = () => rows().map((row) => row.querySelector<HTMLInputElement>("input")!.checked);
+  const only = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="layer-class-only"]')];
+  const notes = () => [...document.querySelectorAll('[data-testid="hidden-classes-note"]')];
+
+  it("「これだけ」で他の分類を隠すと親が横線になり、親を押すと全部出る。後から見つかった分類は隠れたまま出る", () => {
+    const { layers, renderer, cleanup } = mounted(GROUND_AND_BUILDING);
     act(() => toggle()?.click());
-    const showAll = () => document.querySelector<HTMLButtonElement>('[data-testid="layer-classes-show-all"]')!;
-    const only = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="layer-class-only"]')];
-    const checks = () => rows().map((row) => row.querySelector<HTMLInputElement>("input")!.checked);
-    expect(showAll().getAttribute("aria-disabled")).toBe("true");
+    expect(parentState()).toBe("all");
     expect(only()[0].getAttribute("aria-label")).toBe("2 地表 これだけ表示");
     act(() => only()[0].click());
     expect(checks()).toEqual([true, false]);
-    expect(showAll().getAttribute("aria-disabled")).toBe("false");
-    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    expect(parentState()).toBe("some");
     act(() => setLayerFoundClasses(layers, "layer-1", GROUND_AND_BUILDING | (1n << 9n)));
     expect(checks()).toEqual([true, false, false]);
-    act(() => showAll().click());
+    act(() => parent().click());
     expect(checks()).toEqual([true, true, true]);
-    expect(showAll().getAttribute("aria-disabled")).toBe("true");
-    expect(showAll().disabled).toBe(false);
-    expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
+    expect(parentState()).toBe("all");
+    expect(renderer.setLayerVisible).not.toHaveBeenCalled();
+    expect(renderer.setLayerHiddenClasses).toHaveBeenLastCalledWith("layer-1", 0n);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
     cleanup();
   });
 
-  it("隠した分類の知らせを、子の行を開いている間は「全部表示」の隣に、閉じている間はレイヤーの行の下に、1つだけ出す", () => {
-    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
-    const notes = () => [...document.querySelectorAll('[data-testid="hidden-classes-note"]')];
+  it("分類を全部隠すと親のチェックが外れ、親を押すと全部の分類が出る", () => {
+    const { renderer, cleanup } = mounted(GROUND_AND_BUILDING);
     act(() => toggle()?.click());
-    expect(notes()).toHaveLength(0);
+    act(() => rows()[0].querySelector<HTMLInputElement>("input")!.click());
     act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(parentState()).toBe("none");
+    act(() => parent().click());
+    expect(parentState()).toBe("all");
+    expect(checks()).toEqual([true, true]);
+    expect(renderer.setLayerVisible).toHaveBeenLastCalledWith("layer-1", true);
+    cleanup();
+  });
+
+  it("レイヤーを隠して戻すと、隠した分類はそのままで横線に戻る", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => toggle()?.click());
+    act(() => setLayerVisible(layers, "layer-1", false));
+    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(parentState()).toBe("none");
+    act(() => parent().click());
+    expect(parentState()).toBe("some");
+    expect(checks()).toEqual([true, false]);
+    cleanup();
+  });
+
+  it("分類の知らせを、子の行を開いている間は隠していなくても一覧の先頭に、閉じている間は隠しているときだけ行の下に出す", () => {
+    const { cleanup } = mounted(GROUND_AND_BUILDING);
+    expect(notes()).toHaveLength(0);
+    act(() => toggle()?.click());
+    const list = () => document.querySelector('ul[aria-label$="の分類"]')!;
     expect(notes().map((note) => note.textContent)).toEqual(["ツールと書き出しは、隠した分類の点も対象にします"]);
-    expect(notes()[0].parentElement?.querySelector('[data-testid="layer-classes-show-all"]')).not.toBeNull();
+    expect(list().children[0].contains(notes()[0])).toBe(true);
+    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(notes()).toHaveLength(1);
+    expect(list().children[0].contains(notes()[0])).toBe(true);
     act(() => toggle()?.click());
     expect(notes()).toHaveLength(1);
     const items = [...document.querySelector("ul")!.children];
     const noteAt = items.findIndex((item) => item.contains(notes()[0]));
     expect(items[noteAt - 1].getAttribute("data-testid")).toBe("layer-row");
-    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    act(() => parent().click());
+    expect(notes()).toHaveLength(0);
     cleanup();
   });
 

@@ -4,16 +4,16 @@ import {
   focusLayer,
   selectLayer,
   selectLayerRange,
-  setLayerVisible,
   toggleLayerClassList,
   toggleLayerSelection,
+  toggleLayerShown,
   type LayerContext,
 } from "../../app/layer-operations";
 import { removeLayerOrPreview, type PreviewProgram } from "../../app/preview-layer-effects";
 import { listableClasses, NO_CLASSES } from "../../renderer/class-set";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
-import { hidesFoundClasses, isProvisionalLayer } from "../../state/layers";
+import { hidesFoundClasses, isProvisionalLayer, layerShown } from "../../state/layers";
 import { HiddenClassesNote, LayerClassList } from "./LayerClassList";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
@@ -55,6 +55,7 @@ export function LayerList({ layers, preview, status }: Props) {
           const classListId = `classes-of-${layer.id}`;
           const classListShown = classCodes.length > 0 && layer.classListOpen === true;
           const partlyHidden = hidesFoundClasses(layer);
+          const shown = layerShown(layer);
           return (
             <Fragment key={layer.id}>
               <li
@@ -103,8 +104,11 @@ export function LayerList({ layers, preview, status }: Props) {
                   type="checkbox"
                   aria-label={`${layer.name}を表示`}
                   title="表示・非表示"
-                  checked={layer.visible}
-                  onChange={(e) => setLayerVisible(layers, layer.id, e.target.checked)}
+                  checked={shown === "all"}
+                  ref={(box) => {
+                    if (box) box.indeterminate = shown === "some";
+                  }}
+                  onChange={() => toggleLayerShown(layers, layer.id)}
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                   className="h-5 w-5 shrink-0 accent-primary"
