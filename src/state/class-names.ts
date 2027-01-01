@@ -24,15 +24,17 @@ const CLASS_NAMES: readonly string[] = [
 ];
 
 const FIRST_USER_DEFINABLE_CODE = 64;
+const CLASSES_NAMED_IN_A_NOTE = 3;
 
 export function className(code: number): string {
   return CLASS_NAMES[code] ?? (code < FIRST_USER_DEFINABLE_CODE ? "予約" : "独自の分類");
 }
 
 function hiddenClassesAreIncludedMessage(layerName: string, hidden: ClassSet): string {
-  const names = classesIn(hidden)
-    .map((code) => `${code} ${className(code)}`)
-    .join("、");
+  const codes = classesIn(hidden);
+  const named = codes.slice(0, CLASSES_NAMED_IN_A_NOTE).map((code) => `${code} ${className(code)}`);
+  const unnamed = codes.length - named.length;
+  const names = (unnamed > 0 ? [...named, `ほか ${unnamed} 種類`] : named).join("、");
   return `「${layerName}」で隠している分類（${names}）の点も、ツールの対象に含まれます`;
 }
 
