@@ -239,3 +239,7 @@ R4 ではレイヤー情報の欄に知らせを出していた。子の行を�
 #### 実行した検査
 
 `check:all`、E2E、`wiring-mutations`、`pr:screenshots` の結果は作業報告に書く。`check-task-sheet.mjs` も最後に走らせる。
+
+### 実装の記録 R6（2027-01-01、PR #59 の取り込み）
+
+PR #59（PL-3）と TC-2 が `develop` に入ったので取り込んだ。コンフリクトは `TaskSheets/RECURRENCE.md` の末尾だけで、全部の節を残した。R4 で直せずに残していた `LayerPanel.stories.tsx` に、`fakePluginTools()` と `fakePluginUnits()` を渡した。型の検査、vitest（211 ファイル、2714 passed、40 skipped）、E2E（38 passed）、`npm run pr:screenshots` が通った。
