@@ -1,6 +1,6 @@
 # AO-1 画面が変わらない間は点を描き直さない
 
-- 状態: 監査待ち
+- 状態: 監査で承認（R2、2027-01-01）
 - 依頼: 2027-01-01、所有者「Android の最適化」
 - PR: [AO-2](./AO-2-sharp-on-tablet.md) と同じ PR に入れる（2027-01-01、所有者の指示）
 - 関係: [BENCH-low-spec-devices](./BENCH-low-spec-devices.md)、[ADR-0010](./ADR-0010-lod-priority-and-point-budget.md)
@@ -171,3 +171,7 @@
 
 - `src/renderer` の vitest: 719件中8件（`point-cloud-renderer-redraw.test.ts` の2件、`point-cloud-renderer-skipped-frames.test.ts` の種5通り、`shown-frame.test.ts` の1件）
 - `e2e/web-classes.spec.ts`: 4件中2件。分類のチェックを外すテストと「これだけ」のテストで、画面の画素が変わらなかった
+
+### 監査 R2（2027-01-01）
+
+監査 R2 は APPROVED（must 0、should 0）だった。nit の1件は見送った。`point-cloud-renderer-skipped-frames.test.ts` の `drawAnyway` は着色を `colorsOf` のまま使うが、着色の誤りはほかのテストで見つかる。

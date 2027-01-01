@@ -1,6 +1,6 @@
 # AO-2 タブレットの点群を、画面の画素に見合う細かさで描く
 
-- 状態: 監査待ち
+- 状態: 監査で承認（R2、2027-01-01）
 - 依頼: 2027-01-01、所有者。OPPO Pad Air で、動かしている間も止めた後も粗すぎる
 - 関係: [ADR-0009](./ADR-0009-adaptive-render-settings.md)、[ADR-0010](./ADR-0010-lod-priority-and-point-budget.md)、[BENCH-low-spec-devices](./BENCH-low-spec-devices.md)、[DP-1](./DP-1-indexed-point-quads.md)
 
