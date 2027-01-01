@@ -85,23 +85,25 @@ test("分類のチェックを外すと、その分類の点が画面から消�
   await expect(page.getByTestId("layer-row")).toHaveCount(1);
 
   const building = await stillPixelsAround(page, RIGHT_OF_CENTRE);
-  const ground = await pixelsAround(page, LEFT_OF_CENTRE);
+  const ground = await stillPixelsAround(page, LEFT_OF_CENTRE);
 
   await classCheckbox(page, "建物").uncheck();
   await expect(page.getByTestId("layer-hidden-classes-badge")).toBeVisible();
   await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
   expect(await pixelsAround(page, LEFT_OF_CENTRE)).toBe(ground);
 
+  await classCheckbox(page, "建物").check();
+  await expect(page.getByTestId("layer-hidden-classes-badge")).toHaveCount(0);
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
+
+  await classCheckbox(page, "建物").uncheck();
+  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).not.toBe(building);
   await page.getByRole("button", { name: "距離" }).click();
   await clickToMeasure(page, RIGHT_OF_CENTRE);
   await expect(page.getByTestId("measure-hud")).toContainText("点がありません");
   await clickToMeasure(page, LEFT_OF_CENTRE);
   await clickToMeasure(page, [0.45, 0.45]);
   await expect(page.getByTestId("layer-row")).toHaveCount(2);
-
-  await classCheckbox(page, "建物").check();
-  await expect(page.getByTestId("layer-hidden-classes-badge")).toHaveCount(0);
-  await expect.poll(() => pixelsAround(page, RIGHT_OF_CENTRE), { timeout: DRAW_TIMEOUT_MS }).toBe(building);
 });
 
 test("「これだけ」を押すとほかの分類の点が消えて親が横線になり、親を押すと全部出る", async ({ page }) => {
@@ -137,6 +139,7 @@ test("分類を隠してもツールと書き出しが隠した点も対象に�
   const secondRow = page.getByTestId("layer-class-row").nth(1);
   const secondRowTop = (await secondRow.boundingBox())!.y;
   await classCheckbox(page, "地表").uncheck();
+  await expect(page.getByTestId("layer-hidden-classes-badge")).toBeVisible();
   expect((await secondRow.boundingBox())!.y).toBe(secondRowTop);
   await classCheckbox(page, "地表").check();
   await classCheckbox(page, "建物").uncheck();
@@ -166,6 +169,7 @@ test("分類を隠してもツールと書き出しが隠した点も対象に�
 test("幅の狭い画面でも、分類の行は指で押せる高さがあり、一番下までスクロールすると開閉ボタンに重ならない", async ({ page }) => {
   await page.getByTestId("layer-classes-toggle").click();
   await page.setViewportSize(NARROW_AND_SHORT);
+  await expect(page.getByRole("button", { name: "レイヤーパネルを閉じる" })).toBeAttached();
   const panel = page.locator("section").filter({ has: page.getByTestId("layer-row") });
   const toggle = page.getByRole("button", { name: "レイヤーパネルを畳む" });
 
@@ -173,7 +177,9 @@ test("幅の狭い画面でも、分類の行は指で押せる高さがあり�
     expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   }
 
-  await panel.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
-  const last = await panel.locator(":scope > *").last().boundingBox();
-  expect(last!.y + last!.height).toBeLessThanOrEqual((await toggle.boundingBox())!.y);
+  await expect(async () => {
+    await panel.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+    const last = await panel.locator(":scope > *").last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual((await toggle.boundingBox())!.y);
+  }).toPass();
 });
