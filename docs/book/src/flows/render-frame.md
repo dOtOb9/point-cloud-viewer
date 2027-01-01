@@ -43,8 +43,8 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 8. **描くかどうかを決める** — `DrawFrameOptions`（背景・グリッド・EDL・レンダースケール・`nodeStyle`・`nodePortion`・カメラ位置・上方向）を組み、`drawIfChanged` が画面に出る物を `ShownFrame`（`src/renderer/shown-frame.ts` の `shownFrameOf`）にまとめる。
    - 中身は、`viewProj`、キャンバスの大きさ、地図のタイルの版（`MapTilePass.version`）、見えているレイヤーの着色設定、`DrawFrameOptions` の値、ノードごとのフェードの進み・描く点の範囲・点の見た目。
    - 前に描いたものと `showsTheSame` で比べ、同じならここで終わる。`getCurrentTexture` を呼ばないので、画面には前の絵が残る。
-   - 次のときは、比べる相手を捨てて必ず描く: キャンバスの大きさを変えた後（`applyCanvasSize`。大きさを設定すると絵が消える）、GPU を作り直した後（`handleDeviceRecovered`）、タブの表示・非表示が切り替わった後（`visibilitychange`）。
-   - `DrawFrameOptions` に足した値は、`nowMs` と2つの関数を除いて自動で比べる対象になる。**それ以外の道で画面に出る物を足すときは、`ShownScreen` か `ShownNode` にも足す。** 足し忘れると、その値を変えても画面が変わらない。
+   - 次のときは比べる相手を捨てて必ず描く: キャンバスの大きさを変えた後（`applyCanvasSize`。大きさを設定すると絵が消える）、GPU を作り直した後（`handleDeviceRecovered`）、タブの表示・非表示が切り替わった後（`visibilitychange`）。
+   - `DrawFrameOptions` に足した値は `nowMs` と2つの関数を除いて自動で比べる対象になる。**それ以外の道で画面に出る物を足すときは、`ShownScreen` か `ShownNode` にも足す。** 足し忘れると、その値を変えても画面が変わらない。
    - 計測の線・断面の線・カットの範囲などはキャンバスに重ねた DOM なので、ここには含まれない。
 9. **描く** — 見えている各レイヤーについて `ensureColorBuffer(layer)` で uniform バッファを得て `gpu.writeColorSettings` で着色設定を書き、
    `src/renderer/gpu-resources.ts` の `GpuResources.drawFrame(viewProj, width, height, selection.toDraw, drawOptions)` を呼ぶ。
