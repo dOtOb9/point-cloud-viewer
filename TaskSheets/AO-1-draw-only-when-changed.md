@@ -148,3 +148,9 @@
 - `npm run e2e`（単独）: 36件成功
 - `node scripts/check-task-sheet.mjs origin/develop` と `npm run check:docs -- --base origin/develop`: OK
 - `scripts/wiring-mutations.mjs`（基点 `origin/develop`、対象は `src/renderer` で変えたソース15ファイル、テストは `src/renderer`）: `85 mutations, 0 survived`。テストの代役の `recording-gpu-device.ts` は対象に入れていない
+
+### 画像の撮り直し（2027-01-01）
+
+`docs/releases/next/images/ao-2-still-after.jpg` を、`1ee6fddf` のコードで撮り直した。Pad Air の Chrome で、自分のタブに渋谷の点群を開き、直す前の画像と同じ視点で撮った。描いた点は 1,132,791、キャンバスは 1201×1738、下の表示の fps は 60。撮った後にタブを閉じ、ポートの転送を外した。直す前の画像は撮り直していない。
+
+エラーの一覧が増え続ける件は、この PR では直さない。AO-1 の前からの動きなので、別の小さな直しにする。
