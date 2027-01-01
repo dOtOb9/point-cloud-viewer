@@ -23,9 +23,9 @@ export function LayerClassList({ layers, layer, codes, id }: Props) {
         <button
           type="button"
           data-testid="layer-classes-show-all"
-          disabled={hidden === NO_CLASSES}
+          aria-disabled={hidden === NO_CLASSES}
           onClick={() => showAllLayerClasses(layers, layer.id)}
-          className="min-h-11 cursor-pointer rounded border border-current px-3 text-xs disabled:cursor-default disabled:opacity-40"
+          className="min-h-11 cursor-pointer rounded border border-current px-3 text-xs aria-disabled:cursor-default aria-disabled:opacity-40"
         >
           全部表示
         </button>
