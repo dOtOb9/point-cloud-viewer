@@ -262,3 +262,15 @@ R5 の置き方では、最初の1つを隠すと知らせの行が増えて、�
 #### 残る点
 
 子の行の下のほうまでスクロールしてから分類を隠すと、知らせは上にあって見えないことがある。
+
+#### 検査の結果
+
+| 検査 | 結果（`d5ca8160`） |
+|---|---|
+| 作業役の `npm run check:all` | 成功（vitest 2714 passed、40 skipped） |
+| 作業役の E2E 全体 | 38 passed |
+| 監査役の vitest 全体 | 2713 passed、1 failed。落ちた `preview-layer-sequences.test.ts` は 5 秒の時間切れで、単独で走らせ直すと通った |
+| 監査役の E2E 全体 | 38 passed |
+| 監査役の `wiring-mutations` | 45 mutations, 8 survived。残った8個は、字下げが変わって数えられた `LayerList.tsx` の右クリックと長押しの行 |
+
+監査 R3 は APPROVE だった。指摘は文書の直し（台帳の R1 F-5 の行と、この表が無かったこと）だけである。
