@@ -310,3 +310,15 @@ R5 の置き方では、最初の1つを隠すと知らせの行が増えて、�
 #### CI で落ちた E2E の直し
 
 PR #62 の CI で `e2e/web-classes.spec.ts` の2件が落ちた。trace と画像で調べて、どちらもテストの側の問題だと判断した。製品のコードは変えていない。原因と直しは `TaskSheets/RECURRENCE.md` の CL-1 の節に書いた。遅い環境は、CPU を 20 分の1にする、`matchMedia` の通知を遅らせる、計測の文字を大きくする、の3つで手元に作った。CI そのものでは、まだ走らせていない。
+
+#### R8 の検査の結果
+
+| 検査 | 結果（`28435b66`） |
+|---|---|
+| 作業役の `npm run check:all` | 成功（vitest 2728 passed、40 skipped） |
+| 作業役の E2E 全体 | 38 passed |
+| 監査役の vitest 全体 | 2728 passed、40 skipped |
+| 監査役の E2E 全体 | 37 passed、1 failed。落ちた `web-point-file-conversion.spec.ts` の E57 は 60 秒の時間切れで、このファイルだけで走らせ直すと3件とも通った |
+| 監査役の `wiring-mutations` | 10 mutations, 0 survived |
+
+監査 R4 は APPROVE だった。分類を全部隠しても印が「一部非表示」のままになる点（F-16）は見送る。
