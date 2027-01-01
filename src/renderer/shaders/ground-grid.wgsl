@@ -62,8 +62,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
   let uCoord = (u.phase.x + hitU) / cellSize;
   let vCoord = (u.phase.y + hitV) / cellSize;
 
-  let du = max(fwidth(uCoord), 1e-6);
-  let dv = max(fwidth(vCoord), 1e-6);
+  let lineWidthPx = u.phase.z;
+  let du = max(fwidth(uCoord), 1e-6) * lineWidthPx;
+  let dv = max(fwidth(vCoord), 1e-6) * lineWidthPx;
   let lineU = 1.0 - min(abs(fract(uCoord - 0.5) - 0.5) / du, 1.0);
   let lineV = 1.0 - min(abs(fract(vCoord - 0.5) - 0.5) / dv, 1.0);
   let intensity = max(lineU, lineV);

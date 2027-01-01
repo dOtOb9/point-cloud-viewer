@@ -218,7 +218,7 @@ export class PointPass {
       pass.setPipeline(pipeline);
       for (const node of list) {
         const fade = fading ? nodeFadeFactor(node.firstDrawnAtMs, options.nowMs, options.fadeEnabled) : 1;
-        const scaledPointSizePx = options.nodeStyle(node).sizePx * options.renderScale;
+        const scaledPointSizePx = options.nodeStyle(node).sizePx * options.canvasPixelsPerCssPixel;
         this.drawNode(device, pass, node, viewProj, width, height, scaledPointSizePx, fade, options.nodePortion(node), uniformData);
       }
       list.length = 0;

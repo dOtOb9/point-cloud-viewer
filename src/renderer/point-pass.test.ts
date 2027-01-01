@@ -67,12 +67,27 @@ describe("PointPass", () => {
     };
     const drawIndexed = vi.fn();
     const encoder = { setIndexBuffer: vi.fn(), setPipeline: vi.fn(), setBindGroup: vi.fn(), drawIndexed } as unknown as GPURenderPassEncoder;
-    const options = { nodePortion: () => portion, nodeStyle: () => ({ shape: "round", sizePx: 2 }), renderScale: 1, nowMs: 0, fadeEnabled: false } as unknown as DrawFrameOptions;
+    const options = { nodePortion: () => portion, nodeStyle: () => ({ shape: "round", sizePx: 2 }), canvasPixelsPerCssPixel: 1, nowMs: 0, fadeEnabled: false } as unknown as DrawFrameOptions;
     pass.draw(device, encoder, "offscreen", IDENTITY, 800, 600, [cached], options);
     expect(drawIndexed.mock.calls).toEqual([
       [10 * INDICES_PER_POINT, 1, 0, 0],
       [20 * INDICES_PER_POINT, 1, 0, 500 * CORNERS_PER_POINT],
     ]);
+  });
+
+  it("draws the point size in CSS pixels at any canvas resolution", () => {
+    const writes: Float32Array[] = [];
+    const device = fakeDevice();
+    device.queue.writeBuffer = ((_buffer: GPUBuffer, _offset: number, data: ArrayBuffer) => writes.push(new Float32Array(data.slice(0)))) as unknown as GPUQueue["writeBuffer"];
+    const pass = readyPass(device);
+    const cached = pass.createCachedNode(device, "a", nodeOfScatteredPoints(), {} as GPUBuffer)!;
+    const portion: NodePortion = { drawnPoints: 1, runs: [{ firstPoint: 0, pointCount: 1 }], shareAtUnitDepth: 1, shareCoveredByAncestors: 0 };
+    const encoder = { setIndexBuffer: vi.fn(), setPipeline: vi.fn(), setBindGroup: vi.fn(), drawIndexed: vi.fn() } as unknown as GPURenderPassEncoder;
+    const options = { nodePortion: () => portion, nodeStyle: () => ({ shape: "round", sizePx: 4 }), canvasPixelsPerCssPixel: 1.75, nowMs: 0, fadeEnabled: false } as unknown as DrawFrameOptions;
+
+    pass.draw(device, encoder, "offscreen", IDENTITY, 1200, 1738, [cached], options);
+
+    expect(writes[writes.length - 1][16]).toBe(7);
   });
 });
 

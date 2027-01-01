@@ -53,10 +53,11 @@ describe("defaultRenderSettings (デスクトップ)", () => {
 });
 
 describe("defaultRenderSettings (モバイル)", () => {
-  it("モバイル判定では、レンダースケール0.5・四角い点・EDLオフ・ガラスオフになる", () => {
+  it("モバイル判定では、画面の画素の1.0倍（動かしている間は0.5倍）・四角い点・EDLオフ・ガラスオフになる", () => {
     const defaults = defaultRenderSettings({ deviceMemoryGiB: 4, pointerCoarse: true });
     expect(defaults.isMobile).toBe(true);
-    expect(defaults.renderScale).toBe(0.5);
+    expect(defaults.renderScale).toBe(1.0);
+    expect(defaults.movingRenderScale).toBe(0.5);
     expect(defaults.pointShape).toBe("square");
     expect(defaults.edlEnabled).toBe(false);
     expect(defaults.glassEnabled).toBe(false);
@@ -91,5 +92,26 @@ describe("movingFrameTargetMs", () => {
   it("allows 30fps while moving on mobile, and follows the screen on desktop", () => {
     expect(defaultRenderSettings({ deviceMemoryGiB: 4, pointerCoarse: true }).movingFrameTargetMs).toBe(25);
     expect(defaultRenderSettings({ deviceMemoryGiB: 16, pointerCoarse: false }).movingFrameTargetMs).toBeNull();
+  });
+});
+
+describe("defaultRenderSettings (screen pixels)", () => {
+  const tablet = { deviceMemoryGiB: 4, pointerCoarse: true };
+
+  it("a mobile device measures the render scale against screen pixels", () => {
+    expect(defaultRenderSettings({ ...tablet, devicePixelRatio: 1.75 }).pixelRatio).toBe(1.75);
+  });
+
+  it("a mobile device caps the pixel ratio", () => {
+    expect(defaultRenderSettings({ ...tablet, devicePixelRatio: 3.5 }).pixelRatio).toBe(2);
+  });
+
+  it("a mobile device without a pixel ratio uses CSS pixels", () => {
+    expect(defaultRenderSettings(tablet).pixelRatio).toBe(1);
+  });
+
+  it("a desktop keeps CSS pixels and one size on a scaled display", () => {
+    const desktop = defaultRenderSettings({ deviceMemoryGiB: 8, pointerCoarse: false, devicePixelRatio: 1.5 });
+    expect(desktop).toMatchObject({ renderScale: 1, movingRenderScale: null, pixelRatio: 1 });
   });
 });

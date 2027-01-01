@@ -45,7 +45,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     color = mix(u.horizonColor.rgb, u.groundColor.rgb, k);
   }
 
-  let lineWidth = max(fwidth(t), 0.0005) * 1.5;
+  let lineWidth = max(fwidth(t), 0.0005) * 1.5 * u.horizonLineColor.w;
   let lineFactor = 1.0 - smoothstep(0.0, lineWidth, abs(t));
   color = mix(color, u.horizonLineColor.rgb, lineFactor);
 

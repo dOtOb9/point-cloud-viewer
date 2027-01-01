@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HierarchyNodeInfo } from "../datasource/api/DataSource";
 import { NODE_HEADER_BYTES, NODE_MAGIC, NODE_POINT_STRIDE, NODE_VERSION, parseNodeBuffer, type ParsedNode } from "../datasource/api/node-format";
 import type { CachedNode } from "./node-cache";
@@ -77,6 +77,7 @@ vi.mock("./gpu-resources", () => ({
 }));
 
 const { PointCloudRenderer } = await import("./point-cloud-renderer");
+const { MOBILE_RETAINED_POINTS_MULTIPLIER } = await import("./device-profile");
 type Renderer = InstanceType<typeof PointCloudRenderer>;
 
 function nodeBuffer(intensities: number[], classes: number[] = []): ArrayBuffer {
@@ -469,6 +470,132 @@ describe("memory limits of the renderer", () => {
   });
 });
 
+describe("points loaded while the camera is still", () => {
+  const HIGHEST_BUDGET = 4;
+  const POINTS_PER_NODE = 2;
+  const FRAME_MS = 16;
+  const REQUESTS_AT_ONCE_ON_ANY_CPU = 8;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function eightNodes(): HierarchyNodeInfo[] {
+    return ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"].map((key) => cell(key));
+  }
+
+  function rendererOn({ touch }: { touch: boolean }) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: touch && query === "(pointer: coarse)" }));
+    vi.stubGlobal("navigator", { deviceMemory: touch ? 4 : 8 });
+    const renderer = new PointCloudRenderer(fakeCanvas());
+    renderer["autoBudget"] = { ...renderer["autoBudget"], enabled: false, budget: HIGHEST_BUDGET, max: HIGHEST_BUDGET };
+    Object.assign(renderer["loader"]!, { maxConcurrent: REQUESTS_AT_ONCE_ON_ANY_CPU });
+    const reader = new ControlledReader();
+    addLayer(renderer, "a", eightNodes(), reader);
+    return { renderer, reader };
+  }
+
+  function drawnPoints(renderer: Renderer): number {
+    return renderer["drawnPointCounts"]().reduce((sum, node) => sum + node.pointCount, 0);
+  }
+
+  function moveThenStop(renderer: Renderer): void {
+    renderer["camera"].rotate(0.01, 0);
+    clock += FRAME_MS;
+    renderer["renderOnce"](clock);
+    renderFrame(renderer);
+  }
+
+  it("asks for three times the highest budget on a touch device that is still", () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    renderFrame(renderer);
+    expect(reader.requested).toHaveLength((3 * HIGHEST_BUDGET) / POINTS_PER_NODE);
+  });
+
+  it("asks for twice the highest budget while the camera moves", () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    renderer["cameraStillness"] = { pose: { eye: [9, 9, 9], target: [9, 9, 9] }, movedAtMs: clock };
+    clock += FRAME_MS;
+    renderer["renderOnce"](clock);
+    expect(reader.requested).toHaveLength((2 * HIGHEST_BUDGET) / POINTS_PER_NODE);
+  });
+
+  it("asks for twice the highest budget on a desktop even when still", () => {
+    const { renderer, reader } = rendererOn({ touch: false });
+    renderFrame(renderer);
+    renderFrame(renderer);
+    expect(reader.requested).toHaveLength((2 * HIGHEST_BUDGET) / POINTS_PER_NODE);
+  });
+
+  it("does not read a loaded node again when the camera moves and stops repeatedly", async () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    renderFrame(renderer);
+    await reader.deliverAll();
+    renderFrame(renderer);
+    const readsBeforeMoving = reader.requested.length;
+
+    for (let i = 0; i < 10; i++) moveThenStop(renderer);
+
+    expect(reader.requested).toHaveLength(readsBeforeMoving);
+    expect(renderer["cache"].totalCachedPoints()).toBe(3 * HIGHEST_BUDGET);
+  });
+
+  function addHiddenView(renderer: Renderer, reader: ControlledReader, id: string, keys: string[]): void {
+    addLayer(renderer, id, keys.map((key) => cell(key)), reader);
+    renderer.setLayerVisible(id, false);
+  }
+
+  function showOnly(renderer: Renderer, shown: string): void {
+    for (const id of renderer["layers"].byId.keys()) renderer.setLayerVisible(id, id === shown);
+  }
+
+  it("still has the nodes of a still view after other nodes were loaded while moving", async () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    addHiddenView(renderer, reader, "b", ["s1", "s2"]);
+    renderFrame(renderer);
+    await reader.deliverAll();
+    renderFrame(renderer);
+
+    showOnly(renderer, "b");
+    renderer["camera"].rotate(0.01, 0);
+    clock += FRAME_MS;
+    renderer["renderOnce"](clock);
+    await reader.deliverAll();
+    const readsWhileAway = reader.requested.length;
+    showOnly(renderer, "a");
+    renderFrame(renderer);
+
+    expect(reader.requested).toHaveLength(readsWhileAway);
+  });
+
+  it("keeps no more than its limit of retained points", async () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    const otherViews = ["b", "c", "d"];
+    for (const id of otherViews) addHiddenView(renderer, reader, id, ["1", "2", "3", "4", "5", "6"]);
+    renderFrame(renderer);
+    await reader.deliverAll();
+
+    for (const id of otherViews) {
+      showOnly(renderer, id);
+      renderFrame(renderer);
+      await reader.deliverAll();
+      expect(renderer["cache"].totalCachedPoints()).toBeLessThanOrEqual(MOBILE_RETAINED_POINTS_MULTIPLIER * HIGHEST_BUDGET);
+    }
+    expect(renderer["cache"].totalCachedPoints()).toBe(MOBILE_RETAINED_POINTS_MULTIPLIER * HIGHEST_BUDGET);
+  });
+
+  it("draws no more points than the budget set by the user while more are loaded", async () => {
+    const { renderer, reader } = rendererOn({ touch: true });
+    renderer.setPointBudget(2 * HIGHEST_BUDGET);
+    renderFrame(renderer);
+    await reader.deliverAll();
+    renderFrame(renderer);
+    expect(renderer["cache"].totalCachedPoints()).toBeGreaterThan(2 * HIGHEST_BUDGET);
+    expect(drawnPoints(renderer)).toBeLessThanOrEqual(2 * HIGHEST_BUDGET);
+    expect(drawnPoints(renderer)).toBeGreaterThan(0);
+  });
+});
+
 describe("PointCloudRenderer classifications", () => {
   const GROUND_AND_BUILDING = (1n << 2n) | (1n << 6n);
 
@@ -515,6 +642,20 @@ describe("PointCloudRenderer classifications", () => {
     expect(readers[0].requested).toHaveLength(requestedBefore);
     expect(gpuLog.createdNodes).toBe(createdBefore);
     expect(cachedEntry(renderer, "1:0-0-0-0")).toBe(cachedBefore);
+  });
+
+  it("writes the classes hidden while a layer was not shown once it is shown", async () => {
+    const { renderer } = await twoLoadedLayers();
+    renderer.setLayerVisible("a", false);
+    renderFrame(renderer);
+    renderer.setLayerHiddenClasses("a", 1n << 6n);
+    renderFrame(renderer);
+    expect(lastHiddenOf(renderer, "a")).toBe(0n);
+
+    renderer.setLayerVisible("a", true);
+    renderFrame(renderer);
+
+    expect(lastHiddenOf(renderer, "a")).toBe(1n << 6n);
   });
 
   it("writes the hidden classes into the new buffer after the device is recovered", async () => {

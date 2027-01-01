@@ -85,7 +85,7 @@ Multiplicative Decrease）です。これは当初の実装（`requestAnimationF
 ### 毎フレームの1歩: `auto-point-budget.ts`
 
 `stepAutoPointBudget(state, frame)` が、フレーム間隔の記録・止まったときの引き上げ・AIMD を、この順で1フレーム分進めて新しい状態を返します（純粋関数）。
-`PointCloudRenderer` は返ってきた状態を持つだけです。キャッシュの上限は点予算の最大値の2倍で、自動調整で予算が上下しても変わりません。
+`PointCloudRenderer` は返ってきた状態を持つだけです。キャッシュの上限はデスクトップで点予算の最大値の2倍、タッチの端末で4倍です。自動調整で予算が上下しても変わりません。タッチの端末は、カメラが止まっている間だけ、読み込みの枠を2倍から3倍に広げます。止まった判定は、描く解像度の切り替えと同じ `stepCameraStillness` を使います。
 
 ### 止まったら上限まで: `idle-boost.ts`（HQ-2）
 
@@ -176,10 +176,10 @@ PLY/PCD のように座標系を持たないデータに備え、定数ではな
 - [`device-profile.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/device-profile.ts) — `navigator.deviceMemory` とタッチ主体かどうかだけでモバイル判定を行い
   （GPU 名には依存しません。[ADR-0009](https://github.com/dOtOb9/point-cloud-viewer/blob/main/TaskSheets/ADR-0009-adaptive-render-settings.md) 参照）、レンダースケール・点の形・
   EDL・ガラス表現・点予算上限の既定値を1箇所で決めます
-- [`render-scale.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/render-scale.ts) — キャンバスの内部解像度（描画バッファ）を「表示サイズ × レンダー
-  スケール」で計算します。`devicePixelRatio` はこの式に**含めていません**
-  （含めると、モバイルの既定値が実機で実質効かなくなる・デスクトップの
-  見た目が変わってしまう、という2つの問題があったため）
+- [`render-scale.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/render-scale.ts) — キャンバスの内部解像度（描画バッファ）を「CSS の大きさ × CSS の 1px あたりの画素数」で
+  計算します。画素数は、タッチの端末では `devicePixelRatio`（上限 2）× レンダースケールで、デスクトップではレンダースケールだけです。
+  モバイルの既定では、視点を動かしている間は 0.5 倍、止まって 500ms たつと 1.0 倍で描きます。点の大きさ、EDL の半径、点を選ぶ範囲、
+  グリッドと地平線の線の太さは、この画素数を掛けて、画面の上の大きさをそろえます。縦横比は CSS の大きさから求めるので、2つの大きさで投影は変わりません
 - [`device-recovery.ts`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/renderer/device-recovery.ts) — `device.lost` から復帰を試みるかどうかを決める純粋関数。
   OPPO Pad Air の実機で「WebGPU が失われました」の後に画面が固まったまま
   戻らないという報告を受けて追加されました。無限に再試行せず、直近60秒に

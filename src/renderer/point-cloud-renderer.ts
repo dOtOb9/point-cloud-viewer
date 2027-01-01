@@ -7,7 +7,7 @@ import { multiply, type Mat4 } from "./mat4";
 import { buildProjection, DEFAULT_PROJECTION_MODE, fitDistance, orthoHalfHeight, type ProjectionMode } from "./projection";
 import { matchViewPreset, viewPresetAngles, type ViewPresetId } from "./view-presets";
 import { frustumPlanes } from "./frustum";
-import { CACHE_BUDGET_MULTIPLIER } from "./point-budget";
+import { pointLoadLimits, type PointLoadMultipliers } from "./point-budget";
 import { initialAutoPointBudget, stepAutoPointBudget, withManualBudget, type AutoPointBudget } from "./auto-point-budget";
 import { screenPointToWorldRay } from "./raycast";
 import { cssToCanvasPixels, cursorDirection, pickPointAt, type LastFrame } from "./last-frame";
@@ -27,9 +27,12 @@ import type { ColorMode } from "./colormap";
 import type { ClassSet } from "./classification-set";
 import type { SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
-import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
-import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
+import { canvasPixelsPerCssPixel, computeCanvasBackingSize, MIN_RENDER_SCALE, type RenderResolution } from "./render-scale";
+import { INITIAL_CAMERA_STILLNESS, stepCameraStillness } from "./idle-boost";
+import { COARSE_HALF } from "./pick-math";
 import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
+import { shownFrameOf, showsTheSame, type ShownFrame, type ShownLayerColors } from "./shown-frame";
+import { nodeFadeFactor, prefersReducedMotion, resolveMotionEnabled } from "./animation";
 import { replaceLayerNodes, stillCached, storeLoadedNode, type NodeReplacement } from "./layer-nodes";
 import {
   dropLayer,
@@ -77,6 +80,9 @@ export class PointCloudRenderer {
   private lastFrame: LastFrame | null = null;
   private doubleTapFlyAllowed = true;
   private lastDrawn: CachedNode[] = [];
+  private shownOnCanvas: ShownFrame | null = null;
+  private drewPreviousFrame = false;
+  private stopWatchingVisibility: () => void = () => {};
 
   private autoBudget: AutoPointBudget;
   private rafHandle = 0;
@@ -109,9 +115,13 @@ export class PointCloudRenderer {
   private centerPriorityStrength = DEFAULT_CENTER_PRIORITY_STRENGTH;
   private minCenterPriorityWeight = DEFAULT_MIN_CENTER_PRIORITY_WEIGHT;
 
-  private renderScale: number;
+  private resolution: RenderResolution;
+  private cameraStillness = INITIAL_CAMERA_STILLNESS;
+  private cameraStill = true;
+  private readonly pickReachCssPx: number;
   private readonly pointShape: PointShape;
   private readonly isMobileProfile: boolean;
+  private readonly loadMultipliers: PointLoadMultipliers;
   private lastDisplayWidthCss = 1;
   private lastDisplayHeightCss = 1;
 
@@ -121,16 +131,19 @@ export class PointCloudRenderer {
 
     const deviceProfile = defaultRenderSettings(readDeviceProfileInput());
     this.isMobileProfile = deviceProfile.isMobile;
-    this.renderScale = deviceProfile.renderScale;
+    const { renderScale, movingRenderScale, pixelRatio } = deviceProfile;
+    this.resolution = { renderScale, movingRenderScale, pixelRatio };
+    this.pickReachCssPx = deviceProfile.pickReachCssPx;
     this.pointShape = deviceProfile.pointShape;
     this.edlEnabled = deviceProfile.edlEnabled;
+    this.loadMultipliers = deviceProfile.loadMultipliers;
     this.autoBudget = initialAutoPointBudget(
       deviceProfile.pointBudgetStart,
       deviceProfile.pointBudgetMax,
       deviceProfile.movingFrameTargetMs,
     );
 
-    this.cache = new NodeCache(this.autoBudget.budget * CACHE_BUDGET_MULTIPLIER);
+    this.cache = new NodeCache(this.loadLimits().retainedPoints);
     this.loader = new NodeLoader(
       { readNode: (key) => this.readLayerNode(key) },
       (key, node) => this.handleNodeLoaded(key, node),
@@ -151,6 +164,15 @@ export class PointCloudRenderer {
       onFlyTo: (screenX, screenY) => this.flyToScreenPoint(screenX, screenY),
       isDoubleTapFlyAllowed: () => this.doubleTapFlyAllowed,
     });
+    if (!this.disposed) this.stopWatchingVisibility = this.redrawWhenPageReturns();
+  }
+
+  private redrawWhenPageReturns(): () => void {
+    const forget = () => {
+      this.shownOnCanvas = null;
+    };
+    document.addEventListener("visibilitychange", forget);
+    return () => document.removeEventListener("visibilitychange", forget);
   }
 
   setDoubleTapFlyAllowed(allowed: boolean): void {
@@ -181,7 +203,8 @@ export class PointCloudRenderer {
     if (!frame) return null;
     const [px, py] = cssToCanvasPixels(this.canvas, cssX, cssY).map(Math.floor);
     const { width, height } = this.canvas;
-    return pickPointAt(frame, { width, height }, px, py, {
+    const coarseHalf = Math.max(COARSE_HALF, Math.round(this.pickReachCssPx * frame.drawOptions.canvasPixelsPerCssPixel));
+    return pickPointAt(frame, { width, height }, px, py, coarseHalf, {
       readDrawn: (x0, y0, size) => this.gpu.readDepthWindow(x0, y0, size, frame.drawOptions.edlEnabled),
       redraw: (viewProj, size) => this.gpu.renderDepthWindow(viewProj, size, stillCached(this.lastDrawn, this.cache), frame.drawOptions),
     });
@@ -306,7 +329,11 @@ export class PointCloudRenderer {
 
   private useBudget(autoBudget: AutoPointBudget): void {
     this.autoBudget = autoBudget;
-    this.cache.maxPoints = Math.max(autoBudget.budget, autoBudget.max) * CACHE_BUDGET_MULTIPLIER;
+    this.cache.maxPoints = this.loadLimits().retainedPoints;
+  }
+
+  private loadLimits() {
+    return pointLoadLimits(this.autoBudget, this.loadMultipliers, this.cameraStill);
   }
 
   setPointBudget(budget: number): void {
@@ -419,7 +446,7 @@ export class PointCloudRenderer {
   }
 
   private fitDistanceFor(bounds: SceneBounds): number {
-    return fitDistance(this.projectionMode, bounds.diagonal, this.canvas.width / Math.max(this.canvas.height, 1));
+    return fitDistance(this.projectionMode, bounds.diagonal, this.displayAspect());
   }
 
   setGridEnabled(enabled: boolean): void {
@@ -443,12 +470,12 @@ export class PointCloudRenderer {
   }
 
   setRenderScale(scale: number): void {
-    this.renderScale = Math.max(MIN_RENDER_SCALE, scale);
+    this.resolution = { ...this.resolution, renderScale: Math.max(MIN_RENDER_SCALE, scale), movingRenderScale: null };
     this.applyCanvasSize();
   }
 
   getRenderScale(): number {
-    return this.renderScale;
+    return this.resolution.renderScale;
   }
 
   getPointShape(): PointShape {
@@ -472,6 +499,7 @@ export class PointCloudRenderer {
   }
 
   private reportGpuError(message: string): void {
+    this.shownOnCanvas = null;
     console.error(`[renderer] WebGPU error: ${message}`);
     this.onGpuError?.(message);
   }
@@ -479,6 +507,7 @@ export class PointCloudRenderer {
   private handleDeviceRecovered(): void {
     this.cache.dispose();
     for (const layer of this.layers.byId.values()) layer.colorBuffer = null;
+    this.shownOnCanvas = null;
   }
 
   private ensureColorBuffer(layer: RendererLayer): GPUBuffer | null {
@@ -510,15 +539,26 @@ export class PointCloudRenderer {
     this.applyCanvasSize();
   }
 
+  private displayAspect(): number {
+    return this.lastDisplayWidthCss / this.lastDisplayHeightCss;
+  }
+
   private applyCanvasSize(): void {
-    const { width, height } = computeCanvasBackingSize(
-      this.lastDisplayWidthCss,
-      this.lastDisplayHeightCss,
-      this.renderScale,
-    );
+    const pixelsPerCss = canvasPixelsPerCssPixel(this.resolution, this.cameraStill);
+    const { width, height } = computeCanvasBackingSize(this.lastDisplayWidthCss, this.lastDisplayHeightCss, pixelsPerCss);
     this.canvas.width = width;
     this.canvas.height = height;
     this.gpu.resize(width, height);
+    this.shownOnCanvas = null;
+  }
+
+  private updateCameraStillness(time: number): void {
+    const pose = { eye: this.camera.eye(), target: [...this.camera.target] as [number, number, number] };
+    const { state, still } = stepCameraStillness(this.cameraStillness, time, pose, this.camera.isAnimating());
+    this.cameraStillness = state;
+    const changesSize = canvasPixelsPerCssPixel(this.resolution, still) !== canvasPixelsPerCssPixel(this.resolution, this.cameraStill);
+    this.cameraStill = still;
+    if (changesSize) this.applyCanvasSize();
   }
 
   start(): void {
@@ -542,6 +582,7 @@ export class PointCloudRenderer {
     this.disposed = true;
     this.stop();
     this.detachControls();
+    this.stopWatchingVisibility();
     this.loader?.dispose();
     this.cache.dispose();
     this.gpu.dispose();
@@ -586,12 +627,14 @@ export class PointCloudRenderer {
         time,
         cameraPose: { eye: this.camera.eye(), target: [...this.camera.target] },
         cameraAnimating: this.camera.isAnimating(),
+        previousFrameDrawn: this.drewPreviousFrame,
       }),
     );
 
+    this.updateCameraStillness(time);
     const width = this.canvas.width;
     const height = this.canvas.height;
-    const aspect = width / Math.max(height, 1);
+    const aspect = this.displayAspect();
     const fitBounds = visibleFitBounds(this.layers);
     const sceneDiagonal = fitBounds?.diagonal ?? 0;
     const target = this.camera.target;
@@ -615,7 +658,7 @@ export class PointCloudRenderer {
       width,
       height,
       this.autoBudget.budget,
-      this.cache.maxPoints,
+      this.loadLimits().loadBudget,
       this.cache,
       this.centerPriorityStrength,
       this.minCenterPriorityWeight,
@@ -631,19 +674,6 @@ export class PointCloudRenderer {
       if (node.firstDrawnAtMs === null) node.firstDrawnAtMs = time;
     }
 
-    for (const layer of visibleLayers) {
-      const elevationRange = layer.elevationRange;
-      const buffer = this.ensureColorBuffer(layer);
-      if (!buffer) continue;
-      this.gpu.writeColorSettings(
-        buffer,
-        layer.colorMode,
-        elevationRange,
-        layer.intensityRange ?? { min: 0, max: 0 },
-        layer.hiddenClasses,
-      );
-    }
-
     const mapPlane = this.mapPlane();
     const drawOptions: DrawFrameOptions = {
       nowMs: time,
@@ -654,7 +684,7 @@ export class PointCloudRenderer {
       edlEnabled: this.edlEnabled,
       edlStrength: this.edlStrength,
       edlRadiusPx: this.edlRadiusPx,
-      renderScale: this.renderScale,
+      canvasPixelsPerCssPixel: canvasPixelsPerCssPixel(this.resolution, this.cameraStill),
       nodePortion: (node) => selection.portions.get(node.key) ?? NOTHING_DRAWN,
       nodeStyle: (node) => this.nodeStyleOf(node),
       cameraEye: this.camera.eye(),
@@ -662,10 +692,46 @@ export class PointCloudRenderer {
       upAxis: this.camera.getUpAxis(),
       projection,
     };
-    this.lastFrame = { view, viewProj, projection, drawOptions };
-    this.gpu.drawFrame(viewProj, width, height, selection.toDraw, drawOptions);
+    this.lastFrame = { view, viewProj, projection, aspect, drawOptions };
+    this.drewPreviousFrame = this.drawIfChanged(visibleLayers, viewProj, width, height, selection.toDraw, drawOptions);
 
     this.updateStats(time, visibleLayers.length);
+  }
+
+  private drawIfChanged(
+    visibleLayers: readonly RendererLayer[],
+    viewProj: Mat4,
+    width: number,
+    height: number,
+    nodes: CachedNode[],
+    drawOptions: DrawFrameOptions,
+  ): boolean {
+    const { nowMs, nodePortion, nodeStyle, ...settings } = drawOptions;
+    const layerColors = visibleLayers.map((layer) => this.colorsOf(layer));
+    const next = shownFrameOf(
+      { viewProj, width, height, mapTilesVersion: this.gpu.mapTiles.version, layerColors, settings },
+      nodes.map((node) => ({
+        node,
+        fade: nodeFadeFactor(node.firstDrawnAtMs, nowMs, settings.fadeEnabled),
+        portion: nodePortion(node),
+        style: nodeStyle(node),
+      })),
+    );
+    if (showsTheSame(this.shownOnCanvas, next)) return false;
+
+    visibleLayers.forEach((layer, i) => this.writeColors(layer, layerColors[i]));
+    this.gpu.drawFrame(viewProj, width, height, nodes, drawOptions);
+    this.shownOnCanvas = next;
+    return true;
+  }
+
+  private colorsOf({ colorMode, elevationRange, intensityRange, hiddenClasses }: RendererLayer): ShownLayerColors {
+    return { colorMode, elevationRange, intensityRange: intensityRange ?? { min: 0, max: 0 }, hiddenClasses };
+  }
+
+  private writeColors(layer: RendererLayer, { colorMode, elevationRange, intensityRange, hiddenClasses }: ShownLayerColors): void {
+    const buffer = this.ensureColorBuffer(layer);
+    if (buffer) this.gpu.writeColorSettings(buffer, colorMode, elevationRange, intensityRange, hiddenClasses);
   }
 
   private drawnPointCounts(): { key: string; pointCount: number }[] {
@@ -708,7 +774,7 @@ export class PointCloudRenderer {
       edlStrength: this.edlStrength,
       layerCount: this.layers.byId.size,
       visibleLayerCount,
-      renderScale: this.renderScale,
+      renderScale: this.resolution.renderScale,
       pointShape: this.pointShape,
       isMobile: this.isMobileProfile,
       pointBudgetMax: this.autoBudget.max,

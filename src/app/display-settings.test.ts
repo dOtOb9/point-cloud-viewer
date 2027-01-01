@@ -23,12 +23,16 @@ import {
 const DEFAULTS: DeviceDefaults = {
   isMobile: false,
   renderScale: 1,
+  movingRenderScale: null,
+  pixelRatio: 1,
+  pickReachCssPx: 4,
   pointShape: "round",
   edlEnabled: true,
   glassEnabled: true,
   pointBudgetMax: 5_000_000,
   pointBudgetStart: 5_000_000,
   movingFrameTargetMs: null,
+  loadMultipliers: { stillLoad: 2, retained: 2 },
 };
 
 function fakeRenderer() {
