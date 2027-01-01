@@ -67,7 +67,7 @@ export function SectionPanel({ layers, section, glassEnabled }: { layers: LayerC
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const rect = area.getBoundingClientRect();
-      zoomSectionWheel(ctx, { x: e.clientX - rect.left, y: e.clientY - rect.top }, e.deltaY, e.deltaMode);
+      zoomSectionWheel(ctx, { x: e.clientX - rect.left, y: e.clientY - rect.top }, e);
     };
     area.addEventListener("wheel", onWheel, { passive: false });
     return () => area.removeEventListener("wheel", onWheel);

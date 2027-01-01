@@ -52,7 +52,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 - テストは React 無しで書ける（`src/app/open-files.test.ts`。偽の `DataSource` と偽のレンダラー）。
 
 使われ方: `useFileOpen.ts`（フック）が、最初の描画で一度だけ `OpenFilesContext`（`{ getSource, getRenderer, setStatus, reportError, addLayerToList, ... }` の普通のオブジェクト）を作る。
-`useCopcViewer.ts` がそれを `viewer.fileOpen.fileOpenContext` として出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗の state と、一度だけ作る `PointCloudToolsContext`（`viewer.tools.toolContext`）を返すだけ。どちらの文脈も、変わる値（一時フォルダ・追加の選択）は `getTempDir`・`getExtraSelectedIds` で呼んだ時点の値を読む（RF-13）。UI は `openFiles(fileOpenContext, ...)` を直接呼ぶ。
+`useCopcViewer.ts` がそれを `viewer.fileOpen.fileOpenContext` として出し、`addOpenedLayer(fileOpenContext, ...)` を `usePointCloudTools` に渡す。ツールも同じ形で、手順は `src/app/point-cloud-tools.ts` の関数、`usePointCloudTools` は進捗のストア（`createStore`）と、一度だけ作る `PointCloudToolsContext`（`viewer.tools.toolContext`）を返すだけ。どちらの文脈も、変わる値（一時フォルダ・追加の選択）は `getTempDir`・`getExtraSelectedIds` で呼んだ時点の値を読む（RF-13）。UI は `openFiles(fileOpenContext, ...)` を直接呼ぶ。
 レイヤー一覧は `LayerContext` のストアにあり、`openFiles` には `addLayerToList`・`nextLayerId` の形で渡している。
 
 ## hook の一覧（1ファイル1関心事）
@@ -69,7 +69,7 @@ R11 で変換の購読の effect が無くなり、R12 で `useConversionSession
 | `useLayerSelection.ts` | `LayerContext` のストアを読み、一覧と選択（`LayerSelection`）を返す1行の hook | `useLayerSelection(layers)` |
 | `useFileOpen.ts` | 変換の進捗・変換元の名前の `useState`、`openLock`、`src/app/open-files.ts` の関数に渡す `OpenFilesContext` を作って返すだけ（約50行） | `useFileOpen(inputs)` |
 | `useSectionView.ts` | 2D の断面図パネルの `SectionViewContext` を `createSectionViewContext` で一度だけ作り、そのストア（開いているレイヤー・点・表示・パネルの大きさ・なぞっている線 `trace`）を `useStore` で読む（手順は `src/app/section-view.ts`。[カット・断面・合成](../flows/point-cloud-tools.md)の 3-D） | `useSectionView(inputs)` |
-| `usePointCloudTools.ts` | ツールの進捗の state と `PointCloudToolsContext`（手順は `src/app/point-cloud-tools.ts`。カット・断面・合成を「新しいレイヤーを作る」形で実行。ADR-0018） | `usePointCloudTools(inputs)` |
+| `usePointCloudTools.ts` | ツールの進捗のストアと `PointCloudToolsContext`（手順は `src/app/point-cloud-tools.ts`。カット・断面・合成を「新しいレイヤーを作る」形で実行。ADR-0018） | `usePointCloudTools(inputs)` |
 | `useOpfsStorage.ts` | Web の保存領域の使用量と掃除（設定ページ用）。使用量の読み取りは `src/app/storage-info.ts` のストアと関数、掃除は `src/app/storage-cleanup.ts`。どちらの文脈も一度だけ作る（RF-13） | `useOpfsStorage()` |
 | `useConvertedFiles.ts` | デスクトップと Android の変換結果の一覧と掃除（設定ページ用）。手順とストアは `src/app/converted-files.ts` | `useConvertedFiles(reportError)` |
 | `useTempDir.ts` | デスクトップの一時フォルダ設定（ストアに持ち、localStorage に保存。文脈には `getTempDir` を渡す）と `supportsCustomTempDir` | `useTempDir()` |

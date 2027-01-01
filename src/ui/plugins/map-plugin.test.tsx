@@ -9,6 +9,7 @@ import { PluginCornerItems } from "./PluginCornerItems";
 import { PluginBackgrounds } from "./PluginBackgrounds";
 import { usePluginHost } from "./usePluginHost";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
+import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +29,7 @@ function shownMap({ hasPointCloud, layerPanelOpen = false }: { hasPointCloud: bo
   view.pointCloud.set(hasPointCloud);
   const container = document.createElement("div");
   function Shell() {
-    const host = usePluginHost(PLUGINS, { reportError: () => {}, view, layers: fakePluginLayers() });
+    const host = usePluginHost(PLUGINS, { reportError: () => {}, view, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
     return (
       <>
         <PluginCornerItems host={host} layerPanelOpen={layerPanelOpen} sectionPanelOpen={false} />

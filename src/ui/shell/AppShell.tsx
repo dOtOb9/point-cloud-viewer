@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { pluginLayersOf } from "../../app/plugin-layers";
+import { pluginToolsOf, pluginUnitsOf } from "../../app/plugin-tools";
 import { conversionDialogVisible, setConversionOpen, setSettingsOpen } from "../../app/shell-dialogs";
 import { builtinPlugins } from "../../plugins/builtin";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
@@ -7,6 +8,8 @@ import { getLocalStorage } from "../../state/setting-storage";
 import { useBackButton } from "../../state/useBackButton";
 import { useCanvasTools } from "../../state/useCanvasTools";
 import { useCopcViewer } from "../../state/useCopcViewer";
+import { getDisplayUnit } from "../../state/useDisplayUnit";
+import { getDtmOutput } from "../../state/useDtmOutput";
 import { useFileDrop } from "../../state/useFileDrop";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { useRasterWindow } from "../../state/useRasterWindow";
@@ -49,7 +52,9 @@ export function AppShell() {
   const pluginHost = usePluginHost(builtinPlugins, {
     reportError: viewer.errors.reportError,
     view: viewer.viewContext,
-    layers: pluginLayersOf(viewer.tools.toolContext, viewer.layers.state),
+    layers: pluginLayersOf(viewer.tools.toolContext, viewer.layers.state, viewer.layers.extraSelectedIds),
+    tools: pluginToolsOf(viewer.tools.toolContext, viewer.tools.progress, { getDisplayUnit, getDtmOutput }),
+    units: pluginUnitsOf(viewer.layers.state, getDisplayUnit),
     storage: getLocalStorage(),
   });
   const canvasTools = useCanvasTools({ viewer, canvasRef });

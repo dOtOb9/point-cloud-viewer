@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import type { EffectFailed, Program, Update } from "../app/tea";
 
 export type { Dispatch, Effect, EffectFailed, Program, Update } from "../app/tea";
+export { parsePositive, parseWholeAtLeast, roundedText } from "../app/number-input";
 
 export const PLUGIN_API_VERSION = 1;
 
 export type IconComponent = object;
 
-export type RibbonGroup = "file" | "view";
+export type RibbonGroup = "file" | "view" | "tool";
 
 export interface RibbonItem {
   label: string;
@@ -22,6 +23,7 @@ export interface RibbonItem {
 
 export interface RibbonHandle {
   setEnabled(enabled: boolean): void;
+  setTitle(title: string): void;
 }
 
 export interface StatusItem {
@@ -56,6 +58,7 @@ export interface DialogSpec {
   width?: DialogWidth;
   closeButtonLabel?: string;
   render(): ReactNode;
+  footer?(): ReactNode;
   onClose?(): void;
 }
 
@@ -86,8 +89,44 @@ export interface SelectedLayer {
 export interface LayersApi {
   hasPointCloud(): boolean;
   selected(): SelectedLayer | null;
+  selectionIncludesPreview(): boolean;
   exportPointCloud(layerId: string): void;
   onChange(listener: () => void): () => void;
+}
+
+export type DisplayLength = number;
+
+export interface UnitsApi {
+  metersToDisplayLength(meters: number): DisplayLength;
+  selectedLayerLabel(): string;
+}
+
+export interface CsfValues {
+  clothResolution: DisplayLength;
+  rigidness: number;
+  timeStep: number;
+  classThresholdUpper: DisplayLength;
+  classThresholdLower: DisplayLength;
+  iterations: number;
+  slopeSmooth: boolean;
+  hdiff: DisplayLength;
+  convergenceThreshold: DisplayLength;
+}
+
+export interface DtmToolRequest {
+  readonly kind: "dtm";
+  readonly layerId: string;
+  readonly csf: CsfValues;
+  readonly cellSize: DisplayLength;
+}
+
+export type ToolRequest = DtmToolRequest;
+
+export interface ToolsApi {
+  isRunning(): boolean;
+  onChange(listener: () => void): () => void;
+  start(request: ToolRequest): void;
+  dtmOutputDescription(): string;
 }
 
 export type ProjectionMode = "perspective" | "orthographic";
@@ -160,6 +199,8 @@ export interface PluginHost {
   layers: LayersApi;
   view: ViewApi;
   map: MapApi;
+  units: UnitsApi;
+  tools: ToolsApi;
   settings: SettingsApi;
   program<Model, Msg>(
     init: Model, 

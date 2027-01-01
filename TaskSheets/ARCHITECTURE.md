@@ -175,7 +175,7 @@ point-cloud-viewer/
   ショートカットの「入力欄では効かない」判定は、登録の種類（`harmless` → `isTypingTarget`、`irreversible` → `isFormControl`）でホストが行う。テストは `src/core/plugin-host.test.ts`。
 - **描画**: `src/ui/plugins/` が `useSyncExternalStore` でホストを読み、リボンの項目を `Toolbar.tsx` の「開く」の次の区切りの後（グループ `view`）に、
   ステータスの項目を `StatusBar.tsx` の fps の後に、ダイアログを既存の `Dialog` の枠で描く。プラグインの UI ごとに Error Boundary がある。`window` の `keydown` は `usePluginHost` が1つだけ登録する。
-- **組み込み**: `src/plugins/builtin.ts` に `pcv.view`（PL-1）。視点の文脈（`createViewContext`）は `useCopcViewer` がビューアごとに作り、レンダラの付け外し（`useRendererLifecycle`）とホストに渡す。
+- **組み込み**: `src/plugins/builtin.ts` に `pcv.export`（EX-1）・`pcv.view`（PL-1）・`pcv.dtm`（PL-3）・`pcv.map`（MP-1）。視点の文脈（`createViewContext`）は `useCopcViewer` がビューアごとに作り、レンダラの付け外し（`useRendererLifecycle`）とホストに渡す。
 - **層の規約**（`eslint.config.js`、テストは `src/layer-rules.test.ts`）: `src/plugin-api/**` は `src/ui`・`src/state`・`src/renderer`・`src/datasource` を、
   `src/core/**` は React・`src/ui`・`src/state` を import しない（どちらも JSX を書かない）。`src/plugin-api/**` が React から import してよいのは型だけ。`src/plugins/**` が import してよいのは `src/plugin-api`・自分のフォルダ・`react`・`lucide-react`・`src/ui/kit` だけ（RF-1 で先に入れた）。
 
@@ -186,5 +186,5 @@ point-cloud-viewer/
 - 既存の `{ get, set, subscribe }` のストア（ADR-0021 の RF-5 の改訂）は、プラグイン化のときに TEA の形へ移す
 - TS 側の機能（視点・計測・断面・結合・ラスタ・間引き・フィルタ・DTM）を、`src/plugins/<id>/` の 1 機能 1 フォルダに分ける（PL-1 の視点 `pcv.view` から）。
   コアが残すのは WebGPU のレンダラ・データの読み込み・レイヤーの一覧・殻（リボン・ダイアログの枠・ステータスバー）。組み込みも同じ API で書く。
-  API の `layers`・`tools`・`view`・`units`・`settings` は、使う機能を移すときに足す。`src/ui/kit` もまだ無い
+  API の口は、使う機能を移すときに足す（今ある口は ADR-0023 の最後の「口の一覧:」の行）
 - 外部のプラグインは `sandbox="allow-scripts"` の iframe の中で動かし、権限は利用者に許可を求める（PL-9a・PL-9b）。段階は ADR-0023 の表

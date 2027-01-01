@@ -1,0 +1,567 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a US survey foot file > defaults 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.63999672,
+      "csf": {
+        "classThresholdLower": 3.2809934380000003,
+        "classThresholdUpper": 0.327999344,
+        "clothResolution": 1.63999672,
+        "convergenceThreshold": 0.015999968000000003,
+        "hdiff": 0.983998032,
+        "iterations": 500,
+        "rigidness": 3,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 0.999998,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "values",
+        "unit": "usSurveyFoot",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a US survey foot file > typed 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.2499975,
+      "csf": {
+        "classThresholdLower": 3.2809934380000003,
+        "classThresholdUpper": 0.19999960000000003,
+        "clothResolution": 0.7499985000000001,
+        "convergenceThreshold": 0.015999968000000003,
+        "hdiff": 0.983998032,
+        "iterations": 1500,
+        "rigidness": 1,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 0.999998,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "values",
+        "unit": "usSurveyFoot",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a file of unknown unit > defaults 1`] = `
+{
+  "errors": [
+    "座標の単位が分からないため、CSF の長さ（m で決めた値）をそのままファイルの単位として使います",
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.64,
+      "csf": {
+        "classThresholdLower": 1.0000488,
+        "classThresholdUpper": 0.0999744,
+        "clothResolution": 0.499872,
+        "convergenceThreshold": 0.004876800000000001,
+        "hdiff": 0.2999232,
+        "iterations": 500,
+        "rigidness": 3,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": null,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "colored",
+        "unit": "unknown",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a file of unknown unit > typed 1`] = `
+{
+  "errors": [
+    "座標の単位が分からないため、CSF の長さ（m で決めた値）をそのままファイルの単位として使います",
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.25,
+      "csf": {
+        "classThresholdLower": 1.0000488,
+        "classThresholdUpper": 0.06096000000000001,
+        "clothResolution": 0.22860000000000003,
+        "convergenceThreshold": 0.004876800000000001,
+        "hdiff": 0.2999232,
+        "iterations": 1500,
+        "rigidness": 1,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": null,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "colored",
+        "unit": "unknown",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a metre file > defaults 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 0.499872,
+      "csf": {
+        "classThresholdLower": 1.0000488,
+        "classThresholdUpper": 0.0999744,
+        "clothResolution": 0.499872,
+        "convergenceThreshold": 0.004876800000000001,
+        "hdiff": 0.2999232,
+        "iterations": 500,
+        "rigidness": 3,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 0.3048,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": true,
+        "tiff": "values",
+        "unit": "meter",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: feet over a metre file > typed 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 0.381,
+      "csf": {
+        "classThresholdLower": 1.0000488,
+        "classThresholdUpper": 0.06096000000000001,
+        "clothResolution": 0.22860000000000003,
+        "convergenceThreshold": 0.004876800000000001,
+        "hdiff": 0.2999232,
+        "iterations": 1500,
+        "rigidness": 1,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 0.3048,
+        "symbol": "ft",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": true,
+        "tiff": "values",
+        "unit": "meter",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: metres over a foot file > defaults 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.6404199475065615,
+      "csf": {
+        "classThresholdLower": 3.280839895013123,
+        "classThresholdUpper": 0.32808398950131235,
+        "clothResolution": 1.6404199475065615,
+        "convergenceThreshold": 0.016404199475065617,
+        "hdiff": 0.9842519685039369,
+        "iterations": 500,
+        "rigidness": 3,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 3.280839895013123,
+        "symbol": "m",
+      },
+      "output": {
+        "geotiff": false,
+        "landxml": true,
+        "tiff": "colored",
+        "unit": "foot",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: metres over a foot file > typed 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 4.101049868766404,
+      "csf": {
+        "classThresholdLower": 3.280839895013123,
+        "classThresholdUpper": 0.6561679790026247,
+        "clothResolution": 2.4606299212598426,
+        "convergenceThreshold": 0.016404199475065617,
+        "hdiff": 0.9842519685039369,
+        "iterations": 1500,
+        "rigidness": 1,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 3.280839895013123,
+        "symbol": "m",
+      },
+      "output": {
+        "geotiff": false,
+        "landxml": true,
+        "tiff": "colored",
+        "unit": "foot",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: metres over a metre file > defaults 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 0.5,
+      "csf": {
+        "classThresholdLower": 1,
+        "classThresholdUpper": 0.1,
+        "clothResolution": 0.5,
+        "convergenceThreshold": 0.005,
+        "hdiff": 0.3,
+        "iterations": 500,
+        "rigidness": 3,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 1,
+        "symbol": "m",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "colored",
+        "unit": "meter",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > asks for the same DTM from the defaults and from typed values: metres over a metre file > typed 1`] = `
+{
+  "errors": [
+    "stop after the request",
+  ],
+  "requests": [
+    {
+      "cellSize": 1.25,
+      "csf": {
+        "classThresholdLower": 1,
+        "classThresholdUpper": 0.2,
+        "clothResolution": 0.75,
+        "convergenceThreshold": 0.005,
+        "hdiff": 0.3,
+        "iterations": 1500,
+        "rigidness": 1,
+        "slopeSmooth": true,
+        "timeStep": 0.65,
+      },
+      "displayUnit": {
+        "fileUnitsPerDisplayUnit": 1,
+        "symbol": "m",
+      },
+      "output": {
+        "geotiff": true,
+        "landxml": false,
+        "tiff": "colored",
+        "unit": "meter",
+      },
+    },
+  ],
+}
+`;
+
+exports[`the DTM dialog > opens the details when custom is chosen 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:true",
+    "steep:false",
+    "custom:false",
+    "DTM のセルの一辺（m）=0.5",
+    "布の間隔（m）=0.5",
+    "布のかたさ（大きいほど硬い）=3",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（m）=0.1",
+    "地表とみなす幅（下）（m）=1",
+    "繰り返しの上限=500",
+    "斜面の補正の高さの差（m）=0.3",
+    "収束とみなす動き（m）=0.005",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を閉じる布の間隔（m）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（m）地表とみなす幅（下）（m）繰り返しの上限斜面の補正の高さの差（m）収束とみなす動き（m）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (foot) > details 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（ft）=1.64",
+    "布の間隔（ft）=1.64",
+    "布のかたさ（大きいほど硬い）=3",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（ft）=0.328",
+    "地表とみなす幅（下）（ft）=3.281",
+    "繰り返しの上限=500",
+    "斜面の補正の高さの差（ft）=0.984",
+    "収束とみなす動き（ft）=0.016",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（ft）詳細設定を閉じる布の間隔（ft）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（ft）地表とみなす幅（下）（ft）繰り返しの上限斜面の補正の高さの差（ft）収束とみなす動き（ft）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (foot) > edited 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（ft）=1.64",
+    "布の間隔（ft）=0.82",
+    "布のかたさ（大きいほど硬い）=2",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（ft）=0.328",
+    "地表とみなす幅（下）（ft）=3.281",
+    "繰り返しの上限=1500",
+    "斜面の補正の高さの差（ft）=0.984",
+    "収束とみなす動き（ft）=0.016",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（ft）詳細設定を閉じる布の間隔（ft）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（ft）地表とみなす幅（下）（ft）繰り返しの上限斜面の補正の高さの差（ft）収束とみなす動き（ft）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (foot) > opened 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（ft）=1.64",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（ft）詳細設定を開く出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (foot) > standard again 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（ft）=1.64",
+    "布の間隔（ft）=1.64",
+    "布のかたさ（大きいほど硬い）=3",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（ft）=0.328",
+    "地表とみなす幅（下）（ft）=3.281",
+    "繰り返しの上限=500",
+    "斜面の補正の高さの差（ft）=0.984",
+    "収束とみなす動き（ft）=0.016",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（ft）詳細設定を閉じる布の間隔（ft）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（ft）地表とみなす幅（下）（ft）繰り返しの上限斜面の補正の高さの差（ft）収束とみなす動き（ft）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (foot) > steep 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（ft）=1.64",
+    "布の間隔（ft）=0.82",
+    "布のかたさ（大きいほど硬い）=1",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（ft）=0.328",
+    "地表とみなす幅（下）（ft）=3.281",
+    "繰り返しの上限=1500",
+    "斜面の補正の高さの差（ft）=0.984",
+    "収束とみなす動き（ft）=0.016",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（ft）詳細設定を閉じる布の間隔（ft）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（ft）地表とみなす幅（下）（ft）繰り返しの上限斜面の補正の高さの差（ft）収束とみなす動き（ft）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (meter) > details 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:true",
+    "steep:false",
+    "custom:false",
+    "DTM のセルの一辺（m）=0.5",
+    "布の間隔（m）=0.5",
+    "布のかたさ（大きいほど硬い）=3",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（m）=0.1",
+    "地表とみなす幅（下）（m）=1",
+    "繰り返しの上限=500",
+    "斜面の補正の高さの差（m）=0.3",
+    "収束とみなす動き（m）=0.005",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を閉じる布の間隔（m）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（m）地表とみなす幅（下）（m）繰り返しの上限斜面の補正の高さの差（m）収束とみなす動き（m）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (meter) > edited 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:false",
+    "custom:true",
+    "DTM のセルの一辺（m）=0.5",
+    "布の間隔（m）=0.25",
+    "布のかたさ（大きいほど硬い）=2",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（m）=0.1",
+    "地表とみなす幅（下）（m）=1",
+    "繰り返しの上限=1500",
+    "斜面の補正の高さの差（m）=0.3",
+    "収束とみなす動き（m）=0.005",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を閉じる布の間隔（m）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（m）地表とみなす幅（下）（m）繰り返しの上限斜面の補正の高さの差（m）収束とみなす動き（m）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (meter) > opened 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:true",
+    "steep:false",
+    "custom:false",
+    "DTM のセルの一辺（m）=0.5",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を開く出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (meter) > standard again 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:true",
+    "steep:false",
+    "custom:false",
+    "DTM のセルの一辺（m）=0.5",
+    "布の間隔（m）=0.5",
+    "布のかたさ（大きいほど硬い）=3",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（m）=0.1",
+    "地表とみなす幅（下）（m）=1",
+    "繰り返しの上限=500",
+    "斜面の補正の高さの差（m）=0.3",
+    "収束とみなす動き（m）=0.005",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を閉じる布の間隔（m）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（m）地表とみなす幅（下）（m）繰り返しの上限斜面の補正の高さの差（m）収束とみなす動き（m）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;
+
+exports[`the DTM dialog > shows the same form, presets and checks (meter) > steep 1`] = `
+{
+  "confirmDisabled": false,
+  "inputs": [
+    "standard:false",
+    "steep:true",
+    "custom:false",
+    "DTM のセルの一辺（m）=0.5",
+    "布の間隔（m）=0.25",
+    "布のかたさ（大きいほど硬い）=1",
+    "時間刻み=0.65",
+    "地表とみなす幅（上）（m）=0.1",
+    "地表とみなす幅（下）（m）=1",
+    "繰り返しの上限=1500",
+    "斜面の補正の高さの差（m）=0.3",
+    "収束とみなす動き（m）=0.005",
+    "on:true",
+  ],
+  "text": "DTM対象のレイヤー: site.laz。地表の点を判定して、地表だけを三角形でつないだ標高モデル（DTM）を作ります。地表を判定した点群は新しいレイヤーになります（元のレイヤーは変わりません。 元が地表の点でも、判定で地表でなければ「未分類」になります）。地表の判定標準（平地・市街地向け）急勾配（山地・斜面向け。布を細かく柔らかくして、繰り返しを増やす）カスタム（詳細設定で値を変えたとき）DTM のセルの一辺（m）詳細設定を閉じる布の間隔（m）布のかたさ（大きいほど硬い）時間刻み地表とみなす幅（上）（m）地表とみなす幅（下）（m）繰り返しの上限斜面の補正の高さの差（m）収束とみなす動き（m）斜面の補正をする出力するファイル: GeoTIFF（色付き）。形式は設定の「DTM の出力形式」で変えられます。キャンセル作る",
+}
+`;

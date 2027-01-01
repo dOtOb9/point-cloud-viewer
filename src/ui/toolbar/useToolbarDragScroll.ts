@@ -39,7 +39,7 @@ export function useToolbarDragScroll() {
       window.addEventListener("pointercancel", onUp);
     };
     const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth) return;
+      if (e.ctrlKey || el.scrollWidth <= el.clientWidth) return;
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
