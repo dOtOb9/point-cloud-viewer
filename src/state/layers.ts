@@ -124,17 +124,17 @@ export function setLayerFoundClassesInList(layers: ViewerLayer[], id: string, fo
   return layers.map((l) => (l.id === id ? { ...l, foundClasses } : l));
 }
 
-export function hiddenFoundClasses({ foundClasses, hiddenClasses = NO_CLASSES }: ViewerLayer): ClassSet {
+function hiddenFoundClasses({ foundClasses, hiddenClasses = NO_CLASSES }: ViewerLayer): ClassSet {
   return foundClasses === undefined ? hiddenClasses : hiddenClasses & foundClasses;
 }
 
-export function anyHidesFoundClasses(layers: ViewerLayer[], ids: readonly string[]): boolean {
-  return layers.some((layer) => ids.includes(layer.id) && hiddenFoundClasses(layer) !== NO_CLASSES);
+export function hidesFoundClasses(layer: ViewerLayer): boolean {
+  return hiddenFoundClasses(layer) !== NO_CLASSES;
 }
 
 function withClassVisible(layer: ViewerLayer, code: number, visible: boolean): ViewerLayer {
   const changed = { ...layer, hiddenClasses: withClass(layer.hiddenClasses ?? NO_CLASSES, code, !visible) };
-  const everyFoundClassIsShownAgain = visible && layer.foundClasses !== undefined && hiddenFoundClasses(changed) === NO_CLASSES;
+  const everyFoundClassIsShownAgain = visible && layer.foundClasses !== undefined && !hidesFoundClasses(changed);
   return everyFoundClassIsShownAgain ? { ...changed, hiddenClasses: NO_CLASSES } : changed;
 }
 

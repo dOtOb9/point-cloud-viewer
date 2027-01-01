@@ -1,7 +1,6 @@
 import { copyConversionBreakdown, type LayerContext } from "../../app/layer-operations";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { useLayerSelection } from "../../state/useLayerSelection";
-import { anyHidesFoundClasses } from "../../state/layers";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { MEASURE_KIND_NAME, measurementLabelLines } from "../../state/measure";
 import { coordinateUnitLabel, formatCoordinate, lengthUnitsFor } from "../../state/units";
@@ -18,7 +17,7 @@ interface Props {
 }
 
 export function LayerInfoSection({ layers, status, toolContext, isBrowser }: Props) {
-  const { selectedLayer: layer, layers: openLayers, selectedLayerIds } = useLayerSelection(layers);
+  const layer = useLayerSelection(layers).selectedLayer;
   const errorMessage = status.kind === "error" ? status.message : null;
   const breakdownText = layer?.conversionBreakdownText;
   const cloudInfo = layer?.info ?? null;
@@ -26,11 +25,6 @@ export function LayerInfoSection({ layers, status, toolContext, isBrowser }: Pro
   const units = lengthUnitsFor(cloudInfo?.crs, displayUnit);
   return (
     <div className="flex flex-col gap-3 pl-[11px]">
-      {anyHidesFoundClasses(openLayers, selectedLayerIds) && (
-        <p className="text-xs" data-testid="hidden-classes-note">
-          ツールと書き出しは、隠した分類の点も対象にします
-        </p>
-      )}
       {layer?.measurement ? (
         <div className="flex flex-col gap-0.5 text-xs" data-testid="measure-layer-info">
           <p>

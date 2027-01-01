@@ -13,11 +13,10 @@ const info = {
   crs: { epsg: 2992, name: "NAD83 / Oregon GIC Lambert (ft)", kind: "other" },
 };
 
-function LayerInfoWithOwnStore({ hiddenClasses }: { hiddenClasses: bigint }) {
+function LayerInfoWithOwnStore() {
   const [layers] = useState(() => {
     const context = createLayerContext({ getRenderer: () => null, getSource: () => null, lastLayerRemoved: () => {}, reportError: () => {} });
-    const foundClasses = (1n << 2n) | (1n << 6n);
-    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, info, foundClasses, hiddenClasses };
+    const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, info };
     addLayerToList(context, layer as unknown as ViewerLayer);
     return context;
   });
@@ -37,5 +36,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const AllShown: Story = { args: { hiddenClasses: 0n } };
-export const PartlyHidden: Story = { args: { hiddenClasses: 1n << 6n } };
+export const PointCloud: Story = {};

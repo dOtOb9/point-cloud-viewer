@@ -13,7 +13,7 @@ import { removeLayerOrPreview, type PreviewProgram } from "../../app/preview-lay
 import { listableClasses, NO_CLASSES } from "../../renderer/class-set";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { isFileOpenBusy, type ViewerStatus } from "../../state/viewer-status";
-import { isProvisionalLayer } from "../../state/layers";
+import { hidesFoundClasses, isProvisionalLayer } from "../../state/layers";
 import { LayerClassList } from "./LayerClassList";
 import { LayerContextMenu, type MenuState } from "./LayerContextMenu";
 
@@ -54,6 +54,7 @@ export function LayerList({ layers, preview, status }: Props) {
           const classCodes = listableClasses(layer.foundClasses ?? NO_CLASSES);
           const classListId = `classes-of-${layer.id}`;
           const classListShown = classCodes.length > 0 && layer.classListOpen === true;
+          const partlyHidden = hidesFoundClasses(layer);
           return (
             <Fragment key={layer.id}>
               <li
@@ -111,7 +112,7 @@ export function LayerList({ layers, preview, status }: Props) {
                 <span className={`min-w-0 flex-1 truncate ${layer.visible ? "" : "opacity-50"}`} title={layer.name}>
                   {layer.name}
                 </span>
-                {(layer.hiddenClasses ?? NO_CLASSES) !== NO_CLASSES && (
+                {partlyHidden && (
                   <span
                     data-testid="layer-hidden-classes-badge"
                     title="分類の一部を隠している"
@@ -149,6 +150,13 @@ export function LayerList({ layers, preview, status }: Props) {
                   </button>
                 )}
               </li>
+              {partlyHidden && (
+                <li>
+                  <p className="px-2 text-xs" data-testid="hidden-classes-note">
+                    ツールと書き出しは、隠した分類の点も対象にします
+                  </p>
+                </li>
+              )}
               {classListShown && (
                 <li>
                   <LayerClassList layers={layers} layer={layer} codes={classCodes} id={classListId} />

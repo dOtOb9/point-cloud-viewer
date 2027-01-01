@@ -128,8 +128,9 @@ test("分類を隠している間は、ツールと書き出しが隠した点�
   await expect(note).toHaveCount(0);
   await page.getByTestId("layer-classes-toggle").click();
   await classCheckbox(page, "建物").uncheck();
-  await expect(note).toBeVisible();
+  await expect(note).toBeInViewport();
   await expect(note).toHaveText("ツールと書き出しは、隠した分類の点も対象にします");
+  expect((await note.boundingBox())!.y).toBeLessThan((await page.getByTestId("layer-classes-show-all").boundingBox())!.y);
 
   const download = page.waitForEvent("download");
   await page.getByTestId("export-button").click();

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { fakeCloudLayer, layersWithFakeRenderer, previewWithoutRuns } from "../../app/fake-layers";
-import { layerSelection, selectLayer, setLayerFoundClasses, toggleLayerSelection } from "../../app/layer-operations";
+import { layerSelection, selectLayer, setLayerClassVisible, setLayerFoundClasses, toggleLayerSelection } from "../../app/layer-operations";
 import type { ViewerStatus } from "../../state/viewer-status";
 import { LayerList } from "./LayerList";
 
@@ -225,6 +225,31 @@ describe("LayerList の分類", () => {
     expect(checks()).toEqual([true, true, true]);
     expect(showAll().getAttribute("aria-disabled")).toBe("true");
     expect(showAll().disabled).toBe(false);
+    expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
+    cleanup();
+  });
+
+  it("隠した分類のあるレイヤーの行と子の行の間に、ツールと書き出しの対象になる旨を出す", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    const notes = () => [...document.querySelectorAll('[data-testid="hidden-classes-note"]')];
+    act(() => toggle()?.click());
+    expect(notes()).toHaveLength(0);
+    act(() => rows()[1].querySelector<HTMLInputElement>("input")!.click());
+    expect(notes().map((note) => note.textContent)).toEqual(["ツールと書き出しは、隠した分類の点も対象にします"]);
+    const items = [...document.querySelector("ul")!.children];
+    const noteAt = items.findIndex((item) => item.contains(notes()[0]));
+    expect(items[noteAt - 1].getAttribute("data-testid")).toBe("layer-row");
+    expect(items[noteAt + 1].querySelector('[data-testid="layer-class-row"]')).not.toBeNull();
+    act(() => toggle()?.click());
+    expect(notes()).toHaveLength(1);
+    expect(layers.state.get().selectedLayerId).toBe("layer-2");
+    cleanup();
+  });
+
+  it("隠した分類がどれも見つかっていないときは、印も文も出さない", () => {
+    const { layers, cleanup } = mounted(GROUND_AND_BUILDING);
+    act(() => setLayerClassVisible(layers, "layer-1", 9, false));
+    expect(document.querySelectorAll('[data-testid="hidden-classes-note"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid="layer-hidden-classes-badge"]')).toHaveLength(0);
     cleanup();
   });
