@@ -10,7 +10,6 @@ import {
   Palette,
   RefreshCw,
   Ruler,
-  Zap,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -26,7 +25,6 @@ import { Dialog } from "../dialogs/Dialog";
 import { DIALOG_TERTIARY_BUTTON_CLASS } from "../dialogs/dialog-styles";
 import { TOOLBAR_BUTTON_CLASS } from "../toolbar/toolbar-styles";
 import { settingsNavReducer, visibleSettingsPages, type SettingsPageId } from "./settings-nav";
-import { AnimationDialog } from "./pages/AnimationDialog";
 import { BackgroundDialog } from "./pages/BackgroundDialog";
 import { ConvertedFilesDialog } from "./pages/ConvertedFilesDialog";
 import { EdlDialog } from "./pages/EdlDialog";
@@ -54,7 +52,6 @@ interface Props {
 
 const PAGE_BUTTONS: Record<SettingsPageId, { icon: LucideIcon; label: string }> = {
   theme: { icon: Palette, label: "テーマ" },
-  animation: { icon: Zap, label: "アニメーション" },
   background: { icon: Image, label: "背景" },
   pointBudget: { icon: Gauge, label: "点予算" },
   renderScale: { icon: Monitor, label: "解像度" },
@@ -119,7 +116,6 @@ export function SettingsModal({ open, onClose, theme, update, display, opfs, con
       </Dialog>
 
       <ThemeDialog {...pageProps("theme")} theme={theme} />
-      <AnimationDialog {...pageProps("animation")} display={display} />
       <BackgroundDialog {...pageProps("background")} display={display} />
       <PointBudgetDialog {...pageProps("pointBudget")} display={display} />
       <RenderScaleDialog {...pageProps("renderScale")} display={display} />

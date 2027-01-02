@@ -89,7 +89,6 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 - `measure.ts` — 計測の計算とラベル（`distanceStats`・`polygonStats`・`measurementLabelLines`・`measurementSegments`）。
 - `units.ts` — 長さの単位の換算（`lengthUnitsFor`・`formatLength` など）。
 - `tool-math.ts` — 点の選択・断面の計算（`sectionBox`・`projectToNdc`・`displayLengthToFile`）。
-- `motion-setting.ts` — アニメーション設定の保存と `<html data-motion>`。
 
 ## 3D ビューの上のマウス操作・その他の hook
 
@@ -115,7 +114,7 @@ hook は **依存を引数で受け取り**、お互いを import しません�
 | エラー | `useErrorLog`（出口は `reportError`）と、`useCopcViewer` の `error` |
 | 変換の途中経過 | `useFileOpen` の state（`openFiles` が書く） |
 | 端末ごとの既定値 | `defaultRenderSettings(readDeviceProfileInput())`（`src/renderer/device-profile.ts`）。`useDisplayContext` と `PointCloudRenderer` のコンストラクタが同じ純粋関数を同じ入力で呼ぶので、握手なしで一致する |
-| 保存される設定 | テーマ・アニメーション・単位・更新確認・一時フォルダ（[設定と単位](../flows/settings.md)）。ほかは保存されない |
+| 保存される設定 | テーマ・単位・更新確認・一時フォルダ（[設定と単位](../flows/settings.md)）。ほかは保存されない |
 
 ## まず読むファイル
 

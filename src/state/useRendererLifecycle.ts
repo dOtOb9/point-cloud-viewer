@@ -5,8 +5,6 @@ import { isTauriEnvironment } from "../datasource/api/environment";
 import type { DataSource } from "../datasource/api/DataSource";
 import { PointCloudRenderer, type RenderStats } from "../renderer/point-cloud-renderer";
 import { attachViewRenderer, detachViewRenderer, type ViewContext } from "../app/view";
-import { readStoredAnimationEnabled } from "./motion-setting";
-import { getLocalStorage } from "./setting-storage";
 import { formatStatsSummary } from "./stats-summary";
 import type { GpuErrorSource } from "../renderer/gpu-error-log";
 import type { ClassSet } from "../renderer/classification-set";
@@ -37,7 +35,6 @@ export function useRendererLifecycle(
     const source: DataSource = isTauriEnvironment() ? new TauriSource() : new WebSource();
     rendererRef.current = renderer;
     sourceRef.current = source;
-    renderer.setAnimationEnabled(readStoredAnimationEnabled(getLocalStorage()));
     attachViewRenderer(viewContext, renderer);
     viewContext.mapTileSource.set(source);
     if (typeof location !== "undefined" && new URLSearchParams(location.search).has("pcvDebug")) {

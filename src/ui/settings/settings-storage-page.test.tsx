@@ -23,7 +23,7 @@ async function openStoragePage(isBrowser: boolean) {
     onClose: () => {},
     theme: { preference: "system", setPreference: () => {} } as unknown as ModalProps["theme"],
     update: { enabled: false, setEnabled: () => {} } as unknown as ModalProps["update"],
-    display: createDisplayContext(defaults, true, () => null),
+    display: createDisplayContext(defaults, () => null),
     opfs: {
       opfsStorageInfo: null,
       storageCleanupContext: { blockedByConversion: createBlockedCleanupStore(), refreshStorageInfo },
