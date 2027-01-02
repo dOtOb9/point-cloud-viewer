@@ -25,10 +25,6 @@ export const PROJECTION_HINTS: Record<ProjectionMode, string> = {
   orthographic: "（どこも同じ大きさ。図面向き）",
 };
 
-export const VIEW_BUTTON_TITLE = "視点を変える（F: 全体 / 1: 上 / 2: 正面 / 3: 右 / 4: 等角 / 5: 透視・平行の切り替え / 6: 背面 / 7: 左）";
-
-export const VIEW_BUTTON_DISABLED_TITLE = "点群を開くと、視点を変えられる";
-
 export interface ViewShortcut {
   key: string;
   label: string;

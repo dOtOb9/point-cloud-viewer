@@ -80,8 +80,41 @@ describe("ColorModeDialog and AppearanceDialog", () => {
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input"));
     expect(inputs.length).toBeGreaterThan(0);
     expect(inputs.every((i) => i.disabled)).toBe(true);
-    expect(document.body.textContent).toContain("見た目を変えるレイヤーがありません");
+    expect(document.body.textContent).toContain("点の形と大きさは、点群のレイヤーを選ぶと変えられます");
     unmount(m);
+  });
+
+  it("見た目: 計測レイヤーを選んでいると点の形と大きさは操作できず、渡した節は出る", () => {
+    const { layers } = layersWithFakeRenderer(
+      fakeCloudLayer("layer-1"),
+      fakeCloudLayer("layer-2", { name: "距離 1", measurement: { kind: "distance", points: [], up: [0, 0, 1] } }),
+    );
+    const m = mount(
+      <AppearanceDialog layers={layers} open onClose={() => {}}>
+        <p>視点の節</p>
+      </AppearanceDialog>,
+    );
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="point-shape"], input[name="point-size"]'));
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(inputs.every((i) => i.disabled)).toBe(true);
+    expect(document.body.textContent).toContain("視点の節");
+    expect(document.body.textContent).not.toContain("距離 1");
+    unmount(m);
+  });
+
+  it("見た目: 渡した節（視点）は点の形と大きさより上に出る", () => {
+    const { layers } = layersWithOne();
+    const m = mount(
+      <AppearanceDialog layers={layers} open onClose={() => {}}>
+        <p>視点の節</p>
+      </AppearanceDialog>,
+    );
+    const text = document.body.textContent ?? "";
+    unmount(m);
+    expect(text.indexOf("視点の節")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("視点の節")).toBeLessThan(text.indexOf("対象のレイヤー"));
+    expect(text.indexOf("視点の節")).toBeLessThan(text.indexOf("点の形"));
+    expect(text.indexOf("視点の節")).toBeLessThan(text.indexOf("点の大きさ"));
   });
 
   it("フッターの「閉じる」でonCloseが呼ばれる", () => {

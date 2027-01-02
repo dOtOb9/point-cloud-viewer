@@ -56,8 +56,6 @@ export function Toolbar({ status, fileOpen, layers, tools, glassEnabled, canvasT
       <OpenFileButton status={status} fileOpenContext={fileOpen.fileOpenContext} />
       <PluginRibbonItems host={pluginHost} group="file" />
       <ToolbarSeparator />
-      <PluginRibbonItems host={pluginHost} group="view" />
-      <ToolbarSeparator />
       <MeasureButton kind="distance" selection={selection} tools={canvasTools} />
       <MeasureButton kind="height" selection={selection} tools={canvasTools} />
       <MeasureButton kind="area" selection={selection} tools={canvasTools} />

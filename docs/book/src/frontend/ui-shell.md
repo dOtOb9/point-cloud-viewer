@@ -35,7 +35,7 @@ R2（[`TaskSheets/R2-ui-components.md`](https://github.com/dOtOb9/point-cloud-vi
 <div class="fixed inset-0">
   <ViewerPanel />                 ← 3Dビュー(canvas)、全面
   <MeasureOverlay /> <MeasureHud /> <LayerToolOverlay />   ← 3Dビューの上: 計測の線とラベル、案内、点の選択・断面の描画
-  <Toolbar />                     ← 上部、1列のボタン（開く・書き出す｜視点｜計測・選択・断面・結合｜設定）
+  <Toolbar />                     ← 上部、1列のボタン（開く・書き出す｜計測・選択・断面・結合｜設定）
   <LayerPanel />                  ← 左、レイヤー一覧+操作ボタン+レイヤー情報、折りたたみ可
   <StatusBar />                   ← 下部、1行（表示点数/予算・fps・CRS・読み込み進捗・ログ）
   <SettingsModal />               ← 不透明なモーダル（一覧 → 項目ごとのダイアログ）
@@ -68,7 +68,7 @@ WebGPU が非対応と確定した場合（`useWebGpuSupport().result.supported 
 | [`StatusBar.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/status/StatusBar.tsx)（下部、1行） | 表示点数/点予算、fps、CRS、読み込み進捗、エラーログを開くボタン |
 | [`SettingsModal.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/settings/SettingsModal.tsx) | 設定の一覧（アイコン+名前のボタン）。押すと `pages/*.tsx` の専用ダイアログへ。詳しくは[設定と単位](../flows/settings.md) |
 | [`Dialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/Dialog.tsx) | 設定・変換・エラーが共通で使う中央ダイアログ枠(不透明、Esc/✕、フォーカス移動、狭幅は全幅近く) |
-| [`ColorModeDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/ColorModeDialog.tsx)・[`AppearanceDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/AppearanceDialog.tsx) | 選択中のレイヤーの着色／点の形と大きさ。`LayerActions` が開閉を持ち、`document.body` へ portal で出す |
+| [`ColorModeDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/ColorModeDialog.tsx)・[`AppearanceDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/AppearanceDialog.tsx) | 選択中のレイヤーの着色／点の形と大きさと、視点の節（全体・決まった視点・投影。プラグイン `pcv.view` が `appearanceSections` で登録し、`PluginAppearanceSections` が描く）。`LayerActions` が開閉を持ち、`document.body` へ portal で出す。「見た目」は点群のレイヤーがあれば押せ、点の形と大きさは点群のレイヤーを選んでいるときだけ変えられる |
 | [`ConversionDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/ConversionDialog.tsx) | 変換の進捗・結果(「変換中」、キャンセル) |
 | [`ErrorDialog.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/dialogs/ErrorDialog.tsx) | エラー(コピー・閉じる)と、このセッションの全エラー履歴（[エラーの流れ](../flows/errors.md)） |
 | [`MeasureOverlay.tsx`](https://github.com/dOtOb9/point-cloud-viewer/blob/main/src/ui/tools/MeasureOverlay.tsx) | 計測の線・頂点・ラベルを SVG で 3D ビューに重ねる（[計測](../flows/measure.md)） |

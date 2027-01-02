@@ -52,6 +52,23 @@ describe("plugin host: backgrounds", () => {
   });
 });
 
+describe("plugin host: appearance sections", () => {
+  it("keeps a section while its plugin is active and drops it on deactivate and when activate throws", () => {
+    const { host } = makeHost();
+    host.activateAll([fakePlugin("a", (h) => h.appearanceSections.add({ render: () => "視点" }))]);
+    expect(host.getState().appearanceSections.map((e) => [e.pluginId, e.item.render()])).toEqual([["a", "視点"]]);
+    host.deactivate("a");
+    expect(host.getState().appearanceSections).toEqual([]);
+    host.activateAll([
+      fakePlugin("broken", (h) => {
+        h.appearanceSections.add({ render: () => "half" });
+        throw new Error("activate failed");
+      }),
+    ]);
+    expect(host.getState().appearanceSections).toEqual([]);
+  });
+});
+
 describe("plugin host: activation", () => {
   it("activates the plugins in order and keeps what they register", () => {
     const { host } = makeHost();
@@ -59,7 +76,7 @@ describe("plugin host: activation", () => {
     host.activateAll([
       fakePlugin("a", (h) => {
         order.push("a");
-        h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} });
       }),
       fakePlugin("b", (h) => {
         order.push("b");
@@ -75,11 +92,11 @@ describe("plugin host: activation", () => {
     const { host, reported } = makeHost();
     host.activateAll([
       fakePlugin("broken", (h) => {
-        h.ribbon.add({ group: "view", label: "half", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "half", icon, onClick: () => {} });
         h.shortcuts.add({ key: "x", label: "x", kind: "harmless", run: () => {} });
         throw new Error("activate failed");
       }),
-      fakePlugin("fine", (h) => void h.ribbon.add({ group: "view", label: "ok", icon, onClick: () => {} })),
+      fakePlugin("fine", (h) => void h.ribbon.add({ group: "tool", label: "ok", icon, onClick: () => {} })),
     ]);
     expect(host.getState().ribbon.map((r) => r.item.label)).toEqual(["ok"]);
     expect(host.getState().shortcuts).toEqual([]);
@@ -95,7 +112,7 @@ describe("plugin host: activation", () => {
         throw new Error("no");
       }),
     ]);
-    saved!.ribbon.add({ group: "view", label: "late", icon, onClick: () => {} });
+    saved!.ribbon.add({ group: "tool", label: "late", icon, onClick: () => {} });
     expect(host.getState().ribbon).toEqual([]);
   });
 
@@ -112,7 +129,7 @@ describe("plugin host: activation", () => {
   it("keeps the first plugin of an id and reports the second", () => {
     const { host, reported } = makeHost();
     const second = vi.fn();
-    host.activateAll([fakePlugin("same", (h) => void h.ribbon.add({ group: "view", label: "first", icon, onClick: () => {} })), fakePlugin("same", second)]);
+    host.activateAll([fakePlugin("same", (h) => void h.ribbon.add({ group: "tool", label: "first", icon, onClick: () => {} })), fakePlugin("same", second)]);
     expect(second).not.toHaveBeenCalled();
     expect(host.getState().ribbon.map((r) => r.item.label)).toEqual(["first"]);
     expect(reported).toHaveLength(1);
@@ -126,13 +143,13 @@ describe("plugin host: cleanup", () => {
     const cleanup = vi.fn();
     host.activateAll([
       fakePlugin("a", (h) => {
-        h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} });
         h.status.add({ render: () => "a" });
         h.shortcuts.add({ key: "a", label: "a", kind: "harmless", run: () => {} });
         h.dialogs.open({ title: "A", render: () => "a" });
         return cleanup;
       }),
-      fakePlugin("b", (h) => void h.ribbon.add({ group: "view", label: "B", icon, onClick: () => {} })),
+      fakePlugin("b", (h) => void h.ribbon.add({ group: "tool", label: "B", icon, onClick: () => {} })),
     ]);
     host.deactivate("a");
     expect(cleanup).toHaveBeenCalledTimes(1);
@@ -145,7 +162,7 @@ describe("plugin host: cleanup", () => {
 
   it("deactivates a plugin whose cleanup does nothing too", () => {
     const { host } = makeHost();
-    host.activateAll([fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))]);
+    host.activateAll([fakePlugin("a", (h) => void h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} }))]);
     host.deactivate("a");
     expect(host.getState().ribbon).toEqual([]);
   });
@@ -154,7 +171,7 @@ describe("plugin host: cleanup", () => {
     const { host, reported } = makeHost();
     host.activateAll([
       fakePlugin("a", (h) => {
-        h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} });
         return () => {
           throw new Error("cleanup failed");
         };
@@ -167,7 +184,7 @@ describe("plugin host: cleanup", () => {
 
   it("deactivateAll lets the same plugins be activated again (React StrictMode runs effects twice)", () => {
     const { host, reported } = makeHost();
-    const plugins = [fakePlugin("a", (h) => void h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} }))];
+    const plugins = [fakePlugin("a", (h) => void h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} }))];
     host.activateAll(plugins);
     host.deactivateAll();
     host.activateAll(plugins);
@@ -285,7 +302,7 @@ describe("plugin host: ribbon enabled and groups", () => {
     const { host } = makeHost();
     const onClick = vi.fn();
     let handle: RibbonHandle | null = null;
-    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, enabled: false, onClick })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "tool", label: "A", icon, enabled: false, onClick })))]);
     const key = host.getState().ribbon[0].key;
     expect(isEnabled(host.getState().ribbon[0].item)).toBe(false);
     host.clickRibbonItem(host.getState().ribbon[0]);
@@ -299,7 +316,7 @@ describe("plugin host: ribbon enabled and groups", () => {
   it("does not notify when setEnabled does not change anything", () => {
     const { host } = makeHost();
     let handle: RibbonHandle | null = null;
-    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "view", label: "A", icon, onClick: () => {} })))]);
+    host.activateAll([fakePlugin("a", (h) => void (handle = h.ribbon.add({ group: "tool", label: "A", icon, onClick: () => {} })))]);
     const listener = vi.fn();
     host.subscribe(listener);
     handle!.setEnabled(true);
@@ -310,11 +327,11 @@ describe("plugin host: ribbon enabled and groups", () => {
     const { host } = makeHost();
     host.activateAll([
       fakePlugin("a", (h) => {
-        h.ribbon.add({ group: "view", label: "A1", icon, onClick: () => {} });
-        h.ribbon.add({ group: "view", label: "A2", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "A1", icon, onClick: () => {} });
+        h.ribbon.add({ group: "tool", label: "A2", icon, onClick: () => {} });
       }),
     ]);
-    expect(ribbonInGroup(host.getState().ribbon, "view").map((e) => e.item.label)).toEqual(["A1", "A2"]);
+    expect(ribbonInGroup(host.getState().ribbon, "tool").map((e) => e.item.label)).toEqual(["A1", "A2"]);
   });
 });
 
@@ -324,7 +341,7 @@ describe("plugin host: ribbon, dialogs, errors and programs", () => {
     host.activateAll([
       fakePlugin("a", (h) =>
         void h.ribbon.add({
-          group: "view",
+          group: "tool",
           label: "A",
           icon,
           onClick: () => {

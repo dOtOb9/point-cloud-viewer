@@ -8,7 +8,7 @@ export const PLUGIN_API_VERSION = 1;
 
 export type IconComponent = object;
 
-export type RibbonGroup = "file" | "view" | "tool";
+export type RibbonGroup = "file" | "tool";
 
 export interface RibbonItem {
   label: string;
@@ -27,6 +27,10 @@ export interface RibbonHandle {
 }
 
 export interface StatusItem {
+  render(): ReactNode;
+}
+
+export interface AppearanceSection {
   render(): ReactNode;
 }
 
@@ -192,6 +196,7 @@ export interface PluginHost {
   ribbon: { add(item: RibbonItem): RibbonHandle };
   dialogs: { open(dialog: DialogSpec): DialogHandle };
   status: { add(item: StatusItem): void };
+  appearanceSections: { add(section: AppearanceSection): void };
   corners: { add(item: CornerItem): void };
   backgrounds: { add(background: Background): BackgroundHandle };
   shortcuts: { add(shortcut: Shortcut): ShortcutHandle };

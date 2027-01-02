@@ -17,6 +17,7 @@ import { SectionButton } from "../toolbar/buttons/SectionButton";
 import { SelectPointsButton } from "../toolbar/buttons/SelectPointsButton";
 import { ThinButton } from "../toolbar/buttons/ThinButton";
 import { PREVIEW_BLOCKS_TOOL_TITLE } from "../toolbar/toolbar-state";
+import { fakePluginHost } from "../../core/fake-plugin-host";
 import { LayerActions } from "./LayerActions";
 import { LayerList } from "./LayerList";
 import { PreviewRemovalDialog } from "./PreviewRemovalDialog";
@@ -120,7 +121,7 @@ describe("the layer tools while a preview is selected (PF-1c AC-4, AC-8)", () =>
   });
 
   it("keeps the display settings (着色・見た目) usable for the preview", () => {
-    const cleanup = mount(<LayerActions layers={selecting(PREVIEW).layers} preview={previewWithoutRuns()} />);
+    const cleanup = mount(<LayerActions layers={selecting(PREVIEW).layers} preview={previewWithoutRuns()} pluginHost={fakePluginHost()} />);
     const buttons = buttonsByLabel();
     expect(buttons.get("着色")?.disabled).toBe(false);
     expect(buttons.get("見た目")?.disabled).toBe(false);

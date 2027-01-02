@@ -7,7 +7,6 @@ const VIEW: ViewState = { projection: "perspective", preset: null, rendererHasLa
 function recordingEffects() {
   const named = (name: string): Effect<ViewMsg> => Object.assign(() => {}, { effectName: name });
   const effects: ViewEffects = {
-    openDialog: named("openDialog"),
     fitAll: named("fitAll"),
     showPreset: (id) => named(`showPreset ${id}`),
     setProjection: (mode) => named(`setProjection ${mode}`),
@@ -77,25 +76,5 @@ describe("pcv.view update: what it hears from the host", () => {
 
   it("ignores an effect failure (the host has already reported it)", () => {
     expect(run(open, { type: "effectFailed", error: new Error("x") })).toEqual([open, []]);
-  });
-});
-
-describe("pcv.view update: the dialog", () => {
-  it("opens the dialog once, however often the ribbon button is pressed", () => {
-    const [opened, first] = run(open, { type: "ribbonClicked" });
-    expect(first).toEqual(["openDialog"]);
-    expect(opened.dialogOpen).toBe(true);
-    expect(run(opened, { type: "ribbonClicked" })[1]).toEqual([]);
-  });
-
-  it("opens again after the host told it the dialog was closed", () => {
-    const [opened] = run(open, { type: "ribbonClicked" });
-    const [shut] = run(opened, { type: "dialogClosed" });
-    expect(shut.dialogOpen).toBe(false);
-    expect(run(shut, { type: "ribbonClicked" })[1]).toEqual(["openDialog"]);
-  });
-
-  it("does not open without a point cloud", () => {
-    expect(run(closed, { type: "ribbonClicked" })).toEqual([closed, []]);
   });
 });
