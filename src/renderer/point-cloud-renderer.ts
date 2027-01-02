@@ -28,7 +28,7 @@ import type { ClassSet } from "./classification-set";
 import type { SceneBounds } from "./scene-bounds";
 import { defaultRenderSettings, readDeviceProfileInput, type PointShape } from "./device-profile";
 import { computeCanvasBackingSize, MIN_RENDER_SCALE } from "./render-scale";
-import { prefersReducedMotion, resolveMotionEnabled } from "./animation";
+import { prefersReducedMotion } from "./animation";
 import { layerStatsOf, type LayerStats, type RenderStats } from "./render-stats";
 import { replaceLayerNodes, stillCached, storeLoadedNode, type NodeReplacement } from "./layer-nodes";
 import {
@@ -82,8 +82,6 @@ export class PointCloudRenderer {
   private rafHandle = 0;
   private disposed = false;
   private previousCameraTime: number | null = null;
-
-  private animationEnabled = true;
 
   private onStats: ((stats: RenderStats) => void) | null = null;
   private lastStatsEmitAt = 0;
@@ -325,12 +323,8 @@ export class PointCloudRenderer {
     return this.autoBudget.enabled;
   }
 
-  setAnimationEnabled(enabled: boolean): void {
-    this.animationEnabled = enabled;
-  }
-
   private motionEnabled(): boolean {
-    return resolveMotionEnabled(this.animationEnabled, prefersReducedMotion());
+    return !prefersReducedMotion();
   }
 
   setBackgroundMode(mode: BackgroundMode): void {

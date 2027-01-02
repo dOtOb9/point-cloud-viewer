@@ -7,7 +7,7 @@ import { EdlDialog } from "./EdlDialog";
 function EdlDialogWithOwnStore({ edlEnabled }: { edlEnabled: boolean }) {
   const [display] = useState(() => {
     const desktopDefaults = defaultRenderSettings({ deviceMemoryGiB: undefined, pointerCoarse: false });
-    return createDisplayContext({ ...desktopDefaults, edlEnabled }, true, () => null);
+    return createDisplayContext({ ...desktopDefaults, edlEnabled }, () => null);
   });
   return <EdlDialog display={display} open onBack={() => {}} onClose={() => {}} />;
 }

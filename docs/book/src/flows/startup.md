@@ -30,7 +30,6 @@
    - `isTauriEnvironment()`（`src/datasource/api/environment.ts`）で `new TauriSource()`（`src/datasource/tauri/tauri.ts`）か
      `new WebSource()`（`src/datasource/web/web.ts`。中で表示用の Web Worker を作る。処理用は最初の変換やツールのときに作る）を選び `sourceRef` に入れる。
      **この二択をするのはここだけ**。
-   - 保存済みのアニメーション設定を `renderer.setAnimationEnabled` で反映する。
    - コールバックを結ぶ: `renderer.onStatsUpdate`（→ `src/app/frame-stats.ts` の `receiveFrameStats`）、`renderer.onGpuErrorReported`、
      `renderer.onNodeLoadErrorReported`（後ろの二つは `reportError` へ。[エラーの流れ](./errors.md)）。
    - `renderer.init()` が成功したら `renderer.start()`。失敗したら `setError(String(e))`。

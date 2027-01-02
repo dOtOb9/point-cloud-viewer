@@ -14,7 +14,7 @@ UI（React）はこの間まったく関わりません。統計だけが 500ms 
 
 1. `renderOnce` — `gpu.isReady()` でなければ何もしない（デバイス消失中など）。fps 用の時刻を `frameTimestamps` に積む。
 2. **カメラを進める** — `camera.update(経過時間)`（`src/renderer/orbit-camera.ts` の `OrbitCamera`。慣性・ズーム・視点移動）。
-   動きを使うかは `motionEnabled()`（設定のアニメーション **かつ** OS の「視差効果を減らす」がオフ）で毎フレーム決める。
+   動きを使うかは `motionEnabled()`（OS の「視差効果を減らす」がオフかどうか）で毎フレーム決める。
 3. **点予算を決める** — `src/renderer/auto-point-budget.ts` の `stepAutoPointBudget(state, frame)`（純粋関数）が、次を順に行う。
    - 直近のフレーム間隔を `recentFrameDeltasMs` に積む。20フレームたまったら、短いほうから5番目の間隔をリフレッシュ周期の推定（`updateRefreshIntervalEstimate`、`src/renderer/point-budget.ts`）に渡す。止まって点予算を引き上げている間は、まだ推定が無いときか、今の推定より短いときだけ渡す。
    - 止まったときの引き上げ（HQ-2。判定の本体は `src/renderer/idle-boost.ts` の `stepIdleBoost`）: カメラが `IDLE_BOOST_DELAY_MS`（500ms）

@@ -30,7 +30,7 @@ function LayerPanelWithOwnStore({ open, classListOpen }: { open: boolean; classL
         reportError: () => {},
         pointShape: "round",
       }),
-      display: createDisplayContext(defaultRenderSettings(readDeviceProfileInput()), true, () => null),
+      display: createDisplayContext(defaultRenderSettings(readDeviceProfileInput()), () => null),
       pluginHost: createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }),
     };
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FADE_IN_DURATION_MS, fadeInFactor, nodeFadeFactor, resolveMotionEnabled } from "./animation";
+import { FADE_IN_DURATION_MS, fadeInFactor, nodeFadeFactor } from "./animation";
 
 describe("AN-1 フェードイン係数", () => {
   it("0から1へ、FADE_IN_DURATION_MSかけて上がる", () => {
@@ -26,11 +26,8 @@ describe("AN-1 フェードイン係数", () => {
     expect(nodeFadeFactor(1000, 1000 + FADE_IN_DURATION_MS, true)).toBe(1);
   });
 
-  it("動きが無効（設定オフ・reduced-motion）なら常に1", () => {
+  it("動きが無効（reduced-motion）なら常に1", () => {
     expect(nodeFadeFactor(null, 0, false)).toBe(1);
     expect(nodeFadeFactor(1000, 1001, false)).toBe(1);
-    expect(resolveMotionEnabled(true, false)).toBe(true);
-    expect(resolveMotionEnabled(false, false)).toBe(false);
-    expect(resolveMotionEnabled(true, true)).toBe(false);
   });
 });

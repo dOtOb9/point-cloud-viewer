@@ -3,8 +3,6 @@ import type { defaultRenderSettings } from "../renderer/device-profile";
 import { DEFAULT_GRID_ENABLED } from "../renderer/ground-grid";
 import type { PointCloudRenderer, RenderStats } from "../renderer/point-cloud-renderer";
 import { DEFAULT_BACKGROUND_MODE, type BackgroundMode } from "../renderer/sky";
-import { applyMotionAttribute, storeAnimationEnabled } from "../state/motion-setting";
-import { getLocalStorage } from "../state/setting-storage";
 import { createStore, type Store } from "./store";
 
 export type DeviceDefaults = ReturnType<typeof defaultRenderSettings>;
@@ -16,7 +14,6 @@ export type DisplayRenderer = Pick<
   | "setBackgroundMode"
   | "setGridEnabled"
   | "setEdlEnabled"
-  | "setAnimationEnabled"
   | "setRenderScale"
   | "setCenterPriorityStrength"
   | "setMinCenterPriorityWeight"
@@ -28,7 +25,6 @@ export interface DisplaySettings {
   readonly backgroundMode: BackgroundMode;
   readonly gridEnabled: boolean;
   readonly edlEnabled: boolean;
-  readonly animationEnabled: boolean;
   readonly renderScale: number;
   readonly centerPriorityStrength: number;
   readonly minCenterPriorityWeight: number;
@@ -40,7 +36,7 @@ export interface DisplayContext {
   getRenderer: () => DisplayRenderer | null;
 }
 
-export function createDisplayContext(defaults: DeviceDefaults, animationEnabled: boolean, getRenderer: () => DisplayRenderer | null): DisplayContext {
+export function createDisplayContext(defaults: DeviceDefaults, getRenderer: () => DisplayRenderer | null): DisplayContext {
   return {
     settings: createStore<DisplaySettings>({
       pointBudget: defaults.pointBudgetStart,
@@ -48,7 +44,6 @@ export function createDisplayContext(defaults: DeviceDefaults, animationEnabled:
       backgroundMode: DEFAULT_BACKGROUND_MODE,
       gridEnabled: DEFAULT_GRID_ENABLED,
       edlEnabled: defaults.edlEnabled,
-      animationEnabled,
       renderScale: defaults.renderScale,
       centerPriorityStrength: DEFAULT_CENTER_PRIORITY_STRENGTH,
       minCenterPriorityWeight: DEFAULT_MIN_CENTER_PRIORITY_WEIGHT,
@@ -92,13 +87,6 @@ export function setGridEnabled(display: DisplayContext, gridEnabled: boolean): v
 export function setEdlEnabled(display: DisplayContext, edlEnabled: boolean): void {
   changeSettings(display, { edlEnabled });
   display.getRenderer()?.setEdlEnabled(edlEnabled);
-}
-
-export function setAnimationEnabled(display: DisplayContext, animationEnabled: boolean): void {
-  changeSettings(display, { animationEnabled });
-  applyMotionAttribute(document.documentElement, animationEnabled);
-  display.getRenderer()?.setAnimationEnabled(animationEnabled);
-  storeAnimationEnabled(getLocalStorage(), animationEnabled);
 }
 
 export function setRenderScale(display: DisplayContext, renderScale: number): void {

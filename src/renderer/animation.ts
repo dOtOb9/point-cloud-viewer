@@ -21,10 +21,6 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-export function resolveMotionEnabled(settingEnabled: boolean, reducedMotion: boolean): boolean {
-  return settingEnabled && !reducedMotion;
-}
-
 export const INERTIA_TAU_MS = 325;
 export const INERTIA_SAMPLE_WINDOW_MS = 100;
 export const INERTIA_MAX_IDLE_MS = 60;

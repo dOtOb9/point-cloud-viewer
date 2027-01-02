@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { shouldSkipExitWait } from "../../state/motion-setting";
 
 export function useTransitionMount(open: boolean, exitMs: number): { mounted: boolean; shown: boolean } {
   const [mounted, setMounted] = useState(open);
@@ -22,8 +21,7 @@ export function useTransitionMount(open: boolean, exitMs: number): { mounted: bo
 
   useEffect(() => {
     if (open || !mounted) return;
-    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const skip = shouldSkipExitWait(typeof document === "undefined" ? undefined : document.documentElement, reduce);
+    const skip = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = setTimeout(() => setMounted(false), skip ? 0 : exitMs);
     return () => clearTimeout(timer);
   }, [open, mounted, exitMs]);

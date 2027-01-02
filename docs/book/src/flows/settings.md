@@ -24,7 +24,6 @@
 | 項目 | ページ | 呼ぶ関数 | 届く先 | 保存 |
 |---|---|---|---|---|
 | テーマ | `ThemeDialog` | `theme.setPreference`（`useTheme.ts`） | `<html data-theme>` | localStorage `pcv-theme-preference` |
-| アニメーション | `AnimationDialog` | `setAnimationEnabled`（`src/app/display-settings.ts`。下の描画の設定も同じファイル） | `renderer.setAnimationEnabled` と `<html data-motion>`（`applyMotionAttribute`） | localStorage `pcv-animation-enabled`（`motion-setting.ts`） |
 | 背景・グリッド | `BackgroundDialog` | `setBackgroundMode`／`setGridEnabled` | `renderer.setBackgroundMode`／`setGridEnabled`（`sky.ts`・`ground-grid.ts`） | なし |
 | 点予算（自動調整） | `PointBudgetDialog` | `setPointBudget`／`setAutoPointBudgetEnabled` | `renderer.setPointBudget`（呼ぶと自動調整が止まる）／`setAutoPointBudgetEnabled` | なし |
 | 読み込み優先（中央優先度） | `LoadPriorityDialog` | `setCenterPriorityStrength`／`setMinCenterPriorityWeight` | `renderer.setCenterPriorityStrength`／`setMinCenterPriorityWeight` | なし |
@@ -56,7 +55,7 @@
 
 | もの | 持ち主 |
 |---|---|
-| 点予算・背景・グリッド・EDL・アニメーション・レンダースケール・中央優先度 | `viewer.display.settings`（ストア。`src/app/display-settings.ts`） |
+| 点予算・背景・グリッド・EDL・レンダースケール・中央優先度 | `viewer.display.settings`（ストア。`src/app/display-settings.ts`） |
 | `stats`（500ms ごとの統計） | `viewer.display.stats`（同上） |
 | テーマ | `useTheme`（`AppShell` が呼ぶ。`SettingsModal` へ props） |
 | 更新確認 | `useUpdateCheck`（同上） |
