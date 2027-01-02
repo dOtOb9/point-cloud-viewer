@@ -10,8 +10,7 @@ import { viewPlugin } from "../../plugins/view";
 import type { ProjectionMode } from "../../renderer/projection";
 import { VIEW_PRESET_IDS, type ViewPresetId } from "../../renderer/view-presets";
 import type { ViewerLayer } from "../../state/layers";
-import { PluginDialogs } from "./PluginDialogs";
-import { PluginRibbonItems } from "./PluginRibbonItems";
+import { PluginAppearanceSections } from "./PluginAppearanceSections";
 import { PluginStatusItems } from "./PluginStatusItems";
 import { usePluginHost } from "./usePluginHost";
 import { fakePluginLayers } from "../../app/fake-plugin-layers";
@@ -32,13 +31,12 @@ function Shell({ ctx, onHost }: { ctx: ViewContext; onHost: (host: PluginHostCor
   onHost(host);
   return (
     <div>
-      <div data-testid="ribbon-slot">
-        <PluginRibbonItems host={host} group="view" />
+      <div data-testid="appearance-slot">
+        <PluginAppearanceSections host={host} />
       </div>
       <div data-testid="status-slot">
         <PluginStatusItems host={host} />
       </div>
-      <PluginDialogs host={host} />
     </div>
   );
 }
@@ -74,17 +72,8 @@ function byTestId<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.querySelector<T>(`[data-testid="${id}"]`);
 }
 
-function viewButton(): HTMLButtonElement {
-  return byTestId<HTMLButtonElement>("view-button")!;
-}
-
 function click(el: HTMLElement) {
   act(() => el.click());
-}
-
-function openDialog() {
-  click(viewButton());
-  return document.querySelector<HTMLElement>('[role="dialog"]')!;
 }
 
 function press(key: string, target: EventTarget = window, init: KeyboardEventInit = {}): KeyboardEvent {
@@ -95,48 +84,19 @@ function press(key: string, target: EventTarget = window, init: KeyboardEventIni
   return event;
 }
 
-describe("pcv.view: the ribbon button", () => {
-  it("is disabled without a point-cloud layer, with the hint as its tooltip", () => {
-    mountViewer([measurement]);
-    const button = viewButton();
-    expect(button.disabled).toBe(true);
-    expect(button.textContent).toContain("視点");
-    expect(button.title).toBe("点群を開くと、視点を変えられる");
+describe("pcv.view: the appearance section", () => {
+  it("registers no ribbon button and no dialog of its own", () => {
+    const viewer = mountViewer();
+    expect(viewer.host().getState().ribbon).toEqual([]);
+    expect(viewer.host().getState().dialogs).toEqual([]);
+    expect(byTestId("view-button")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("is enabled with one and the tooltip lists the keys", () => {
-    mountViewer();
-    const button = viewButton();
-    expect(button.disabled).toBe(false);
-    expect(button.title).toBe("視点を変える（F: 全体 / 1: 上 / 2: 正面 / 3: 右 / 4: 等角 / 5: 透視・平行の切り替え / 6: 背面 / 7: 左）");
-  });
-
-  it("follows opening and closing the point cloud without being made again", () => {
-    const viewer = mountViewer([]);
-    const button = viewButton();
-    viewer.setLayers([pointCloud]);
-    expect(viewButton()).toBe(button);
-    expect(button.disabled).toBe(false);
-    viewer.setLayers([measurement]);
-    expect(viewButton()).toBe(button);
-    expect(button.disabled).toBe(true);
-  });
-
-  it("opens the viewpoint dialog once, however often it is pressed", () => {
-    mountViewer();
-    openDialog();
-    click(viewButton());
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("視点");
-  });
-});
-
-describe("pcv.view: the dialog", () => {
   it("has 全体 and the six viewpoints with their keys, and a button is at least 44px high (min-h-11)", () => {
     mountViewer();
-    openDialog();
     const text = document.body.textContent ?? "";
-    for (const name of ["全体", "上", "正面", "背面", "左", "右", "等角", "透視投影", "平行投影"]) expect(text).toContain(name);
+    for (const name of ["視点", "全体", "上", "正面", "背面", "左", "右", "等角", "透視投影", "平行投影"]) expect(text).toContain(name);
     expect(byTestId("view-preset-top")?.textContent).toContain("(1)");
     expect(byTestId("view-fit")?.className).toContain("min-h-11");
     expect(document.querySelectorAll('[data-testid^="view-preset-"]').length).toBe(6);
@@ -145,29 +105,17 @@ describe("pcv.view: the dialog", () => {
     expect(byTestId("view-projection")).not.toBeNull();
   });
 
-  it("is the narrow side panel with 閉じる in its footer", () => {
-    mountViewer();
-    const dialog = openDialog();
-    expect(dialog.className).toContain("max-w-xs");
-    expect(dialog.parentElement!.className).toContain("md:justify-end");
-    const footerButton = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "閉じる");
-    expect(footerButton).toBeDefined();
-  });
-
-  it("pressing a viewpoint moves the view at once and keeps the dialog open", () => {
+  it("pressing a viewpoint moves the view at once", () => {
     const { renderer } = mountViewer();
-    openDialog();
     click(byTestId("view-preset-front")!);
     expect(renderer.setViewPreset).toHaveBeenCalledWith("front");
     click(byTestId("view-fit")!);
     expect(renderer.fitAll).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
   it("marks the current viewpoint, and follows the renderer when it changes", () => {
     const viewer = mountViewer();
     viewer.setStats({ viewPreset: "top", layerCount: 1 });
-    openDialog();
     expect(byTestId("view-preset-top")?.getAttribute("aria-pressed")).toBe("true");
     expect(byTestId("view-preset-front")?.getAttribute("aria-pressed")).toBe("false");
     viewer.setStats({ viewPreset: "front", layerCount: 1 });
@@ -177,7 +125,6 @@ describe("pcv.view: the dialog", () => {
 
   it("choosing the orthographic projection tells the renderer; the current one is checked", () => {
     const { renderer } = mountViewer();
-    openDialog();
     const radios = () => document.querySelectorAll<HTMLInputElement>('[data-testid="view-projection"] input[type="radio"]');
     expect(radios()[0].checked).toBe(true);
     act(() => radios()[1].click());
@@ -185,29 +132,17 @@ describe("pcv.view: the dialog", () => {
     expect(radios()[1].checked).toBe(true);
   });
 
-  it.each([
-    ["Esc", () => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))],
-    ["閉じる", () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === "閉じる")!.click()],
-  ])("%s closes it, and the ribbon button opens it again", (_how, close) => {
-    mountViewer();
-    openDialog();
-    act(() => {
-      close();
-    });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    openDialog();
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-  });
-
-  it("stays open when the point cloud is closed, and its buttons then do nothing", () => {
-    const viewer = mountViewer();
-    openDialog();
-    viewer.setLayers([measurement]);
+  it("without a point cloud its buttons and radios are disabled, and they follow the layer list", () => {
+    const viewer = mountViewer([measurement]);
+    expect(byTestId<HTMLButtonElement>("view-fit")!.disabled).toBe(true);
+    expect(byTestId<HTMLButtonElement>("view-preset-top")!.disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('[data-testid="view-projection"] input[type="radio"]')!.disabled).toBe(true);
     click(byTestId("view-fit")!);
-    click(byTestId("view-preset-top")!);
     expect(viewer.renderer.fitAll).not.toHaveBeenCalled();
-    expect(viewer.renderer.setViewPreset).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    viewer.setLayers([measurement, pointCloud]);
+    expect(byTestId<HTMLButtonElement>("view-fit")!.disabled).toBe(false);
+    viewer.setLayers([measurement]);
+    expect(byTestId<HTMLButtonElement>("view-fit")!.disabled).toBe(true);
   });
 });
 
@@ -289,9 +224,8 @@ describe("pcv.view: keyboard shortcuts (UX-4)", () => {
     expect(viewer.ctx.state.get().projection).toBe("perspective");
   });
 
-  it("F-1 the keys still work while a radio button (the dialog's projection choice) has focus", () => {
+  it("F-1 the keys still work while a radio button (the section's projection choice) has focus", () => {
     const { ctx } = mountViewer();
-    openDialog();
     const radio = document.querySelector<HTMLInputElement>('[data-testid="view-projection"] input[type="radio"]')!;
     radio.focus();
     press("5", radio);

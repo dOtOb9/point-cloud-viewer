@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { buildSyntheticLas } from "../scripts/make-test-las";
 
-test("視点のボタンは点群を開くまで押せず、開いた後に押すと視点のダイアログが出て、上を選ぶとステータスの視点が変わる", async ({ page }) => {
+test("見た目のボタンは点群を開くまで押せず、開いた後に押すと視点の節が出て、上を選ぶとステータスの視点が変わる", async ({ page }) => {
   const tmpDir = mkdtempSync(join(tmpdir(), "pcv-e2e-view-"));
   const lasPath = join(tmpDir, "synthetic.las");
   writeFileSync(lasPath, buildSyntheticLas({ pointCount: 2000, seed: 11 }));
@@ -14,7 +14,7 @@ test("視点のボタンは点群を開くまで押せず、開いた後に押�
 
     const openButton = page.getByTestId("open-button");
     await expect(openButton).toBeVisible({ timeout: 30_000 });
-    const viewButton = page.getByTestId("view-button");
+    const viewButton = page.getByTestId("appearance-button");
     await expect(viewButton).toBeVisible();
     await expect(viewButton).toBeDisabled();
 

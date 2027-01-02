@@ -35,6 +35,7 @@ import {
   type Shortcut,
   type ShortcutHandle,
   type StatusItem,
+  type AppearanceSection,
   type ViewApi,
   type LayersApi,
   type ToolsApi,
@@ -50,6 +51,7 @@ export interface Registered<T> {
 export interface PluginHostState {
   readonly ribbon: readonly Registered<RibbonItem>[];
   readonly status: readonly Registered<StatusItem>[];
+  readonly appearanceSections: readonly Registered<AppearanceSection>[];
   readonly corners: readonly Registered<CornerItem>[];
   readonly backgrounds: readonly Registered<Background>[];
   readonly dialogs: readonly Registered<DialogSpec>[];
@@ -91,7 +93,7 @@ export interface PluginHostCore {
 
 export const APP_SHORTCUT_KEYS: readonly string[] = ["Delete", "Enter", "Escape", "Tab"];
 
-const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], corners: [], backgrounds: [], dialogs: [], shortcuts: [] };
+const NO_REGISTRATIONS: PluginHostState = { ribbon: [], status: [], appearanceSections: [], corners: [], backgrounds: [], dialogs: [], shortcuts: [] };
 
 const REFUSED_HANDLE: ShortcutHandle = { setEnabled: () => {} };
 
@@ -184,6 +186,7 @@ function removeRegistrations(ctx: HostContext, pluginId: string): void {
     const next = {
       ribbon: withoutPlugin(s.ribbon, pluginId),
       status: withoutPlugin(s.status, pluginId),
+      appearanceSections: withoutPlugin(s.appearanceSections, pluginId),
       corners: withoutPlugin(s.corners, pluginId),
       backgrounds: withoutPlugin(s.backgrounds, pluginId),
       dialogs: withoutPlugin(s.dialogs, pluginId),
@@ -192,6 +195,7 @@ function removeRegistrations(ctx: HostContext, pluginId: string): void {
     const unchanged =
       next.ribbon === s.ribbon &&
       next.status === s.status &&
+      next.appearanceSections === s.appearanceSections &&
       next.corners === s.corners &&
       next.backgrounds === s.backgrounds &&
       next.dialogs === s.dialogs &&
@@ -327,6 +331,7 @@ function hostFor(ctx: HostContext, pluginId: string): PluginHost {
       },
     },
     status: { add: (item) => void register(ctx, "status", pluginId, item) },
+    appearanceSections: { add: (section) => void register(ctx, "appearanceSections", pluginId, section) },
     corners: { add: (item) => void register(ctx, "corners", pluginId, item) },
     backgrounds: { add: (background) => backgroundHandle(ctx, register(ctx, "backgrounds", pluginId, background)) },
     shortcuts: { add: (shortcut) => addShortcut(ctx, pluginId, shortcut) },

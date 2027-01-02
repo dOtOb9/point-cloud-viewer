@@ -56,7 +56,7 @@ export function LayerPanel({ layers, preview, status, display, toolContext, isBr
         <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">レイヤー情報</h3>
         <LayerInfoSection layers={layers} status={status} toolContext={toolContext} isBrowser={isBrowser} />
       </div>
-      <LayerActions layers={layers} preview={preview} />
+      <LayerActions layers={layers} preview={preview} pluginHost={pluginHost} />
       {openLayers.length > 0 && (
         <div className="flex flex-col gap-2 empty:hidden">
           <h3 className="border-l-[3px] border-tertiary pl-2 text-xs font-semibold uppercase tracking-wide opacity-70">背景</h3>

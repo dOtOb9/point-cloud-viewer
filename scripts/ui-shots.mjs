@@ -50,14 +50,13 @@ try {
     await page.getByTestId("open-button").click();
     await (await chooser).setFiles(file);
     try {
-      await page.getByTestId("view-button").waitFor({ state: "visible", timeout: 60000 });
-      await page.waitForFunction(() => !document.querySelector('[data-testid="view-button"]')?.hasAttribute("disabled"), null, { timeout: 60000 });
+      await page.getByTestId("view-status").waitFor({ state: "visible", timeout: 60000 });
     } catch {
       await page.screenshot({ path: `${out}/${width}-timeout.png` });
       const why = hasWebGpu
         ? "the file did not open (read failed or still converting); see the console errors and the screenshot"
         : "this browser has no WebGPU, so the app shows its unsupported-device screen";
-      console.error(`${width}px: the view button did not become usable within 60 s: ${why}. Screenshot: ${out}/${width}-timeout.png`);
+      console.error(`${width}px: the viewpoint status did not appear within 60 s: ${why}. Screenshot: ${out}/${width}-timeout.png`);
       process.exitCode = 1;
       await page.close();
       continue;

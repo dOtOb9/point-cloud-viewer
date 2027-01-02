@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import type { PointShape } from "../../renderer/device-profile";
+import { isMeasureLayer } from "../../state/layers";
 import { setLayerPointShape, setLayerPointSize, type LayerContext } from "../../app/layer-operations";
 import { useLayerSelection } from "../../state/useLayerSelection";
 import { DEFAULT_POINT_SIZE_PX, MAX_POINT_SIZE_PX, MIN_POINT_SIZE_PX } from "../../renderer/layer-focus";
@@ -10,6 +12,7 @@ interface DialogProps {
   layers: LayerContext;
   open: boolean;
   onClose: () => void;
+  children?: ReactNode;
 }
 
 const POINT_SHAPE_LABELS: Record<PointShape, string> = {
@@ -17,17 +20,19 @@ const POINT_SHAPE_LABELS: Record<PointShape, string> = {
   square: "四角",
 };
 
-export function AppearanceDialog({ layers, open, onClose }: DialogProps) {
-  const layer = useLayerSelection(layers).selectedLayer;
+export function AppearanceDialog({ layers, open, onClose, children }: DialogProps) {
+  const selectedLayer = useLayerSelection(layers).selectedLayer;
+  const layer = selectedLayer !== null && !isMeasureLayer(selectedLayer) ? selectedLayer : null;
   return (
     <Dialog open={open} title="見た目" onClose={onClose} accent="primary" footer={<CloseButton onClose={onClose} />}>
+      {children}
       {layer ? (
         <p className="text-xs opacity-70">
           対象のレイヤー: <span className="font-semibold">{layer.name}</span>
           （レイヤー欄で選んだレイヤーの点だけが変わる）
         </p>
       ) : (
-        <p className="text-xs opacity-70">見た目を変えるレイヤーがありません。ファイルを開いてから選んでください。</p>
+        <p className="text-xs opacity-70">点の形と大きさは、点群のレイヤーを選ぶと変えられます。</p>
       )}
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-xs opacity-70">点の形</legend>

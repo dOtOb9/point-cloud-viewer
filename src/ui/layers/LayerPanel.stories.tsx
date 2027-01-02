@@ -6,7 +6,8 @@ import { fakePluginTools, fakePluginUnits } from "../../app/fake-plugin-tools";
 import { addLayerToList, createLayerContext } from "../../app/layer-operations";
 import type { PointCloudToolsContext } from "../../app/point-cloud-tools";
 import { createPreviewProgram } from "../../app/preview-layer-effects";
-import { createViewContext } from "../../app/view";
+import { createViewContext, syncViewWithLayers } from "../../app/view";
+import { viewPlugin } from "../../plugins/view";
 import { createPluginHost } from "../../core/plugin-host";
 import { defaultRenderSettings, readDeviceProfileInput } from "../../renderer/device-profile";
 import type { ViewerLayer } from "../../state/layers";
@@ -20,6 +21,10 @@ function LayerPanelWithOwnStore({ open, classListOpen }: { open: boolean; classL
     const foundClasses = (1n << 2n) | (1n << 5n) | (1n << 6n);
     const layer = { id: "layer-1", name: "autzen-classified.copc.laz", visible: true, info, foundClasses, classListOpen, nodeCount: 1 };
     addLayerToList(layers, layer as unknown as ViewerLayer);
+    const view = createViewContext();
+    syncViewWithLayers(view, [layer as unknown as ViewerLayer]);
+    const pluginHost = createPluginHost({ reportError: () => {}, view, layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() });
+    pluginHost.activateAll([viewPlugin]);
     return {
       layers,
       preview: createPreviewProgram({
@@ -31,7 +36,7 @@ function LayerPanelWithOwnStore({ open, classListOpen }: { open: boolean; classL
         pointShape: "round",
       }),
       display: createDisplayContext(defaultRenderSettings(readDeviceProfileInput()), true, () => null),
-      pluginHost: createPluginHost({ reportError: () => {}, view: createViewContext(), layers: fakePluginLayers(), tools: fakePluginTools(), units: fakePluginUnits() }),
+      pluginHost,
     };
   });
   return (

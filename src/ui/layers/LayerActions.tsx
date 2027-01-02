@@ -9,13 +9,17 @@ import { useLayerSelection } from "../../state/useLayerSelection";
 import { shouldDeleteLayerOnKey } from "./layer-delete-key";
 import { ToolbarButton } from "../toolbar/ToolbarButton";
 import { AppearanceDialog } from "../dialogs/AppearanceDialog";
+import type { PluginHostCore } from "../../core/plugin-host";
+import { hasPointCloudLayer } from "../../app/view";
+import { PluginAppearanceSections } from "../plugins/PluginAppearanceSections";
 import { ColorModeDialog } from "../dialogs/ColorModeDialog";
 
-export function LayerActions({ layers, preview }: { layers: LayerContext; preview: PreviewProgram }) {
+export function LayerActions({ layers, preview, pluginHost }: { layers: LayerContext; preview: PreviewProgram; pluginHost: PluginHostCore }) {
   const [dialog, setDialog] = useState<"color" | "appearance" | null>(null);
-  const layer = useLayerSelection(layers).selectedLayer;
+  const { selectedLayer: layer, layers: openLayers } = useLayerSelection(layers);
   const hasLayer = layer !== null;
   const pointCloudSelected = layer !== null && !isMeasureLayer(layer);
+  const pointCloudExists = hasPointCloudLayer(openLayers);
   const selectedId = layer?.id ?? null;
 
   useEffect(() => {
@@ -35,7 +39,7 @@ export function LayerActions({ layers, preview }: { layers: LayerContext; previe
     <>
       <div className="flex flex-nowrap items-center gap-1 pl-[11px]" data-testid="layer-actions">
         <ToolbarButton icon={Palette} label="着色" title="選んだレイヤーの色の付け方" disabled={!pointCloudSelected} onClick={() => setDialog("color")} />
-        <ToolbarButton icon={Eye} label="見た目" title="選んだレイヤーの見た目" disabled={!pointCloudSelected} onClick={() => setDialog("appearance")} />
+        <ToolbarButton icon={Eye} label="見た目" title="見た目と視点（F: 全体 / 1: 上 / 2: 正面 / 3: 右 / 4: 等角 / 5: 透視・平行の切り替え / 6: 背面 / 7: 左）" disabled={!pointCloudExists} testId="appearance-button" onClick={() => setDialog("appearance")} />
         <ToolbarButton
           icon={Crosshair}
           label="移動"
@@ -54,7 +58,9 @@ export function LayerActions({ layers, preview }: { layers: LayerContext; previe
       {createPortal(
         <>
           <ColorModeDialog layers={layers} open={dialog === "color"} onClose={close} />
-          <AppearanceDialog layers={layers} open={dialog === "appearance"} onClose={close} />
+          <AppearanceDialog layers={layers} open={dialog === "appearance"} onClose={close}>
+            <PluginAppearanceSections host={pluginHost} />
+          </AppearanceDialog>
         </>,
         portalOutsideLayerPanel(),
       )}

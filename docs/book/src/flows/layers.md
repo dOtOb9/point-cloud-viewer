@@ -16,7 +16,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 | 選択 | `LayerList.tsx` の行の `onClick` | `selectLayer`／`toggleLayerSelection`（Ctrl・Cmd、メニューの「一緒に選ぶ」「選択から外す」）／`selectLayerRange`（Shift） |
 | 移動 | `LayerList.tsx` の行の `onDoubleClick`、右クリックメニュー（`LayerContextMenu.tsx`）、`LayerActions.tsx` の「移動」 | `focusLayer(id)` |
 | 着色 | `LayerActions.tsx` の「着色」→ `src/ui/dialogs/ColorModeDialog.tsx` | `setLayerColorMode(id, mode)` |
-| 見た目 | `LayerActions.tsx` の「見た目」→ `src/ui/dialogs/AppearanceDialog.tsx` | `setLayerPointShape(id, shape)`・`setLayerPointSize(id, px)` |
+| 見た目 | `LayerActions.tsx` の「見た目」→ `src/ui/dialogs/AppearanceDialog.tsx` | `setLayerPointShape(id, shape)`・`setLayerPointSize(id, px)`。同じダイアログの視点の節（プラグイン `pcv.view`）は全体・決まった視点・投影を変える |
 | 削除 | `LayerActions.tsx` の削除ボタン、Delete キー（`layer-delete-key.ts` の `shouldDeleteLayerOnKey`）、右クリックメニュー | `removeLayer(id)` |
 
 ## 流れ
@@ -44,7 +44,7 @@ UI の入口は `src/ui/layers/` の三つ。いずれも `src/app/layer-operati
 2. Ctrl／Cmd クリックと、メニュー（右クリック、タッチでは長押し）の「一緒に選ぶ」「選択から外す」: `toggleLayerSelection(id)` — `src/state/layer-selection.ts` の `toggleSelectedId` で追加・解除。主選択は「最後に選んだもの」。
 3. Shift クリック: `selectLayerRange(id)` — `rangeSelectedIds` で主選択から押した行までを選ぶ（主選択は動かさない）。
 4. `selectedLayerIds` は `effectiveSelectedIds` で毎回計算する。追加選択のリストは**主選択を含んでいるときだけ信用**する（通常クリック・開く・削除のあとに自然に無効になるので、リセットを書いて回らなくてよい）。
-5. 着色・見た目・移動・削除のボタンは**主選択（`selectedLayerId`）**に効く。複数選択を使うのは合成（`src/app/point-cloud-tools.ts` の `mergeSelectedLayers`。`toolSourceLayers`）だけ。
+5. 着色・移動・削除のボタンは**主選択（`selectedLayerId`）**に効く。「見た目」は点群のレイヤーが1つでもあれば押せ（視点の節に届くため）、点の形と大きさは主選択の点群レイヤーに効く。複数選択を使うのは合成（`src/app/point-cloud-tools.ts` の `mergeSelectedLayers`。`toolSourceLayers`）だけ。
 
 ### 着色・見た目
 

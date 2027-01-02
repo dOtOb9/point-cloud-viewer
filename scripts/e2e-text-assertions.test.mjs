@@ -72,7 +72,7 @@ const ABSENCE_AS_COUNT = `
 
 describe("text assertions in the e2e specs", () => {
   it("finds the spec files", () => {
-    expect(e2eSpecFiles().map((file) => file.name)).toContain("web-view-button.spec.ts");
+    expect(e2eSpecFiles().map((file) => file.name)).toContain("web-appearance-viewpoint.spec.ts");
   });
 
   it.each(e2eSpecFiles().map((file) => [file.name, file.source]))(

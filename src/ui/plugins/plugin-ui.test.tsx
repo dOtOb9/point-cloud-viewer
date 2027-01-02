@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cleanup, PcvPlugin, PluginHost, RibbonHandle } from "../../plugin-api";
 import { createViewContext } from "../../app/view";
 import { createPluginHost, type PluginHostCore, type PluginHostState } from "../../core/plugin-host";
+import { PluginAppearanceSections } from "./PluginAppearanceSections";
 import { PluginBackgrounds } from "./PluginBackgrounds";
 import { PluginCornerItems } from "./PluginCornerItems";
 import { PluginDialogs } from "./PluginDialogs";
@@ -29,13 +30,14 @@ function Shell({ plugins, reportError }: { plugins: readonly PcvPlugin[]; report
   return (
     <div>
       <div data-testid="ribbon-slot">
-        <PluginRibbonItems host={host} group="view" />
+        <PluginRibbonItems host={host} group="tool" />
       </div>
       <div data-testid="status-slot">
         <PluginStatusItems host={host} />
       </div>
       <PluginCornerItems host={host} layerPanelOpen={false} sectionPanelOpen={false} />
       <PluginBackgrounds host={host} />
+      <PluginAppearanceSections host={host} />
       <PluginDialogs host={host} />
     </div>
   );
@@ -69,7 +71,7 @@ function buttonLabelled(label: string): HTMLButtonElement | undefined {
 
 const dialogPlugin = fakePlugin("demo.dialog", (host) => {
   host.ribbon.add({
-    group: "view",
+    group: "tool",
     label: "デモ",
     icon: Circle,
     onClick: () => {
@@ -133,7 +135,7 @@ describe("plugin UI", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const throwing = fakePlugin("demo.throwing-dialog", (host) => {
       host.ribbon.add({
-        group: "view",
+        group: "tool",
         label: "壊れた",
         icon: Circle,
         onClick: () => {
@@ -156,7 +158,7 @@ describe("plugin UI", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const throwing = fakePlugin("demo.throwing-dialog", (host) => {
       host.ribbon.add({
-        group: "view",
+        group: "tool",
         label: "壊れた",
         icon: Circle,
         onClick: () => {
@@ -197,7 +199,7 @@ describe("plugin UI", () => {
     mount([
       fakePlugin("demo.enabled", (host) => {
         handle = host.ribbon.add({
-          group: "view",
+          group: "tool",
           label: "切替",
           icon: Circle,
           title: "押せる",
@@ -289,8 +291,9 @@ function throwingRender(): never {
 }
 
 const THROWING_UI_BY_PLACE: Record<Exclude<keyof PluginHostState, "shortcuts">, (host: PluginHost) => void> = {
-  ribbon: (host) => void host.ribbon.add({ group: "view", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
+  ribbon: (host) => void host.ribbon.add({ group: "tool", label: "壊れたアイコン", icon: throwingRender, onClick: () => {} }),
   status: (host) => host.status.add({ render: throwingRender }),
+  appearanceSections: (host) => host.appearanceSections.add({ render: throwingRender }),
   corners: (host) => host.corners.add({ place: "bottomLeft", render: throwingRender }),
   backgrounds: (host) => void host.backgrounds.add({ name: "壊れた背景", visible: true, picture: throwingRender, onVisibleChange: () => {} }),
   dialogs: (host) => void host.dialogs.open({ title: "壊れたダイアログ", render: throwingRender }),
@@ -319,7 +322,7 @@ describe("the footer of a plugin dialog", () => {
   function opening(footer: () => React.ReactNode, closeButtonLabel?: string) {
     return fakePlugin("demo.footer", (host) => {
       host.ribbon.add({
-        group: "view",
+        group: "tool",
         label: "開く",
         icon: Circle,
         onClick: () => void host.dialogs.open({ title: "フッター", closeButtonLabel, footer, render: () => null }),

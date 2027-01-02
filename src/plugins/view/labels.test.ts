@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VIEW_PRESET_IDS } from "../../plugin-api";
-import { shortcutKeyOfPreset, viewStatusText, VIEW_BUTTON_TITLE, VIEW_SHORTCUTS } from "./labels";
+import { shortcutKeyOfPreset, viewStatusText, VIEW_SHORTCUTS } from "./labels";
 
 describe("view shortcuts (UX-4)", () => {
   it("F / 1 / 2 / 3 / 4 / 5 / 6 / 7 are fit, top, front, right, isometric, projection, back, left", () => {
@@ -22,9 +22,6 @@ describe("view shortcuts (UX-4)", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("the ribbon tooltip names every key with what it does", () => {
-    for (const s of VIEW_SHORTCUTS) expect(VIEW_BUTTON_TITLE).toContain(`${s.key}: ${s.label}`);
-  });
 });
 
 describe("viewStatusText (UX-1)", () => {

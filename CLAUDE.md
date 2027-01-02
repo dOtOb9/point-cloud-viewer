@@ -84,7 +84,7 @@
 
 `playwright.config.ts`・`e2e/web-conversion.spec.ts`（[ADR-0016](./TaskSheets/ADR-0016-e2e-web-conversion.md)）が、
 Web版の変換の流れを実ブラウザで確かめるのに次の`data-testid`を使っている。
-`e2e/web-view-button.spec.ts`（CM-F14）は、点群を開いた後に視点のボタンが押せ、視点を選ぶとステータスが変わることを確かめるのに使っている。
+`e2e/web-appearance-viewpoint.spec.ts`（CM-F14）は、点群を開いた後に「見た目」のボタンが押せ、その中の視点の節で視点を選ぶとステータスが変わることを確かめるのに使っている。
 `e2e/web-map-mode.spec.ts`（MP-1）は、地図モードに入って元の視点に戻れることと、許可するまで地理院のサーバーに要求を出さず、許可した後に地図が描かれることを確かめる（地図の画像は偽物で、サーバーには接続しない）。
 `e2e/web-tools.spec.ts`（RF-10）は、間引き・フィルタ・合成・カット・断面・DTM・ラスタ化が Web 版で最後まで動くことを確かめる。
 `e2e/web-tools.spec.ts` は、カットで作ったレイヤーを「書き出す」でダウンロードし、中身と開き直したときの点数を確かめる（EX-1）。
@@ -101,9 +101,9 @@ UIを作り直すときも、同じ役割の要素にこれらの`data-testid`�
 | `download-link` | `src/ui/layers/LayerInfoSection.tsx` | 変換したCOPCのダウンロードリンク（`<a>`） |
 | `viewer-error` | `src/ui/layers/LayerInfoSection.tsx` | エラーメッセージの`<p>`。無いことを確かめる |
 | `export-button` | `src/plugins/export/index.ts`（リボンの `RibbonItem.testId`） | 書き出すボタン。開く前は押せないことと、押すと開いている点群がダウンロードされることを確かめる |
-| `view-button` | `src/plugins/view/index.ts`（リボンの `RibbonItem.testId`。`src/ui/plugins/PluginRibbonItems.tsx` が付ける） | 視点のボタン。開く前は押せず、開いた後に押せることを確かめる |
-| `view-presets` | `src/plugins/view/view/ViewDialogBody.tsx` | 視点のダイアログの、視点のボタンの並び。表示を待つ |
-| `view-preset-top` | `src/plugins/view/view/ViewDialogBody.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
+| `appearance-button` | `src/ui/layers/LayerActions.tsx`（`ToolbarButton` の `testId`） | 「見た目」のボタン。開く前は押せず、開いた後に押せることを確かめる |
+| `view-presets` | `src/plugins/view/view/ViewpointSection.tsx` | 「見た目」ダイアログの視点の節の、視点のボタンの並び。表示を待つ |
+| `view-preset-top` | `src/plugins/view/view/ViewpointSection.tsx`（`view-preset-${id}`） | 「上」の視点のボタン。押して `aria-pressed` を見る |
 | `view-status` | `src/plugins/view/view/ViewStatus.tsx` | ステータスバーの視点の文。視点を選んだ後に変わることを確かめる |
 | `map-mode-button` | `src/plugins/map/view/MapModeButton.tsx` | 左下の、地図と 3D を切り替えるボタン。押して読み上げ用の名前と画像が変わることを見る |
 | `sketch-2d`・`sketch-3d` | `src/plugins/map/view/ViewSketch.tsx` | 切り替えボタンの「2D」「3D」の絵。押した後に絵が替わることを見る |

@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
   const conversionDoneDialog = page.getByRole("dialog", { name: "変換が完了しました" });
   await conversionDoneDialog.getByRole("button", { name: "閉じる" }).click({ timeout: CONVERSION_TIMEOUT_MS });
   await expect(conversionDoneDialog).toHaveCount(0);
-  await page.getByTestId("view-button").click();
+  await page.getByTestId("appearance-button").click();
   await page.getByTestId("view-preset-top").click();
   await page.keyboard.press("Escape");
 });

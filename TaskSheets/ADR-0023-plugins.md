@@ -337,3 +337,21 @@ Android 版でも点群を書き出せるようにしたので（[EX-2](./EX-2-e
 - **`units`、`layers.selectionIncludesPreview()`、`RibbonHandle.setTitle`、`DialogSpec.footer` を DTM 専用の形にする**: どれも DTM に固有ではない。長さの欄、下見の間は押せないボタン、状態で変わるツールチップ、入力が正しい間だけ押せる実行のボタンは、カットや断面を移すときにも要る。この形のまま残す
 
 - 口の一覧: `ribbon`・`dialogs`・`status`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`units`・`tools`・`settings`・`program`
+
+## 改訂（2027-01-02）: 視点を「見た目」のダイアログの節に移すために足した口
+
+所有者の決定で、リボンの「視点」ボタンを無くし、視点の操作（全体・決まった視点・投影）をレイヤー欄の「見た目」ダイアログの中の節に置いた。視点は `pcv.view` プラグインのままである。コアのダイアログの中にプラグインが節を描く口が無かったので、次を足した。
+
+- **`appearanceSections`**: `add({ render(): ReactNode })` で、「見た目」ダイアログの中に描く節を登録する。描くのは `src/ui/plugins/PluginAppearanceSections.tsx` で、ほかの置き場所と同じく `PluginErrorBoundary` で包む。プラグインが止まると（`activate` が投げた・`deactivate`・`deactivateAll`）登録は消える（`src/core/plugin-host.test.ts` の "plugin host: appearance sections"）
+- `pcv.view` はリボンと自分のダイアログ（`host.dialogs.open`）をやめ、`appearanceSections` に節（`src/plugins/view/view/ViewpointSection.tsx`）を登録する。ショートカット（F・1〜7）とステータスバーの文はそのままである
+- 「見た目」ボタンは、点群のレイヤーが1つでもあれば押せる（計測レイヤーを選んでいるときも含む）。点の形と大きさは、点群のレイヤーを選んでいるときだけ変えられる。視点はレイヤーの選択によらない操作なので、選んでいるレイヤーで開けなくすると、計測を選んだだけで視点へ届かなくなるためである
+- 節のボタンと投影のラジオは、点群が無い間は押せない形（`disabled`）にした。以前はダイアログを開いたまま点群を消すと、押しても何も起きなかった
+- リボンの `RibbonGroup` の `"view"` は、使うプラグインが無くなったので消した（`"file"` と `"tool"` だけ）
+
+選ばなかった案は次のとおり。
+
+- **視点の操作をコア（`AppearanceDialog`）に移す**: `pcv.view` に移したものを戻すことになる。ショートカットとステータスの文だけプラグインに残り、同じ機能が2か所に分かれる
+- **「見た目」ボタンの有効条件を今のままにする**: 計測レイヤーを選ぶと視点に届かず、以前リボンで届いていた操作が後退する
+- **汎用の「ダイアログの節」の口（どのダイアログか名前で指定する）**: 今要るのは「見た目」だけである。名前の表を作ると、存在しないダイアログ名を登録できてしまう
+
+- 口の一覧: `ribbon`・`dialogs`・`status`・`appearanceSections`・`corners`・`backgrounds`・`shortcuts`・`errors`・`layers`・`view`・`map`・`units`・`tools`・`settings`・`program`
